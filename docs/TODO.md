@@ -185,6 +185,11 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   its own has a guessed muzzle (0.25 of its size ahead of the fist; no muzzle point in a model); the rifle is held in one hand like the pistol (no two-handed pose, no aiming down the sights);
   no backpack or bedroll look for the figure; the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
   the map cannot switch on and off by itself).
+- **Figures** (rules/Race.h FigureShape): the shirt always has the color of the player; clothes are three kinds (no
+  coat, dress, armor without an item), long hair and beard do not swing; the sprout is a finished figure of the
+  engine (anime style, models/SproutModel), it does not fit into the building blocks - as data it would be a model
+  with joints and cel shading of its own; an enemy with the look "Upright figure" has only a few of these values
+  (skin, hair, eyes, width, stoop); cards of races and figures in the asset browser show an icon, not the figure.
 - **Enemies**: the built-in looks are two (upright figure, brute); a figure has no worn items or weapon in its hand,
   body radius and height of a template do not follow from its look, and the camp at an enemy spawn point is one
   built-in picture (a project builds another one with structures at the place the node gives). Minimap and camp show

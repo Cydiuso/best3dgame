@@ -529,7 +529,7 @@ std::string Editor::templateKindName(std::string_view base) const {
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "plant"   ? tr("Plant template") : base == "detail" ? tr("Detail template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
-           : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
+           : base == "race"    ? tr("Race template") : base == "figure" ? tr("Figure template") : base == "faction" ? tr("Faction template")
            : base == "material" ? tr("Material") : base == "landscape" ? tr("Landscape template")
                                : tr("Enemy template");
 }
@@ -542,7 +542,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
         name = type ? std::format("{} {}", typeText(type->name), n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "plant"   ? trf("Plant {}", n) : base == "detail" ? trf("Detail {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
-               : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
+               : base == "race"    ? trf("Race {}", n) : base == "figure" ? trf("Figure {}", n) : base == "faction" ? trf("Faction {}", n)
                : base == "material" ? trf("Material {}", n) : base == "landscape" ? trf("Landscape {}", n)
                                    : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base), .folder = folder, .type = type});
@@ -1052,6 +1052,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Plant template"), .run = [this] { newTemplate(assetFolder_, "plant"); }});
     items.push_back({.label = tr("Detail template"), .run = [this] { newTemplate(assetFolder_, "detail"); }});
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
+    items.push_back({.label = tr("Figure template"), .run = [this] { newTemplate(assetFolder_, "figure"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
     items.push_back({.label = tr("Landscape template"), .run = [this] { newTemplate(assetFolder_, "landscape"); }});
@@ -1406,7 +1407,7 @@ void Editor::drawAssets() {
                                ((uint32_t)tmpl->value("tint", 0xFFFFFF) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
                 overlay_->textCentered(cx + cardW * 0.5f, cy + 4 * S, fitText(tmpl->text("color_map"), cardW - 8 * S, S * 0.8f),
                                       th().textDim, S * 0.8f);
-            } else if (tmpl && tmpl->base == "race") { // (the figure of a race: the icon of the start of players)
+            } else if (tmpl && (tmpl->base == "race" || tmpl->base == "figure")) { // (what a player looks like: the icon of the start of players)
                 iconCentered(kindIcon(AssetKind::Spawn), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && (tmpl->base == "item" || tmpl->base == "recipe")) {
                 // An item: its icon as in the bag; a recipe: that of what it makes

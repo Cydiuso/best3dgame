@@ -1794,7 +1794,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         else images.push_back({file.name, std::move(image)});
     }
     if (withFlatLooks)
-        for (auto& [name, image] : flatLooks())
+        for (auto& [name, image] : flatLooks(pack.templates))
             if (image.valid()) images.push_back({name, std::move(image)});
     // Finds every image its place. Without room for all: false, or with leaveOut only those that fit remain
     auto arrange = [&](bool leaveOut) {

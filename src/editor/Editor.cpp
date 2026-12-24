@@ -2080,6 +2080,7 @@ int Editor::run(const EditorOptions& options) {
             frame.environment = environmentAt(clockAtHours(14.5f, 0.5f));
             frame.time = (float)time_;
             frame.dynamicObjects = &previewMesh_;
+            if (!previewToon_.indices.empty()) frame.toonObjects = &previewToon_;
             if (!previewSurfaces_.empty()) frame.surfaces = &previewSurfaces_;
             frame.models = previewModels_;
             frame.studioBackground = linearColorFromHex(th().backdrop);

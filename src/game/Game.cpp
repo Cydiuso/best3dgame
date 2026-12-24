@@ -217,7 +217,7 @@ bool Game::begin(const GameOptions& options) {
     if (!options.playerKey.empty()) playerKey_ = options.playerKey;
     else if (options.maxFrames > 0) playerKey_ = newPlayerKey();
     if (!options.connectAddress.empty()) addressInput_ = options.connectAddress;
-    if (options.race) race_ = *options.race;
+    if (!options.race.empty()) race_ = options.race;
     if (options.faction) faction_ = *options.faction;
 
     player_.setBot(options.bot);
@@ -315,11 +315,15 @@ bool Game::begin(const GameOptions& options) {
         else useEngineModels();
         if (title_ && !background.empty) loadTitleWorld();
         else {
-            if (options.viewer && !options.project.empty()) { // (--viewer NAME of a plant: the landscape it grows in)
+            if (options.viewer && !options.project.empty()) { // (--viewer NAME of a figure, or of a plant: its landscape)
                 std::string note;
                 const Project project = Project::ofWorld(options.project, options.settings, note);
                 plants_ = Project::plantCatalogOf(project.templates);
                 useLandscape(project.templates, project.groundLandscape(), project.name);
+                races_ = Project::raceCatalogOf(project.templates);
+                useRaces(races_);
+                figures_ = Project::figureCatalogOf(project.templates);
+                useFigures(figures_);
                 background = project.worldSettings({});
             }
             loadWorld(kLocalSeed, background);
@@ -384,8 +388,8 @@ bool Game::begin(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, banner, enemy, crystal, "
-                    "bed or the name of a plant of the project (--project)", *options.viewer);
+            logInfo("Unknown model \"{}\" - allowed: figure, sprout, banner, enemy, crystal, bed or the name of a race, a "
+                    "figure or a plant of the project (--project)", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
         // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles
         if (options.yawDegrees != 0 || options.pitchDegrees != 0)
@@ -1556,17 +1560,15 @@ void Game::updateCharacterChoice() {
         choiceYaw_ = player_.state().yaw;
     }
     choiceOpen_ = choosing_;
-    // --race / --figure (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand
+    // --figure / --race (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand
     // still. With --ui the choice stays open (then the script chooses with key right/enter)
     if (choosing_ && options_.maxFrames > 0 && options_.uiScript.empty()) {
-        // (the figure of the project with this name, or the first with this look; --race: the first with its look)
+        // (the figure of the project with this name, or the first with this look)
         const std::span<const uint8_t> offered = choiceFigures();
         auto same = [](std::string_view a, std::string_view b) {
             return std::ranges::equal(a, b, [](char x, char y) { return std::tolower((unsigned char)x) == std::tolower((unsigned char)y); });
         };
-        const std::string wanted = !options_.figure.empty() ? options_.figure
-                                   : options_.race && !choosingVehicle() ? std::string(figureKey((uint8_t)*options_.race))
-                                                                          : std::string();
+        const std::string wanted = !options_.figure.empty() ? options_.figure : options_.race;
         int byLook = -1, byName = -1;
         for (int i = 0; i < (int)offered.size(); ++i) {
             const FigureDef& def = figureDef(offered[(size_t)i]);
@@ -1612,6 +1614,7 @@ void Game::appendChoiceModels() {
     const float facing = choosingVehicle() ? choiceYaw_ : kPi;
     for (int i = 0; i < (int)figures.size(); ++i) {
         const uint8_t figure = figureDef(figures[(size_t)i]).look; // (the places are those of the templates)
+        const FigureShape& shape = figureDef(figures[(size_t)i]).shape;
         const bool chosen = i == choice_;
         PlayerAnimation animation;
         animation.time = time_ + (float)i * 0.7f;
@@ -1632,6 +1635,7 @@ void Game::appendChoiceModels() {
             driver.shirtColor = kPlayerColors[ownColorIndex()];
             driver.look = ownColorIndex();
             driver.animation = animation;
+            driver.shape = &shape;
             appendVehicleModel(dynamicObjects_, &toonObjects_, figure, feet, yaw, kPlayerColors[ownColorIndex()], look, driver);
         } else if (figure == kFigureSprout) {
             appendSproutFigure(toonObjects_, feet, yaw, animation);
@@ -1642,7 +1646,7 @@ void Game::appendChoiceModels() {
                 .animation = animation,
                 .shirtColor = kPlayerColors[ownColorIndex()],
                 .look = ownColorIndex(),
-                .race = (Race)figure,
+                .shape = &shape,
                 .rig = playerRigs_.find(figures[(size_t)i]),
             };
             appendPlayerModel(dynamicObjects_, pose, nullptr, &modelInstances_);
@@ -2136,7 +2140,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     }
     player_.reset(spawn, false);
     // The race belongs to the save state (as online): whoever has been in this world before stays what they were
-    player_.setRace(record ? record->race : race_);
+    player_.setRace(record ? record->race : offeredRace(race_));
     actions_.reset(false);
     inventory_.reset(record ? record->inventory : starterInventory());
     localEarlierPlay_ = record ? record->playSeconds : 0.0;
@@ -2595,8 +2599,8 @@ void Game::updateNetwork(double now) {
             }
             if (!welcome->world.factions || !racesOffered()) { // (what the match is about: with the first MatchMsg)
             } else if (!welcome->returning)
-                notify(trf("New in this world as {} ({}) – the server saves your state.", raceName(welcome->race),
-                           raceAdvantage(welcome->race)));
+                notify(trf("New in this world as {} ({}) – the server saves your state.", raceDef(welcome->race).name,
+                           raceDef(welcome->race).advantage));
             else
                 notify(tr("Welcome back! Your save state was loaded."));
             if (welcome->world.factions) notify(trf("You fight for {}.", factionDef(welcome->faction).name));
@@ -3612,7 +3616,7 @@ void Game::startLocalTicks() {
 
 void Game::sendLocalPlayerList() {
     PlayerListMsg list{.npcsPaused = npcsPaused_};
-    list.players.push_back({.id = kLocalSelfId, .color = 0, .race = race_, .faction = Faction::First, .name = nameInput_,
+    list.players.push_back({.id = kLocalSelfId, .color = 0, .race = player_.race(), .faction = Faction::First, .name = nameInput_,
                             .equipment = inventory_.view().equipment()});
     std::vector<std::string> events;
     remotes_.onPlayerList(list, events);
@@ -3962,7 +3966,7 @@ void Game::loadSettings() {
         else if (line.starts_with("grading=")) colorGrading_ = line.substr(8) != "0";
         else if (line.starts_with("cloudquality="))
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
-        else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
+        else if (line.starts_with("race=")) race_ = line.substr(5);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("mousesens="))
             mouseSensitivity_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseSensitivity, kMaxMouseSensitivity);
@@ -4003,7 +4007,7 @@ void Game::saveSettings() const {
         << "\nshading=" << (simpleShading_ ? 0 : 1) << (mobilePresetSaved_ ? "\nmobilepreset=1" : "")
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
-        << "\nrace=" << raceDef(race_).key
+        << "\nrace=" << race_
         << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
         << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)

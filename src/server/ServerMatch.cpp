@@ -513,7 +513,7 @@ void Server::updateSideMonster(Monster& m, double now) {
     if (!m.life.alive()) { // defeated by a blow: it still slides back from it while it runs out flat
         PlayerCommand command;
         command.sequence = ++m.brain.sequence;
-        simulatePlayer(m.state, command, world_, Race::Human,
+        simulatePlayer(m.state, command, world_, Race::None,
                        {.boxes = boxes_, .ground = &ground_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed,
                         .side = &side});
         return;
@@ -566,7 +566,7 @@ void Server::updateSideMonster(Monster& m, double now) {
     PlayerCommand command;
     command.sequence = ++m.brain.sequence;
     command.buttons = pushed || striking ? 0 : m.patrolDir > 0 ? kButtonRight : kButtonLeft;
-    simulatePlayer(m.state, command, world_, Race::Human,
+    simulatePlayer(m.state, command, world_, Race::None,
                    {.boxes = boxes_, .ground = &ground_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed,
                     .side = &side});
     if (!pushed && !striking && m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: stopped it
@@ -1158,7 +1158,7 @@ void Server::updateMonsters(double now) {
             if (&o != &m && o.life.alive()) crowd.push_back(o.state.feet);
         applyKnockback(m.state.feet, m.knock, kTickDt);
         const Vec3 before = m.state.feet;
-        simulatePlayer(m.state, action.command, world_, Race::Human,
+        simulatePlayer(m.state, action.command, world_, Race::None,
                        {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,
                         .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(), .throughDoors = false, .roamFree = true,
                         .speedFactor = m.speed * m.speedFactor});

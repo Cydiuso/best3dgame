@@ -261,10 +261,9 @@ void Server::applyStyle(Client& c) {
     c.state.character = c.character;
     c.state.camera = c.camera;
     const CharacterStyle& style = styles_.character(c.character);
-    const uint8_t figure = style.figure;
-    if (figure != kFigureChoice) { // the character prescribes the look (or the look of the race): neutral values
-        c.state.figure = figure;
-        c.state.pick = kNoPick;
+    if (style.figure != kFigureChoice) { // the character prescribes the figure (or that of the race)
+        c.state.figure = defaultFigure(style);
+        c.state.pick = defaultPick(style);
         return;
     }
     // A choice: what was chosen if this character offers it, otherwise its default (a driving one: the first vehicle)

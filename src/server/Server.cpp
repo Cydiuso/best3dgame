@@ -355,7 +355,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.inventoryDirty = true;
     c.key = msg.playerKey;
     // The race belongs to the save state: whoever has been here before stays what they were
-    c.race = offeredRace(record ? record->race : msg.race); // (a race the project does not have: its first one)
+    c.race = record ? record->race : offeredRace(msg.race); // (a race the project does not have: its first one)
     c.faction = faction;
     c.life.health = startHealth(c.inventory.equipment(), vitalsOf(c));
     c.returning = record.has_value();
@@ -375,7 +375,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     for (const std::string& problem : projectProblems_) addChatLine(ChatLine::Kind::System, "", problem, now);
     // Format is read by tools/server-ui/server.mjs (player list, race) – adjust there when changing it
     serverLog("{} ({}) joined [ID {}] - {}/{} players - {}, {}", c.name, from.toString(), id, activeCount(),
-              config_.maxPlayers, raceDef(c.race).name,
+              config_.maxPlayers, racesOffered() ? raceDef(c.race).name : "player",
               record ? std::format("save state loaded, position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
                      : std::string("new in this world"));
     if (project_.hasFactions()) serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
@@ -394,10 +394,10 @@ bool Server::setFaction(Client& c, int index) {
 }
 
 bool Server::setRace(Client& c, Race race) {
-    if (!racesOffered() || offeredRace(race) != race) return false;
+    if ((int)race >= raceCount()) return false;
     c.race = race;
     playerListDirty_ = true; // (everyone sees the look, the player predicts with its values; the save state keeps it)
-    serverLog("{} plays as {} now", c.name, raceName(race));
+    serverLog("{} plays as {} now", c.name, raceDef(race).name);
     return true;
 }
 

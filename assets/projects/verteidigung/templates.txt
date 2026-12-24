@@ -16,24 +16,79 @@ property "body_color" #4A3626
 property "growth_color" #4E6A2A
 property "eye_color" #F2B83E
 property "Gold" 2
-# The races the players choose from (page "Race" of the menu, rules/Race.h): one per built-in figure, each with a small advantage
+# The races the players choose from (page "Race" of the menu, rules/Race.h): each with a small advantage and a figure of
+# its own, put together from the building blocks of the engine (what is not named is as on the neutral figure)
 template "Mensch" race
-property "look" human
 property "extra_yield" 1
 property "description" "+1 Holz je Baum"
+property "hair" thin
+property "clothes" underwear
 template "Elf" race
-property "look" elf
 property "speed" 1.1
 property "jump" 1.1
 property "description" "schneller, springt höher"
+property "height" 1.04
+property "width" 0.92
+property "depth" 0.92
+property "hunch" -0.02
+property "eye_height" 1.76
+property "head_height" 1.02
+property "head_width" 0.96
+property "head_depth" 0.98
+property "ears" long
+property "brows" fine
+property "hair" long
+property "clothes" underwear
+property "skin_colors" "#F4DEC8 #EBCFB2 #DDBB98 #C9A27F"
+property "hair_colors" "#E6DCC0 #D4AE58 #BCC0C6 #8A4426 #262838"
+property "eye_colors" "#3E8A5C #6A5A9E #5A8EC4"
 template "Ork" race
-property "look" orc
 property "work_power" 1.5
 property "description" "fällt Bäume mit weniger Hieben"
+property "height" 1.02
+property "width" 1.14
+property "depth" 1.12
+property "hunch" 0.09
+property "eye_height" 1.7
+property "head_height" 0.98
+property "head_width" 1.1
+property "head_depth" 1.04
+property "ears" pointed
+property "brows" heavy
+property "nose" wide
+property "teeth" tusks
+property "hair" crest
+property "clothes" underwear
+property "skin_colors" "#6F8A48 #5E7A3F #7E8E52 #4F6838 #8A9858"
+property "hair_colors" "#161616 #2A1E16 #4A4640"
+property "eye_colors" "#C08A28 #9A3A22 #B2A040"
+property "lip_color" #4E5232
 template "Moosling" race
-property "look" mossling
 property "stamina_regen" 3
 property "description" "erholt Ausdauer schneller"
+property "height" 0.7
+property "width" 0.8
+property "depth" 0.8
+property "legs" 0.62
+property "arms" 0.78
+property "hunch" 0.04
+property "eye_height" 1.04
+property "head_height" 1.5
+property "head_width" 1.55
+property "head_depth" 1.45
+property "eye_size" 1.35
+property "ears" flat
+property "brows" ridge
+property "nose" knob
+property "mouth" pout
+property "hair" hood
+property "horns" twigs
+property "clothes" underwear
+property "skin_colors" "#A27C54 #96704A #AC8860 #8C6A4A #B08A5E"
+property "hair_colors" "#4A6230 #3E5A2C #58682F #40552E"
+property "eye_colors" "#C88A2A #B8A23A #9A6A24"
+property "lip_color" #4A3426
+property "horn_color" #4A3826
 # The nexus: a structure - a thing with health the rules place (rune GameMode: "Nexus aufstellen") and the enemies of a
 # wave get the order to attack. Without a model of its own it is the crystal above a stone base
 template "Nexus" structure

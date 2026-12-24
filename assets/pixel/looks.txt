@@ -129,47 +129,6 @@ row .....oPPppo..........oPPppo......oPPoo..obbbo........oPbbbo.......oPPooooppo
 row .....obbbbbo.........obbbbbo......oo.....ooo.........obbbo.........oo....oo...........obbbo...........oooooo.........ooo.ooo.......obbboopbbbo......obbbobbbo.....okkoooooooooo.......obpppPbbb.....obbbpppPbbb........oppbbbo.....obbbo..obbbo....obbbo..obbbo....obbbo..obbbo.
 row ......ooooo...........ooooo...........................ooo..............................ooo..........................................ooo..oooo........ooo.ooo.......oo..................oooooooo.....oPPoooooooo.........ooooo.......ooo....ooo......ooo....ooo......ooo....ooo..
 
-picture figure.human like figure
-
-picture figure.elf like figure
-color H #F6EAB0
-color l #5CAE66
-color s #C8963C
-color S #8C6428
-color h #E8D27A
-color k #F2D2B4
-color K #CCA88A
-color c #3E8C4E
-color C #285E34
-color p #5A4A34
-color P #3E3224
-
-picture figure.orc like figure
-color H #4C4A52
-color l #9A8A74
-color s #9C3A30
-color S #6A2622
-color h #2A2A2A
-color k #7EA05A
-color K #5C7A40
-color c #7A6A58
-color C #544838
-color p #4A3A2E
-color P #33281F
-
-picture figure.mossling like figure
-color H #70A050
-color l #AA8A56
-color s #C8B070
-color S #8E7A48
-color h #4E7A3A
-color k #C8A87C
-color K #A08458
-color c #8A6A3E
-color C #5E482A
-color p #3E5A3A
-color P #2A3E28
-
 picture figure.sprout like figure
 color H #BCEC86
 color l #80C85A

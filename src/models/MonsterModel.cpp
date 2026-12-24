@@ -125,9 +125,14 @@ void addBranchArm(MeshData& mesh, const Palette& c, const Xform& shoulder, float
 void appendFigure(MeshData& mesh, const MonsterPose& pose) {
     const MonsterStyle& style = pose.style;
     const float scale = (0.95f + 0.1f * hashToUnit(pose.look, 1, 77)) * style.scale;
-    const FigureTint tint{.skin = style.skin, .hair = style.hair, .eyes = style.eyes,
-                          .pants = shadeOf(style.body, 0.55f), .shoes = shadeOf(style.body, 0.3f),
-                          .glowingEyes = style.glowingEyes};
+    FigureShape shape; // the neutral build in the colors of the template
+    shape.skin = {style.skin};
+    shape.hairColor = {style.hair};
+    shape.eyes = {style.eyes};
+    shape.trousers = shadeOf(style.body, 0.55f);
+    shape.shoes = shadeOf(style.body, 0.3f);
+    shape.glowingEyes = style.glowingEyes;
+    shape.skinLips = true;
     // Death: falls forwards and then sinks into the ground
     const float dying = pose.death >= 0 ? std::clamp(pose.death / 1.0f, 0.0f, 1.0f) : 0.0f;
     const float fall = dying * dying;
@@ -138,7 +143,7 @@ void appendFigure(MeshData& mesh, const MonsterPose& pose) {
     figure.yaw = pose.yaw;
     figure.look = (uint8_t)pose.look;
     figure.shirtColor = style.body;
-    figure.tint = &tint;
+    figure.shape = &shape;
     figure.stretch = Vec3{style.width, 1.0f, 0.5f + 0.5f * style.width} * scale;
     figure.stoop = style.stoop;
     figure.topple = 1.5f * fall;

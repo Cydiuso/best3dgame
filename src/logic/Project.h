@@ -66,11 +66,16 @@
 // Image: name of an image file in the project's "images" folder (text too) – a map of a material
 // Sound: name of a sound as the nodes take it (a WAV file of the folder "sounds" without its ending, or one of the game)
 // Template: name of another template (text too); its options name the types it may have (none = any)
-enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image, Sound, Template };
+// Colors: one or more colors as text ("#F2CBA8 #E3B08A")
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image, Sound, Template, Colors };
 constexpr bool propertyHasText(PropertyKind kind) {
     return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text ||
-           kind == PropertyKind::Image || kind == PropertyKind::Sound || kind == PropertyKind::Template;
+           kind == PropertyKind::Image || kind == PropertyKind::Sound || kind == PropertyKind::Template ||
+           kind == PropertyKind::Colors;
 }
+// The colors of such a text (at most 8, "#" and commas are not needed; none: the standard) and the text of colors
+FigureColors figureColorsOf(std::string_view text, const FigureColors& standard = {});
+std::string  figureColorsText(const FigureColors& colors);
 struct PropertyOption {
     std::string key;  // in the file
     std::string name; // displayed
@@ -86,7 +91,8 @@ struct PropertyDef {
     bool         look = false; // belongs to the look (the editor shows these next to the preview)
     std::vector<PropertyOption> options; // PropertyKind::Choice, Template and Text (see there)
     std::string  section = {}; // heading the editor shows above it: a group of values begins here
-    std::string  when = {};    // "KEY=OPTION": only means something (and is only shown) with this option of a choice
+    std::string  when = {};    // "KEY=OPTION|OPTION": only means something (and is only shown) with these options of a choice
+    std::string  standard = {}; // the text a new template begins with (propertyHasText)
 };
 struct BaseTypeDef {
     std::string              key;  // in the file
@@ -581,7 +587,7 @@ struct Project {
     // (map: a spawn point named like a faction is its camp)
     static std::shared_ptr<const FactionCatalog> factionCatalogOf(std::span<const AssetTemplate> templates,
                                                                   const class Scene* map = nullptr);
-    // Its races: templates of the base type "race", one per figure look (rules/Race.h useRaces; none: nullptr)
+    // Its races: templates of the base type "race" (rules/Race.h useRaces; none: nullptr)
     static std::shared_ptr<const RaceCatalog> raceCatalogOf(std::span<const AssetTemplate> templates);
     // Its figures to choose from: templates of the base type "figure" (rules/SideScroller.h useFigures; none: nullptr)
     static std::shared_ptr<const FigureCatalog> figureCatalogOf(std::span<const AssetTemplate> templates);

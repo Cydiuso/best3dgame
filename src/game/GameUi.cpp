@@ -395,7 +395,8 @@ void Game::drawViewer() {
 
     switch (v.subject) {
     case ModelViewer::Subject::Figure: {
-        if (int d = ui_.choice(tr("Race"), raceName(v.race), x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
+        if (int d = ui_.choice(tr("Figure"), v.figure().name.empty() ? tr("Neutral figure") : v.figure().name, x, cy, w, bh))
+            v.nextFigure(d);
         cy += row;
         if (int d = ui_.choice(tr("Animation"), tr(ModelViewer::animationName(v.animation)), x, cy, w, bh))
             v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
@@ -1250,11 +1251,9 @@ void Game::drawTitleScreen() {
     screenRaces_.clear();
     frame.ownRace = 0;
     if (titleRaces_)
-        for (int i = 0; i < kRaceCount; ++i) {
-            if (!titleRaces_->offered[(size_t)i]) continue;
-            const RaceDef& def = titleRaces_->races[(size_t)i];
-            if (raceFromIndex(i) == race_) frame.ownRace = (int)screenRaces_.size() + 1;
-            screenRaces_.push_back({.name = def.name, .text = def.advantage, .index = i});
+        for (const RaceDef& def : titleRaces_->races) {
+            if (def.name == race_) frame.ownRace = (int)screenRaces_.size() + 1;
+            screenRaces_.push_back({.name = def.name, .text = def.advantage, .index = (int)screenRaces_.size()});
         }
     frame.races = screenRaces_;
     if (titleFlat_) drawTitleFlatMap(); // (its level lies under the title)
@@ -1273,7 +1272,7 @@ void Game::drawTitleScreen() {
     applyKeyRequest(titleGraph_);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
     if (const std::optional<int> race = titleGraph_.takeChosenRace(); race && *race >= 1 && *race <= (int)screenRaces_.size()) {
-        race_ = raceFromIndex(screenRaces_[(size_t)*race - 1].index);
+        race_ = screenRaces_[(size_t)*race - 1].name;
         saveSettings();
     }
     titleGraph_.takeChosenSide(); // (sides are chosen in a world: the server puts a new player on one)
@@ -1470,9 +1469,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     screenPlayers_.clear();
     for (const PlayerInfo& p : remotes_.roster())
         screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc, .id = p.id,
-                                  .detail = worldSettings_.factions
-                                                ? std::format("{} · {}", factionDef(p.faction).name, raceName(p.race))
-                                                : raceName(p.race),
+                                  .detail = sideAndRace(p.faction, p.race),
                                   .ink = rgbToRgba(kPlayerColors[p.color % kPlayerColorCount])});
     screenMessages_.clear();
     for (auto n = notices_.rbegin(); n != notices_.rend(); ++n)
@@ -1738,20 +1735,26 @@ void Game::drawDebugPanel() {
     }
 }
 
+// The side and the race of a player beside their name, as far as the project has them
+std::string Game::sideAndRace(Faction side, Race race) const {
+    const std::string& people = raceDef(race).name;
+    if (!worldSettings_.factions) return people;
+    return factionDef(side).name + (people.empty() ? "" : " · ") + people;
+}
+
 // ---------------------------------------------------------------------------
 // Character view
 // ---------------------------------------------------------------------------
 void Game::drawCharacterScreen() {
     const float s = uiScale();
     // Race, the faction where the project has sides (Project::factions), and where one plays
-    std::string who = raceName(player_.race());
-    if (worldSettings_.factions) who = std::format("{} · {}", who, factionDef(ownFaction()).name);
+    std::string who = raceDef(player_.race()).name;
+    if (worldSettings_.factions) who += (who.empty() ? "" : " · ") + factionDef(ownFaction()).name;
+    const std::string where = mode_ != Mode::Online ? localStore_ ? pathToUtf8(localStore_->dir().filename()) : tr("Local game") : serverName_;
     CharacterScreen::Info info{
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
-        .subtitle = mode_ == Mode::Online
-                        ? trf("{} · on {}", who, serverName_)
-                        : std::format("{} · {}", who, localStore_ ? pathToUtf8(localStore_->dir().filename()) : tr("Local game")),
+        .subtitle = who.empty() ? where : mode_ == Mode::Online ? trf("{} · on {}", who, where) : std::format("{} · {}", who, where),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
@@ -1887,7 +1890,7 @@ void Game::appendOwnModel(const Camera& firstPerson) {
         .shirtColor = kPlayerColors[color],
         .look = color,
         .equipment = inventory_.view().equipment(),
-        .race = player_.race(),
+        .shape = &figureShape(player_.state().figure, player_.state().pick, player_.race()), // (of the character, else the race)
         .lying = lying,
         .rig = rig,
     };
@@ -1900,7 +1903,7 @@ void Game::appendOwnModel(const Camera& firstPerson) {
         shadowIndices_ = dynamicObjects_.indices.size();
         if (!ownDead() && !lying)
             appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr, &modelInstances_, &muzzle);
-    } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
+    } else if (const uint8_t figure = figureOf(player_.state().figure); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else if (isVehicleFigure(figure)) { // a vehicle (movement Drive): the car, or a kart with the own figure in it
         PlayerPose driver = pose;
@@ -1912,9 +1915,7 @@ void Game::appendOwnModel(const Camera& firstPerson) {
             appendOutlineDebug(dynamicObjects_, vehicleOutline(pose.feet, pose.yaw, drive.bodyRadius, drive.bodyLength), pose.feet.y);
         }
     } else {
-        PlayerPose shown = pose;
-        shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
-        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr, &modelInstances_, &muzzle);
+        appendPlayerModel(dynamicObjects_, pose, torch ? &flame : nullptr, &modelInstances_, &muzzle);
     }
     if (muzzle.x != 1e30f) muzzles_[ownId()] = muzzle; // (shots of the own gun come out of it)
     if (torch) // a lamp shines where the figure looks
@@ -1951,7 +1952,7 @@ void Game::fillChoiceFrame(ScreenGraph::Frame& frame, const Camera& camera) {
     screenFigurePictures_.clear();
     for (uint8_t pick : figures) { // (first all pictures: the figures look at their strings)
         const FigureDef& def = figureDef(pick);
-        screenFigurePictures_.push_back(!flat ? std::string() : def.picture.empty() ? flatFigureLook(def.look) : def.picture);
+        screenFigurePictures_.push_back(!flat ? std::string() : def.picture.empty() ? flatFigureLook(def.look, def.shape) : def.picture);
     }
     for (size_t i = 0; i < figures.size(); ++i) {
         const FigureDef& def = figureDef(figures[i]);
@@ -2008,11 +2009,10 @@ void Game::fillRaceSideFrame(ScreenGraph::Frame& frame) {
     screenRaces_.clear();
     frame.ownRace = 0;
     if (racesOffered() && ownCharacter().chooseRace)
-        for (int i = 0; i < kRaceCount; ++i) {
-            const Race race = raceFromIndex(i);
-            if (offeredRace(race) != race) continue;
-            if (race == player_.race()) frame.ownRace = (int)screenRaces_.size() + 1;
-            screenRaces_.push_back({.name = raceName(race), .text = raceAdvantage(race), .index = i});
+        for (int i = 0; i < raceCount(); ++i) {
+            const RaceDef& def = raceDef((Race)i);
+            if ((Race)i == player_.race()) frame.ownRace = i + 1;
+            screenRaces_.push_back({.name = def.name, .text = def.advantage, .index = i});
         }
     screenSides_.clear();
     frame.ownSide = 0;
@@ -2209,7 +2209,7 @@ void Game::drawFlatMap(float dt) {
         motion.swing = p.swing;
         motion.update(p.feet, p.onGround, p.velocity.x, p.velocity.y, time);
         const std::optional<Vec3> hand =
-            view.figure(FlatView::settled(ground_, p.feet), figureOf(p.figure, p.race), side, motion, time,
+            view.figure(FlatView::settled(ground_, p.feet), flatFigureLook(figureOf(p.figure), figureShape(p.figure, p.pick, p.race)), side, motion, time,
                         FlatView::hurtTint(p.hurt),
                         chosen.picture.empty() ? character.picture : chosen.picture);
         if (hand && !motion.defeated && character.light > 0)
@@ -2226,7 +2226,7 @@ void Game::drawFlatMap(float dt) {
         flatOwnMotion_.crouched = (own.sideFlags & kSideCrouched) != 0;
         flatOwnMotion_.update(ownFeet, own.onGround, own.velForward * facing, own.velY, time);
         const std::optional<Vec3> hand =
-            view.figure(FlatView::settled(ground_, ownFeet), figureOf(own.figure, player_.race()), facing, flatOwnMotion_,
+            view.figure(FlatView::settled(ground_, ownFeet), flatFigureLook(figureOf(own.figure), figureShape(own.figure, own.pick, player_.race())), facing, flatOwnMotion_,
                         time,
                         FlatView::hurtTint((float)(time_ - hurtAt_)),
                         chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
@@ -3132,15 +3132,16 @@ void Game::drawNameTags(const Camera& camera) {
             fade = 0;
             continue;
         }
+        const FigureShape& shape = figureShape(p.figure, p.pick, p.race);
         if (look.names == NameTags::Aimed) {
             constexpr float kFadeIn = 0.15f, kFadeOut = 0.35f; // s
-            const bool aimed = aimsAt(camera.position, forward, p.feet, nameTagHeight(p.race), walls);
+            const bool aimed = aimsAt(camera.position, forward, p.feet, nameTagHeight(shape), walls);
             fade = std::clamp(fade + (aimed ? dt / kFadeIn : -dt / kFadeOut), 0.0f, 1.0f);
             if (fade <= 0) continue;
         } else fade = 1;
-        Vec3 tag = p.feet + Vec3{0, nameTagHeight(p.race), 0};
+        Vec3 tag = p.feet + Vec3{0, nameTagHeight(shape), 0};
         if (p.lying) // in bed: above the chest of the one lying there instead of above the feet
-            tag = p.feet + Vec3{std::sin(p.yaw), 0, -std::cos(p.yaw)} * (raceDef(p.race).eyeHeight * 0.6f) + Vec3{0, 0.8f, 0};
+            tag = p.feet + Vec3{std::sin(p.yaw), 0, -std::cos(p.yaw)} * (shape.eyeHeight * 0.6f) + Vec3{0, 0.8f, 0};
         float dist = length(tag - camera.position);
         if (dist > kNameTagRange) continue;
         float sx, sy;
@@ -3187,8 +3188,7 @@ void Game::drawPlayerList() {
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
         overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + tr("  (you)") : p.npc ? p.name + tr("  (NPC)") : p.name,
                       p.npc ? UiColor::kTextDim : UiColor::kText, s);
-        const std::string race = worldSettings_.factions ? std::format("{} · {}", factionDef(p.faction).name, raceName(p.race))
-                                                         : raceName(p.race);
+        const std::string race = sideAndRace(p.faction, p.race);
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }

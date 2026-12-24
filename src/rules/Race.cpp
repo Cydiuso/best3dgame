@@ -1,65 +1,46 @@
-// Races: the built-in figure looks and the catalog of the races of a project (rules/Race.h)
-#include "core/Text.h"
+// The looks of figures (FigureShape) and the catalog of the races of a project (rules/Race.h)
 #include "rules/Race.h"
 
-#include <algorithm>
 #include <cctype>
+#include <charconv>
 
 namespace {
-// The looks with neutral values: the eye height belongs to the model (Mossling: small forest folk of ~1.15 m)
-const std::array<RaceDef, kRaceCount>& looks() {
-    static const std::array<RaceDef, kRaceCount> table = [] {
-        std::array<RaceDef, kRaceCount> t;
-        t[0] = {.name = trKey("Human"), .key = "human", .advantage = trKey("medium height"), .eyeHeight = 1.7f};
-        t[1] = {.name = trKey("Elf"), .key = "elf", .advantage = trKey("tall and slim"), .eyeHeight = 1.76f};
-        t[2] = {.name = trKey("Orc"), .key = "orc", .advantage = trKey("broad and strong"), .eyeHeight = 1.7f};
-        t[3] = {.name = trKey("Mossling"), .key = "mossling", .advantage = trKey("small, with a hood of moss"),
-                .eyeHeight = 1.04f};
-        return t;
-    }();
-    return table;
+thread_local std::shared_ptr<const RaceCatalog> currentRaces; // (empty: the project has no races)
+} // namespace
+
+float standingEyeHeight(const FigureShape& shape) {
+    // The bones of models/PlayerModel: pelvis at 0.93 m (0.11 m foot and joint, 0.82 m leg), 0.12 m to the chest, 0.42 m
+    // to the neck, 0.095 m to the chin, 0.135 m to the eyes
+    return shape.body.y * (0.11f + 0.82f * shape.legLength + 0.12f + 0.42f + 0.095f + 0.135f * shape.head.y);
 }
 
-thread_local std::shared_ptr<const RaceCatalog> currentRaces; // (empty: no project races)
-} // namespace
+const FigureShape& neutralFigure() {
+    static const FigureShape shape;
+    return shape;
+}
 
 void useRaces(std::shared_ptr<const RaceCatalog> catalog) { currentRaces = std::move(catalog); }
 
-const RaceDef& raceLook(Race race) { return looks()[(size_t)raceFromIndex((int)race)]; }
-
 const RaceDef& raceDef(Race race) {
-    const size_t i = (size_t)raceFromIndex((int)race);
-    return currentRaces ? currentRaces->races[i] : looks()[i];
+    static const RaceDef neutral;
+    const size_t i = (size_t)race;
+    return currentRaces && i < currentRaces->races.size() ? currentRaces->races[i] : neutral;
 }
 
-bool racesOffered() { return currentRaces && currentRaces->any(); }
+int raceCount() { return currentRaces ? (int)currentRaces->races.size() : 0; }
 
-Race offeredRace(Race wish) {
-    if (!racesOffered() || currentRaces->offered[(size_t)raceFromIndex((int)wish)]) return raceFromIndex((int)wish);
-    for (int i = 0; i < kRaceCount; ++i)
-        if (currentRaces->offered[(size_t)i]) return (Race)i;
-    return wish;
-}
+bool racesOffered() { return raceCount() > 0; }
 
-std::string raceName(Race race) {
-    const RaceDef& def = raceDef(race);
-    return def.translated ? tr(def.name) : def.name;
-}
+Race offeredRace(std::string_view wish) { return raceFromName(wish).value_or(Race::First); }
 
-std::string raceAdvantage(Race race) {
-    const RaceDef& def = raceDef(race);
-    return def.translated ? tr(def.advantage) : def.advantage;
-}
+Race raceFromIndex(int index) { return index >= 0 && index < kMaxRaces ? (Race)index : Race::First; }
 
-Race raceFromIndex(int index) { return index >= 0 && index < kRaceCount ? (Race)index : Race::Human; }
-
-std::optional<Race> raceFromKey(std::string_view key) {
-    for (int i = 0; i < kRaceCount; ++i) {
-        const std::string_view k = looks()[(size_t)i].key;
-        if (k.size() == key.size() && std::ranges::equal(k, key, [](char a, char b) {
-                return a == std::tolower((unsigned char)b);
-            }))
-            return (Race)i;
-    }
+std::optional<Race> raceFromName(std::string_view name) {
+    auto lower = [](char c) { return std::tolower((unsigned char)c); };
+    for (int i = 0; i < raceCount(); ++i)
+        if (std::ranges::equal(currentRaces->races[(size_t)i].name, name, {}, lower, lower)) return (Race)i;
+    int place = 0;
+    const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), place);
+    if (error == std::errc() && end == name.data() + name.size() && place >= 1 && place <= raceCount()) return (Race)(place - 1);
     return std::nullopt;
 }

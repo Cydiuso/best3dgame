@@ -3,7 +3,7 @@
 # it crouches (key down) and strikes ahead with its torch (key "attack": a slime falls to one blow)
 rune 1 character
 movement side
-figure human
+figure person
 no fly
 speed 1
 jump 1

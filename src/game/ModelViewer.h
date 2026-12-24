@@ -19,7 +19,8 @@ class World;
 // the real renderer, so with the same light and shadows as in the game.
 // Purely client-side and without game state (no network, nothing is saved).
 //
-// - Figures: every race, animations, equipment per slot, color variant (player color/look)
+// - Figures: the neutral one and those of the project (its races and figures: --project NAME --viewer), animations,
+//   equipment per slot, color variant (player color/look)
 // - Trees (only in a world that has some - the studio of the main menu has none, then they are not offered): the
 // camera jumps to a real tree of the chosen species (the TreeRenderer draws trees with wind and detail levels, so you
 // see them exactly as in the game)
@@ -43,8 +44,8 @@ public:
 
     // Set up in the middle of the world (ground height, collect the tree species it has)
     void open(const World& world);
-    // Command line: "human", "elf", "orc", "mossling", "sprout", name of a plant of the world,
-    // "banner", "enemy", "crystal" or "bed"
+    // Command line: "figure", "sprout", "banner", "enemy", "crystal", "bed" or the name of a race, a figure or a plant of
+    // the project
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
 
@@ -61,7 +62,6 @@ public:
 
     // For the UI (GameUi.cpp)
     Subject     subject = Subject::Figure;
-    Race        race = Race::Moosling;
     Animation   animation = Animation::Idle;
     EquipmentIds equipment{};
     uint8_t     look = 0;         // color variant and player color
@@ -72,6 +72,13 @@ public:
 
     // The next (step +1) or previous thing to show that there is something of
     void nextSubject(int step);
+    // The upright figures to look at: the neutral one, then the races and figures of the project (names of templates)
+    struct Figure {
+        std::string name; // empty: the neutral one
+        FigureShape shape;
+    };
+    const Figure& figure() const { return figures_[(size_t)figureIndex_]; }
+    void nextFigure(int step);
     // Species of the plants in the world (names of their templates) and which one is shown
     const std::vector<std::string>& treeSpecies() const { return species_; }
     int  speciesIndex() const { return speciesIndex_; }
@@ -102,6 +109,8 @@ private:
     Vec3                     stage_{};        // foot point of the figure or banner (studio: high above the ground)
     MeshData                 sproutMesh_;     // anime figure, built once (high resolution)
     Vec3                     sproutAt_{};     // built there
+    std::vector<Figure>      figures_{1};
+    int                      figureIndex_ = 0;
     std::vector<std::string> species_;
     int                      speciesIndex_ = 0;
     int                      treeOrdinal_ = 0; // which tree of this species from rankedTrees_

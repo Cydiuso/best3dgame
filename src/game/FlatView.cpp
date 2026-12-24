@@ -5,12 +5,15 @@
 #include <span>
 #include <atomic>
 #include <cmath>
+#include <format>
 #include <future>
 #include <thread>
 #include <sstream>
 #include <string_view>
 
 #include "game/ScreenGraph.h" // ScreenSprites
+#include "logic/Project.h"
+#include "net/Content.h"       // contentHash
 #include "world/PixelGround.h"
 #include "renderer/overlay/Overlay.h"
 #include "rules/Match.h"      // MonsterDef
@@ -65,15 +68,44 @@ float hillHeight(float x, float seed) {
 // The picture of a block of the scene by its look (AssetDef::sub)
 const char* blockLook(uint8_t sub) { return sub == 1 ? "block.stone" : "block.grass"; }
 const char* pickupLook(uint8_t kind) { return kind == 1 ? "pickup.box" : "pickup.spring"; }
-const char* figureLook(uint8_t figure) {
-    static const char* const kNames[] = {"figure.human", "figure.elf", "figure.orc", "figure.mossling", "figure.sprout"};
-    return kNames[std::min<size_t>(figure, std::size(kNames) - 1)];
+// The color lines that turn the built-in picture "figure" into one of this shape: its hair (or what it wears on the
+// head), its skin and its trousers, each lit and in shadow. Empty: the colors it was painted with (the neutral figure)
+std::string figureColorLines(const FigureShape& shape) {
+    const FigureShape& neutral = neutralFigure();
+    std::string lines;
+    auto mixed = [](uint32_t rgb, int toward, float share) { // (towards white or black)
+        uint32_t out = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            const float c = (float)((rgb >> shift) & 0xFF);
+            out |= (uint32_t)std::lround(c + ((float)toward - c) * share) << shift;
+        }
+        return out;
+    };
+    auto pair = [&](char lit, char dark, uint32_t litColor, uint32_t darkColor) {
+        lines += std::format("color {} #{:06X}\ncolor {} #{:06X}\n", lit, litColor, dark, darkColor);
+    };
+    const uint32_t skin = shape.skin.pick(0);
+    const bool hat = shape.headgear != FigureHeadgear::None, bald = shape.hair == FigureHair::None;
+    if (hat || bald || shape.hairColor.pick(0) != neutral.hairColor.pick(0)) {
+        const uint32_t hair = hat ? shape.hatColor : bald ? skin : shape.hairColor.pick(0);
+        pair('H', 'h', mixed(hair, 255, bald && !hat ? 0.0f : 0.25f), hair);
+    }
+    if (skin != neutral.skin.pick(0)) pair('k', 'K', skin, mixed(skin, 0, 0.2f));
+    if (shape.trousers != neutral.trousers) pair('p', 'P', mixed(shape.trousers, 255, 0.1f), mixed(shape.trousers, 0, 0.25f));
+    return lines;
+}
+// The name of the picture with these colors among the built-in looks
+std::string figureLook(uint8_t figure, const std::string& colorLines) {
+    if (figure == kFigureSprout) return "figure.sprout";
+    return colorLines.empty() ? "figure" : std::format("figure+{:08x}", contentHash({(const uint8_t*)colorLines.data(), colorLines.size()}));
 }
 } // namespace
 
-std::string flatFigureLook(uint8_t figure) { return std::string("look:") + figureLook(figure); }
+std::string flatFigureLook(uint8_t figure, const FigureShape& shape) {
+    return "look:" + figureLook(figure, figureColorLines(shape));
+}
 
-std::vector<std::pair<std::string, ImageFile>> flatLooks() {
+std::vector<std::pair<std::string, ImageFile>> flatLooks(std::string_view templates) {
     // The file holds several pictures: "picture NAME" begins one, "picture NAME like OTHER" begins with the lines of
     // OTHER (its own color lines come after them and win)
     const std::string_view all(reinterpret_cast<const char*>(kLooks), sizeof(kLooks) - 1);
@@ -93,6 +125,24 @@ std::vector<std::pair<std::string, ImageFile>> flatLooks() {
             texts.emplace_back(name, start);
         } else if (!texts.empty()) {
             texts.back().second += line + "\n";
+        }
+    }
+    // The figures and races of the project: the same picture in the colors of each
+    std::vector<AssetTemplate> own;
+    if (std::string error; !templates.empty() && Project::parseTemplates(templates, own, error)) {
+        std::vector<const FigureShape*> shapes;
+        const auto figures = Project::figureCatalogOf(own);
+        const auto races = Project::raceCatalogOf(own);
+        if (figures)
+            for (const FigureDef& def : figures->figures) shapes.push_back(&def.shape);
+        if (races)
+            for (const RaceDef& def : races->races) shapes.push_back(&def.shape);
+        const auto base = std::ranges::find(texts, "figure", &std::pair<std::string, std::string>::first);
+        const std::string painted = base != texts.end() ? base->second : std::string();
+        for (const FigureShape* shape : shapes) {
+            const std::string colors = figureColorLines(*shape), name = figureLook(kFigurePerson, colors);
+            if (std::ranges::find(texts, name, &std::pair<std::string, std::string>::first) == texts.end())
+                texts.emplace_back(name, painted + colors);
         }
     }
     std::vector<std::pair<std::string, ImageFile>> out;
@@ -679,9 +729,9 @@ void FlatView::pickup(const Vec3& feet, uint8_t kind, float time, const std::str
     picture(name, feet + Vec3{0, bob, 0}, idleCell(name, time + phaseOf(feet)), false);
 }
 
-std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float facing, FlatMotion& motion, float time,
+std::optional<Vec3> FlatView::figure(const Vec3& feet, const std::string& look, float facing, FlatMotion& motion, float time,
                                      uint32_t tint, const std::string& own) const {
-    const std::string name = has(own) ? own : std::string("look:") + figureLook(figure);
+    const std::string name = has(own) ? own : has(look) ? look : std::string("look:figure");
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s || s->width <= 0) return std::nullopt;
     const int frames = s->frames > 1 ? s->frames : 4; // (a PNG says nothing of its cells: four)

@@ -19,21 +19,75 @@ property "body_color" #5A3A6A
 property "growth_color" #8A7A3A
 property "eye_color" #6FD8E8
 # The figures a player chooses from at the start (character "Character": figure choice; C changes it): templates of the
-# base type "figure" - a built-in look and factors on the rules of the character (speed, jump height, fall weight,
-# acceleration and braking). Each can finish the level: none jumps 4 m high (two blocks) without the double jump, none
-# gets across a gap of four blocks without it. The screen rune draws the choice (package "Standard": "FigureChoice")
+# base type "figure" - what it is and what it looks like, put together from the building blocks of the engine (what is
+# not named is as on the neutral figure). They all play by the rules of the character. The screen rune draws the choice
+# (package "Standard": "FigureChoice")
 template "Mensch" figure
-property "look" human
 property "description" "Mittelgroß"
+property "hair" thin
+property "clothes" underwear
 template "Elfe" figure
-property "look" elf
 property "description" "Groß und schlank"
+property "height" 1.04
+property "width" 0.92
+property "depth" 0.92
+property "hunch" -0.02
+property "eye_height" 1.76
+property "head_height" 1.02
+property "head_width" 0.96
+property "head_depth" 0.98
+property "ears" long
+property "brows" fine
+property "hair" long
+property "clothes" underwear
+property "skin_colors" "#F4DEC8 #EBCFB2 #DDBB98 #C9A27F"
+property "hair_colors" "#E6DCC0 #D4AE58 #BCC0C6 #8A4426 #262838"
+property "eye_colors" "#3E8A5C #6A5A9E #5A8EC4"
 template "Ork" figure
-property "look" orc
 property "description" "Breit und stark"
+property "height" 1.02
+property "width" 1.14
+property "depth" 1.12
+property "hunch" 0.09
+property "eye_height" 1.7
+property "head_height" 0.98
+property "head_width" 1.1
+property "head_depth" 1.04
+property "ears" pointed
+property "brows" heavy
+property "nose" wide
+property "teeth" tusks
+property "hair" crest
+property "clothes" underwear
+property "skin_colors" "#6F8A48 #5E7A3F #7E8E52 #4F6838 #8A9858"
+property "hair_colors" "#161616 #2A1E16 #4A4640"
+property "eye_colors" "#C08A28 #9A3A22 #B2A040"
+property "lip_color" #4E5232
 template "Moosling" figure
-property "look" mossling
 property "description" "Klein, mit einer Kapuze aus Moos"
+property "height" 0.7
+property "width" 0.8
+property "depth" 0.8
+property "legs" 0.62
+property "arms" 0.78
+property "hunch" 0.04
+property "eye_height" 1.04
+property "head_height" 1.5
+property "head_width" 1.55
+property "head_depth" 1.45
+property "eye_size" 1.35
+property "ears" flat
+property "brows" ridge
+property "nose" knob
+property "mouth" pout
+property "hair" hood
+property "horns" twigs
+property "clothes" underwear
+property "skin_colors" "#A27C54 #96704A #AC8860 #8C6A4A #B08A5E"
+property "hair_colors" "#4A6230 #3E5A2C #58682F #40552E"
+property "eye_colors" "#C88A2A #B8A23A #9A6A24"
+property "lip_color" #4A3426
+property "horn_color" #4A3826
 template "Sprössling" figure
 property "look" sprout
 property "description" "Ein junger Trieb des Waldes"

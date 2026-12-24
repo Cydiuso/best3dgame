@@ -19,7 +19,7 @@ constexpr int    kContentWindow = 32;   // at most this many chunks in flight at
 uint32_t timeMs(double now) { return (uint32_t)(uint64_t)(now * 1000.0); }
 } // namespace
 
-bool NetClient::connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
+bool NetClient::connect(std::string_view address, std::string_view playerName, std::string_view playerKey, std::string_view race,
                         Faction faction, double now) {
     disconnect();
     error_.clear();
@@ -39,7 +39,7 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     connectMsg_.nonce = rd();
     connectMsg_.name = sanitizeName(playerName);
     connectMsg_.playerKey = std::string(playerKey);
-    connectMsg_.race = race;
+    connectMsg_.race = std::string(race);
     connectMsg_.faction = faction;
     status_ = Status::Connecting;
     connectStarted_ = now;

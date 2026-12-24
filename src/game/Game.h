@@ -138,7 +138,7 @@ struct GameOptions {
     int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
     std::string place;              // --place NAME: place a structure of this template in front of the figure once (tests)
     bool        tearDown = false;   // --tear-down: tear down the structure the figure looks at once (tests)
-    std::optional<Race> race;      // --race: race for new characters instead of the saved one
+    std::string race;              // --race: race for new characters instead of the saved wish (name or number from 1)
     std::vector<InputCode> hold;  // --hold KEYS: these keys and gamepad buttons are held for the whole run (tests of the bindings)
     int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
     std::string figure;            // --figure: figure choice, choose right away this figure of the project (its name or look)
@@ -437,6 +437,7 @@ private:
     ScreenGraph::Frame screenFrame(std::vector<std::string>& actionKeys);
     void fillRaceSideFrame(ScreenGraph::Frame& frame);
     void applyRaceSideWishes(ScreenGraph& graph);
+    std::string sideAndRace(Faction side, Race race) const;
     void        runScreenCommands(ScreenGraph& graph);
     // The settings of the program for the menu of a project (ScreenSettings; node "Draw a setting"): one place says
     // per key what a setting shows and what a step does (GameUi.cpp)
@@ -1020,9 +1021,9 @@ private:
     bool                uiTypeAtCaret_ = false; // --ui: a caret key came before "type" (otherwise it appends at the end)
     int                 backgroundFps_ = 30;  // without focus (in the background); 0 = as in the foreground
     float               limiterWait_ = 0;     // s, waited by limitFrameRate in the last frame (not CPU work)
-    // Race for new characters: locally always this one, online only in worlds in which the player is new (otherwise the
-    // one from the save state, see player_.race())
-    Race                race_ = Race::Human;
+    // Race wished for (the name of a race of a project): for a world in which the player is new and whose project has it
+    // (otherwise its first, or the one from the save state, see player_.race())
+    std::string         race_;
     Faction             faction_ = kNoFactionWish; // the side wished for (--faction); the server decides it
     Faction             onlineFaction_ = Faction::First;
     // Combat

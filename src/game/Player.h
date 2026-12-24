@@ -156,5 +156,5 @@ public:
                 .script = script_};
     }
 private:
-    Race                      race_ = Race::Human;
+    Race                      race_ = Race::First;
 };

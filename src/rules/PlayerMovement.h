@@ -19,7 +19,7 @@ class PixelGround;
 
 constexpr int   kTickRate = 60;                    // simulation steps per second
 constexpr float kTickDt = 1.0f / (float)kTickRate; // s
-constexpr float kPlayerEyeHeight = 1.7f;           // m, human; per race RaceDef::eyeHeight
+constexpr float kPlayerEyeHeight = 1.7f;           // m, neutral figure; per race RaceDef::eyeHeight
 constexpr float kPlayerMaxPitch = 1.55f;           // just below 90°
 constexpr int   kCharacterMemory = 4;              // PlayerState::memory: variables of a character graph
 

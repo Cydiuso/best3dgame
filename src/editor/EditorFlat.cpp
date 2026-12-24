@@ -602,7 +602,7 @@ void Editor::drawFlatScene() {
         case AssetKind::Spawn: // (only the editor shows it: a pale figure looking where the start looks)
         { // (standing: its first cell)
             FlatMotion stand;
-            view.figure(p.position, 0, facing, stand, t, 0xFFFFFF90);
+            view.figure(p.position, "look:figure", facing, stand, t, 0xFFFFFF90);
             break;
         }
         case AssetKind::Volume:

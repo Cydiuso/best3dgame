@@ -12,6 +12,7 @@
 #include "platform/Input.h"
 #include "platform/Keys.h"
 #include "rules/Faction.h"
+#include "rules/SideScroller.h" // figures of the project
 #include "world/Forest.h" // kChopInterval
 #include "net/Protocol.h" // kPlayerColors
 #include "world/World.h"
@@ -23,7 +24,7 @@ constexpr float kKeyTurnSpeed = 1.6f;    // rad/s with A/D
 constexpr float kDragTurn = 0.006f;      // rad per pixel of mouse travel
 constexpr float kMinPitch = -1.2f, kMaxPitch = 0.35f;
 
-// Comparing in lowercase is enough: the keys are ASCII ("mossling"; the names of plants count as they are written)
+// Comparing in lowercase is enough: the keys are ASCII (the names of templates count as they are written)
 bool sameKey(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
                return std::tolower((unsigned char)x) == std::tolower((unsigned char)y);
@@ -97,15 +98,22 @@ void ModelViewer::open(const World& world) {
     std::sort(species_.begin(), species_.end());
     speciesIndex_ = std::clamp(speciesIndex_, 0, std::max(0, (int)species_.size() - 1));
     rankTrees();
+    figures_.resize(1);
+    for (int i = 0; i < raceCount(); ++i) figures_.push_back({raceDef((Race)i).name, raceDef((Race)i).shape});
+    if (const FigureCatalog* catalog = figureCatalog())
+        for (const FigureDef& def : catalog->figures)
+            if (def.look == kFigurePerson || def.look == kFigureKart) figures_.push_back({def.name, def.shape});
+    figureIndex_ = std::clamp(figureIndex_, 0, (int)figures_.size() - 1);
     if (equipment == EquipmentIds{}) equipment = starterInventory().equipment();
 }
 
 bool ModelViewer::select(std::string_view key) {
-    if (auto r = raceFromKey(key)) {
-        subject = Subject::Figure;
-        race = *r;
-        return true;
-    }
+    for (size_t i = 0; i < figures_.size(); ++i)
+        if (sameKey(key, figures_[i].name.empty() ? "figure" : figures_[i].name)) {
+            subject = Subject::Figure;
+            figureIndex_ = (int)i;
+            return true;
+        }
     if (sameKey(key, "sprout")) {
         subject = Subject::Sprout;
         return true;
@@ -145,6 +153,11 @@ bool ModelViewer::setAnimation(std::string_view key) {
             return true;
         }
     return false;
+}
+
+void ModelViewer::nextFigure(int step) {
+    const int count = (int)figures_.size();
+    figureIndex_ = ((figureIndex_ + step) % count + count) % count;
 }
 
 void ModelViewer::nextSpecies() {
@@ -244,9 +257,9 @@ ModelViewer::Orbit ModelViewer::orbit() const {
         return {stage_ + Vec3{0, 0.8f + 0.58f * face, 0}, 2.2f};
     }
     case Subject::Figure: {
-        // Center of the figure, distance by its size (eye height)
-        const float eye = raceDef(race).eyeHeight;
-        return {stage_ + Vec3{0, eye * 0.55f, 0}, 1.4f + eye * 0.9f};
+        // Center of the figure, distance by its size (eye height); when zooming in, the look-at point moves to the face
+        const float eye = figure().shape.eyeHeight, face = 1.0f - smoothstep(0.3f, 0.7f, distanceScale);
+        return {stage_ + Vec3{0, eye * (0.55f + 0.42f * face), 0}, 1.4f + eye * 0.9f};
     }
     }
     return {stage_ + Vec3{0, 1, 0}, 4};
@@ -342,7 +355,7 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
             .shirtColor = kPlayerColors[look % kPlayerColorCount],
             .look = look,
             .equipment = equipment,
-            .race = race,
+            .shape = &figure().shape,
         });
         break;
     }

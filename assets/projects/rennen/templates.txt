@@ -1,23 +1,81 @@
 # best3dgame templates of the example "Rennen" (no opponents of the computer yet)
 # The vehicles a player chooses from at the start (character "Auto": figure choice; C changes it): templates of the
-# base type "figure" with the look of a vehicle - factors on the car of the character. A kart is smaller (width,
-# length: its body for collisions fits its model), lighter, a little slower on the straight but quicker off the line
-# and around bends. The screen rune draws the choice (package "Standard": "FigureChoice")
+# base type "figure": the car, and karts with a figure at the wheel, which is put together from the building blocks of the
+# engine (what is not named is as on the neutral figure). A kart is smaller than the car (its body for collisions fits its
+# model). The screen rune draws the choice (package "Standard": "FigureChoice")
 template "Auto" figure
 property "look" car
 property "description" "Geschlossen und schwer"
 template "Kart: Mensch" figure
-property "look" kart-human
+property "look" kart
 property "description" "Offen und klein"
+property "hair" thin
+property "clothes" underwear
 template "Kart: Elfe" figure
-property "look" kart-elf
+property "look" kart
 property "description" "Offen und klein"
+property "height" 1.04
+property "width" 0.92
+property "depth" 0.92
+property "hunch" -0.02
+property "eye_height" 1.76
+property "head_height" 1.02
+property "head_width" 0.96
+property "head_depth" 0.98
+property "ears" long
+property "brows" fine
+property "hair" long
+property "clothes" underwear
+property "skin_colors" "#F4DEC8 #EBCFB2 #DDBB98 #C9A27F"
+property "hair_colors" "#E6DCC0 #D4AE58 #BCC0C6 #8A4426 #262838"
+property "eye_colors" "#3E8A5C #6A5A9E #5A8EC4"
 template "Kart: Ork" figure
-property "look" kart-orc
+property "look" kart
 property "description" "Offen und klein"
+property "height" 1.02
+property "width" 1.14
+property "depth" 1.12
+property "hunch" 0.09
+property "eye_height" 1.7
+property "head_height" 0.98
+property "head_width" 1.1
+property "head_depth" 1.04
+property "ears" pointed
+property "brows" heavy
+property "nose" wide
+property "teeth" tusks
+property "hair" crest
+property "clothes" underwear
+property "skin_colors" "#6F8A48 #5E7A3F #7E8E52 #4F6838 #8A9858"
+property "hair_colors" "#161616 #2A1E16 #4A4640"
+property "eye_colors" "#C08A28 #9A3A22 #B2A040"
+property "lip_color" #4E5232
 template "Kart: Moosling" figure
-property "look" kart-mossling
+property "look" kart
 property "description" "Offen und klein"
+property "height" 0.7
+property "width" 0.8
+property "depth" 0.8
+property "legs" 0.62
+property "arms" 0.78
+property "hunch" 0.04
+property "eye_height" 1.04
+property "head_height" 1.5
+property "head_width" 1.55
+property "head_depth" 1.45
+property "eye_size" 1.35
+property "ears" flat
+property "brows" ridge
+property "nose" knob
+property "mouth" pout
+property "hair" hood
+property "horns" twigs
+property "clothes" underwear
+property "skin_colors" "#A27C54 #96704A #AC8860 #8C6A4A #B08A5E"
+property "hair_colors" "#4A6230 #3E5A2C #58682F #40552E"
+property "eye_colors" "#C88A2A #B8A23A #9A6A24"
+property "lip_color" #4A3426
+property "horn_color" #4A3826
 template "Kart: Sprössling" figure
 property "look" kart-sprout
 property "description" "Offen und klein"

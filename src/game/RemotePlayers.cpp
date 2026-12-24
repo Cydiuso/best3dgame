@@ -204,7 +204,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .color = kPlayerColors[(info ? info->color : id) % kPlayerColorCount],
             .feet = r.current.feet,
             .faction = info ? info->faction : Faction::First,
-            .race = info ? info->race : Race::Human,
+            .race = info ? info->race : Race::First,
             .health = r.health,
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}, vitalsOf(r.current.character)),
             .lying = r.current.lying,
@@ -239,7 +239,8 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
         Vec3 flame, muzzle{kNoMuzzle, 0, 0};
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
         const size_t first = mesh.vertices.size();
-        const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
+        const uint8_t figure = figureOf(r.current.figure);
+        const FigureShape& shape = figureShape(r.current.figure, r.current.pick, s.race);
         if (toon && figure == kFigureSprout) { // the sprout (like the own figure)
             appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
             continue;
@@ -249,6 +250,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             driver.shirtColor = s.color;
             driver.look = info ? info->color : s.id;
             driver.animation = r.animation;
+            driver.shape = &shape;
             appendVehicleModel(mesh, toon, figure, r.current.feet, r.current.yaw, s.color, r.car, driver);
             if (r.flash > 0) modelkit::flashVertices(mesh, first);
             continue;
@@ -261,7 +263,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .shirtColor = s.color,
             .look = info ? info->color : s.id,
             .equipment = info ? info->equipment : EquipmentIds{},
-            .race = (Race)figure, // the figure of the character (otherwise that of the race)
+            .shape = &shape, // of the figure of the character (otherwise of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
             .rig = rigs ? rigs->forPlayer(r.current) : -1,
         }, torch ? &flame : nullptr, held, muzzles ? &muzzle : nullptr);

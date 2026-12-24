@@ -120,7 +120,7 @@ private:
         uint32_t    nonce = 0;
         std::string name;
         uint8_t     color = 0;
-        Race        race = Race::Human; // from the save state, otherwise as requested (ConnectMsg)
+        Race        race = Race::First; // from the save state, otherwise as requested (ConnectMsg)
         Faction     faction = Faction::First; // its side (the save state, a wish or the smallest side)
         int         team = 0; // who it fights, set by the rules (node "Set team of the player"): 0 = its faction, -1 = alone
         PlayerState state;

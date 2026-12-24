@@ -330,12 +330,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
     int version = 1;
     if (v.contains("version")) ok &= parseNumber(v["version"], version);
     r.name = v["name"];
-    // Save states from before the races have no entry: those were humans
-    if (v.contains("race")) {
-        const std::optional<Race> race = raceFromKey(v["race"]);
-        ok &= race.has_value();
-        r.race = race.value_or(Race::Human);
-    }
+    if (v.contains("race")) r.race = offeredRace(v["race"]); // (by its name: a race the project lost becomes its first)
     if (v.contains("faction")) {
         r.faction = factionFromKey(v["faction"]);
         ok &= r.faction.has_value();
@@ -455,7 +450,7 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
 
     // Numbers in the shortest exact format ({}), so exactly the same value comes out when loading
     std::string content = std::format("# best3dgame save state\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
-                                      r.name, raceDef(r.race).key);
+                                      r.name, raceDef(r.race).name);
     if (r.faction && !factionDef(*r.faction).name.empty()) content += std::format("faction={}\n", factionDef(*r.faction).name);
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);

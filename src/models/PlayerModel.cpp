@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <span>
+#include <optional>
 #include <vector>
 
 // Structure of a figure
@@ -19,7 +19,7 @@
 // like real sleeve or shaft openings.
 //
 // Coordinates in the body system: x = right, y = up, z = back (the figure looks along -z), meters.
-// The eyes are at ~1.70 m (human), matching the camera height RaceDef::eyeHeight.
+// The eyes of the neutral figure are at 1.70 m; what a figure looks like says its FigureShape (rules/Race.h).
 
 namespace {
 
@@ -44,60 +44,8 @@ Material materialOf(const ItemDef& item) {
     }
 }
 
-// Skin, hair and eye colors (sRGB) per race, chosen via PlayerPose::look
-constexpr uint32_t kHumanSkin[] = {0xF2CBA8, 0xE3B08A, 0xC98F66, 0x9E6B47, 0x6F4A32};
-constexpr uint32_t kHumanHair[] = {0x2B1E16, 0x5A3A22, 0x8A5A2B, 0xC9A060, 0x161616, 0x7A3A1E};
-constexpr uint32_t kHumanIris[] = {0x4A3020, 0x3A6EA5, 0x4F7A4A};
-// Elves: light, slightly cool skin; platinum, gold, silver, copper, blue-black; green, violet, blue eyes
-constexpr uint32_t kElfSkin[] = {0xF4DEC8, 0xEBCFB2, 0xDDBB98, 0xC9A27F};
-constexpr uint32_t kElfHair[] = {0xE6DCC0, 0xD4AE58, 0xBCC0C6, 0x8A4426, 0x262838};
-constexpr uint32_t kElfIris[] = {0x3E8A5C, 0x6A5A9E, 0x5A8EC4};
-// Orcs: muted olive to moss green (no poison green), dark hair, amber to reddish-brown eyes
-constexpr uint32_t kOrcSkin[] = {0x6F8A48, 0x5E7A3F, 0x7E8E52, 0x4F6838, 0x8A9858};
-constexpr uint32_t kOrcHair[] = {0x161616, 0x2A1E16, 0x4A4640};
-constexpr uint32_t kOrcIris[] = {0xC08A28, 0x9A3A22, 0xB2A040};
-constexpr uint32_t kTusk = 0xE6DCC2;
-constexpr uint32_t kOrcLips = 0x4E5232; // darker than the skin, pink looks alien on green
-// Mooslings: skin like bark (warm, muted browns and grayish browns), the "hair" is the hood of moss (deep forest to
-// olive green, no light leaf green), eyes amber to golden green
-constexpr uint32_t kMooslingSkin[] = {0xA27C54, 0x96704A, 0xAC8860, 0x8C6A4A, 0xB08A5E};
-constexpr uint32_t kMooslingMoss[] = {0x4A6230, 0x3E5A2C, 0x58682F, 0x40552E};
-constexpr uint32_t kMooslingIris[] = {0xC88A2A, 0xB8A23A, 0x9A6A24};
-constexpr uint32_t kMooslingTwig = 0x4A3826; // twigs on the hood: darker than the skin
-constexpr uint32_t kMooslingLips = 0x4A3426;
-
-// Look of a race: color palettes and build
-struct RaceLook {
-    std::span<const uint32_t> skin, hair, iris;
-    Vec3  bodyScale; // whole figure: x = width, y = height, z = depth (eye height of the camera: RaceDef::eyeHeight)
-    Vec3  headScale; // only the head (orcs: wide jaw)
-    float hunch;     // upper body additionally tilted forwards (radians), the head still looks straight ahead
-    float legLength = 1; // factor on the length of thigh and shin (short, stocky legs), feet stay
-    float armLength = 1; // the same for upper and lower arm, hands stay
-    float eyeSize = 1;   // eyes larger (small peoples: friendlier, readable look even from afar)
-};
-
-const RaceLook& lookOf(Race race) {
-    static const RaceLook kHuman{kHumanSkin, kHumanHair, kHumanIris, {1, 1, 1}, {1, 1, 1}, 0.0f};
-    static const RaceLook kElf{kElfSkin, kElfHair, kElfIris, {0.92f, 1.04f, 0.92f}, {0.96f, 1.02f, 0.98f}, -0.02f};
-    static const RaceLook kOrc{kOrcSkin, kOrcHair, kOrcIris, {1.14f, 1.02f, 1.12f}, {1.1f, 0.98f, 1.04f}, 0.09f};
-    // Mooslings: small and stocky, short legs and arms, large round head with large eyes.
-    // Eyes at ~1.04 m (RaceDef::eyeHeight): pelvis (0.11 + 0.82 * 0.62) + 0.635 to the neck, times 0.7, plus eyes 0.135
-    // * 0.7 * 1.5
-    static const RaceLook kMoosling{kMooslingSkin, kMooslingMoss, kMooslingIris, {0.8f, 0.7f, 0.8f},
-                                    {1.55f, 1.5f, 1.45f}, 0.04f, 0.62f, 0.78f, 1.35f};
-    switch (race) {
-    case Race::Elf: return kElf;
-    case Race::Orc: return kOrc;
-    case Race::Moosling: return kMoosling;
-    default: return kHuman;
-    }
-}
-
-uint32_t pick(std::span<const uint32_t> palette, uint32_t index) { return palette[index % palette.size()]; }
-uint32_t skinToneOf(const PlayerPose& pose) { return pick(lookOf(pose.race).skin, pose.look); }
-constexpr uint32_t kUnderwear = 0x3A4152;
-constexpr uint32_t kLips = 0xA85A55;
+const FigureShape& shapeOf(const PlayerPose& pose) { return pose.shape ? *pose.shape : neutralFigure(); }
+constexpr uint32_t kTeeth = 0xE6DCC2;
 constexpr uint32_t kEyeWhite = 0xEEEAE4;
 constexpr uint32_t kBuckle = 0xC9A13A;
 
@@ -332,8 +280,8 @@ constexpr Ring kNose[] = {
     {0.150f, 0.010f, 0.010f, 0, -0.098f}, {0.120f, 0.013f, 0.014f, 0, -0.106f}, {0.098f, 0.018f, 0.016f, 0, -0.112f},
     {0.088f, 0.016f, 0.012f, 0, -0.108f}, {0.084f, 0.0f, 0.0f, 0, -0.104f},
 };
-// Orcs: wider, flatter nose
-constexpr Ring kOrcNose[] = {
+// Wider and flatter
+constexpr Ring kWideNose[] = {
     {0.150f, 0.012f, 0.010f, 0, -0.097f}, {0.122f, 0.018f, 0.013f, 0, -0.103f}, {0.100f, 0.027f, 0.016f, 0, -0.108f},
     {0.088f, 0.024f, 0.012f, 0, -0.104f}, {0.083f, 0.0f, 0.0f, 0, -0.100f},
 };
@@ -374,81 +322,149 @@ Vec3 torsoSurfaceFront(float y, float x, float lift) {
 }
 
 // ---------------------------------------------------------------------------
-// Face and hair per race (in the head system: origin below the chin, eyes at 0.135 m)
+// Building blocks of the head (in its system: origin below the chin, eyes at 0.135 m)
 // ---------------------------------------------------------------------------
 // Eyebrow and ear of one half of the face (sign: -1 left, +1 right)
-void addFaceSides(MeshData& mesh, const Xform& head, Race race, float sign, const Vec3& skin, const Vec3& hair) {
+void addFaceSides(MeshData& mesh, const Xform& head, const FigureShape& look, float sign, const Vec3& skin, const Vec3& hair) {
     const float x = 0.036f * sign;
-    switch (race) {
-    case Race::Elf: {
-        // Fine brows, rising towards the outside
+    switch (look.brows) {
+    case FigureBrows::None: break;
+    case FigureBrows::Straight:
+        addBox(mesh, head, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair);
+        break;
+    case FigureBrows::Fine: { // rising towards the outside
         const Xform brow = head.child({x, 0.16f, -0.099f}, rotZ(0.2f * sign));
         addBox(mesh, brow, {-0.021f, -0.0025f, -0.004f}, {0.021f, 0.0025f, 0.004f}, hair);
-        // Long, flat pointed ears: slanting outwards, up and back
-        const Xform ear = head.child({0.088f * sign, 0.118f, 0.014f}, rotZ(-0.6f * sign) * rotX(0.5f));
-        constexpr Ring kElfEar[] = {{-0.022f, 0.0f, 0.0f},    {-0.012f, 0.008f, 0.02f}, {0.02f, 0.009f, 0.024f},
-                                    {0.06f, 0.006f, 0.014f},  {0.088f, 0.003f, 0.005f}, {0.096f, 0.0f, 0.0f}};
-        addLoft(mesh, ear, kElfEar, skin, 8);
         break;
     }
-    case Race::Orc: {
-        // Heavy brow ridge, lower on the inside (grim look), short, dense brows on it
+    case FigureBrows::Heavy: { // a brow ridge, lower on the inside (grim look), short, dense brows on it
         const Xform brow = head.child({x, 0.155f, -0.097f}, rotZ(0.3f * sign));
         addEllipsoid(mesh, brow, {0, 0, 0}, {0.03f, 0.011f, 0.014f}, skin, 10, 5);
         addBox(mesh, brow, {-0.024f, 0.006f, -0.012f}, {0.024f, 0.012f, -0.002f}, hair);
-        // Small pointed ears, sticking out far
-        const Xform ear = head.child({0.09f * sign, 0.12f, 0.01f}, rotZ(-1.0f * sign) * rotX(0.35f));
-        constexpr Ring kOrcEar[] = {{-0.018f, 0.0f, 0.0f}, {-0.008f, 0.01f, 0.022f}, {0.02f, 0.009f, 0.02f},
-                                    {0.045f, 0.004f, 0.007f}, {0.052f, 0.0f, 0.0f}};
-        addLoft(mesh, ear, kOrcEar, skin, 8);
         break;
     }
-    case Race::Moosling: {
-        // Short, strong brow ridge of bark, a bit higher on the outside (alert, open look; no hair)
+    case FigureBrows::Ridge: { // short and strong, a bit higher on the outside (alert, open look), no hair
         const Xform brow = head.child({x, 0.158f, -0.095f}, rotZ(0.1f * sign));
-        addEllipsoid(mesh, brow, {0, 0, 0}, {0.022f, 0.007f, 0.011f}, paint(kMooslingTwig, kSkin), 8, 4);
-        // Round ears, sticking out sideways from the hood, like small bracket fungi
-        const Xform ear = head.child({0.094f * sign, 0.12f, 0.012f}, rotZ(-1.25f * sign));
+        addEllipsoid(mesh, brow, {0, 0, 0}, {0.022f, 0.007f, 0.011f}, paint(look.hornColor, kSkin), 8, 4);
+        break;
+    }
+    }
+    const Mat3 size = scaled({look.earSize, look.earSize, look.earSize}); // (about the place where the ear grows)
+    switch (look.ears) {
+    case FigureEars::None: break;
+    case FigureEars::Round:
+        addEllipsoid(mesh, head.child({0.091f * sign, 0.125f, 0.008f}, size), {0, 0, 0}, {0.012f, 0.028f, 0.02f}, skin, 8, 4);
+        break;
+    case FigureEars::Long: { // long and flat with a tip: slanting outwards, up and back
+        const Xform ear = head.child({0.088f * sign, 0.118f, 0.014f}, rotZ(-0.6f * sign) * rotX(0.5f) * size);
+        constexpr Ring kLongEar[] = {{-0.022f, 0.0f, 0.0f},    {-0.012f, 0.008f, 0.02f}, {0.02f, 0.009f, 0.024f},
+                                     {0.06f, 0.006f, 0.014f},  {0.088f, 0.003f, 0.005f}, {0.096f, 0.0f, 0.0f}};
+        addLoft(mesh, ear, kLongEar, skin, 8);
+        break;
+    }
+    case FigureEars::Pointed: { // small with a tip, sticking out far
+        const Xform ear = head.child({0.09f * sign, 0.12f, 0.01f}, rotZ(-1.0f * sign) * rotX(0.35f) * size);
+        constexpr Ring kPointedEar[] = {{-0.018f, 0.0f, 0.0f}, {-0.008f, 0.01f, 0.022f}, {0.02f, 0.009f, 0.02f},
+                                        {0.045f, 0.004f, 0.007f}, {0.052f, 0.0f, 0.0f}};
+        addLoft(mesh, ear, kPointedEar, skin, 8);
+        break;
+    }
+    case FigureEars::Flat: { // round, sticking out sideways like small bracket fungi (from under a hood too)
+        const Xform ear = head.child({0.094f * sign, 0.12f, 0.012f}, rotZ(-1.25f * sign) * size);
         addEllipsoid(mesh, ear, {0, 0.012f, 0}, {0.026f, 0.016f, 0.02f}, skin, 10, 5);
         break;
     }
-    default: // human
-        addBox(mesh, head, {x - 0.022f, 0.156f, -0.104f}, {x + 0.022f, 0.164f, -0.094f}, hair);
-        addEllipsoid(mesh, head, {0.091f * sign, 0.125f, 0.008f}, {0.012f, 0.028f, 0.02f}, skin, 8, 4);
     }
 }
 
-// Hair per race; under headwear only what would peek out from below
-void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headItem, const Vec3& hair) {
-    if (race == Race::Moosling) {
-        if (headItem) return; // cap, hat and helmet sit directly on the head
-        // Hood of moss: encloses forehead, crown, sides down to below the ears and the back of the head, the face stays
-        // free (tilted strongly backwards: at the front it ends above the brows, at the back it reaches the neck); at
-        // the back it falls down as a soft tip
-        const Xform hood = head.child({0, 0.16f, 0.03f}, rotX(0.75f));
-        addEllipsoid(mesh, hood, {0, 0, 0}, {0.118f, 0.168f, 0.148f}, hair, 20, 9, -0.55f);
-        constexpr Ring kHoodTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.085f},     {0.15f, 0.06f, 0.035f, 0, 0.098f},
-                                      {0.07f, 0.055f, 0.03f, 0, 0.112f},   {-0.01f, 0.038f, 0.022f, 0, 0.122f},
-                                      {-0.05f, 0.0f, 0.0f, 0, 0.126f}};
-        addLoft(mesh, head, kHoodTail, hair, 12);
-        // Two branching twigs, slanting backwards and outwards (antlers of wood instead of leaves)
-        const Vec3 twig = paint(kMooslingTwig, kLeather);
-        constexpr Ring kBranch[] = {{-0.01f, 0.0f, 0.0f}, {0.0f, 0.011f, 0.011f}, {0.06f, 0.008f, 0.008f},
-                                    {0.11f, 0.005f, 0.005f}, {0.125f, 0.0f, 0.0f}};
-        constexpr Ring kSprig[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.005f, 0.005f}, {0.045f, 0.0035f, 0.0035f},
-                                   {0.055f, 0.0f, 0.0f}};
+// What sits on the head: of an item, or of the figure itself (FigureHeadgear)
+struct Headwear {
+    int      style; // ItemStyle: kCap, kHat, otherwise a helmet
+    uint32_t color, accent;
+    Material material;
+    bool     own = false; // of the figure itself: a helmet that fits closely, not the heavy one of an item
+};
+
+void addHeadwear(MeshData& mesh, const Xform& head, const Headwear& wear) {
+    const Vec3 c = paint(wear.color, wear.material);
+    const Vec3 accent = paint(wear.accent, wear.material == kMetal ? kMetal : kCloth);
+    if (wear.style == ItemStyle::kCap) {
+        const Xform capFrame = head.child({0, 0.16f, 0.008f}, rotX(0.25f));
+        addEllipsoid(mesh, capFrame, {0, 0, 0}, {0.106f, 0.142f, 0.122f}, c, 18, 7, 0.05f);
+        const Xform visor = head.child({0, 0.2f, -0.12f}, rotX(-0.25f));
+        addEllipsoid(mesh, visor, {0, 0, -0.03f}, {0.085f, 0.01f, 0.06f}, paint(wear.accent, kLeather), 14, 4);
+    } else if (wear.style == ItemStyle::kHat) {
+        addEllipsoid(mesh, head, {0, 0.215f, 0.01f}, {0.27f, 0.012f, 0.28f}, c, 24, 4); // brim
+        const Ring crown[] = {{0.21f, 0.108f, 0.118f, 0, 0.01f}, {0.30f, 0.102f, 0.11f, 0, 0.014f},
+                              {0.335f, 0.088f, 0.095f, 0, 0.016f}, {0.345f, 0.0f, 0.0f, 0, 0.016f}};
+        addLoft(mesh, head, crown, c, 18);
+        const Ring band[] = {{0.222f, 0.111f, 0.121f, 0, 0.01f}, {0.252f, 0.109f, 0.118f, 0, 0.011f}};
+        addLoft(mesh, head, band, paint(wear.accent, kCloth), 18);
+    } else if (wear.own) { // helmet close to the head: cheek guards along the jaw, a narrow nose guard, a band
+        const Xform shellFrame = head.child({0, 0.152f, 0.008f}, rotX(0.42f));
+        addEllipsoid(mesh, shellFrame, {0, 0, 0}, {0.112f, 0.156f, 0.132f}, c, 20, 9, -0.2f);
+        for (int side = -1; side <= 1; side += 2)
+            addEllipsoid(mesh, head.child({0.084f * (float)side, 0.1f, -0.022f}, rotX(0.2f) * rotZ(0.14f * (float)side)), {0, 0, 0},
+                         {0.014f, 0.062f, 0.036f}, c, 10, 6);
+        const Ring band[] = {{-0.036f, 0.1125f, 0.1325f}, {-0.004f, 0.1155f, 0.1355f}};
+        addLoft(mesh, shellFrame, band, accent, 20);
+        addBox(mesh, head, {-0.008f, 0.108f, -0.134f}, {0.008f, 0.19f, -0.118f}, accent);
+        addEllipsoid(mesh, shellFrame, {0, 0.156f, 0}, {0.016f, 0.022f, 0.016f}, accent, 8, 5);
+    } else { // helmet with face opening, cheek and nose guard, crest
+        const Xform shellFrame = head.child({0, 0.15f, 0.008f}, rotX(0.5f));
+        addEllipsoid(mesh, shellFrame, {0, 0, 0}, {0.108f, 0.155f, 0.126f}, c, 20, 9, -0.35f);
         for (int side = -1; side <= 1; side += 2) {
-            const float sign = (float)side;
-            const Xform branch = head.child({0.05f * sign, 0.255f, 0.02f}, rotZ(-0.45f * sign) * rotX(0.35f));
-            addLoft(mesh, branch, kBranch, twig, 6);
-            addLoft(mesh, branch.child({0, 0.055f, 0}, rotZ(0.7f * sign) * rotX(-0.3f)), kSprig, twig, 6);
-            addLoft(mesh, branch.child({0, 0.085f, 0}, rotZ(-0.6f * sign) * rotX(0.4f)), kSprig, twig, 6);
+            const Xform cheek = head.child({0.094f * (float)side, 0.1f, -0.03f}, rotY(0.25f * (float)side));
+            addBox(mesh, cheek, {-0.008f, -0.05f, -0.045f}, {0.008f, 0.06f, 0.04f}, c);
         }
-        return;
+        addBox(mesh, head, {-0.012f, 0.1f, -0.13f}, {0.012f, 0.205f, -0.112f}, accent);
+        addEllipsoid(mesh, shellFrame, {0, 0.15f, 0}, {0.016f, 0.035f, 0.115f}, accent, 10, 5);
     }
-    if (race == Race::Orc) {
-        if (headItem) return; // crest and braid would poke through cap, hat and helmet
-        // Mohawk crest from the forehead to the neck, sides bald
+}
+
+// Hair and horns; under headwear only what would peek out from below
+void addHair(MeshData& mesh, const Xform& head, const FigureShape& look, const Headwear* wear, const Vec3& hair) {
+    const bool helmet = wear && wear->style != ItemStyle::kCap && wear->style != ItemStyle::kHat;
+    switch (look.hair) {
+    case FigureHair::None: break;
+    case FigureHair::Short:
+    case FigureHair::Thin:
+    case FigureHair::Ponytail:
+    case FigureHair::Long: {
+        // Cap over the back of the head, at the front up to the hairline (tilted); long hair has a lower hairline.
+        // The cap of thin hair is as large as the head: the skin shows through at the crown and the forehead. Under
+        // a cap or hat all short hair is that flat, otherwise it would poke through
+        const bool longHair = look.hair == FigureHair::Long, thin = look.hair == FigureHair::Thin || wear;
+        if (!helmet) {
+            const Xform cap = longHair ? head.child({0, 0.15f, 0.01f}, rotX(0.22f))
+                              : thin   ? head.child({0, 0.15f, 0.01f}, rotX(0.45f))
+                                       : head.child({0, 0.152f, 0.008f}, rotX(0.42f));
+            const Vec3 radii = longHair ? Vec3{0.104f, 0.146f, 0.122f}
+                               : thin   ? Vec3{0.099f, 0.142f, 0.118f}
+                                        : Vec3{0.107f, 0.149f, 0.127f};
+            addEllipsoid(mesh, cap, {0, 0, 0}, radii, hair, 18, 8, -0.08f);
+        }
+        if (longHair) {
+            // Over the back, also peeks out from under helmet and hat
+            constexpr Ring kLongHair[] = {{0.21f, 0.0f, 0.0f, 0, 0.06f},       {0.2f, 0.07f, 0.04f, 0, 0.065f},
+                                          {0.1f, 0.096f, 0.058f, 0, 0.072f},   {0.0f, 0.09f, 0.052f, 0, 0.082f},
+                                          {-0.1f, 0.078f, 0.038f, 0, 0.092f},  {-0.17f, 0.058f, 0.022f, 0, 0.096f},
+                                          {-0.19f, 0.0f, 0.0f, 0, 0.096f}};
+            addLoft(mesh, head, kLongHair, hair, 14);
+        } else if (look.hair == FigureHair::Ponytail && !helmet) {
+            // Tied together at the back of the head (a ring in the color of the shoes would be lost at this size), it
+            // swings out and falls between the shoulders
+            constexpr Ring kTie[] = {{0.205f, 0.0f, 0.0f, 0, 0.115f}, {0.2f, 0.024f, 0.02f, 0, 0.122f},
+                                     {0.175f, 0.03f, 0.027f, 0, 0.143f}, {0.12f, 0.034f, 0.03f, 0, 0.156f},
+                                     {0.03f, 0.031f, 0.026f, 0, 0.154f}, {-0.05f, 0.02f, 0.017f, 0, 0.144f},
+                                     {-0.095f, 0.0f, 0.0f, 0, 0.138f}};
+            addLoft(mesh, head, kTie, hair, 10);
+        }
+        break;
+    }
+    case FigureHair::Crest: {
+        if (wear) break; // crest and braid would poke through cap, hat and helmet
+        // From the forehead to the neck, sides bald
         const Xform crest = head.child({0, 0.15f, 0.012f}, rotX(0.15f));
         addEllipsoid(mesh, crest, {0, 0.112f, 0}, {0.02f, 0.05f, 0.118f}, hair, 10, 6);
         // short braid at the back of the head
@@ -456,23 +472,65 @@ void addHair(MeshData& mesh, const Xform& head, Race race, const ItemDef* headIt
                                   {0.1f, 0.018f, 0.016f, 0, 0.12f},       {0.03f, 0.012f, 0.01f, 0, 0.124f},
                                   {0.0f, 0.0f, 0.0f, 0, 0.122f}};
         addLoft(mesh, head, kTail, hair, 8);
-        return;
+        break;
     }
-    if (!headItem || headItem->style != ItemStyle::kHelmet) {
-        // Cap over the back of the head, at the front up to the hairline (tilted); elves with a lower hairline (tilted
-        // forwards, the cap must be somewhat larger, otherwise skin shows through at the forehead)
-        const bool elf = race == Race::Elf;
-        const Xform cap = head.child({0, 0.15f, 0.01f}, rotX(elf ? 0.22f : 0.45f));
-        const Vec3 radii = elf ? Vec3{0.104f, 0.146f, 0.122f} : Vec3{0.099f, 0.142f, 0.118f};
-        addEllipsoid(mesh, cap, {0, 0, 0}, radii, hair, 18, 8, -0.08f);
+    case FigureHair::Hood: {
+        if (wear) break; // cap, hat and helmet sit directly on the head
+        // Encloses forehead, crown, sides down to below the ears and the back of the head, the face stays free (tilted
+        // strongly backwards: at the front it ends above the brows, at the back it reaches the neck); at the back it
+        // falls down as a soft tip
+        const Xform hood = head.child({0, 0.16f, 0.03f}, rotX(0.75f));
+        addEllipsoid(mesh, hood, {0, 0, 0}, {0.118f, 0.168f, 0.148f}, hair, 20, 9, -0.55f);
+        constexpr Ring kHoodTail[] = {{0.17f, 0.0f, 0.0f, 0, 0.085f},     {0.15f, 0.06f, 0.035f, 0, 0.098f},
+                                      {0.07f, 0.055f, 0.03f, 0, 0.112f},   {-0.01f, 0.038f, 0.022f, 0, 0.122f},
+                                      {-0.05f, 0.0f, 0.0f, 0, 0.126f}};
+        addLoft(mesh, head, kHoodTail, hair, 12);
+        break;
     }
-    if (race == Race::Elf) {
-        // Long hair over the back, also peeks out from under helmet and hat
-        constexpr Ring kLongHair[] = {{0.21f, 0.0f, 0.0f, 0, 0.06f},       {0.2f, 0.07f, 0.04f, 0, 0.065f},
-                                      {0.1f, 0.096f, 0.058f, 0, 0.072f},   {0.0f, 0.09f, 0.052f, 0, 0.082f},
-                                      {-0.1f, 0.078f, 0.038f, 0, 0.092f},  {-0.17f, 0.058f, 0.022f, 0, 0.096f},
-                                      {-0.19f, 0.0f, 0.0f, 0, 0.096f}};
-        addLoft(mesh, head, kLongHair, hair, 14);
+    }
+    if (wear || look.horns == FigureHorns::None) return;
+    const Vec3 horn = paint(look.hornColor, kLeather);
+    for (int side = -1; side <= 1; side += 2) {
+        const float sign = (float)side;
+        if (look.horns == FigureHorns::Twigs) { // two branching twigs, slanting backwards and outwards
+            constexpr Ring kBranch[] = {{-0.01f, 0.0f, 0.0f}, {0.0f, 0.011f, 0.011f}, {0.06f, 0.008f, 0.008f},
+                                        {0.11f, 0.005f, 0.005f}, {0.125f, 0.0f, 0.0f}};
+            constexpr Ring kSprig[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.005f, 0.005f}, {0.045f, 0.0035f, 0.0035f},
+                                       {0.055f, 0.0f, 0.0f}};
+            const Xform branch = head.child({0.05f * sign, 0.255f, 0.02f}, rotZ(-0.45f * sign) * rotX(0.35f));
+            addLoft(mesh, branch, kBranch, horn, 6);
+            addLoft(mesh, branch.child({0, 0.055f, 0}, rotZ(0.7f * sign) * rotX(-0.3f)), kSprig, horn, 6);
+            addLoft(mesh, branch.child({0, 0.085f, 0}, rotZ(-0.6f * sign) * rotX(0.4f)), kSprig, horn, 6);
+        } else { // from the temples outwards, then curved up and forwards to a point
+            constexpr Ring kHorn[] = {{-0.02f, 0.0f, 0.0f},                {-0.01f, 0.02f, 0.02f},
+                                      {0.025f, 0.018f, 0.018f, 0, 0.0f},    {0.06f, 0.0145f, 0.0145f, 0, -0.012f},
+                                      {0.095f, 0.0095f, 0.0095f, 0, -0.034f}, {0.12f, 0.004f, 0.004f, 0, -0.056f},
+                                      {0.128f, 0.0f, 0.0f, 0, -0.064f}};
+            addLoft(mesh, head.child({0.066f * sign, 0.215f, -0.012f}, rotZ(-0.75f * sign)), kHorn, horn, 8);
+        }
+    }
+}
+
+// Beard around the jaw, open at the lips (the mouth lies in front of it)
+void addBeard(MeshData& mesh, const Xform& head, const FigureShape& look, const Vec3& hair) {
+    if (look.beard == FigureBeard::None) return;
+    // Over chin and jaw up to the ears: the cross-sections of the head (kHead), a little larger and leaning forwards
+    constexpr Ring kJaw[] = {{-0.016f, 0.0f, 0.0f, 0, -0.045f},  {-0.01f, 0.036f, 0.04f, 0, -0.045f},
+                             {0.012f, 0.06f, 0.068f, 0, -0.033f}, {0.038f, 0.076f, 0.09f, 0, -0.0145f},
+                             {0.052f, 0.081f, 0.0935f, 0, -0.0075f}};
+    addLoft(mesh, head, kJaw, hair, 18);
+    // Sideburns up to the ears, a moustache above the lips
+    for (int side = -1; side <= 1; side += 2) {
+        const float sign = (float)side;
+        addEllipsoid(mesh, head.child({0.079f * sign, 0.077f, -0.018f}, rotX(0.25f)), {0, 0, 0}, {0.013f, 0.042f, 0.03f}, hair, 8, 5);
+        addEllipsoid(mesh, head.child({0.0145f * sign, 0.0755f, -0.1005f}, rotZ(-0.32f * sign)), {0, 0, 0}, {0.0185f, 0.0055f, 0.007f},
+                     hair, 8, 4);
+    }
+    if (look.beard == FigureBeard::Long) { // falls onto the chest and ends in a tip
+        constexpr Ring kLongBeard[] = {{0.03f, 0.0f, 0.0f, 0, -0.07f},     {0.02f, 0.05f, 0.03f, 0, -0.077f},
+                                       {-0.03f, 0.056f, 0.03f, 0, -0.092f}, {-0.09f, 0.048f, 0.026f, 0, -0.104f},
+                                       {-0.15f, 0.03f, 0.02f, 0, -0.114f},  {-0.195f, 0.0f, 0.0f, 0, -0.12f}};
+        addLoft(mesh, head, kLongBeard, hair, 12);
     }
 }
 
@@ -860,7 +918,7 @@ void drawRig(MeshData& mesh, const PlayerPose& pose, BodyPose b, const Xform& bo
 
 void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame, std::vector<ModelInstance>* held,
                        Vec3* muzzle) {
-    const RaceLook& look = lookOf(pose.rig >= 0 ? Race::Human : pose.race);
+    const FigureShape& look = pose.rig >= 0 ? neutralFigure() : shapeOf(pose);
     BodyPose b = solvePose(pose);
     b.lean -= look.hunch;               // upper body forwards (negative = forwards) ...
     b.neckPitch += look.hunch * 0.8f;   // ... the head rises again, the gaze stays straight ahead
@@ -871,9 +929,8 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     const ItemDef* legs = worn(pose, kSlotLegs);
     const ItemDef* feet = worn(pose, kSlotFeet);
 
-    const FigureTint* tint = pose.tint;
-    const uint32_t skinTone = tint ? tint->skin : skinToneOf(pose);
-    const uint32_t hairTone = tint ? tint->hair : pick(look.hair, pose.look * 3u + 1u);
+    const uint32_t skinTone = look.skin.pick(pose.look);
+    const uint32_t hairTone = look.hairColor.pick(pose.look * 3u + 1u);
     const Vec3 skin = paint(skinTone, kSkin);
     const Vec3 hair = paint(hairTone, kHair);
     auto itemColor = [](const ItemDef* item, float shade = 1.0f) { return paint(item->color, materialOf(*item), shade); };
@@ -886,20 +943,20 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     const Mat3 turn = pose.lying    ? rotY(pose.yaw) * rotY(kPi) * rotX(kPi * 0.5f - kLyingTilt)
                       : pose.seated ? rotY(pose.yaw) * rotX(pose.seatPitch) * rotZ(-pose.seatRoll)
                                     : rotY(pose.yaw) * rotX(-pose.topple);
-    // Shorter legs (race): the pelvis sinks by what thigh and shin are shorter
+    // Shorter legs: the pelvis sinks by what thigh and shin are shorter
     const float hipHeight = kHipHeight - (kThighLength + kShinLength) * (1.0f - look.legLength);
     // Seated: feet names the pelvis on the seat, so the body starts that far below it
-    const Vec3  origin = pose.seated  ? pose.feet - (turn * scaled(look.bodyScale)) * Vec3{0, hipHeight, 0}
+    const Vec3  origin = pose.seated  ? pose.feet - (turn * scaled(look.body)) * Vec3{0, hipHeight, 0}
                          : pose.lying ? pose.feet + Vec3{0, kLyingLift, 0}
                                       : pose.feet;
-    const Vec3  size{look.bodyScale.x * pose.stretch.x, look.bodyScale.y * pose.stretch.y, look.bodyScale.z * pose.stretch.z};
+    const Vec3  size{look.body.x * pose.stretch.x, look.body.y * pose.stretch.y, look.body.z * pose.stretch.z};
     const Xform body{turn * scaled(size), origin};
     if (pose.rig >= 0 && held && !pose.seated)
         return drawRig(mesh, pose, b, body, *held, torchFlame, muzzle);
     const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
     const Xform chestFrame = pelvis.child({0, 0.12f, 0}, rotX(b.lean) * rotY(b.chestTwist - b.pelvisTwist * 0.5f));
     const Xform neckFrame = chestFrame.child({0, 0.42f, 0.008f}, rotX(b.neckPitch));
-    const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch) * scaled(look.headScale));
+    const Xform headFrame = neckFrame.child({0, 0.095f, 0.004f}, rotX(b.headPitch) * scaled(look.head));
 
     // --- Torso ---
     // Shirt in the player color, without a chest piece; otherwise the chest piece
@@ -908,21 +965,23 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     for (Ring& r : torso) r.rz *= 1.0f + 0.015f * b.breath; // breathing
     addLoft(mesh, chestFrame, torso, torsoColor, 16);
 
-    const Vec3 pantsColor = legs ? itemColor(legs) : paint(tint ? tint->pants : kUnderwear, kCloth);
+    const Vec3 pantsColor = legs ? itemColor(legs) : paint(look.trousers, kCloth);
     addLoft(mesh, pelvis, kPelvis, pantsColor, 16);
 
-    if (chest) {
-        // Skirt/hem over the pelvis, above it the belt in the player color with a buckle
-        const bool armor = chest->style == ItemStyle::kArmor;
+    // Skirt/hem over the pelvis, above it a belt with a buckle: of a chest piece (belt in the player color) or of a tunic
+    // (the cloth of a tunic goes on up below the chest: leaning forwards nothing of the trousers shows above the belt)
+    auto addSkirt = [&](const Vec3& color, const Vec3& beltColor, bool tunic) {
         // slightly flared so the thighs do not poke through sideways
-        const Ring skirt[] = {{0.13f, 0.166f, 0.112f, 0, -0.005f}, {0.06f, 0.178f, 0.12f}, {0.0f, 0.192f, 0.126f},
+        const Ring skirt[] = {{0.19f, 0.15f, 0.101f, 0, -0.006f}, {0.13f, 0.166f, 0.112f, 0, -0.005f}, {0.06f, 0.178f, 0.12f}, {0.0f, 0.192f, 0.126f},
                               {-0.06f, 0.206f, 0.132f}, {-0.105f, 0.214f, 0.136f}};
-        addLoft(mesh, pelvis, skirt, itemColor(chest, armor ? 0.85f : 0.92f), 20);
+        addLoft(mesh, pelvis, std::span(skirt).subspan(tunic ? 0 : 1), color, 20);
         // Belt just above the skirt (skirt at this height: rx 0.17-0.18, rz 0.116-0.12)
         const Ring belt[] = {{0.112f, 0.18f, 0.124f, 0, -0.003f}, {0.072f, 0.188f, 0.128f, 0, -0.002f}};
-        addLoft(mesh, pelvis, belt, paint(pose.shirtColor, kLeather, 0.85f), 20);
+        addLoft(mesh, pelvis, belt, beltColor, 20);
         addBox(mesh, pelvis, {-0.026f, 0.07f, -0.14f}, {0.026f, 0.114f, -0.126f}, paint(kBuckle, kMetal));
-    }
+    };
+    if (chest) addSkirt(itemColor(chest, chest->style == ItemStyle::kArmor ? 0.85f : 0.92f), paint(pose.shirtColor, kLeather, 0.85f), false);
+    else if (look.clothes == FigureClothes::Tunic) addSkirt(paint(pose.shirtColor, kCloth, 0.92f), paint(look.shoes, kLeather), true);
 
     // Necklace: beads along a curve on the chest, pendant in the second color
     if (necklace) {
@@ -942,16 +1001,20 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     // --- Neck and head ---
     addLoft(mesh, chestFrame, kNeck, skin, 12);
     addLoft(mesh, headFrame, kHead, skin, 18);
-    if (pose.race == Race::Moosling) // small round knobby nose like a branch knot
+    switch (look.nose) {
+    case FigureNose::Knob: // small and round, like a branch knot
         addEllipsoid(mesh, headFrame, {0, 0.1f, -0.104f}, {0.017f, 0.014f, 0.014f}, paint(skinTone, kSkin, 0.82f), 10, 5);
-    else
-        addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose),
-                skin, 8);
-    const Vec3 iris = paint(tint ? tint->eyes : pick(look.iris, pose.look / 2u), kGlossy, 0.8f);
+        break;
+    case FigureNose::Wide: addLoft(mesh, headFrame, kWideNose, skin, 8); break;
+    case FigureNose::Narrow: addLoft(mesh, headFrame, kNose, skin, 8); break;
+    }
+    const uint32_t eyeTone = look.eyes.pick(pose.look / 2u);
+    const Vec3 iris = paint(eyeTone, kGlossy, 0.8f);
     // Glowing eyes (material 8 of character.frag, "glow": unlit; the red channel below 1 also carries the material)
-    Vec3 glowing = linearColorFromHex(tint ? tint->eyes : 0u) * 0.95f;
+    Vec3 glowing = linearColorFromHex(eyeTone) * 0.95f;
     glowing.x = std::min(glowing.x, 0.99f) + 16.0f;
-    const bool glows = tint && tint->glowingEyes;
+    const bool glows = look.glowingEyes;
+    const Vec3 lips = look.skinLips ? paint(skinTone, kSkin, 0.6f) : paint(look.lipColor, kSkin);
     for (int side = -1; side <= 1; side += 2) {
         const float sign = (float)side;
         const float x = 0.036f * sign;
@@ -960,64 +1023,45 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
                      glows ? glowing : paint(kEyeWhite, kGlossy), 10, 5);
         if (!glows)
             addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f - 0.0105f * e}, Vec3{0.0085f, 0.0085f, 0.0035f} * e, iris, 8, 4);
-        addFaceSides(mesh, headFrame, pose.race, sign, skin, hair);
+        addFaceSides(mesh, headFrame, look, sign, skin, hair);
     }
-    if (pose.race == Race::Moosling) {
-        // Wide, slightly smiling mouth: two halves, the corners of the mouth upwards
+    if (look.mouth != FigureMouth::Straight) {
+        // Wide mouth of two halves, its corners up (a smile) or down
+        const float corners = look.mouth == FigureMouth::Smile ? 0.3f : -0.3f;
         for (int side = -1; side <= 1; side += 2) {
-            const Xform half = headFrame.child({0.014f * (float)side, 0.064f, -0.095f}, rotZ(-0.3f * (float)side));
-            addEllipsoid(mesh, half, {0, 0, 0}, {0.016f, 0.0045f, 0.006f}, paint(kMooslingLips, kSkin), 10, 3);
+            const Xform half = headFrame.child({0.014f * (float)side, 0.064f, -0.095f}, rotZ(corners * (float)side));
+            addEllipsoid(mesh, half, {0, 0, 0}, {0.016f, 0.0045f, 0.006f}, lips, 10, 3);
         }
     } else {
-        addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f},
-                     tint ? paint(skinTone, kSkin, 0.6f) : paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
+        addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f}, lips, 10, 3);
     }
-    if (pose.race == Race::Orc) {
-        // Tusks: from the lower jaw next to the lips upwards, tips slightly forwards and outwards
+    if (look.teeth == FigureTeeth::Tusks) {
+        // From the lower jaw next to the lips upwards, tips slightly forwards and outwards
         for (int side = -1; side <= 1; side += 2) {
             const Xform tusk = headFrame.child({0.031f * (float)side, 0.046f, -0.09f}, rotZ(-0.22f * (float)side) * rotX(-0.25f));
             constexpr Ring kTuskShape[] = {{-0.005f, 0.0f, 0.0f}, {0.0f, 0.0085f, 0.0085f}, {0.022f, 0.0065f, 0.0065f},
                                            {0.038f, 0.003f, 0.003f}, {0.044f, 0.0f, 0.0f}};
-            addLoft(mesh, tusk, kTuskShape, paint(kTusk, kGlossy, 0.92f), 8);
+            addLoft(mesh, tusk, kTuskShape, paint(kTeeth, kGlossy, 0.92f), 8);
         }
     }
 
-    addHair(mesh, headFrame, pose.race, head, hair);
-
-    // Headwear
-    if (head) {
-        const Vec3 c = itemColor(head);
-        const Material accentMaterial = head->material == ItemMaterial::Metal ? kMetal : kCloth;
-        if (head->style == ItemStyle::kCap) {
-            const Xform capFrame = headFrame.child({0, 0.16f, 0.008f}, rotX(0.25f));
-            addEllipsoid(mesh, capFrame, {0, 0, 0}, {0.106f, 0.142f, 0.122f}, c, 18, 7, 0.05f);
-            const Xform visor = headFrame.child({0, 0.2f, -0.12f}, rotX(-0.25f));
-            addEllipsoid(mesh, visor, {0, 0, -0.03f}, {0.085f, 0.01f, 0.06f}, itemAccent(head, kLeather), 14, 4);
-        } else if (head->style == ItemStyle::kHat) {
-            addEllipsoid(mesh, headFrame, {0, 0.215f, 0.01f}, {0.27f, 0.012f, 0.28f}, c, 24, 4); // brim
-            const Ring crown[] = {{0.21f, 0.108f, 0.118f, 0, 0.01f}, {0.30f, 0.102f, 0.11f, 0, 0.014f},
-                                  {0.335f, 0.088f, 0.095f, 0, 0.016f}, {0.345f, 0.0f, 0.0f, 0, 0.016f}};
-            addLoft(mesh, headFrame, crown, c, 18);
-            const Ring band[] = {{0.222f, 0.111f, 0.121f, 0, 0.01f}, {0.252f, 0.109f, 0.118f, 0, 0.011f}};
-            addLoft(mesh, headFrame, band, itemAccent(head, kCloth), 18);
-        } else { // helmet with face opening, cheek and nose guard, crest
-            const Xform shellFrame = headFrame.child({0, 0.15f, 0.008f}, rotX(0.5f));
-            addEllipsoid(mesh, shellFrame, {0, 0, 0}, {0.108f, 0.155f, 0.126f}, c, 20, 9, -0.35f);
-            for (int side = -1; side <= 1; side += 2) {
-                const Xform cheek = headFrame.child({0.094f * (float)side, 0.1f, -0.03f}, rotY(0.25f * (float)side));
-                addBox(mesh, cheek, {-0.008f, -0.05f, -0.045f}, {0.008f, 0.06f, 0.04f}, c);
-            }
-            addBox(mesh, headFrame, {-0.012f, 0.1f, -0.13f}, {0.012f, 0.205f, -0.112f}, itemAccent(head, accentMaterial));
-            const Xform crestFrame = headFrame.child({0, 0.15f, 0.008f}, rotX(0.5f));
-            addEllipsoid(mesh, crestFrame, {0, 0.15f, 0}, {0.016f, 0.035f, 0.115f}, itemAccent(head, accentMaterial), 10, 5);
-        }
-    }
+    // What sits on the head: an item, otherwise what the figure wears by itself
+    std::optional<Headwear> headwear;
+    if (head) headwear = Headwear{head->style, head->color, head->accent, materialOf(*head)};
+    else if (look.headgear != FigureHeadgear::None)
+        headwear = Headwear{look.headgear == FigureHeadgear::Cap   ? ItemStyle::kCap
+                            : look.headgear == FigureHeadgear::Hat ? ItemStyle::kHat
+                                                                   : ItemStyle::kHelmet,
+                            look.hatColor, look.hatAccent, look.headgear == FigureHeadgear::Helmet ? kMetal : kCloth, true};
+    addBeard(mesh, headFrame, look, hair);
+    addHair(mesh, headFrame, look, headwear ? &*headwear : nullptr, hair);
+    if (headwear) addHeadwear(mesh, headFrame, *headwear);
 
     // --- Arms ---
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const ArmPose& a = b.arms[side];
-        // Joints at the distance of the bones (shortened per race); drawn in a frame compressed along the bone
+        // Joints at the distance of the bones (shortened by the shape); drawn in a frame compressed along the bone
         // (upperArm, lowerArm), the hand itself stays unchanged
         const Mat3 armSquash = scaled({1, look.armLength, 1});
         const Xform shoulder = chestFrame.child({0.185f * sign, 0.405f, 0}, rotZ(a.roll) * rotX(a.swing));
@@ -1054,6 +1098,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     }
 
     // --- Legs ---
+    const bool dressed = look.clothes != FigureClothes::Underwear;
     for (int side = 0; side < 2; ++side) {
         const float sign = side == 0 ? -1.0f : 1.0f;
         const LegPose& l = b.legs[side];
@@ -1065,7 +1110,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         const Xform foot = ankle.child({}, rotX(-kPi * 0.5f)); // foot loft: y forwards, z up
         const Xform thigh = thighJoint.child({}, legSquash), shin = shinJoint.child({}, legSquash);
 
-        if (legs || tint) {
+        if (legs || dressed) {
             addLoft(mesh, thigh, kThigh, pantsColor, 12);
             addLoft(mesh, shin, kShin, pantsColor, 12);
             if (legs && legs->style == ItemStyle::kPlated) // kneecap
@@ -1076,7 +1121,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         }
 
         if (!feet) {
-            if (tint) addLoft(mesh, foot, grown(kFoot, 0.008f, 1.06f, 0.002f), paint(tint->shoes, kLeather), 12);
+            if (dressed) addLoft(mesh, foot, grown(kFoot, 0.008f, 1.06f, 0.002f), paint(look.shoes, kLeather), 12);
             else addLoft(mesh, foot, kFoot, skin, 10);
             continue;
         }
@@ -1202,7 +1247,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     // Hand around the grip, forearm out of the picture towards the bottom right
     const ItemDef* hands = worn(pose, kSlotHands);
     const ItemDef* chest = worn(pose, kSlotChest);
-    const Vec3 skin = paint(skinToneOf(pose), kSkin);
+    const Vec3 skin = paint((pose.rig >= 0 ? neutralFigure() : shapeOf(pose)).skin.pick(pose.look), kSkin);
     const Vec3 handColor = hands ? paint(hands->color, materialOf(*hands)) : skin;
     addEllipsoid(mesh, axe, {0.004f, -0.015f, 0.01f}, {0.034f, 0.05f, 0.038f}, handColor, 12, 6);
     const Vec3 elbow = v.grip + Vec3{0.2f, -0.42f, 0.3f};
@@ -1505,7 +1550,6 @@ void appendVehicleModel(MeshData& mesh, MeshData* toon, uint8_t figure, const Ve
     pose.feet = seat;
     pose.yaw = yaw + look.whirl;
     pose.pitch = 0;
-    pose.race = who < kSideFigures - 1 ? (Race)who : Race::Human;
     pose.lying = false;
     pose.seated = true;
     pose.seatPitch = look.pitch;
