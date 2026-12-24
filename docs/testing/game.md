@@ -63,7 +63,7 @@ $B/best3dgame --world /tmp/t --match --project Rennen --menu --page pause --fram
 $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --rain 1 --mist 0.5 --screenshot /tmp/rain.bmp
 # Clean 3D reference captures: --skip hud omits the overlay during the 3D pass.
 $B/best3dgame "${L[@]}" --hidden --frames 45 --skip hud --cam 0 60 200 0 8 --screenshot /tmp/view.bmp
-# Mountains and far view: free camera above the landscape, e.g. view across the forest to the mountains or at the foot
+# Mountains and far view: free camera above the landscape, e.g. view across the plants to the mountains or at the foot
 $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
 $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp
 # Graphics levels for one run: --aa 1|2|4, --shadows 0|1|2|3 (off/ray tracing/shadow maps/shadow maps low),
@@ -163,7 +163,7 @@ $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15
 # Examining water: --water-view 1|2|3|4 shows on the pond only Fresnel (gray), normals (color), only the reflection
 # or where it comes from (green SSR or planar, red probe/sky)
 # (also debug panel "Water"), e.g. --pos 4 -20.3 --view 0 -8 --water-view 1
-# Looking at the ground without grass (ground textures): --no-grass, e.g. forest floor and meadow at the camp
+# Looking at the ground without grass (ground textures): --no-grass, e.g. under plants and on the meadow
 $B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
 # Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
 # turns them off (compare performance); how much of it there is says the landscape of the project. Fog in the morning/at night (--time 6), fireflies at night (--time 23)
@@ -222,7 +222,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 - Do not pass option lists in loops as `$o` to the game: the Bash tool runs under zsh, which does not split at spaces
   there ("--ssao 0" would arrive as one unknown argument) – write such loops in `bash -c`.
 - **Targeted testing only reproducibly:** if something specific is to be checked (e.g. a graphics bug at one spot), do
-  not try random or guessed positions in the random forest. Build the needed scene in the test project (`--project
+  not try random or guessed positions in a landscape from a seed. Build the needed scene in the test project (`--project
   tools/testprojects/landscape --alone`, scene Testland, extend it if needed) and look there deliberately with
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
   Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of

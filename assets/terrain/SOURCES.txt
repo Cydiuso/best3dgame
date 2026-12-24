@@ -3,7 +3,7 @@ Per material color (Color), normal (NormalGL) and height (Displacement), 1K, sav
 
 meadow  Grass004   https://ambientcg.com/view?id=Grass004
 dirt    Ground106  https://ambientcg.com/view?id=Ground106
-forest  Ground023  https://ambientcg.com/view?id=Ground023
+litter  Ground023  https://ambientcg.com/view?id=Ground023
 rock    Rock051    https://ambientcg.com/view?id=Rock051
 scree   Gravel023  https://ambientcg.com/view?id=Gravel023
 snow    Snow010A   https://ambientcg.com/view?id=Snow010A

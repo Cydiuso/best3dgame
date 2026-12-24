@@ -29,7 +29,7 @@ const uint32_t kBakeFragSpv[] = {
 };
 
 // The standard pictures: file names per place (GroundZone) - what the picture shows
-const char* const kNames[TerrainTextures::kLayers] = {"meadow", "dirt", "forest", "rock", "scree", "snow", "mud"};
+const char* const kNames[TerrainTextures::kLayers] = {"meadow", "dirt", "litter", "rock", "scree", "snow", "mud"};
 
 constexpr uint32_t kMipLevels = std::bit_width(TerrainTextures::kSize); // 512 -> 10 levels down to 1x1
 
