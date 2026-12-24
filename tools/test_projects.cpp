@@ -8,7 +8,10 @@
 #include <fstream>
 
 #include "logic/Project.h"
+#include "net/Content.h"
+#include "rules/Resources.h"
 #include "scene/Scene.h"
+#include "world/Details.h"
 #include "world/World.h"
 
 namespace fs = std::filesystem;
@@ -206,6 +209,62 @@ void plants(const fs::path& dir) {
     require(scene->makeWorld()->trees().empty(), "a project without plants shows none");
 }
 
+// Details: what lies on the ground of a landscape and what lives in its air (world/Details.h) is said by templates only
+void details(const fs::path& dir) {
+    writeProject(dir, "Details");
+    std::ofstream(dir / "project.txt", std::ios::app) << "landscape \"Ice\"\nsetting \"Birds\" 2 \"None = 0, Many = 2\" sets \"Ice.birds\"\n";
+    std::ofstream(dir / "templates.txt") << "template \"Shard\" detail\nproperty \"model\" \"shard.glb\"\nproperty \"color\" \"#102030\"\n"
+                                            "property \"scattered\" 4\nproperty \"shore\" 2\nproperty \"size_min\" 0.8\nproperty \"size_max\" 0.4\n"
+                                            "template \"Bone 2\" detail\nproperty \"look\" branch\n"
+                                            "template \"Oak\" plant\n"
+                                            "template \"Shell\" gather\nproperty \"spread\" shore\n"
+                                            "template \"Nut\" gather\nproperty \"spread\" under_plants\nproperty \"density\" 0\n"
+                                            "template \"Ice\" landscape\nproperty \"details\" \"Bone 2, Shard 0.5, Oak, Nothing 3, Shard 0\"\n"
+                                            "property \"fireflies\" 9\nproperty \"firefly_color\" \"#FF0000\"\n"
+                                            "template \"Plain\" landscape\n";
+    std::string error;
+    auto project = Project::load(dir, error);
+    require(project.has_value(), "loads");
+
+    // The list: in its order, a number is a factor (unless a template is called like that), unknown names are left out
+    std::vector<DetailDef> found = Project::detailsOf(project->templates, "Ice");
+    require(found.size() == 2 && found[0].name == "Bone 2" && found[0].look == DetailLook::Branch && found[0].scattered == 1, "the first");
+    require(found[1].name == "Shard" && found[1].model == "shard.glb" && found[1].color == 0x102030 && found[1].scattered == 2 &&
+                found[1].shore == 1 && found[1].underPlants == 0, "the second with its factor");
+    require(found[1].sizeMin == 0.8f && found[1].sizeMax == 0.8f, "never smaller than the smallest");
+    require(Project::detailsOf(project->templates, "Plain").empty() && Project::detailsOf(project->templates, "Nowhere").empty(), "none by itself");
+    Project renamed = *project;
+    renamed.renameTemplateReferences("Shard", "Splinter");
+    require(renamed.templates[(size_t)renamed.templateIndex("Ice")].text("details") == "Bone 2, Splinter 0.5, Oak, Nothing 3, Splinter 0",
+            "a new name follows into the landscape");
+
+    // What lives there: nothing by itself, within the limits, also from a setting of the world
+    require(Project::lifeOf(project->templates, "Plain") == LandscapeLife{} && Project::lifeOf(project->templates, "Nowhere") == LandscapeLife{},
+            "a new landscape is still and empty");
+    require(project->applySettings({}).empty(), "the setting finds its field");
+    const LandscapeLife life = Project::lifeOf(project->templates, "Ice");
+    require(life.birds == 2 && life.fireflies == 3 && life.fireflyColor == 0xFF0000 && life.fogBanks == 0 && life.insects() == 0, "its life");
+
+    // Which landscape is shown: that of the map, otherwise that of the project; the players get its name
+    const Scene plain = Scene::seedMap("Map", 7, "Plain"), custom = Scene::customMap("Map", 64, 0);
+    require(project->groundLandscape(nullptr) == "Ice" && project->groundLandscape(&plain) == "Plain" &&
+                project->groundLandscape(&custom) == "Ice", "the landscape shown");
+    ContentPack pack{.templates = "x", .landscape = "Ice"}, read;
+    require(unpackContent(packContent(pack), read) && read.landscape == "Ice" && read.templates == "x", "sent with the content");
+
+    // Gathering spots at the shore of the pond
+    const std::vector<GatherDef> defs = Project::gatherDefsOf(project->templates);
+    const World world(7, WorldSettings{});
+    const std::vector<ResourceNode> nodes = generateResources(world, defs);
+    const int shell = project->templateIndex("Shell");
+    require(!nodes.empty() && defs[(size_t)shell].spread == GatherSpread::Shore &&
+                defs[(size_t)project->templateIndex("Nut")].spread == GatherSpread::UnderPlants, "spots at the shore");
+    for (const ResourceNode& node : nodes)
+        require(node.kind == shell && !world.terrain().isUnderWater(node.pos.x, node.pos.z) &&
+                    world.terrain().shoreDistance(node.pos.x, node.pos.z) < 7.5f,
+                "dry and near the water");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -220,6 +279,7 @@ int main() {
     templateTypes(root / "typed");
     landscapes(root / "land");
     plants(root / "plants");
+    details(root / "details");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

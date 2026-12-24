@@ -15,7 +15,7 @@ import os
 import struct
 import sys
 
-from plant_templates import ALL, PROJECTS, write_plants
+from plant_templates import ALL, PROJECTS, write_air, write_plants
 
 BLOCK = 2.0
 x_of = lambda i: i * BLOCK + BLOCK / 2  # center of column i
@@ -156,6 +156,7 @@ def sprunglauf(target):
             name="Wald", species=species)
     level.write("Sprunglauf", target, 15.5, 4711)
     write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
+    write_air(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), "Landschaft")
 
 
 def pixelsprung(target):

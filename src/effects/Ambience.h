@@ -7,14 +7,16 @@
 #include "math/Math.h"
 #include "renderer/ParticleData.h"
 #include "renderer/TreeData.h"
+#include "world/Details.h"
 #include "world/Wind.h"
 
 class World;
 struct WorldClock;
 struct MoveObstacles;
 
-// Ambience (visuals only, client only): fog banks, falling leaves, birds, butterflies, midges, beetles and fireflies at
-// night.
+// Ambience (visuals only, client only): what moves in the air and on the ground of a landscape - fog banks, falling
+// leaves, birds, butterflies, midges, beetles, fireflies at night, rain. Which of it there is and how much says the
+// template of the landscape (LandscapeLife, world/Details.h); a plant says whether it loses leaves.
 //
 // The same for all players, without a single byte of network: everything is a fixed function of place and shared time.
 // The world is divided into cells; whether there is something in a cell and where is decided by a random value from the
@@ -24,26 +26,27 @@ struct MoveObstacles;
 // What when:
 //  - Fog banks: dense in the morning, looser at night, none at noon; more in hollows and at the pond. Drift with the
 //  wind, strong wind blows them away.
-//  - Leaves: broadleaf trees nearby drop a leaf now and then; it tumbles, drifts with the wind (direction and strength
+//  - Leaves: plants nearby that lose leaves drop one now and then; it tumbles, drifts with the wind (direction and strength
 //  at the start of the fall, Wind.h), then lies briefly and fades (on the pond it floats). The stronger the wind, the
 //  more leaves it tears off and the farther it carries them.
 //  - Whirled-up leaves: from medium wind on a gust lifts a few leaves off the ground here and there, carries them along
-//  circling and drops them again – a lot under broadleaf trees, little on open meadows.
+//  circling and drops them again – a lot under plants that lose leaves, little in the open, none where no such plant
+//  grows.
 //  - Birds: during the day now and then a flock high up, occasionally a circling bird of prey.
-//  - Insects: during the day butterflies over the meadow and (rarely) beetles on the ground; midge swarms mainly at the
+//  - Insects: during the day butterflies just above the ground and (rarely) beetles on it; midge swarms mainly at the
 //  pond.
 //  - Fireflies: at night, more at the pond.
 //  - Rain (rainAmount in DayCycle.h: the weather or what the server set): streaks around the camera, slanted by the
 //  wind; none falls under a roof (shelter: the boxes, shapes and free structures near the camera).
 //
-// Performance: per frame a few hundred particles on the CPU (cells in the surroundings, broadleaf trees within 40 m),
+// Performance: per frame a few hundred particles on the CPU (cells in the surroundings, plants within 40 m),
 // sorted and drawn in one draw. At most the fog is expensive (large translucent surfaces = overdraw); it is therefore
 // faded out near the camera and fully off at noon. If fog is in the picture, the renderer draws in two passes (as for
 // the water reflection), so the fog can read the depth. Measured: <= 0.06 ms.
 class Ambience {
 public:
-    // treeHeights[i] = height of World::trees()[i] in m (from the tree models)
-    void reset(const World& world, std::vector<float> treeHeights);
+    // treeHeights[i] = height of World::trees()[i] in m (from the tree models); life = what there is besides leaves and rain
+    void reset(const World& world, std::vector<float> treeHeights, const LandscapeLife& life);
 
     // Particles for this frame, sorted back to front. time = shared time in s (server time), wind = wind of the world
     // (also at earlier times: a leaf flies with the wind that blew when it took off), motions = trees that are being or
@@ -73,7 +76,8 @@ private:
 
     const World*                  world_ = nullptr;
     std::vector<float>            treeHeights_;
-    bool                          alive_ = false; // plants grow here: morning fog, leaves, birds, insects (rain falls anywhere)
+    LandscapeLife                 life_;
+    bool                          leaves_ = false; // a plant that loses leaves grows here
     std::vector<ParticleInstance> particles_;
     std::vector<uint8_t>          treeMoving_; // per tree: currently in TreeMotion (no leaves)
     std::vector<Vec3>             nearTrees_;  // trees near the camera (x, z; y = 1 loses leaves, 0.4 does not)

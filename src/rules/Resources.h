@@ -25,10 +25,12 @@ const char* gatherLookKey(GatherLook look); // in the files: branches, stones, r
 enum class GatherSpread : uint8_t {
     None = 0,       // nowhere: only where a map places them
     Scattered = 1,  // here and there on flat ground
-    UnderTrees = 2, // where crowns are above (branches)
+    UnderPlants = 2, // where crowns are above (branches)
     Rocky = 3,      // in patches, rather on slopes (rocks)
     Veins = 4,      // rare, in the middle of the rocky patches (ore)
+    Shore = 5,      // along ponds, lakes and rivers
 };
+constexpr int kGatherSpreads = 6;
 
 // Values of a template of the base type "gather" (Project::gatherDefsOf; index = number of the template, the same as
 // for MonsterDef – a template of another base type has gather = false there)

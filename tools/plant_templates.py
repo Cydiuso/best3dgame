@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The plants of the built-in examples: templates of the base type "plant" (src/world/Plants.h, docs/testing/projects.md)
-with the values of four species. The engine knows none of them - a project has those it carries in its templates.txt.
+"""The nature of the built-in examples: plants (templates of the base type "plant", src/world/Plants.h, with the values of
+four species), what lies on the ground of their landscapes (base type "detail", src/world/Details.h) and what lives in the
+air of them (fields of the landscape). The engine knows none of it - a project has what it carries in its templates.txt.
 
-The generators of the examples write them with write_plants(); on its own the script renews them in the projects whose
-templates are not generated:
+The generators of the examples write them with write_plants(), write_details() and LIFE; on its own the script renews them
+in the projects whose templates are not generated:
 
     python tools/plant_templates.py            # Verteidigung, Rennen, Sprunglauf and the test project "landscape"
 """
@@ -56,6 +57,36 @@ INTRO = ("# The plants of this project (base type plant): how they grow, what th
          "gives.\n# The values come from tools/plant_templates.py\n")
 
 
+# What lies on the ground: per 100 m2 (shore: per 10 m of it). The order counts where several could lie at a spot
+DETAILS = {
+    # Ferns in patches in the shade
+    "Farn": dict(look="fern", color="#345A1C", second_color="#6A9632", size_min=0.45, size_max=0.95, wind=1, scattered=0,
+                 under_plants=6.1111, groups=1),
+    # A belt of reed with cattails, in the shallow water
+    "Schilf": dict(look="reed", color="#4A6A2C", second_color="#9A9455", top_color="#4A2E1C", top_share=1, size_min=0.9,
+                   size_max=1.7, wind=1, scattered=0, shore=11.4286, groups=1),
+    "Uferstein": dict(look="stone", color="#77736A", second_color="#5E5A52", top_color="#4C5A26", top_share=0.55,
+                      size_min=0.12, size_max=0.45, scattered=0, shore=1.7143),
+    # Broken branches under the trees and driftwood
+    "Zweig": dict(look="branch", color="#5B4B3B", second_color="#6E665A", size_min=0.8, size_max=2.2, scattered=0,
+                  under_plants=0.7778, shore=0.4286),
+    # Mossy stones, most of them where it is steep; also those around a spring
+    "Feldstein": dict(look="stone", color="#77736A", second_color="#5E5A52", top_color="#4C5A26", top_share=0.55,
+                      size_min=0.12, size_max=0.52, scattered=0.0889, under_plants=0.2222, slopes=1.3333, sources=1),
+    # The large blocks of a cave or a waterfall a river comes from
+    "Quellfels": dict(look="boulder", color="#7A756B", second_color="#5A564E", top_color="#4C5A26", top_share=0.6,
+                      size_min=0.6, size_max=1.4, scattered=0, sources=1),
+}
+DETAIL_INTRO = ("# What lies on the ground of the landscape (base type detail, named in its field \"details\"): only to look at.\n"
+                "# The values come from tools/plant_templates.py\n")
+# What lives in the landscape (1 = as usual), after the other fields of its template
+LIFE = dict(fog_banks=1, birds=1, butterflies=1, beetles=1, midges=1, fireflies=1, frogs=1)
+
+
+def life_text():
+    return "".join(f'property "{key}" {value}\n' for key, value in LIFE.items())
+
+
 def plant_text(name, item=None):
     """item: what felling it gives (name of an item of the project)."""
     values = COMMON | PLANTS[name]
@@ -73,11 +104,44 @@ def write_plants(templates_file, names, item=None):
     with open(templates_file, encoding="utf-8") as f:
         text = f.read()
     text = text.replace(INTRO, "")
-    text = re.sub(r'^template "[^"\n]*" plant\n(?:(?!template ).*\n?)*', "", text, flags=re.M)
+    text = re.sub(r'^template "[^"\n]*" plant\n(?:property .*\n?)*', "", text, flags=re.M)
     text = text.rstrip("\n") + "\n" + INTRO + "".join(plant_text(name, item) for name in names)
     with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(names)}")
+
+
+def write_details(templates_file, landscape):
+    """Puts the details at the end of a templates.txt, in place of those it had, and names them in this landscape, with
+    what lives there."""
+    with open(templates_file, encoding="utf-8") as f:
+        text = f.read()
+    text = text.replace(DETAIL_INTRO, "")
+    text = re.sub(r'^template "[^"\n]*" detail\n(?:property .*\n?)*', "", text, flags=re.M)
+    start = text.index(f'template "{landscape}" landscape\n')
+    body = re.compile(r'(?:property .*\n)*').match(text, text.index("\n", start) + 1)
+    fields = re.sub(r'property "(?:details|' + "|".join(LIFE) + r')" .*\n', "", body.group())
+    fields += f'property "details" "{", ".join(DETAILS)}"\n' + life_text()
+    text = text[:body.start()] + fields + text[body.end():]
+    text = text.rstrip("\n") + "\n" + DETAIL_INTRO
+    for name, values in DETAILS.items():
+        text += f'template "{name}" detail\n' + "".join(f'property "{key}" {value}\n' for key, value in values.items())
+    with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(DETAILS)}")
+
+
+def write_air(templates_file, landscape):
+    """The landscape of a project with a map of its own: only what lives above it (the map makes the ground). Its template
+    is written anew at the end."""
+    with open(templates_file, encoding="utf-8") as f:
+        text = f.read()
+    intro = "# The air above the map (project.txt \"landscape\"): weather, length of the day and what lives there\n"
+    text = text.replace(intro, "")
+    text = re.sub(r'^template "[^"\n]*" landscape\n(?:property .*\n?)*', "", text, flags=re.M)
+    text = text.rstrip("\n") + "\n" + intro + f'template "{landscape}" landscape\nproperty "weather" changeable\n' + life_text()
+    with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
 
 
 ALL = ("Eiche", "Birke", "Kiefer", "Fichte")
@@ -87,3 +151,7 @@ if __name__ == "__main__":
     write_plants(os.path.join(PROJECTS, "rennen", "templates.txt"), ALL)
     write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
     write_plants(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), ALL, item="Holz")
+    write_details(os.path.join(PROJECTS, "verteidigung", "templates.txt"), "Tal")
+    write_details(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), "Land")
+    write_air(os.path.join(PROJECTS, "rennen", "templates.txt"), "Landschaft")
+    write_air(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), "Landschaft")

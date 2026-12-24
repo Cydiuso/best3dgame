@@ -37,8 +37,8 @@ ResourceNode nodeOf(const GatherDef& def, int kind, const Vec3& pos, float yaw, 
 std::vector<ResourceNode> seedResources(const World& world, std::span<const GatherDef> defs) {
     std::vector<ResourceNode> nodes;
     // The templates per kind of spread, and how dense each kind is (the densest of its templates)
-    std::vector<int> bySpread[5];
-    float density[5] = {};
+    std::vector<int> bySpread[kGatherSpreads];
+    float density[kGatherSpreads] = {};
     for (size_t k = 0; k < defs.size() && k < 256; ++k)
         if (defs[k].gather && defs[k].spread != GatherSpread::None && defs[k].density > 0) {
             bySpread[(int)defs[k].spread].push_back((int)k);
@@ -46,9 +46,10 @@ std::vector<ResourceNode> seedResources(const World& world, std::span<const Gath
         }
     const auto& veins = bySpread[(int)GatherSpread::Veins];
     const auto& rocks = bySpread[(int)GatherSpread::Rocky];
-    const auto& trees = bySpread[(int)GatherSpread::UnderTrees];
+    const auto& plants = bySpread[(int)GatherSpread::UnderPlants];
     const auto& loose = bySpread[(int)GatherSpread::Scattered];
-    if (veins.empty() && rocks.empty() && trees.empty() && loose.empty()) return nodes;
+    const auto& shore = bySpread[(int)GatherSpread::Shore];
+    if (veins.empty() && rocks.empty() && plants.empty() && loose.empty() && shore.empty()) return nodes;
     const WorldSettings& settings = world.settings();
     const Terrain& terrain = world.terrain();
     const uint32_t seed = world.seed() ^ 0x5EED;
@@ -63,22 +64,25 @@ std::vector<ResourceNode> seedResources(const World& world, std::span<const Gath
             const float x = ((float)cx + 0.2f + 0.6f * hashToUnit(cx, cz, seed + 1)) * kCell;
             const float z = ((float)cz + 0.2f + 0.6f * hashToUnit(cx, cz, seed + 2)) * kCell;
             if (!insideArea(settings, x, z) || std::hypot(x - start.x, z - start.z) < 8.0f) continue;
-            if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.5f) continue;
+            const float toWater = terrain.shoreDistance(x, z);
+            if (terrain.isUnderWater(x, z) || toWater < 1.5f) continue;
             const float up = terrain.normalAt(x, z, 1.0f).y;
             // Rocks clustered in patches (and rather on slopes), ore in rarer patches in their middle
             const float rockPatch = valueNoise(x * 0.02f, z * 0.02f, seed + 31) + (1.0f - up) * 1.5f;
             const float orePatch = valueNoise(x * 0.015f + 50.0f, z * 0.015f, seed + 37);
-            const float forest = 1.0f - std::clamp(world.occlusion().sample(x, z), 0.0f, 1.0f); // under crowns
+            const float shade = 1.0f - std::clamp(world.occlusion().sample(x, z), 0.0f, 1.0f); // under crowns
             const float roll = hashToUnit(cx, cz, seed + 3);
             const float rocky = std::max(density[(int)GatherSpread::Rocky], density[(int)GatherSpread::Veins]);
             int kind = -1;
             if (rockPatch > 0.7f && roll < 0.16f * rocky) {
                 if (!veins.empty() && (orePatch > 0.68f || rocks.empty())) kind = one(veins, cx, cz);
                 else if (!rocks.empty()) kind = one(rocks, cx, cz);
-            } else if (!trees.empty() && roll < (0.05f + 0.12f * forest) * density[(int)GatherSpread::UnderTrees]) {
-                kind = one(trees, cx, cz);
+            } else if (!plants.empty() && roll < (0.05f + 0.12f * shade) * density[(int)GatherSpread::UnderPlants]) {
+                kind = one(plants, cx, cz);
             } else if (!loose.empty() && roll > 1.0f - 0.1f * density[(int)GatherSpread::Scattered]) {
                 kind = one(loose, cx, cz);
+            } else if (!shore.empty() && toWater < 7.5f && hashToUnit(cx, cz, seed + 8) < 0.3f * density[(int)GatherSpread::Shore]) {
+                kind = one(shore, cx, cz); // (in the row of cells next to the water)
             }
             if (kind < 0) continue;
             const GatherDef& def = defs[(size_t)kind];

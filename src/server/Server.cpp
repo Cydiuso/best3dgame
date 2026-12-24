@@ -570,6 +570,8 @@ void Server::buildContent() {
             for (const std::string& file : def->images()) add(file);
         }
     }
+    // ... and the landscape whose look they show
+    pack.landscape = project_.groundLandscape(scene_ ? &*scene_ : nullptr);
     for (const auto& [name, count] : modelMaterials_)
         if (const auto def = std::ranges::find(materials, name, &MaterialDef::name); def != materials.end())
             for (const std::string& file : def->images()) add(file);

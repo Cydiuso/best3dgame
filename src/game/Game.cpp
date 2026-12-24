@@ -319,6 +319,7 @@ bool Game::begin(const GameOptions& options) {
                 std::string note;
                 const Project project = Project::ofWorld(options.project, options.settings, note);
                 plants_ = Project::plantCatalogOf(project.templates);
+                useLandscape(project.templates, project.groundLandscape(), project.name);
                 background = project.worldSettings({});
             }
             loadWorld(kLocalSeed, background);
@@ -1034,6 +1035,7 @@ void Game::loadTitle(const std::string& name) {
     }
     // Without a map its landscape stands behind the title
     titleWorldSettings_ = project.worldSettings({.match = options_.settings}, titleMap_ ? &*titleMap_ : nullptr);
+    useLandscape(project.templates, project.groundLandscape(titleMap_ ? &*titleMap_ : nullptr), project.name);
     titleWorldSettings_.areaMeters = 0;
     titleWorldSettings_.factions = false; // (nobody plays: no border, no camps)
     titleSettings_ = project.settings;
@@ -1165,7 +1167,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     seenShots_.clear();
     bulletHoles_ = {};
     const PlantCatalog& plants = plants_ ? *plants_ : noPlants();
-    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && world_->plants() == plants) return;
+    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && world_->plants() == plants && shownLand_ == land_) return;
     Clock loadClock;
     if (scene_) { // objects of the scene played last
         renderer_.uploadBuildings({});
@@ -1305,6 +1307,24 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
     return {};
 }
 
+namespace {
+// Where the model files from the content of a server are put for loading
+std::filesystem::path contentModelsDir() { return userDataDir() / "best3dgame" / "cache" / "models"; }
+} // namespace
+
+void Game::useLandscape(std::span<const AssetTemplate> templates, std::string_view landscape, std::string project) {
+    land_ = {.details = Project::detailsOf(templates, landscape), .life = Project::lifeOf(templates, landscape)};
+    landProject_ = std::move(project);
+}
+
+DetailSet Game::landDetails() const {
+    const bool files = std::ranges::any_of(land_.details, [](const DetailDef& d) { return !d.model.empty(); });
+    if (!files || landProject_.empty()) return loadDetails(land_.details, contentModelsDir(), &materials_);
+    std::string note;
+    const Project project = Project::forName(landProject_, note); // (a built-in example has its files in the program)
+    return loadDetails(land_.details, projectDirFor(landProject_) / "models", &materials_, &project);
+}
+
 void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     // Which files the templates name, then those of the objects of the map (the same order as the server packs them);
     // their content comes from the server and is put into a separate folder for loading (the glTF reader reads files).
@@ -1316,7 +1336,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
     projectModelFiles_.clear();
     if (files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
-    const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "models";
+    const std::filesystem::path dir = contentModelsDir();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     for (const std::string& name : files)
@@ -1930,7 +1950,9 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     TreeData trees = worldSettings_.empty ? TreeData{} : buildTreeData(world_->trees(), world_->plants(), seed);
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
-    ambience_.reset(*world_, heights);
+    shownLand_ = land_;
+    ambience_.reset(*world_, heights, land_.life);
+    audio_.useLife(land_.life);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
     // Gathering spots: what the templates of the project say (none without such templates) – on a map in addition,
@@ -1965,9 +1987,9 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
         renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
         renderer_.uploadTrees(trees);
     }
-    // Small details from seed and terrain (custom maps get none: only what is placed stands there)
+    // The details of the landscape from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
-    const MeshData props = customMap || !worldSettings_.generated() ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
+    const MeshData props = customMap || !worldSettings_.generated() ? MeshData{} : buildProps(*world_, seed, landDetails(), gatherDefs_);
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     // (no landscape, a bare one, one without grass or a map without a ground: no blade anywhere)
@@ -2045,6 +2067,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
             return;
         }
         worldSettings = project.worldSettings(worldSettings, &*scene); // (its landscape and weather)
+        useLandscape(project.templates, project.groundLandscape(&*scene), project.name);
         worldSettings.areaMeters = 0; // (alone: no player area - a map ends where it ends - and no sides)
         worldSettings.factions = false;
         const float hours = scene->hours;
@@ -2056,6 +2079,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     } else {
         // The landscape of the project from the seed: no player area, no sides (those belong to a match)
         worldSettings = project.worldSettings(worldSettings);
+        useLandscape(project.templates, project.groundLandscape(), project.name);
         worldSettings.areaMeters = 0;
         worldSettings.factions = false;
         loadWorld(seed, worldSettings);
@@ -2400,6 +2424,7 @@ void Game::updateNetwork(double now) {
             items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
             plants_ = Project::plantCatalogOf(templates); // (before the world: it grows from them)
+            useLandscape(templates, pack.landscape, {}); // (the model files come with the content)
             races_ = Project::raceCatalogOf(templates);
             useRaces(races_);
             figures_ = Project::figureCatalogOf(templates);

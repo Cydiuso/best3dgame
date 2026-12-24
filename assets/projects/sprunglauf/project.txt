@@ -5,6 +5,8 @@
 # (Esc; written by tools/menu_rules.py) - the HUD itself is the built-in one of the side view.
 name "Sprunglauf"
 map "Sprunglauf"
+# The land around the map: weather, length of the day and what lives there (a template of the base type landscape)
+landscape "Landschaft"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Sprunglauf"
 # (older versions of the engine brought systems a project named here: none). The goal is the volume "Ziel"

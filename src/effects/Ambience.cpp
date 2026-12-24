@@ -43,10 +43,11 @@ float distanceXZ(float x, float z, const Vec3& p) { return std::hypot(x - p.x, z
 
 } // namespace
 
-void Ambience::reset(const World& world, std::vector<float> treeHeights) {
+void Ambience::reset(const World& world, std::vector<float> treeHeights, const LandscapeLife& life) {
     world_ = &world;
     treeHeights_ = std::move(treeHeights);
-    alive_ = !world.trees().empty();
+    life_ = life;
+    leaves_ = std::ranges::any_of(world.trees(), [&](const Tree& t) { return world.plant(t).dropsLeaves; });
     particles_.clear();
 }
 
@@ -83,16 +84,16 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     // blows it away
     windDir_ = windDirection(time, wind.seed(), true);
     const float blowAway = 1.0f - 0.85f * smoothstep(0.35f, 0.75f, windStrength(clock, time, wind.seed()));
-    if (alive_) { // (where nothing grows there is no mist of the morning, no leaf and no animal)
-        addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
+    addFog(camera, std::max(morningFog, nightFog) * blowAway * life_.fogBanks, time);
+    if (leaves_) {
         addLeaves(camera, clock, time, wind, motions);
         addWhirls(camera, clock, time, wind);
-        // birds, fireflies and insects keep out of the rain
-        const float dry = 1.0f - smoothstep(0.05f, 0.4f, rain);
-        addBirds(camera, day * dry, time);
-        addFireflies(camera, dark * dry, time);
-        addInsects(camera, h, day * dry, dry, time);
     }
+    // birds, fireflies and insects keep out of the rain
+    const float dry = 1.0f - smoothstep(0.05f, 0.4f, rain);
+    if (life_.birds > 0) addBirds(camera, day * dry, time);
+    if (life_.fireflies > 0) addFireflies(camera, dark * dry, time);
+    if (life_.insects() > 0) addInsects(camera, h, day * dry, dry, time);
     addRain(camera, rain, windStrength(clock, time, wind.seed()), time, shelter);
 
     // Back to front: translucent particles overlap correctly this way
@@ -248,7 +249,7 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
 // Whirled-up leaves: 7 m cells up to 30 m around the camera, each with its own cycle (8-11 s). If a strong gust blows
 // at the cell at the start of a cycle (strength including gust, Wind.h), it lifts 3-8 leaves off the ground: they rise
 // circling (the stronger, the higher, up to a good 3 m), drift with the wind and fall again. Frequent under
-// plants that lose leaves, rarer under others, on open meadows only now and then (dry stalks and leaves).
+// plants that lose leaves, rarer under others, in the open only now and then (dry stalks and leaves).
 // The same for everyone: cell, cycle and the wind at its start determine everything.
 // ---------------------------------------------------------------------------
 void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind) {
@@ -333,11 +334,11 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
     if (day < 0.05f) return;
     constexpr double kSlot = 45.0;
     constexpr float kFlight = 70.0f, kMaxDistance = 320.0f;
-    const Vec3 birdColor{0.035f, 0.033f, 0.035f};
+    const Vec3 birdColor = linearColorFromHex(life_.birdColor);
     const int current = (int)std::floor(time / kSlot);
     for (int lane = 0; lane < 3; ++lane) {
         for (int slot = current - 1; slot <= current; ++slot) {
-            if (rnd(lane, slot, 301) > 0.4f * day) continue;
+            if (rnd(lane, slot, 301) > 0.4f * day * life_.birds) continue;
             const float tau = (float)(time - (double)slot * kSlot) - 10.0f * rnd(lane, slot, 302);
             if (tau < 0.0f || tau > kFlight) continue;
             const Vec3 pass{(rnd(lane, slot, 303) * 2.0f - 1.0f) * 130.0f, 0.0f,
@@ -366,7 +367,7 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
     // Bird of prey: every 2 minutes with some luck, circles for 100 s (circle 25-40 m, one lap in ~30 s)
     constexpr double kRaptorSlot = 120.0;
     const int slot = (int)std::floor(time / kRaptorSlot);
-    if (rnd(slot, 0, 320) < 0.5f * day) {
+    if (rnd(slot, 0, 320) < 0.5f * day * life_.birds) {
         const float tau = (float)(time - (double)slot * kRaptorSlot);
         if (tau > 5.0f && tau < 105.0f) {
             const Vec3 center{(rnd(slot, 0, 321) * 2.0f - 1.0f) * 110.0f, 0.0f, (rnd(slot, 0, 322) * 2.0f - 1.0f) * 110.0f};
@@ -390,9 +391,10 @@ void Ambience::addBirds(const Vec3& camera, float day, double time) {
 void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
     if (amount < 0.02f) return;
     constexpr float kCell = 7.0f, kRadius = 40.0f;
+    const Vec3 light = linearColorFromHex(life_.fireflyColor) * 1.6f;
     forCells(camera, kRadius, kCell, [&](int ix, int iz) {
         const float bx = ((float)ix + rnd(ix, iz, 402)) * kCell, bz = ((float)iz + rnd(ix, iz, 403)) * kCell;
-        const float density = amount * (0.1f + 0.45f * nearPond(bx, bz, 30.0f));
+        const float density = amount * life_.fireflies * (0.1f + 0.45f * nearPond(bx, bz, 30.0f));
         if (rnd(ix, iz, 401) > density || world_->terrain().isUnderWater(bx, bz)) return;
         const int count = 2 + (int)(rnd(ix, iz, 404) * 3.0f);
         for (int f = 0; f < count; ++f) {
@@ -409,13 +411,13 @@ void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
             const float ph = fraction(time / period + q[1]);
             const float blink = smoothstep(0.0f, 0.08f, ph) * (1.0f - smoothstep(0.12f, 0.35f, ph));
             const float glow = (0.05f + blink) * amount * (1.0f - smoothstep(kRadius - 10.0f, kRadius, dist));
-            add(ParticleKind::Firefly, pos, 0.08f, Vec3{0.55f, 0.9f, 0.18f} * 1.6f, glow, 0, 0, q[3]);
+            add(ParticleKind::Firefly, pos, 0.08f, light, glow, 0, 0, q[3]);
         }
     });
 }
 
 // ---------------------------------------------------------------------------
-// Insects (rather rare): butterflies over the meadow during the day, swarms of midges (mainly at the pond, into the
+// Insects (rather rare): butterflies in the open during the day, swarms of midges (mainly at the pond, into the
 // evening), beetles crawling back and forth on the ground.
 // ---------------------------------------------------------------------------
 void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry, double time) {
@@ -424,9 +426,11 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry,
     // Butterflies: 9 am - 6 pm, in 12 m cells with 18 % probability; flutter along a looping path just above the grass
     // tips (below them you would not see them)
     const float butterflies = smoothstep(8.0f, 9.5f, hours) * (1.0f - smoothstep(17.0f, 18.5f, hours)) * dry;
-    if (butterflies > 0.02f) {
+    if (butterflies > 0.02f && life_.butterflies > 0) {
+        const bool mixed = life_.butterflyColor == LandscapeLife::kButterflyMix;
+        const Vec3 own = linearColorFromHex(life_.butterflyColor);
         forCells(camera, 35.0f, 12.0f, [&](int ix, int iz) {
-            if (rnd(ix, iz, 501) > 0.18f * butterflies) return;
+            if (rnd(ix, iz, 501) > 0.18f * butterflies * life_.butterflies) return;
             const float bx = ((float)ix + 0.5f) * 12.0f, bz = ((float)iz + 0.5f) * 12.0f;
             float q[7];
             for (int j = 0; j < 7; ++j) q[j] = rnd(ix, iz, 510 + (uint32_t)j);
@@ -438,8 +442,9 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry,
             };
             const Vec3 pos = at(time), ahead = at(time + 0.1);
             if (terrain.isUnderWater(pos.x, pos.z) || length(pos - camera) > 35.0f) return;
-            const Vec3 color = q[5] < 0.4f ? Vec3{0.82f, 0.82f, 0.76f}   // cabbage white
-                             : q[5] < 0.75f ? Vec3{0.85f, 0.72f, 0.16f}  // brimstone
+            const Vec3 color = !mixed ? own * (0.75f + 0.35f * q[5])     // of one color, some darker
+                             : q[5] < 0.4f ? Vec3{0.82f, 0.82f, 0.76f}   // white
+                             : q[5] < 0.75f ? Vec3{0.85f, 0.72f, 0.16f}  // yellow
                                             : Vec3{0.62f, 0.24f, 0.06f}; // reddish brown
             const float yaw = std::atan2(ahead.x - pos.x, ahead.z - pos.z);
             add(ParticleKind::Butterfly, pos, 0.05f, color, butterflies, yaw, fraction(time * 6.5 + q[6]), q[6]);
@@ -448,15 +453,15 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry,
 
     // Midge swarms: 7 am - 10 pm; frequent at the pond, rare elsewhere. About 20 midges dance around a point at head
     // height.
-    const float gnats = smoothstep(7.0f, 9.0f, hours) * (1.0f - smoothstep(21.0f, 22.5f, hours)) * dry;
-    if (gnats > 0.02f) {
+    const float midges = smoothstep(7.0f, 9.0f, hours) * (1.0f - smoothstep(21.0f, 22.5f, hours)) * dry;
+    if (midges > 0.02f && life_.midges > 0) {
         forCells(camera, 30.0f, 9.0f, [&](int ix, int iz) {
             const float bx = ((float)ix + rnd(ix, iz, 602)) * 9.0f, bz = ((float)iz + rnd(ix, iz, 603)) * 9.0f;
-            if (rnd(ix, iz, 601) > gnats * (0.012f + 0.25f * nearPond(bx, bz, 12.0f))) return;
+            if (rnd(ix, iz, 601) > midges * life_.midges * (0.012f + 0.25f * nearPond(bx, bz, 12.0f))) return;
             const Vec3 center{bx, groundAt(bx, bz) + 1.4f + 0.25f * wave(time, 0.4f, rnd(ix, iz, 604) * kTau), bz};
             const float dist = length(center - camera);
             if (dist > 28.0f) return;
-            const float fade = gnats * (1.0f - smoothstep(18.0f, 28.0f, dist));
+            const float fade = midges * (1.0f - smoothstep(18.0f, 28.0f, dist));
             for (int g = 0; g < 20; ++g) {
                 float f[6];
                 for (int j = 0; j < 6; ++j) f[j] = rnd(ix * 32 + g, iz, 610 + (uint32_t)j);
@@ -469,9 +474,9 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry,
 
     // Beetles: during the day, in 4 m cells with 3 % probability, only close to the camera; crawl slowly back and forth
     // on a short stretch
-    if (day > 0.02f) {
+    if (day > 0.02f && life_.beetles > 0) {
         forCells(camera, 10.0f, 4.0f, [&](int ix, int iz) {
-            if (rnd(ix, iz, 701) > 0.03f * day) return;
+            if (rnd(ix, iz, 701) > 0.03f * day * life_.beetles) return;
             const float bx = ((float)ix + rnd(ix, iz, 702)) * 4.0f, bz = ((float)iz + rnd(ix, iz, 703)) * 4.0f;
             if (terrain.isUnderWater(bx, bz)) return;
             const float heading = rnd(ix, iz, 704) * kTau, phase = rnd(ix, iz, 705) * kTau;
