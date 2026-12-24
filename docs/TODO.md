@@ -26,8 +26,12 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   they take the character "Set computer players" names (the standard one otherwise), never one of several by chance.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
-- **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
-  "What the key does ahead"); the trees of the engine stand in every world with a landscape from a seed.
+- **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also ForestMsg and forest.txt
+  of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
+  fronds or a plant from a model of the project (GLB) would be further ones. The grass and the small plants between
+  it (ferns, reeds: models/PropModels) are not templates yet.
+- **Words of the world**: the hints about plants, firewood and trunks are the engine's unless a rune words them (node
+  "What the key does ahead").
 - **The model viewer** shows figures without equipment (there are no items without a project).
 - **A landscape alone (--alone) runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
   purpose: a test run with --screenshot is reproducible only alone (a server in the game runs in real time), and a

@@ -74,6 +74,6 @@ std::string groundProblem(const World& world, float x, float z) {
     if (terrain.normalAt(x, z, 1.0f).y < 0.85f) return trKey("too steep");
     Vec3 p{x, 0, z};
     world.resolveCollision(p, 0.6f);
-    if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return trKey("too close to a tree");
+    if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return trKey("too close to a plant");
     return {};
 }

@@ -84,14 +84,18 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction 
 $B/best3dgame --connect 127.0.0.1:27999 --faction 1 --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction 2 --pos 1.2 0 --view -90 0 --attack --frames 1300
 # Trunk physics: fell tree 1916 on the slope (falls along the contour line, rolls ~11 m down, still from frame ~800);
-# the output names per lying trunk the lower end, distance to the stump, tilt, and every billet with position and
-# height above the ground (8/9 = from the crown). Billets from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
+# the output names per lying trunk the lower end, distance to the stump, tilt, and every piece with position and
+# height above the ground (8/9 = from the crown). Pieces from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
 # --chop, frame 700).
-# Trees fell trees (test project, see below): --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
-# "Tree 8 hits tree ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak); on the slope (tree 1916) the
+# Trees fell trees (test project, see below; hosted, because it needs the axe as an item):
+# --world W --match --project tools/testprojects/landscape --realtime --server "give 0 2 1" --equip 2 --pos 28.8 5 --view 90 5 --chop
+# (a spruce knocks over two pines, output "... hits ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak);
+# on the slope of the landscape of Verteidigung (tree 1916) the
 # rolling trunk knocks over tree 2057 ("Physics: rolling trunk ... fells tree ...").
-# Chopping needs an axe: a world of a project with one (--world W --match --project Verteidigung, then the server API
-# "give" - a landscape alone has no items). Locally with --screenshot the game time also runs in fixed 1/60 s
+# Felling needs plants (a project with templates "plant") and in the hand an item with work points (field "work"): a
+# world of a project with both (--world W --match --project Verteidigung, then the server API "give 0 5 1" and
+# --equip 5 for its axe - a landscape alone has no items). The server API "plants [NAME [X Z]]" lists the plants by the
+# names of their templates, the nearest first, "pieces" what lies on the ground. Locally with --screenshot the game time also runs in fixed 1/60 s
 # (reproducible); online real time (--frames 5500 without --novsync or similar)
 $B/best3dgame "${L[@]}" --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
   --cam 96 137 -1074 -30 -14 --screenshot /tmp/trunk.bmp
@@ -139,8 +143,8 @@ $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" -
 $B/best3dgame --project tools/testprojects/landscape --alone --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
 # For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
-# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, camp
-# banner or bed (--viewer bed) – check new models there. It is a studio on the bare ground, so it has no trees
+# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, the
+# plants of a project (--project Verteidigung --viewer Eiche: a free-standing one of its landscape), camp banner or bed (--viewer bed) – check new models there
 # The engine's main menu: no world behind it (log "World (seed ...): 0 trees"); it lists the worlds played last and the
 # projects as cards (--ui "click NAME"), each with preview.png/.jpg in its folder or the picture the editor took
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp

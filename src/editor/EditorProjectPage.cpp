@@ -124,7 +124,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                      : project_.map.empty()
                          ? tr("No map and no landscape: the project has no world. Nothing of one is made or loaded - no "
                               "ground, no figures; the picture is what the screen rune draws.")
-                         : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
+                         : tr("The match plays on this scene: terrain, plants, gathering spots and structures as "
                                "placed; spawn points, structures and enemy spawn points set the places. The landscape "
                                "says the weather and the length of day and night."),
                      th().textDim, S * 0.9f) + gap;

@@ -81,7 +81,9 @@ multilingual: the English text stands in the source and is the key, every furthe
    "recipe" and "gather" (rules/Equipment.h ItemCatalog, rules/Crafting.h, rules/Resources.h) – a match has the items
    of its project and no others; races and factions are templates "race" and "faction" the same way
    (rules/Race.h: the engine has only the four figure looks, what a race can do is the project's; rules/Faction.h:
-   names, colors and camps of the sides are the project's). The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
+   names, colors and camps of the sides are the project's). Plants went the same way: a species of tree
+   is a template "plant" (world/Plants.h: two generic ways to grow, the rest numbers and colors), and without one
+   nothing grows. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
    built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
    project "Freies Spiel"; removed on 2026-12-11): a world without a project is a flat bare ground - no
    items, no rules, no sides (Project::none; test runs) -, every new world plays a project, and
@@ -134,7 +136,7 @@ $B/best3dgame --project Verteidigung --alone --frames 120 --novsync --stop-npcs 
 $B/best3dgame_server --world /tmp/testworld --port 27999 &  # network test
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction corrections and ping
 printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999        # server API directly (any command of adminCommands)
-XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --script "place tree.oak -8 -4; save" \
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --script "place light.torch -8 -4; save" \
   --screenshot /tmp/e.bmp
 python tools/lang.py                                        # translations: must report 0 missing
 ```
