@@ -2033,6 +2033,11 @@ def menu(project, about, pages, title=None, **look):
           "rune 2 screen\n")
 
 
+def on_button(title):
+    """The name of a page as the label of the button that leads to it: a menu may shout its titles, not its buttons"""
+    return title.capitalize() if title.isupper() else title
+
+
 def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics", "Controls", "Back"), first=1,
                   graphics_page=True):
     """The pages "options" (display and sound, plus `extras` of FIGURE) and "graphics" of a game with a world. A game
@@ -2045,7 +2050,7 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics
                     ("button", controls, CONTROLS), ("button", back_word, page(back))], **title_look)]
     return [dict(title=options, boxes=boxes(0), rows=[
                 ("display", extras), ("gap", 8),
-                ("button", graphics, page(first + 1)), ("button", controls, CONTROLS), ("button", back_word, page(back))],
+                ("button", on_button(graphics), page(first + 1)), ("button", controls, CONTROLS), ("button", back_word, page(back))],
                  **title_look),
             dict(title=graphics, boxes=boxes(1), rows=[
                 ("graphics",), ("gap", 8), ("button", back_word, page(first))], **title_look)]
@@ -2065,7 +2070,7 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
             [("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN)])
     first = dict(look, title=name, boxes=boxes(0), rows=[
         ("gap", 14), *play,
-        ("button", join_word, page(1)), ("button", options, page(2)), ("button", "Quit the game", QUIT)])
+        ("button", on_button(join_word), page(1)), ("button", on_button(options), page(2)), ("button", "Quit the game", QUIT)])
     if size:
         first["title_size"] = size
     pages = [first,

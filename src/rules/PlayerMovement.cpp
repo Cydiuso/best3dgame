@@ -270,9 +270,10 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
     }
 }
 
-// Height the feet can stand on: terrain or a trunk below (if you are not too far below it)
-float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles) {
-    const float stepUp = walkOf(obstacles).stepUp;
+// Height the feet can stand on: terrain or a trunk below (if you are not too far below it). fallen: m the feet have come
+// down in this step already - what they went through on the way caught them, however low a step the figure takes
+float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles, float fallen = 0) {
+    const float stepUp = std::max(walkOf(obstacles).stepUp, fallen + 0.001f);
     float ground = std::max(world.terrain().heightAt(feet.x, feet.z), world.stumpGround(feet, obstacles.felled, stepUp));
     for (const LogCollider& log : obstacles.logs) {
         if (!log.walkable) continue;
@@ -990,7 +991,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     }
     s.velY -= kGravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
     s.feet.y += s.velY * dt;
-    const float ground = groundHeight(world, s.feet, obstacles);
+    const float ground = groundHeight(world, s.feet, obstacles, -s.velY * dt);
     if (s.feet.y <= ground || (s.onGround && s.velY <= 0 && s.feet.y - ground < kGroundSnap)) {
         s.feet.y = ground;
         s.velY = 0;
@@ -1128,7 +1129,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     s.velY -= kGravity * walk.gravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
     s.feet.y += s.velY * dt;
 
-    float ground = groundHeight(world, s.feet, obstacles);
+    float ground = groundHeight(world, s.feet, obstacles, -s.velY * dt);
     if (s.feet.y <= ground) {                                    // landed or uphill
         s.feet.y = ground;
         s.velY = 0;

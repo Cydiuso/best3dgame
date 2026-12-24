@@ -170,7 +170,7 @@ value 27 "Anchor" 4
 value 27 "Extras" 1
 flow 26 "out" 27
 node 28 flow.run_rune 1660 890 "@Standard/Entry"
-value 28 "Text" "GRAPHICS"
+value 28 "Text" "Graphics"
 value 28 "X" 36
 value 28 "Y" 110
 value 28 "Width" 250
@@ -467,7 +467,7 @@ value 76 "open" 1
 flow 75 "exit:Clicked" 76
 flow 73 "out" 75
 node 77 flow.run_rune 1930 3050 "@Standard/Entry"
-value 77 "Text" "JOIN A GAME"
+value 77 "Text" "Join a game"
 value 77 "X" 36
 value 77 "Y" 31
 value 77 "Width" 250
@@ -479,7 +479,7 @@ value 78 "page" 1
 flow 77 "exit:Clicked" 78
 flow 75 "out" 77
 node 79 flow.run_rune 2200 3050 "@Standard/Entry"
-value 79 "Text" "OPTIONS"
+value 79 "Text" "Options"
 value 79 "X" 36
 value 79 "Y" 81
 value 79 "Width" 250
@@ -616,7 +616,7 @@ value 99 "Anchor" 4
 value 99 "Extras" 1
 flow 98 "out" 99
 node 100 flow.run_rune 1660 3870 "@Standard/Entry"
-value 100 "Text" "GRAPHICS"
+value 100 "Text" "Graphics"
 value 100 "X" 36
 value 100 "Y" 110
 value 100 "Width" 250

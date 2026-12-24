@@ -61,7 +61,7 @@ std::span<const StyleField<WalkRules>> walkFields() {
          trKey("Factor on how fast the figure gets going, stops and turns. Little = it slides as on ice.")},
         {"gravity", trKey("Gravity"), &WalkRules::gravity, 0.05f, 5.0f, "x",
          trKey("Factor on falling. A jump stays as high as \"Jump height\" says, with little gravity it takes longer.")},
-        {"step_height", trKey("Step height"), &WalkRules::stepUp, 0.0f, 1.5f, "m",
+        {"step_height", trKey("Step height"), &WalkRules::stepUp, 0.15f, 1.5f, "m",
          trKey("Edges this high are walked onto without a jump (steps, trunks).")},
     };
     return fields;

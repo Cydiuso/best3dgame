@@ -539,9 +539,10 @@ int periodsAround(const Skeleton& sk, const Branch& b) {
     const int periods = (int)std::round(2.0f * kPi * b.nodes.front().radius / kFurrowSpacing);
     return sk.bark == BarkPattern::Ribs ? std::clamp(periods, 5, 16) : std::max(periods, 1);
 }
+// Ribs are modelled from close by: a ridge and a groove each. Not those of thin twigs, a plant may have hundreds
+bool modelledRibs(const Skeleton& sk, const Branch& b, int lod) { return sk.bark == BarkPattern::Ribs && lod == 0 && b.level <= 1; }
 int sidesOf(const Skeleton& sk, const Branch& b, int lod) {
-    // Ribs are modelled from close by: a ridge and a groove each (a fleshy plant has few branches and no leaves)
-    if (sk.bark == BarkPattern::Ribs && lod == 0) return 2 * periodsAround(sk, b);
+    if (modelledRibs(sk, b, lod)) return 2 * periodsAround(sk, b);
     return sk.bare && lod == 1 ? kBareFarSides[b.level] : kSides[lod][b.level];
 }
 
@@ -564,7 +565,7 @@ void emitBranch(MeshData& mesh, std::vector<uint32_t>& indices, const Skeleton& 
 
     // Periods around the circumference: whole numbers so the bark is seamless at the seam
     const float K = (float)periodsAround(sk, b);
-    const bool ridges = sk.bark == BarkPattern::Ribs && lod == 0;
+    const bool ridges = modelledRibs(sk, b, lod);
     const float barkCode = 2.0f * (float)sk.bark;
     const size_t n = rings.size();
     const uint32_t base = (uint32_t)mesh.vertices.size();
@@ -809,7 +810,11 @@ void fitTrunk(const std::vector<Node>& n, float roots, PlantShape& s) {
             slices.push_back({p.x, p.z, flaredRadius(r, y + 0.4f, roots)});
             break;
         }
-    if (slices.empty()) return;
+    if (slices.empty()) { // hardly out of the ground: its foot
+        s.x = n.front().pos.x, s.z = n.front().pos.z;
+        s.radius = n.front().radius;
+        return;
+    }
     float mx = 0, mz = 0;
     for (const Slice& c : slices) {
         mx += c.x;

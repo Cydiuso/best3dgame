@@ -2088,7 +2088,7 @@ void Editor::drawTemplatesWorkspace() {
             std::string problem;
             const std::string_view key(def->key);
             const auto items = project_.itemNames();
-            if (key == "cost" || key == "needs") Project::parseIngredients(p.text, items, key == "cost" ? 2 : 3, &problem);
+            if (key == "cost" || key == "needs") Project::parseIngredients(p.text, items, key == "cost" ? 2 : kMaxRecipeNeeds, &problem);
             else if ((key == "result" || key == "item") && !p.text.empty() &&
                      std::ranges::none_of(items, [&](const auto& item) { return item.first == p.text; }))
                 problem = std::format("the item \"{}\" does not exist", p.text);

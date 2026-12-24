@@ -229,6 +229,22 @@ void movementRules() {
     CharacterStyle tall = standard;
     tall.walk.stepUp = 1;
     check(over(standard) < 0.1f && std::abs(over(tall) - 0.8f) < 0.05f, "Step height");
+    // Falling onto a shape: it catches the feet however far they come down in one step, and it carries them afterwards
+    auto dropped = [&](const CharacterStyle& style) {
+        PlayerState s = spawnPlayerState(world, 0, 0, 0);
+        const float ground = s.feet.y;
+        const std::vector<ShapeCollider> table{{.halfWidth = 2, .halfLength = 2, .bottom = ground, .top = {ground + 1, ground + 1, ground + 1, ground + 1}}};
+        MoveObstacles obstacles = obstaclesOf(style);
+        obstacles.shapes = table;
+        s.feet.y = ground + 12;
+        s.onGround = false;
+        for (uint32_t i = 1; i <= 240; ++i) simulatePlayer(s, {.sequence = i}, world, Race::None, obstacles);
+        return s.feet.y - ground;
+    };
+    CharacterStyle heavy = standard;
+    heavy.walk.gravity = 5;
+    heavy.walk.stepUp = 0.15f;
+    check(std::abs(dropped(standard) - 1) < 0.01f && std::abs(dropped(heavy) - 1) < 0.01f, "A shape catches who falls on it");
 }
 
 // Sunrise and sunset by the clock: the welcome carries them, the light of the day stays that of the sun

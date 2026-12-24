@@ -1176,6 +1176,10 @@ void Editor::drawAssets() {
     const bool inFavorites = assetTab_ == AssetTab::Favorites;
     // (the category of the engine tab shown; in the tab of the favorites which of its two lists)
     std::string& category = inFavorites ? favoritesFolder_ : engineCategory_[assetTab_ == AssetTab::Gameplay];
+    if ((assetTab_ == AssetTab::Geometry || assetTab_ == AssetTab::Gameplay) && !category.empty()) {
+        const std::vector<std::string> there = engineCategories(assetTab_);
+        if (std::ranges::find(there, category) == there.end()) category.clear(); // its last template is gone, or another project
+    }
 
     // History of the folders: whatever showed another folder since the frame before (a double click, the path, a
     // script, renaming) made a step one can go back

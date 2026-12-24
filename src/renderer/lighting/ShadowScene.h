@@ -52,10 +52,11 @@ public:
     // own camera). Trees only within kTreeRange around camera: farther away a tree only casts pixel shadows, and tens
     // of thousands of instances cost many milliseconds per frame when building. Models likewise only within kTreeRange.
     static constexpr float kTreeRange = 300.0f;
-    // movingSurfaces: the surfaces of this frame (FrameData::surfaces)
+    // movingSurfaces: the surfaces of this frame (FrameData::surfaces). onlyTrees: of the trees only these (FrameData::
+    // studioOnly), empty = all
     void build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
                size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
-               const Vec3& camera, const SurfaceMesh* movingSurfaces = nullptr);
+               const Vec3& camera, const SurfaceMesh* movingSurfaces = nullptr, std::span<const uint32_t> onlyTrees = {});
     VkDescriptorSet descriptorSet(int slot) const { return slots_[slot].set; }
 
 private:
@@ -94,7 +95,8 @@ private:
     void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData* mesh,
                                  size_t indexCount, const SurfaceMesh* surfaces);
     void        buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
-                          const TreeMotionTable& motions, std::span<const ModelInstance> models);
+                          const TreeMotionTable& motions, std::span<const ModelInstance> models,
+                          std::span<const uint32_t> onlyTrees);
     void        destroyModels(VkDevice device);
     void        updateDescriptors(VkDevice device, Slot& s);
     VkDeviceSize alignScratch(VkDeviceSize size) const { return size + scratchAlignment_; }

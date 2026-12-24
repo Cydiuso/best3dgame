@@ -415,7 +415,8 @@ void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd
 }
 
 void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
-                            const TreeMotionTable& motions, std::span<const ModelInstance> models) {
+                            const TreeMotionTable& motions, std::span<const ModelInstance> models,
+                            std::span<const uint32_t> onlyTrees) {
     VkDevice device = ctx.device();
 
     // Instances: terrain, trees (falling ones additionally with the stump), figures, placed models. The TLAS is only
@@ -439,6 +440,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     };
     if (terrainBlas_.handle) add(identity, 0, terrainBlas_.address);
     for (size_t i = 0; i < trees_.size(); ++i) {
+        if (!onlyTrees.empty() && std::ranges::find(onlyTrees, (uint32_t)i) == onlyTrees.end()) continue;
         const TreeMotion* motion = motions.find(i);
         const TreePlacement t = placedTree(trees_[i], motion);
         const float dx = t.x - camera.x, dz = t.z - camera.z;
@@ -559,12 +561,12 @@ void ShadowScene::updateDescriptors(VkDevice device, Slot& s) {
 
 void ShadowScene::build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
                         size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
-                        const Vec3& camera, const SurfaceMesh* movingSurfaces) {
+                        const Vec3& camera, const SurfaceMesh* movingSurfaces, std::span<const uint32_t> onlyTrees) {
     Slot& s = slots_[slot];
     if (dynamicObjects && std::min(shadowIndexCount, dynamicObjects->indices.size()) < 3) dynamicObjects = nullptr;
     if (movingSurfaces && movingSurfaces->indices.size() < 3) movingSurfaces = nullptr;
     const bool withDynamic = dynamicObjects || movingSurfaces;
     if (withDynamic) buildDynamicBlas(ctx, cmd, s, dynamicObjects, shadowIndexCount, movingSurfaces);
-    buildTlas(ctx, cmd, s, camera, withDynamic, motions, models);
+    buildTlas(ctx, cmd, s, camera, withDynamic, motions, models, onlyTrees);
     if (s.descriptorsDirty) updateDescriptors(ctx.device(), s);
 }

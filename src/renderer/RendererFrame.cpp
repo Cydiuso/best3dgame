@@ -239,7 +239,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     models_.prepare(ctx_, frameIndex_, placed, Frustum(scene.viewProj), frame.camera.position, frame.surfaces);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
-                      placed, frame.camera.position, frame.surfaces);
+                      placed, frame.camera.position, frame.surfaces, frame.studioOnly);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
     gpuMark(cmd, "shadows");
     outlineThisFrame_ = frame.outline && !frame.outline->empty() && !studio;
