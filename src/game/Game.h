@@ -1,6 +1,5 @@
 #pragma once
 
-#include <future>
 #include <chrono>
 
 #include <filesystem>
@@ -46,6 +45,7 @@
 #include "game/GrassField.h"
 #include "platform/Clock.h"
 #include "scene/Scene.h"
+#include "game/Launcher.h"
 #include "game/ModelViewer.h"
 #include "ui/Ui.h"
 #include "world/World.h"
@@ -267,6 +267,11 @@ private:
     void saveLocal(); // write the save state of the local world (nothing without save state)
     void applyClockOptions(WorldClock& clock) const; // --time, --moon, --clouds, --cirrus, --wind
     void startOnline(const std::string& address);
+    void connectNow(const std::string& address); // (startOnline, or once its loading picture was shown)
+    // The engine's menu has nothing a world is drawn with (launcherShown): it is made while the loading picture stands
+    // and before the connection, which would time out meanwhile (several seconds after a new graphics driver)
+    std::optional<std::string> connectPending_;
+    bool                       connectShown_ = false;
     void openWorlds(WorldsPurpose purpose); // show the world selection (reads the saved worlds)
     void openNewWorld();                    // page "Neue Welt" with default values
     void playWorld(const WorldInfo& world); // play or host the chosen world (depending on worldsPurpose_)
@@ -402,7 +407,6 @@ private:
     void     drawViewer(); // control panel of the model viewer (right)
     MenuArea viewerPanel() const;     // right: model and its settings
     MenuArea viewerViewPanel() const; // bottom left: time of day, camera, grass, back
-    void     setViewerGrass(bool on);
     void     drawWorldsMenu();   // world selection (single player or "Spiel hosten" under "Mehrspieler")
     void     drawNewWorldMenu(); // new world: name, seed and world settings
     void     drawMenuMessage(const MenuArea& area);
@@ -565,13 +569,6 @@ private:
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
     LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
     std::unique_ptr<World> world_;
-    // A world computed on another thread beside the start of the program (the valley of the main menu: most of a
-    // second), taken by loadWorld if it asks for exactly this one
-    void prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout);
-    std::future<std::unique_ptr<World>> preparedWorld_;
-    uint32_t      preparedSeed_ = 0;
-    WorldSettings preparedSettings_;
-    bool          preparedTest_ = false;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
     WindModel              wind_;      // wind from server time and seed (Wind.h)
@@ -686,8 +683,24 @@ private:
         float laneZ = 0, distance = 26, height = 1, fov = 30;
     };
     std::optional<TitleSide> titleSide_;
-    // The picture behind the menus: the map of the title, otherwise the valley (the main menu of the engine)
-    void loadMenuWorld();
+    // The world behind the title of a project: its map, otherwise the landscape of the seed
+    void loadTitleWorld();
+    // The engine's own menu shows no world (game/Launcher.cpp): a backdrop and the pictures of the projects instead
+    bool launcherShown() const; // ... and it is on the screen
+    void loadBareWorld();       // in place of a world that is not shown any more
+    void drawBackdrop(std::string_view project);
+    bool launcherCard(const std::string& label, const std::string& detail, std::string_view project, float x, float y,
+                      float w, float h);
+    // What was clicked on the start page: a world of LauncherArt::recent or a project (empty = none)
+    struct StartChoice {
+        int         world = -1;
+        std::string project;
+    };
+    StartChoice drawStartPage(const MenuArea& area);
+    void        takeStartChoice(const StartChoice& choice);
+    LauncherArt art_;
+    std::string menuProject_; // the project the pages are about: its picture lies behind them
+    int         projectsPage_ = 0;
     bool bareTitle() const { return title_ && !titleWorld_; }
     void loadTitle(const std::string& project);
     void drawTitleScreen();
@@ -826,7 +839,6 @@ private:
     void applyKeyRequest(ScreenGraph& graph);
     void updateBindCapture();     // first in the frame: the waiting place takes the key
     ModelViewer            viewer_;
-    bool                   viewerGrass_ = true; // grass in the model viewer (off: feet and shoes freely visible)
     RemotePlayers          remotes_;
     NetClient              net_;
     FpsCounter             fps_;
@@ -847,7 +859,7 @@ private:
     float               uiTime_ = 0; // menu animations continue during a local pause
     uint32_t pictures_ = 0; // pictures so far (ScreenGraph::Frame::picture)
     float               playingSince_ = 0;
-    // Menu background: still camera at a random place; except in test runs different places at every start
+    // Behind a title with a world: still camera at a random place; except in test runs different ones at every start
     Camera              menuSpot_;
     float               menuSpotSince_ = 0;          // time_ of the last change of place
     const World*        menuSpotWorld_ = nullptr;    // for which world the place was chosen

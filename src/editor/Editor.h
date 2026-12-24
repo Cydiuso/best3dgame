@@ -287,8 +287,6 @@ private:
     // scene the editor took when it was saved, closed or left (userDataDir()/editor/previews, only on this machine).
     // In the image atlas from kPreviewStripTop; a project beyond its cells shows the placeholder ---
     enum class PictureWish { None, Auto, Own };
-    static std::filesystem::path ownPicture(const std::string& project); // the user's picture of it, empty = none
-    static std::filesystem::path autoPicture(const std::string& project);
     void  loadProjectPictures();                   // the pictures of projectList_ into the atlas
     bool  setOwnPicture(const std::string& project, const std::filesystem::path& image); // copy an image file
     void  removeOwnPicture(const std::string& project);

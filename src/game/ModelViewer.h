@@ -15,13 +15,14 @@
 class Input;
 class World;
 
-// Model viewer (main menu "Modelle", command line --viewer): shows the procedural models one by one on a clearing of
-// the menu world – with the real renderer, so with the same light, shadows and fog as in the game.
+// Model viewer (main menu "Modelle", command line --viewer): shows the procedural models one by one in a studio - with
+// the real renderer, so with the same light and shadows as in the game.
 // Purely client-side and without game state (no network, nothing is saved).
 //
 // - Figures: every race, animations, equipment per slot, color variant (player color/look)
-// - Trees: the camera jumps to a real tree of the chosen species in the world (the TreeRenderer draws trees with wind
-// and detail levels, so you see them exactly as in the game)
+// - Trees (only in a world that has some - the studio of the main menu has none, then they are not offered): the
+// camera jumps to a real tree of the chosen species (the TreeRenderer draws trees with wind and detail levels, so you
+// see them exactly as in the game)
 // - Camp banner
 // - A match: forest creature (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
 // in the player color)
@@ -33,13 +34,14 @@ public:
     static constexpr int kSubjectCount = 7;
     // Colors of the camp banner to look at (a project's factions have their own: rules/Faction.h)
     static constexpr uint32_t kBannerColors[] = {0x4E8A46, 0x4F6F9A, 0xB5532E, 0x8A6A3C};
-    // Background: the world, or empty in one color (studio: only the model, without sky, ground, trees)
-    enum class Background { World, White, Grey };
+    // Background of the studio, in one color: dark with a round floor under the model, or white or gray alone (for
+    // pictures of a model)
+    enum class Background { Dark, White, Grey };
     static constexpr int kBackgroundCount = 3;
     enum class Animation { Idle, Walk, Run, Jump, Chop, Hurt, Death };
     static constexpr int kAnimationCount = 7;
 
-    // Set up on the clearing of the world (ground height, collect the tree species of the world)
+    // Set up in the middle of the world (ground height, collect the tree species it has)
     void open(const World& world);
     // Command line: "human", "elf", "orc", "mossling", "sprout", tree species ("oak", "birch", "spruce", "pine"),
     // "banner", "creature", "nexus" or "bed"
@@ -52,8 +54,7 @@ public:
     // Player figures and banner into mesh, the anime figure into toon (toon.frag, with culling), the bed into models
     // (nullptr: model not loaded, then the fallback model into mesh)
     void appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models);
-    // Background color (linear) in the studio, otherwise empty
-    std::optional<Vec3> studioBackground() const;
+    Vec3 studioBackground() const; // linear
     // screenX: where the model should stand horizontally in the picture (0..1, left of the control panel); aspect =
     // width/height
     Camera camera(float aspect, float screenX) const;
@@ -66,9 +67,11 @@ public:
     uint8_t     look = 0;         // color variant and player color
     bool        autoTurn = true;  // camera circles by itself
     float       distanceScale = 1; // zoom: factor on the distance that fits the model
-    Background  background = Background::World;
+    Background  background = Background::Dark;
     bool        showUi = true;    // H hides the control panels (only the model in the picture)
 
+    // The next (step +1) or previous thing to show that there is something of
+    void nextSubject(int step);
     // Tree species in the world (name as treeSpeciesName) and which one is shown
     const std::vector<std::string>& treeSpecies() const { return species_; }
     int  speciesIndex() const { return speciesIndex_; }
@@ -96,8 +99,7 @@ private:
     void rankTrees(); // trees of the chosen species: freestanding ones first (otherwise the camera sits inside the neighboring tree)
 
     const World*             world_ = nullptr;
-    Vec3                     ground_{};       // clearing (ground in the middle of the world)
-    Vec3                     stage_{};        // foot point of the figure or banner (in the studio high above the clearing)
+    Vec3                     stage_{};        // foot point of the figure or banner (studio: high above the ground)
     MeshData                 sproutMesh_;     // anime figure, built once (high resolution)
     Vec3                     sproutAt_{};     // built there
     std::vector<std::string> species_;

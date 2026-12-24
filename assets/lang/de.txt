@@ -8,7 +8,6 @@
 language "Deutsch"
 
 # src/game/GameUi.cpp
-"Meadow · Forest · Pond" = "Wiese · Wald · Teich"
 "Singleplayer" = "Einzelspieler"
 "Multiplayer" = "Mehrspieler"
 "Character" = "Charakter"
@@ -460,6 +459,9 @@ language "Deutsch"
 
 # src/editor (project selection, frame of the window, scenes, themes)
 "Projects" = "Projekte"
+"Continue playing" = "Weiterspielen"
+"Loading the world ..." = "Lade die Welt ..."
+"Dark" = "Dunkel"
 "Project: {}" = "Projekt: {}"
 "Nothing to save - everything is saved" = "Nichts zu speichern - alles ist gespeichert"
 "{} error in the logic - the project does not run like this" = "{} Fehler in der Logik - so läuft das Projekt nicht"

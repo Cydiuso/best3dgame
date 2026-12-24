@@ -203,6 +203,7 @@ bool Game::frame(const View& view, FrameData& out) {
 bool Game::begin(const GameOptions& options) {
     options_ = options;
     newWorldProject_ = options.project;
+    menuProject_ = options.project;
     loadSettings();
     for (size_t pos = 0; pos <= options.uiScript.size() && !options.uiScript.empty();) {
         size_t end = options.uiScript.find(';', pos);
@@ -241,9 +242,6 @@ bool Game::begin(const GameOptions& options) {
             Renderer::precomputeWorld();
             SoundBank::precompute();
             preloadImportedModels();
-            // The valley behind the menus (most of a second of computing) when the game starts into its main menu
-            if (options.project.empty() && !options.host && options.hostWorld.empty() && options.sceneName.empty() && !options.viewer)
-                prepareWorld(kLocalSeed, {}, options.testWorld);
         }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
@@ -299,9 +297,9 @@ bool Game::begin(const GameOptions& options) {
         }
         if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     }
-    // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted).
-    // Started straight into a world of a server (--world, --host, --connect): nothing but a bare ground until that
-    // world arrives - the valley is the picture of the main menu and of no project (leaveSession loads it for the menu)
+    // The world before any game: only the title of a project has one behind it (its map or its landscape). The
+    // engine's own menu shows none (game/Launcher.cpp) - until a game starts there is only the bare ground, which
+    // costs nothing
     // (inside the editor only when its project says "play title": otherwise it plays a match right away)
     if ((!embedded_ || options.title) && !options.project.empty() && !options.host && !options.hostMenu &&
         options.hostWorld.empty() && options.connectAddress.empty() && options.sceneName.empty() &&
@@ -311,13 +309,13 @@ bool Game::begin(const GameOptions& options) {
     }
     if (options.sceneName.empty() && (!embedded_ || title_)) {
         WorldSettings background;
-        background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty() || bareTitle();
+        background.empty = !title_ || bareTitle();
         // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
         // (inside the editor its renderer has them: reading the files again would cost most of a second)
         if (embedded_) engineModels_ = true;
         else if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
-        if (titleMap_ && !background.empty) loadMenuWorld();
+        if (titleMap_ && !background.empty) loadTitleWorld();
         else loadWorld(kLocalSeed, background, options.testWorld);
     } else if (embedded_) {
         engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
@@ -456,10 +454,16 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         uiScreen_ = screen_;
     }
 
+    // (uiScreen_: the picture before this one was already the loading picture)
+    if (connectPending_ && screen_ == Screen::Connecting && connectShown_) {
+        useEngineModels(); // makes everything a world is drawn with
+        connectNow(*std::exchange(connectPending_, std::nullopt));
+    }
+    connectShown_ = screen_ == Screen::Connecting;
     updateNetwork(now_);
     // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
     // not waited for one picture each (16 ms with vsync) - the few steps of joining happen within this frame
-    if (screen_ == Screen::Connecting && host_.isRunning()) {
+    if (screen_ == Screen::Connecting && host_.isRunning() && !connectPending_) {
         const auto start = std::chrono::steady_clock::now();
         for (double waited = 0; screen_ == Screen::Connecting && waited < 0.1;
              waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()) {
@@ -474,12 +478,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     advanceClouds(clock_, serverTime, worldSeed_, dt); // like the server, until the next snapshot sets it
     const Wind wind = wind_.at(clock_, serverTime);
 
-    // The menus show the valley behind them. After a world without a landscape (or a start straight into a world that
-    // did not come about) the renderer holds none: load it now
-    if (!embedded_ && worldSettings_.empty && screen_ != Screen::Playing && screen_ != Screen::Connecting && !bareTitle())
-        loadMenuWorld();
-    if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
-        screen_ == Screen::Connecting)
+    // A title with a landscape behind it: after a world without one (or a start that did not come about) load it again
+    if (!embedded_ && title_ && titleWorld_ && worldSettings_.empty && screen_ != Screen::Playing &&
+        screen_ != Screen::Connecting)
+        loadTitleWorld();
+    if (title_ && (screen_ == Screen::MainMenu || screen_ == Screen::Connecting))
         updateMenuSpot(); // before the menus: the fade lies below the UI
     Camera camera = menuCamera();
     torchFlames_.clear();
@@ -623,7 +626,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
                   rainAmount(clock_, serverTime, worldSeed_));
 
-    const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
+    const bool grass = options_.grass && screen_ != Screen::Viewer; // (a studio has no ground)
     if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
     Environment environment = environmentAt(clock_);
     const float rain = rainAmount(clock_, serverTime, worldSeed_);
@@ -643,12 +646,13 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
         .models = modelInstances_,
         .surfaces = liveSurfaces_.empty() ? nullptr : &liveSurfaces_,
-        .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
+        .studioBackground = screen_ == Screen::Viewer ? std::optional(viewer_.studioBackground()) : std::nullopt,
         // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
-        // before (the valley of the main menu, the scene of the editor) and no picture of the world that comes
+        // before (the title's, the scene of the editor) and no picture of the world that comes. The engine's own menu
+        // has no world at all
         // ... and always in a world without a landscape: the renderer holds no ground for it (finishWorldLoad)
         .screenOnly = screen_ == Screen::Connecting || (screen_ == Screen::Playing && worldSettings_.empty) ||
-                      (screen_ == Screen::MainMenu && bareTitle()) ||
+                      (screen_ == Screen::MainMenu && bareTitle()) || launcherShown() ||
                       (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .decals = playing ? bulletHoles_.marks() : std::span<const ParticleInstance>(),
@@ -1104,7 +1108,19 @@ void Game::deleteTitleSave(const std::string& name) {
     readTitleSaves();
 }
 
-void Game::loadMenuWorld() {
+void Game::loadBareWorld() {
+    WorldSettings bare;
+    bare.empty = true;
+    loadWorld(kLocalSeed, bare);
+}
+
+void Game::drawBackdrop(std::string_view project) {
+    if (!launcherShown()) return; // (a title draws its own picture)
+    if (!art_.fresh()) art_.refresh(renderer_, WorldStore::list(hostedWorldsDir()));
+    art_.drawBackdrop(overlay_, (float)viewWidth(), (float)viewHeight(), project);
+}
+
+void Game::loadTitleWorld() {
     if (!titleMap_) {
         loadWorld(kLocalSeed, {}, options_.testWorld);
         return;
@@ -1125,14 +1141,6 @@ void Game::useEngineModels() {
     if (engineModels_) return;
     engineModels_ = true;
     renderer_.uploadModels(loadImportedModels());
-}
-
-void Game::prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
-    if (preparedWorld_.valid()) return;
-    preparedSeed_ = seed;
-    preparedSettings_ = settings;
-    preparedTest_ = testLayout;
-    preparedWorld_ = std::async(std::launch::async, [=] { return std::make_unique<World>(seed, settings, testLayout); });
 }
 
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
@@ -1165,13 +1173,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     liveTargets_.clear();
     allShapes_.clear();
     hurtFromKnown_ = false;
-    // (computed beside the start of the program if it is the one that was expected: prepareWorld)
-    std::unique_ptr<World> made;
-    if (preparedWorld_.valid()) {
-        made = preparedWorld_.get();
-        if (preparedSeed_ != seed || !(preparedSettings_ == settings) || preparedTest_ != testLayout) made.reset();
-    }
-    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings, testLayout);
+    world_ = std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
     worldIsTest_ = testLayout;
@@ -2017,7 +2019,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
             menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", options_.sceneName, trText(error));
             menuMessageIsError_ = true;
             logInfo("{}", menuMessage_);
-            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // the menu needs a background
+            if (!world_) loadBareWorld(); // (the code of the menu counts on there being one)
             return;
         }
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
@@ -2152,16 +2154,24 @@ void Game::startOnline(const std::string& address) {
     // (the screen comes with the content of the server: that of its project. Until
     // then there is none, and nothing of another project is loaded for a world that does not play it)
     screenGraph_.clear();
+    screen_ = Screen::Connecting;
+    bool worldComing = !title_ && !embedded_ && !engineModels_;
+    if (std::string note; worldComing && !menuProject_.empty()) // (unknown: a server joined says it later)
+        worldComing = Project::forName(menuProject_, note).hasWorld();
+    if (worldComing) connectPending_ = address;
+    else connectNow(address);
+}
+
+void Game::connectNow(const std::string& address) {
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees), options_.spawnY);
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
         hostSolo_ = false;
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
-        if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld(); // (the menu's picture)
-        return;
+        screen_ = Screen::MainMenu;
+        if (title_ && titleWorld_ && worldSettings_.empty) loadTitleWorld(); // (the picture behind the title)
     }
-    screen_ = Screen::Connecting;
 }
 
 void Game::openWorlds(WorldsPurpose purpose) {
@@ -2171,6 +2181,7 @@ void Game::openWorlds(WorldsPurpose purpose) {
     // Last played first (timestamps are sortable as text), never played ones afterwards by name
     std::ranges::stable_sort(worlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
     worldsPage_ = 0;
+    menuProject_ = worlds_.empty() ? std::string() : std::string(projectOfWorld(worlds_[0].settings, worlds_[0].project));
     screen_ = Screen::Worlds; // focus jumps to the first row: the last played world
 }
 
@@ -2202,6 +2213,7 @@ void Game::openNewWorld() {
 }
 
 void Game::playWorld(const WorldInfo& world) {
+    menuProject_ = projectOfWorld(world.settings, world.project);
     if (worldsPurpose_ == WorldsPurpose::Host) startHosting(world.dir, world.seed);
     else startLocal(&world.dir);
 }
@@ -2285,15 +2297,17 @@ void Game::leaveSession(std::string message, bool isError) {
     factions_.reset();
     useFactions(nullptr);
     audio_.useProjectSounds({});
-    // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
-    // world) is no picture for it
-    if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld();
+    // A title with a landscape shows one behind it again: a world without one is no picture for it
+    if (title_ && titleWorld_ && worldSettings_.empty) loadTitleWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     // ... with its images: the match put those of its content into the renderer
     screenSpritesWait_ = false;
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     recipes_.clear();
     gatherDefs_.clear();
+    if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
+    art_.outdate();                             // (the world played last may be another one now)
+    connectPending_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;

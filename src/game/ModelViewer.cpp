@@ -62,27 +62,33 @@ const char* ModelViewer::subjectName(Subject s) {
 
 const char* ModelViewer::backgroundName(Background b) {
     switch (b) {
-    case Background::World: return trKey("World");
+    case Background::Dark: return trKey("Dark");
     case Background::White: return trKey("White");
     case Background::Grey: return trKey("Gray");
     }
     return "";
 }
 
-std::optional<Vec3> ModelViewer::studioBackground() const {
+Vec3 ModelViewer::studioBackground() const {
     switch (background) {
     case Background::White: return Vec3{1, 1, 1};
     case Background::Grey: return linearColorFromHex(0x9A9A9A);
-    case Background::World: break;
+    case Background::Dark: break;
     }
-    return std::nullopt;
+    return linearColorFromHex(0x20242C);
+}
+
+void ModelViewer::nextSubject(int step) {
+    do {
+        subject = (Subject)(((int)subject + step % kSubjectCount + kSubjectCount) % kSubjectCount);
+    } while (subject == Subject::Tree && species_.empty());
 }
 
 void ModelViewer::open(const World& world) {
     world_ = &world;
-    // Clearing in the middle (the camera of the main menu stands there too)
-    ground_ = {0, world.terrain().heightAt(0, 0), 0};
-    stage_ = ground_;
+    // In the middle of the world, high above it: no tree casts a shadow there (not even via ray tracing, which knows
+    // all trees) and no terrain is in the picture
+    stage_ = {0, world.terrain().heightAt(0, 0) + 400.0f, 0};
     species_.clear();
     for (const Tree& tree : world.trees()) {
         const std::string name = treeSpeciesName(tree);
@@ -250,9 +256,6 @@ ModelViewer::Orbit ModelViewer::orbit() const {
 }
 
 void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
-    // In the studio the model stands high above the clearing: no tree casts a shadow on it there (not even via ray
-    // tracing, which knows all trees) and no terrain is in the picture
-    stage_ = background == Background::World ? ground_ : ground_ + Vec3{0, 400.0f, 0};
     if (input.wasKeyPressed('H')) showUi = !showUi;
     // Dragging with the mouse rotates – not if it begins over a control panel (the buttons are there)
     const float mx = input.mouseX(), my = input.mouseY();
@@ -300,7 +303,23 @@ void ModelViewer::update(float dt, const Input& input, bool pointerOverUi) {
     }
 }
 
+// A round floor under the model, its top at the height of the feet: something for it to stand and cast its shadow on
+static void appendFloor(MeshData& mesh, const Vec3& center, float radius) {
+    constexpr int kSides = 64;
+    const Vec3 color = linearColorFromHex(0x3A3630), up{0, 1, 0};
+    const uint32_t middle = (uint32_t)mesh.vertices.size();
+    mesh.vertices.push_back({center, up, color});
+    for (int i = 0; i < kSides; ++i) {
+        const float a = (float)i / kSides * 2.0f * kPi;
+        mesh.vertices.push_back({center + Vec3{std::cos(a) * radius, 0, std::sin(a) * radius}, up, color});
+    }
+    for (int i = 0; i < kSides; ++i) // (front face upwards)
+        mesh.indices.insert(mesh.indices.end(), {middle, middle + 1 + (uint32_t)((i + 1) % kSides), middle + 1 + (uint32_t)i});
+}
+
 void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models) {
+    if (background == Background::Dark && subject != Subject::Tree)
+        appendFloor(mesh, stage_, subject == Subject::Nexus ? 2.6f : 1.4f);
     switch (subject) {
     case Subject::Sprout:
         if (sproutMesh_.indices.empty() || length(sproutAt_ - stage_) > 1e-3f) {
@@ -379,7 +398,8 @@ Camera ModelViewer::camera(float aspect, float screenX) const {
     const float f = 1.0f / std::tan(radians(cam.fovYDegrees) * 0.5f);
     const float lateral = (screenX * 2.0f - 1.0f) * distance * aspect / f;
     cam.position = cam.position - Vec3{std::cos(yaw_), 0, std::sin(yaw_)} * lateral;
-    // not below the ground
-    if (world_) cam.position.y = std::max(cam.position.y, world_->terrain().heightAt(cam.position.x, cam.position.z) + 0.3f);
+    // not below the floor (of the studio) or the ground (at a tree)
+    if (subject != Subject::Tree) cam.position.y = std::max(cam.position.y, stage_.y + 0.15f);
+    else if (world_) cam.position.y = std::max(cam.position.y, world_->terrain().heightAt(cam.position.x, cam.position.z) + 0.3f);
     return cam;
 }

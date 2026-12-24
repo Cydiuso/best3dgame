@@ -243,8 +243,6 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     float y = top;
     o.text(x, y, "best3dgame", UiColor::kText, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 4 * s;
-    o.text(x, y, tr("Meadow · Forest · Pond"), UiColor::kAccent, s);
-    y += Overlay::lineHeight(s) + 14 * s;
     o.rect(x, y, w, std::max(1.0f, s), withAlpha(UiColor::kAccent, 0.35f));
     y = std::max(y + 32 * s, H * 0.3f);
 
@@ -281,7 +279,9 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
 
     // Page area on the right; room for a message stays at the bottom (e.g. "Disconnected.")
     const float areaX = sidebarW + 48 * s;
-    MenuArea area{areaX, top, std::max(200 * s, std::min(W - areaX - pad, 620 * s)), H - 2 * top};
+    // (a large interface in a small window needs the whole height: the pages then reach closer to the edges)
+    const float margin = H < 640 * s ? 16 * s : top;
+    MenuArea area{areaX, margin, std::max(200 * s, std::min(W - areaX - pad, 620 * s)), H - 2 * margin};
     if (!menuMessage_.empty()) area.h -= kMessageHeight * s + 12 * s;
     return area;
 }
@@ -327,11 +327,15 @@ void Game::drawMainMenu() {
         drawTitleScreen();
         return;
     }
+    drawBackdrop({});
     ui_.begin(overlay_, window_.input(), window_, uiScale(), uiTime_);
     MenuCommand command = MenuCommand::None;
+    StartChoice start;
     const MenuArea area = drawMenuFrame(command);
     switch (menuPage_) {
-    case MenuPage::None: break;
+    case MenuPage::None:
+        if (launcherShown()) start = drawStartPage(area);
+        break;
     case MenuPage::Multiplayer: drawMultiplayerPage(area); break;
     case MenuPage::Character: drawCharacterPage(area); break;
     case MenuPage::Options: drawOptionsPage(area); break;
@@ -342,6 +346,7 @@ void Game::drawMainMenu() {
     // Only act after ui_.end(): starting switches the screen
     if (command != MenuCommand::None) handleMenuCommand(command);
     else if (window_.input().wasKeyPressed(VK_ESCAPE)) menuPage_ = MenuPage::None;
+    else takeStartChoice(start);
 }
 
 // ---------------------------------------------------------------------------
@@ -352,13 +357,6 @@ void Game::openViewer() {
     menuMessage_.clear();
     useEngineModels();
     viewer_.open(*world_);
-    setViewerGrass(false); // feet and shoes freely visible; can be switched on again in the panel
-}
-
-void Game::setViewerGrass(bool on) {
-    viewerGrass_ = on;
-    if (on) grassField_.reset(*world_, worldSeed_); // reloads everything around the camera in the next frame
-    else renderer_.uploadGrass(GrassData{});
 }
 
 Game::MenuArea Game::viewerPanel() const {
@@ -370,7 +368,7 @@ Game::MenuArea Game::viewerPanel() const {
 Game::MenuArea Game::viewerViewPanel() const {
     const float s = uiScale(), W = (float)viewWidth(), H = (float)viewHeight();
     const float pad = 20 * s, w = std::min(340 * s, W * 0.4f);
-    const float h = kPagePadding * s * 2 + kRowHeight * s * 6 + 5 * 4 * s + Overlay::lineHeight(s) + 4 * s;
+    const float h = kPagePadding * s * 2 + kRowHeight * s * 5 + 4 * 4 * s + Overlay::lineHeight(s) + 4 * s;
     return {pad, H - pad - h, w, h};
 }
 
@@ -382,10 +380,7 @@ void Game::drawViewer() {
     ModelViewer& v = viewer_;
     if (!v.showUi) { // only the model: H brings back the panels, Esc goes further back into the menu
         ui_.end();
-        if (window_.input().wasKeyPressed(VK_ESCAPE)) {
-            if (!viewerGrass_) setViewerGrass(true);
-            screen_ = Screen::MainMenu;
-        }
+        if (window_.input().wasKeyPressed(VK_ESCAPE)) screen_ = Screen::MainMenu;
         return;
     }
 
@@ -395,8 +390,7 @@ void Game::drawViewer() {
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Models"), s);
     // Integer index n values further, wrapping around (for the choice rows with arrows)
     auto wrap = [](int index, int step, int count) { return ((index + step) % count + count) % count; };
-    if (int d = ui_.choice(tr("Model"), tr(ModelViewer::subjectName(v.subject)), x, cy, w, bh))
-        v.subject = (ModelViewer::Subject)wrap((int)v.subject, d, ModelViewer::kSubjectCount);
+    if (int d = ui_.choice(tr("Model"), tr(ModelViewer::subjectName(v.subject)), x, cy, w, bh)) v.nextSubject(d);
     cy += row + 8 * s;
 
     switch (v.subject) {
@@ -489,17 +483,12 @@ void Game::drawViewer() {
     if (int d = ui_.choice(tr("Background"), tr(ModelViewer::backgroundName(v.background)), vx, vy, vw, bh))
         v.background = (ModelViewer::Background)wrap((int)v.background, d, ModelViewer::kBackgroundCount);
     vy += row;
-    if (ui_.checkbox(tr("Grass"), viewerGrass_, vx, vy, vw, bh)) setViewerGrass(!viewerGrass_);
-    vy += row;
     o.text(vx, vy, fitText(tr("Drag, A/D: turn · W/S: distance · H: panels"), vw, s), UiColor::kTextDim, s);
     vy += lh + 4 * s;
     const bool back = ui_.button(tr("Back (Esc)"), vx, vy, vw, bh);
     ui_.end();
 
-    if (back || window_.input().wasKeyPressed(VK_ESCAPE)) {
-        if (!viewerGrass_) setViewerGrass(true); // the menu shows the meadow with grass again
-        screen_ = Screen::MainMenu;
-    }
+    if (back || window_.input().wasKeyPressed(VK_ESCAPE)) screen_ = Screen::MainMenu;
 }
 
 void Game::drawMultiplayerPage(const MenuArea& a) {
@@ -526,8 +515,12 @@ void Game::drawMultiplayerPage(const MenuArea& a) {
     cy += gap;
     const bool host = ui_.button(tr("Host a game ..."), x, cy, w, bh);
 
-    if (connect) startOnline(addressInput_);
-    else if (host) openWorlds(WorldsPurpose::Host);
+    if (connect) {
+        menuProject_.clear(); // (the server says what it plays)
+        startOnline(addressInput_);
+    } else if (host) {
+        openWorlds(WorldsPurpose::Host);
+    }
 }
 
 void Game::drawCharacterPage(const MenuArea& a) {
@@ -839,6 +832,7 @@ std::string settingsSummary(const WorldSettings& w) {
 void Game::drawWorldsMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
+    drawBackdrop(menuProject_);
     ui_.begin(o, window_.input(), window_, s, uiTime_);
     MenuCommand command = MenuCommand::None;
     const MenuArea a = drawMenuFrame(command);
@@ -870,6 +864,9 @@ void Game::drawWorldsMenu() {
     }
     for (int i = first; i < first + rows; ++i) {
         const WorldInfo& world = worlds_[(size_t)i];
+        const Input& in = window_.input();
+        const bool under = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= cy && in.mouseY() < cy + rowH;
+        if (under || ui_.chosenByKeys(ui_.nextIndex())) menuProject_ = projectOfWorld(world.settings, world.project);
         if (ui_.button("", x, cy, w, rowH)) chosen = i;
         const std::string last = world.lastPlayed.empty() ? std::string(tr("never played"))
                                                           : tr("last played ") + world.lastPlayed.substr(0, 10); // date only
@@ -925,6 +922,8 @@ void Game::drawWorldsMenu() {
 void Game::drawNewWorldMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
+    menuProject_ = newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_;
+    drawBackdrop(menuProject_);
     ui_.begin(o, window_.input(), window_, s, uiTime_);
     MenuCommand command = MenuCommand::None;
     const MenuArea a = drawMenuFrame(command);
@@ -1134,6 +1133,7 @@ void Game::drawConnecting() {
     const float s = uiScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
+    drawBackdrop(menuProject_); // (the loading picture while the world is made)
     ui_.begin(o, window_.input(), window_, s, uiTime_);
 
     o.rect(0, 0, W, H, 0x00000050);
@@ -1146,6 +1146,7 @@ void Game::drawConnecting() {
     const float loaded = net_.loadProgress();
     o.textCentered(W * 0.5f, py + 22 * s,
                    loaded >= 0 ? trf("Loading the map from the server ... {:.0f} %", loaded * 100.0f)
+                   : hostSolo_ ? std::string(tr("Loading the world ...")) // (alone: nobody connects anywhere)
                                : trf("Connecting to {}{}", net_.addressText(), std::string(dots, '.')),
                    UiColor::kText, s);
     o.textCentered(W * 0.5f, py + 46 * s, trf("as \"{}\"", nameInput_), UiColor::kTextDim, s);

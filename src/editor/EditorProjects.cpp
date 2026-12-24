@@ -31,7 +31,6 @@ constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // half edge leng
 constexpr const char* kMapSizeNames[] = {"128 m", "256 m", "512 m", "1024 m"};
 constexpr int kPreviewsPerRow = (int)HudRenderer::kImageAtlasSize / kPreviewW;
 constexpr int kPreviewCells = kPreviewsPerRow * (((int)HudRenderer::kImageAtlasSize - kPreviewStripTop) / kPreviewH);
-constexpr const char* kPictureExtensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
 constexpr int kPictureWaitFrames = 12; // a picture that does not come by then is given up
 
 std::string utf8Of(const fs::path& p) {
@@ -148,30 +147,13 @@ void Editor::refreshProjects() {
     loadProjectPictures();
 }
 
-fs::path Editor::ownPicture(const std::string& project) {
-    std::error_code ec;
-    for (const char* ext : kPictureExtensions)
-        if (const fs::path file = projectDirFor(project) / (std::string("preview") + ext); fs::exists(file, ec)) return file;
-    return {};
-}
-
-fs::path Editor::autoPicture(const std::string& project) {
-    // (by the place of the project: two folders of projects can have one of the same name)
-    const std::string where = utf8Of(projectDirFor(project));
-    uint64_t hash = 1469598103934665603ull;
-    for (char c : where) hash = (hash ^ (uint8_t)c) * 1099511628211ull;
-    return userDataDir() / "editor" / "previews" / std::format("{:016x}.bmp", hash);
-}
-
 void Editor::loadProjectPictures() {
     if (thumbAtlas_.size() != (size_t)HudRenderer::kImageAtlasSize * HudRenderer::kImageAtlasSize) return;
     int cell = 0;
     for (ProjectEntry& e : projectList_) {
         e.preview = -1;
         if (cell >= kPreviewCells) continue;
-        fs::path file = ownPicture(e.name);
-        std::error_code ec;
-        if (file.empty() && fs::exists(autoPicture(e.name), ec)) file = autoPicture(e.name);
+        const fs::path file = projectPicture(e.name);
         if (file.empty()) continue;
         const ImageFile image = loadImageFile(file, 4);
         if (!image.valid()) continue;
@@ -241,7 +223,7 @@ void Editor::updatePicture(bool sceneShown) {
     const int cell = kPreviewCells - 1;
     fillCell(thumbAtlas_, cell, rgba.data(), (int)w, x, y, cw, ch);
     const bool own = pictureWish_ == PictureWish::Own;
-    const fs::path file = own ? projectDirFor(project_.name) / "preview.bmp" : autoPicture(project_.name);
+    const fs::path file = own ? projectDirFor(project_.name) / "preview.bmp" : autoProjectPicture(project_.name);
     if (own) removeOwnPicture(project_.name);
     if (!writePictureBmp(file, thumbAtlas_, cell)) logInfo("Editor: cannot write the picture {}", utf8Of(file));
     else if (own) say(tr("The current view is the picture of the project now"));
@@ -412,7 +394,7 @@ void Editor::deleteProject(const std::string& name) {
     std::error_code ec;
     if (dir.parent_path() != projectsDir() || !fs::exists(dir / "project.txt", ec)) return;
     fs::remove_all(dir, ec);
-    fs::remove(autoPicture(name), ec);
+    fs::remove(autoProjectPicture(name), ec);
     std::erase_if(sceneViews_, [&](const auto& entry) { return entry.first.starts_with(name + '\t'); });
     std::erase(recent_, name);
     say(ec ? trf("Cannot delete: {}", ec.message()) : trf("Project {} deleted", name));
@@ -579,7 +561,7 @@ void Editor::projectMenu(const std::string& name) {
                          removeOwnPicture(name);
                          refreshProjects();
                      },
-                     .enabled = !ownPicture(name).empty()});
+                     .enabled = !ownProjectPicture(name).empty()});
     if (isAddedProject(name)) { // (it lies elsewhere: its files are not the editor's to delete)
         items.push_back({.separator = true});
         items.push_back({.label = tr("Remove from the list (the files stay)"), .run = [this, name] { forgetProject(name); }});
