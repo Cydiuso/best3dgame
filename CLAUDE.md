@@ -188,7 +188,7 @@ src/audio/     Mixer (spatial voices, audio thread), SoundBank + SoundSynth (pro
 src/net/       Socket (UDP), Protocol (messages), NetClient, Content (templates, models and map from the server)
 --- shared (b3d_common, also in the server) ---
 src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), Trees, Grass, Forest (felling,
-               LogPhysics with Jolt), PropPhysics (loose objects), WorldSettings, DayCycle, Wind
+               LogPhysics with Jolt), PropPhysics (loose objects), Details (what lies on the ground and lives in the air), WorldSettings, DayCycle, Wind
 src/logic/     Visual logic and projects: templates, runes (graphs compiled to bytecode, LogicVm), node catalog
                (LogicNodes), scripts in Luau instead of a graph (Script, docs/scripts.md), Project files; four sides: match (server), character, camera, screen (the HUD or a game in 2D)
 src/rules/     Rules shared by server and prediction: PlayerMovement, PlayStyle (characters, cameras, driving),
