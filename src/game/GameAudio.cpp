@@ -127,7 +127,7 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
 }
 
 void GameAudio::updateAmbience(float dt, const World* world, float hours) {
-    // Night: comes in within an hour after sunset (8 pm), goes out again before sunrise (6 am)
+    // Night: comes in within an hour after sunset, goes out again before sunrise (WorldClock::sunHours: 20 and 6)
     night_ = std::max(smoothstep(20.0f, 21.0f, hours), 1.0f - smoothstep(5.0f, 6.0f, hours));
     // Crickets: continuously at night, quieter in wind (drowned out or they fall silent)
     // (only what lives in the landscape is heard: crickets where there are insects, calls and an owl where there are birds)

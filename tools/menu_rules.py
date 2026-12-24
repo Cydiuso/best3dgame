@@ -1271,12 +1271,15 @@ def craft_rune():
     data(top, "result", row_top, "a")
     data(step, "result", row_top, "b")
     at = {}
-    for name, offset in [("icon", 49), ("name", 40), ("needs", 61), ("button", 48)]:
+    for name, offset in [("icon", 49), ("name", 40), ("needs", 61), ("button", 39)]:
         at[name] = node("math.add", 40 + 8 * COL, 1020 + len(at) * 120, b=offset)
         data(row_top, "result", at[name], "a")
-    # Name and ingredients end before the button: from 58 to 16 + width - 10 - 80 - 8
+    # The name ends before the button: from 58 to 16 + width - 10 - 80 - 8
     fit_text = node("math.sub", 40 + 9 * COL, 1380, b=140)
     data(width, "result", fit_text, "a")
+    # The ingredients stand below both: up to 10 before the right edge
+    fit_needs = node("math.sub", 40 + 9 * COL, 1260, b=52)
+    data(width, "result", fit_needs, "a")
     cannot = node("compare.not", 40 + 5 * COL, 1260)
     data(recipe, "can", cannot, "a")
     icon = flow(each, node("screen.item_icon", 40 + 5 * COL, 60, x=26, size=2, anchor=7), "loop")
@@ -1303,8 +1306,18 @@ def craft_rune():
         line = flow(missing, node("screen.text", 40 + 11 * COL, -120 + i * 2 * ROW, text=words, x=58, anchor=7, font=1,
                                   size=0.85, color=color), out)
         data(place, "result", line, "number")
-        data(fit_text, "result", line, "width")
+        data(fit_needs, "result", line, "width")
         data(at["needs"], "result", line, "y")
+        # (more than fits - a recipe has up to six ingredients: smaller, in two lines)
+        long = node("screen.text_width", 40 + 9 * COL, 1500 + i * 3 * ROW, text=words, size=0.85, font=1)
+        data(place, "result", long, "number")
+        wraps = node("compare.greater", 40 + 10 * COL, 1500 + i * 3 * ROW)
+        data(long, "width", wraps, "a")
+        data(fit_needs, "result", wraps, "b")
+        size = node("math.select", 40 + 11 * COL, 1500 + i * 3 * ROW, if_true=0.65, otherwise=0.85)
+        data(wraps, "result", size, "condition")
+        data(size, "result", line, "size")
+        data(wraps, "result", line, "wrap")
     # The button at the right edge: "Craft" where it can be made
     left = node("math.sub", 40 + 10 * COL, 1260, b=74)  # (16 + width - 10 - 80: 10 from the right edge)
     data(width, "result", left, "a")
@@ -1314,7 +1327,7 @@ def craft_rune():
             data(recipe, "can", button, "condition")
             button_gate = button
         press = flow(button_gate, node("screen.button", 40 + 11 * COL, 420 + i * 2 * ROW, text=words, width=80,
-                                       height=26, anchor=7, color=color), out)
+                                       height=20, anchor=7, color=color), out)
         data(left, "result", press, "x")
         data(at["button"], "result", press, "y")
         if out == "true":

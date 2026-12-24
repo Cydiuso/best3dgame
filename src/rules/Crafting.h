@@ -12,11 +12,12 @@
 // rules/Structure.h StructureDef::station; without one it is made by hand, anywhere). A match without such templates
 // has no crafting. The server checks and executes (action Craft with the number of the recipe = its place among the
 // recipes of the project), the client shows the list and what is missing.
+constexpr size_t kMaxRecipeNeeds = 6; // ingredients of a recipe at most
 struct Recipe {
     std::string               name;      // of its template
     ItemId                    result = 0;
     int                       count = 1;
-    std::array<Ingredient, 3> needs{};   // item 0 = unused
+    std::array<Ingredient, kMaxRecipeNeeds> needs{}; // item 0 = unused
     std::string               station;   // empty = by hand
 };
 

@@ -88,6 +88,7 @@ public:
         jumpFactor_ = style.jump;
         staminaFactor_ = style.stamina;
         vitals_ = &style.vitals;
+        walkRules_ = style.walkRules();
         if (style.actions.data() != actionLayout_) pendingTaps_ = 0;
         actionLayout_ = style.actions.data();
         actionCount_ = style.actions.size(); // its own keys (PlayerCommand::actions; Bindings::actionHeld)
@@ -140,6 +141,7 @@ private:
     const DriveRules*         drive_ = nullptr; // movement Drive: a vehicle
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
     const VitalRules*         vitals_ = nullptr;
+    const WalkRules*          walkRules_ = nullptr;
     size_t                    actionCount_ = 0;
     const CharacterAction*    actionLayout_ = nullptr;
     uint16_t                  pendingTaps_ = 0;
@@ -152,7 +154,7 @@ public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .vehicles = obstacleVehicles_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
                 .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .platforms = obstaclePlatforms_, .ground = obstacleGround_, .speedFactor = speedFactor_,
-                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .vitals = vitals_, .side = side_, .drive = drive_, .roads = obstacleRoads_,
+                .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .vitals = vitals_, .walk = walkRules_, .side = side_, .drive = drive_, .roads = obstacleRoads_,
                 .script = script_};
     }
 private:

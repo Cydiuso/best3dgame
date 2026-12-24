@@ -67,7 +67,7 @@ public:
 // Moving obstacles of a simulation step (in addition to the terrain and tree trunks of the world).
 // Server and prediction must pass the same ones, otherwise the prediction deviates: the server takes the current
 // positions, the client the displayed ones – so there can be small corrections at other figures.
-constexpr float kStepUp = 0.4f;       // m: edges this high are walked onto (steps, trunks; higher: jump)
+constexpr float kStepUp = 0.4f;       // m: edges this high are walked onto (steps, trunks; higher: jump) - the standard
 constexpr float kPlayerRadius = 0.35f; // m, collision radius of a figure (player, NPC)
 
 struct LogCollider {        // lying (or obliquely lying) tree trunk or its crown as a capsule
@@ -184,6 +184,19 @@ struct VehicleHit {
 Vec3 worldVelocity(const PlayerState& state);
 void addWorldVelocity(PlayerState& state, float dvx, float dvz);
 
+// How a figure of a character walks in 3D beyond the factors on speed, jump and stamina (rules/PlayStyle.h
+// CharacterStyle::walk, lines "rule KEY VALUE" of its rune, table walkFields)
+struct WalkRules {
+    float sprint = 1.0f;       // factor on the sprinting speed (1 = 1.8 times walking)
+    float swim = 1.0f;         // factor on the swimming speed, fast and slow
+    float wading = 0.5f;       // factor on walking and sprinting in shallow water
+    float acceleration = 1.0f; // factor on how fast the wanted speed is reached and lost (little = as on ice)
+    float gravity = 1.0f;      // factor on the fall; a jump stays as high and gets shorter with more of it
+    float stepUp = kStepUp;    // m: edges this high are walked onto
+    bool operator==(const WalkRules&) const = default;
+};
+inline const WalkRules kPlainWalk{}; // of figures without a character (enemies)
+
 struct MoveObstacles {
     std::span<const Vec3>        players; // feet of other figures (figures do not push through each other)
     std::span<const VehicleBody> vehicles; // other vehicles (larger, can be shoved: driveStep)
@@ -207,6 +220,7 @@ struct MoveObstacles {
     float jumpFactor = 1.0f;              // factor on the jump height (free movement: character of the player)
     float staminaFactor = 1.0f;           // factor on what sprinting and jumping cost (character; 0 = endless stamina)
     const VitalRules* vitals = nullptr;   // stamina of the character (rules/Combat.h); nullptr = the standard
+    const WalkRules* walk = nullptr;      // free movement of the character; nullptr = the standard
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;

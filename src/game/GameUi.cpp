@@ -1477,7 +1477,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             screenMessages_.push_back({.text = n->text, .ink = n->color, .alpha = std::clamp(n->until - time_, 0.0f, 1.0f)});
     fillScreenChat();
     // The build mode: what would be placed, its cost and what speaks against it ({build_name} ... of a text)
-    screenBuildName_.clear(), screenBuildCost_.clear(), screenBuildProblem_.clear();
+    screenBuildName_.clear(), screenBuildCost_.clear(), screenBuildProblem_.clear(), screenBuildBack_.clear();
     if (buildMode_ && inGameView()) {
         const StructureView spot = buildCandidate();
         const StructureDef& def = structureDef(structureDefs_, spot.kind);
@@ -1487,6 +1487,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
                 screenBuildCost_ += std::format("{}{} {}", screenBuildCost_.empty() ? "" : ", ", in.count,
                                                 itemName(*findItem(in.item)));
         screenBuildProblem_ = buildProblem(spot);
+        screenBuildBack_ = tearDownBack();
     }
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
@@ -1546,7 +1547,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .building = buildMode_ && inGameView(),
             .buildName = screenBuildName_,
             .buildCost = screenBuildCost_,
-            .buildProblem = screenBuildProblem_};
+            .buildProblem = screenBuildProblem_,
+            .buildBack = screenBuildBack_};
     fillRaceSideFrame(frame);
     return frame;
 }
@@ -1851,17 +1853,31 @@ void Game::drawCrafting(float s) {
         const std::string name = r.station.empty() ? itemName(*result)
                                                    : std::format("{} · {}", itemName(*result), station.empty() ? r.station : station);
         o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
-        // Ingredients: "3 Holz · 2 Stein", what is missing in red; workbench recipes with a hint
-        float ix = tx;
+        // Ingredients: "3 Holz · 2 Stein", what is missing in red; many of them smaller and in two lines
+        auto partOf = [&](const Ingredient& in, bool first) {
+            return std::format("{}{} {}", first ? "" : "· ", in.count, itemName(*findItem(in.item)));
+        };
+        const float needsW = w - (tx - x) - m; // (below the button too)
+        float whole = 0;
+        for (const Ingredient& in : r.needs)
+            if (in.item != 0) whole += Overlay::textWidth(partOf(in, whole == 0), s * 0.85f) + 4 * s;
+        const bool  small = whole - 4 * s > needsW;
+        const float size = small ? s * 0.65f : s * 0.85f;
+        float ix = tx, iy = cy + lh + 4 * s;
         for (const Ingredient& in : r.needs) {
             if (in.item == 0) continue;
-            const int have = craftSupply(inv, in.item);
-            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, itemName(*findItem(in.item)));
-            if (ix + Overlay::textWidth(part, s * 0.85f) > tx + tw) break;
-            o.text(ix, cy + lh + 4 * s, part, have >= in.count ? UiColor::kTextDim : UiColor::kError, s * 0.85f);
-            ix += Overlay::textWidth(part, s * 0.85f) + 4 * s;
+            const bool enough = craftSupply(inv, in.item) >= in.count;
+            std::string part = partOf(in, ix == tx);
+            if (ix > tx && ix + Overlay::textWidth(part, size) > tx + needsW) {
+                if (!small || iy > cy + lh + 4 * s) break; // (the second line is full too)
+                ix = tx, iy += Overlay::lineHeight(size);
+                part = partOf(in, true);
+            }
+            part = fitText(part, needsW, size);
+            o.text(ix, iy, part, enough ? UiColor::kTextDim : UiColor::kError, size);
+            ix += Overlay::textWidth(part, size) + 4 * s;
         }
-        if (ui_.button(ok ? tr("Craft") : "–", x + w - m - buttonW, cy + (rowH - 26 * s) * 0.5f, buttonW, 26 * s) && ok)
+        if (ui_.button(ok ? tr("Craft") : "–", x + w - m - buttonW, cy, buttonW, 20 * s) && ok)
             actions_.craftRecipe((uint8_t)i);
         cy += rowH + gap;
     }
@@ -2105,7 +2121,9 @@ void Game::drawTitleFlatMap() {
     }
     FlatView view(overlay_, titleSprites_, camera, 0, 0, (float)viewWidth(), (float)viewHeight());
     view.setAir(titleFlat_->air);
-    const float hours = titleFlat_->hours, time = (float)std::fmod(time_, 86400.0);
+    WorldClock day;
+    day.setWorld(titleWorldSettings_);
+    const float hours = clockAtHours(titleFlat_->hours, 0.5f, day).sunHours(), time = (float)std::fmod(time_, 86400.0);
     view.begin(hours);
     view.sky(hours, titleFlat_->backdrops);
     view.level(*titleFlat_, terrain, time);
@@ -2145,8 +2163,8 @@ void Game::drawFlatMap(float dt) {
     // The picture of the map lies under the HUD (renderer/passes/FlatRenderer draws it): everything of the level is
     // lit by the light of the hour and the torches of the figures; the names and the collision frames over it are
     // interface and not lit
-    view.begin(clock_.hours());
-    view.sky(clock_.hours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
+    view.begin(clock_.sunHours());
+    view.sky(clock_.sunHours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
     view.level(*scene_, world_->terrain(), time);
     if (!ground_.empty()) view.ground(ground_, groundLook_.update(ground_, screenSprites_)); // (with what was carved)
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
@@ -3072,6 +3090,18 @@ void Game::drawActionBar(float s, float rightEdge) {
     }
 }
 
+// In front of a structure the player may tear down: what comes back for it ("2 Wood, 1 Stone"; empty = nothing)
+std::string Game::tearDownBack() const {
+    const int at = findStructure(match_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
+    if (at < 0) return {};
+    const StructureDef& standing = structureDef(structureDefs_, match_.structures()[(size_t)at].kind);
+    std::string back;
+    for (const Ingredient& in : standing.cost)
+        if (const int count = in.item != 0 ? standing.givesBack(in) : 0; count > 0)
+            back += std::format("{}{} {}", back.empty() ? "" : ", ", count, itemName(*findItem(in.item)));
+    return back;
+}
+
 // Build mode: at the bottom above the quick bar the chosen template, its cost and what speaks against it
 void Game::drawBuildHud(float s) {
     Overlay& o = overlay_;
@@ -3085,10 +3115,13 @@ void Game::drawBuildHud(float s) {
     // (the name of a template is content of the project: not translated)
     const std::string line1 = cost.empty() ? trf("Build: {}", shownName(def.name)) : trf("Build: {} ({})", shownName(def.name), cost);
     auto key = [&](Command command) { return bindings_.label(command); };
+    const std::string back = tearDownBack();
+    const std::string remove = back.empty() ? std::string(tr("tear down")) : trf("tear down ({} back)", back);
     const std::string line2 =
-        problem.empty() ? trf("{}: build · {}: turn · {}: next · {}: tear down · {}: done", key(Command::Attack),
-                              key(Command::BuildTurn), key(Command::BuildNext), key(Command::BuildRemove), key(Command::Build))
-                        : tr("Not possible: ") + problem;
+        problem.empty()
+            ? trf("{}: build · {}: turn · {}: next · {}: {} · {}: done", key(Command::Attack), key(Command::BuildTurn),
+                  key(Command::BuildNext), key(Command::BuildRemove), remove, key(Command::Build))
+            : tr("Not possible: ") + problem + (back.empty() ? "" : std::format(" · {}: {}", key(Command::BuildRemove), remove));
     const float lh = Overlay::lineHeight(s);
     const float w = std::max(Overlay::textWidth(line1, s, FontStyle::Bold), Overlay::textWidth(line2, s)) + 20 * s;
     const float y = H - 110 * s - 2 * lh;

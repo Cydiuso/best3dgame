@@ -50,6 +50,23 @@ std::span<const StyleField<CharacterStyle>> characterFields() {
     return fields;
 }
 
+std::span<const StyleField<WalkRules>> walkFields() {
+    static const StyleField<WalkRules> fields[] = {
+        {"sprint", trKey("Sprinting speed"), &WalkRules::sprint, 0.1f, 6.0f, "x",
+         trKey("Factor on the speed while sprinting (1 = 1.8 times as fast as walking).")},
+        {"swim", trKey("Swimming speed"), &WalkRules::swim, 0.1f, 6.0f, "x", trKey("Factor on the speed in deep water.")},
+        {"wading", trKey("Speed in shallow water"), &WalkRules::wading, 0.05f, 2.0f, "x",
+         trKey("Factor on walking and sprinting where the water is not deep enough to swim (1 = water does not slow down).")},
+        {"acceleration", trKey("Acceleration##factor"), &WalkRules::acceleration, 0.02f, 10.0f, "x",
+         trKey("Factor on how fast the figure gets going, stops and turns. Little = it slides as on ice.")},
+        {"gravity", trKey("Gravity"), &WalkRules::gravity, 0.05f, 5.0f, "x",
+         trKey("Factor on falling. A jump stays as high as \"Jump height\" says, with little gravity it takes longer.")},
+        {"step_height", trKey("Step height"), &WalkRules::stepUp, 0.0f, 1.5f, "m",
+         trKey("Edges this high are walked onto without a jump (steps, trunks).")},
+    };
+    return fields;
+}
+
 std::span<const StyleField<VitalRules>> vitalFields() {
     static const StyleField<VitalRules> fields[] = {
         {"health", trKey("Health"), &VitalRules::health, 1.0f, 30000.0f, "",
@@ -84,6 +101,10 @@ std::span<const StyleField<VitalRules>> vitalFields() {
          trKey("Defeated by the blow of another player: 0 = back at once, -1 = only the rules revive.")},
         {"protection", trKey("Safe after coming back"), &VitalRules::protectSeconds, 0.0f, 600.0f, "s",
          trKey("No hit counts for this long after coming back.")},
+        {"spring_back", trKey("Jump spring back after"), &VitalRules::springSeconds, 0.0f, 3600.0f, "s",
+         trKey("So long a jump spring of the map stays away after a player with this character took it.")},
+        {"box_back", trKey("Item box back after"), &VitalRules::boxSeconds, 0.0f, 3600.0f, "s",
+         trKey("So long an item box of the map stays away after a player with this character took it.")},
         {"health_per_stamina", trKey("Health per stamina point"), &VitalRules::healthPerStamina, 0.0f, 1000.0f, "",
          trKey("What a point of the attribute \"stamina\" of worn items adds.")},
         {"strength_percent", trKey("Damage per strength point"), &VitalRules::damagePerStrength, 0.0f, 1000.0f, "%",
@@ -344,6 +365,9 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     for (const auto& f : vitalFields()) // (only what differs from the standard)
         if (style.vitals.*f.member != kPlainVitals.*f.member)
             out += std::format("vital {} {}\n", f.key, numberText(style.vitals.*f.member));
+    if (style.movement == Movement::Free)
+        for (const auto& f : walkFields())
+            if (style.walk.*f.member != kPlainWalk.*f.member) out += std::format("rule {} {}\n", f.key, numberText(style.walk.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
     if (style.movement == Movement::Drive)
@@ -495,6 +519,11 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
         if (style.movement == Movement::Drive) {
             for (const auto& f : driveFields())
                 if (w[1] == f.key) parseNumber(w[2], style.drive.*f.member, f.min, f.max);
+            return true;
+        }
+        if (style.movement == Movement::Free) {
+            for (const auto& f : walkFields())
+                if (w[1] == f.key) parseNumber(w[2], style.walk.*f.member, f.min, f.max);
             return true;
         }
         for (const SideField& f : sideFields())

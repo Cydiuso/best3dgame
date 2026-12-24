@@ -115,7 +115,8 @@ server API `figure ID [NUMBER]` names or sets it (1 = the first one the characte
 figure of a player" sets it too.
 Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE` (or a character rune
-with `movement side` and a camera rune with `view side`).
+with `movement side` and a camera rune with `view side`). `rule stomp 0` = jumping on an enemy hurts like every touch,
+`rule stomp_bounce 0.8`, `rule touch_protection 1.2`; `vital spring_back 20`, `vital box_back 5` = pickups back after.
 Switching during the match (e.g. first person in a landscape, jump and run in a section): nodes "Set character" /
 "Set camera" (player.set_character, player.set_camera; the pin names the rune), or the server API `character
 PLAYER_ID NAME` / `camera PLAYER_ID NAME` (`character` alone lists characters and who plays which).

@@ -347,10 +347,20 @@ WorldSettings Editor::sceneWorldSettings() const {
     return shown.worldSettings({}, &*scene_);
 }
 
-// A landscape from a seed follows the templates of the project (its landscape changed in another tab, undo)
+// A landscape from a seed follows the templates of the project (its landscape changed in another tab, undo); a map of
+// its own only takes over sky and clock
 void Editor::followLandscape() {
-    if (scene_ && world_ && scene_->terrainMode == Scene::TerrainMode::Seed && !(sceneWorldSettings() == sceneSettings_))
-        loadSceneWorld(false);
+    if (!scene_ || !world_) return;
+    const WorldSettings now = sceneWorldSettings();
+    if (now == sceneSettings_) return;
+    if (scene_->terrainMode == Scene::TerrainMode::Seed) loadSceneWorld(false);
+    else sceneSettings_ = now;
+}
+
+WorldClock Editor::sceneClock() const {
+    WorldClock day;
+    day.setWorld(sceneSettings_); // (when the sun rises and sets)
+    return clockAtHours(scene_->hours, 0.5f, day);
 }
 
 void Editor::loadSceneWorld(bool fresh) {
@@ -2053,7 +2063,7 @@ int Editor::run(const EditorOptions& options) {
                 renderer_.setSceneRect((int)viewLeft(), (int)viewTop(), (int)(viewRight() - viewLeft()),
                                        (int)(viewBottom() - viewTop()));
             if (!thumbnails() && grass_.update(camera_.position)) renderer_.uploadGrass(grass_.data());
-            WorldClock clockState = clockAtHours(scene_->hours, 0.5f);
+            WorldClock clockState = sceneClock();
             clockState.clouds = scene_->atmosphere ? scene_->atmosphere->cover : 0.25f;
             clockState.wind = 0.3f;
             const Wind wind = wind_.at(clockState, time_);

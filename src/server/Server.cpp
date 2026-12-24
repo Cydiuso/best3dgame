@@ -935,7 +935,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = felling_.felledFlags(),
             .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .ground = &ground_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
-            .vitals = &character.vitals,
+            .vitals = &character.vitals, .walk = character.walkRules(),
             .side = sideOf(self), .drive = character.driveRules(), .roads = roads_, .script = &characterGraphs_};
 }
 

@@ -177,7 +177,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                butterflies, beetles, midges, fireflies, frogs with their colors, values of the landscape template. The
                landscape names its details in the text "details" ("Stone, Fern 0.5"); Project::detailsOf and lifeOf
                read both from the templates, on the clients those of the content. Nothing named = nothing there),
-               DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; the server
+               DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; sunrise and
+               sunset by the clock are those of the landscape (WorldSettings::sunrise, sunset, in the welcome): hours()
+               is what the clock shows, sunHours() the same on a day from 6 to 20 - all that follows the sun, light,
+               fog, animals and sounds, reads that one; the server
                keeps it, sky.txt; weather from the server time: stormy weather rains under dense clouds, weatherRain;
                rain and mist darken and grey the light, SkyLight applyRainAndMist, the mist thickens fogAmount), Wind (strength, direction, gust pattern from server time + seed; the
                server keeps the cloud shift in the clock; windGust the same in common.glsl – tree.vert/grass.vert,
@@ -576,7 +579,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                special case), its place in the pouch (pouchPlace) and whether its name and description are
                English texts to translate (translated: a language file of the game knows them). Save states name
                items by their names (WorldStore players: "items=", "pouch="); older ones named the items of the
-               former free play by number - those start with an empty bag. Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to three
+               former free play by number - those start with an empty bag. Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to six
                ingredients, station = StructureDef::station of a structure nearby, empty = by hand; action Craft =
                place among the recipe templates). Gathering spots (rules/Resources.h, Project::gatherDefsOf ->
                GatherDef, index = number of the template): look, item, amount per pick or blow, mined with a tool or
@@ -595,7 +598,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                an edge, quarter turns); its collision box (in the grid a BoxCollider for everyone – a door lets
                players through – that the paths of the enemies know, free a TurnedBox only for players:
                appendStructureColliders, the same on server and client); whether players place it (placeable, cost,
-               limit per match and per player), whether its owner starts at it (spawn) and can lie in it (rest), and
+               limit per match and per player, refund = the share of the cost tearing it down gives back), whether its owner starts at it (spawn) and can lie in it (rest), and
                what it serves as (station: the recipes of the engine ask for "workbench"). Project::structurePreset
                gives the values that fit a built-in look (the editor: "Use the values that fit this look").
                An instance gets into the match by a rule ("Place structure": template, place, name – one that has
@@ -676,7 +679,10 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                VALUE" of its rune, only those that differ from the standard) - of the character and not of the project,
                because a tank and a scout differ in one match; a project with one character sets them once. Server
                and prediction read them from the content (MoveObstacles::vitals); stamina in tenths, rates that are
-               not whole per step are spread by the number of the step (PlayerCommand::sequence).
+               not whole per step are spread by the number of the step (PlayerCommand::sequence). How long a pickup it
+               took stays away is one of them too (spring_back, box_back). How it walks in 3D beyond speed, jump and
+               stamina says PlayerMovement.h WalkRules (lines "rule KEY VALUE" of a character with free movement, only
+               what differs: sprint, swim, wading, acceleration, gravity, step_height; MoveObstacles::walk).
                PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
                off walls; MoveObstacles::drive. A vehicle collides with the outline of its body, not a circle
@@ -753,9 +759,11 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                edges and walls; a template with "Strikes in 2D" stops, turns to a player ahead within its reach and
                winds up - kMonsterStrikeAt later every player still ahead within reach is hit, sideStrikeStart/Land),
                from above you defeat them and bounce off (falling, with the feet above its lower half at the last check -
-               Client::sideFeetY: a fast fall crosses the top of an enemy between two ticks), otherwise they hit on
-               contact; pickups
-               (Scene::pickups, MatchState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a
+               Client::sideFeetY: a fast fall crosses the top of an enemy between two ticks; rules stomp 0 = no such
+               thing, stomp_bounce = share of the take-off speed), otherwise they hit on contact (then touch_protection s
+               without another hit); pickups
+               (Scene::pickups, MatchState::pickupsTaken, come back after VitalRules::springSeconds / boxSeconds of the
+               character that took them); the goal of a level is a
                volume of its map (the example: "Ziel", around a crystal that is only a model).
                What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
                SideRules::abyss), "Player enters a volume" (event.volume_entered), "Player picks something up"
@@ -1250,7 +1258,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
                pickups (AssetKind::Pickup, pickup.spring and pickup.box = an item box, Scene::pickups; whoever
                touches one – any movement, a vehicle with any part of its body – takes it, Server::updatePickups: event
-               "Player picks something up" with its kind, back after kPickupSeconds / kPickupBoxSeconds; what it gives
+               "Player picks something up" with its kind, back after the seconds its character says (vital spring_back 20 / box_back 5); what it gives
                is up to the rules), boxes of mist (AssetKind::Fog, key "fog.volume", category Light: size like a
                volume, file line "fog ID RRGGBB DENSITY" = SceneEntity::fogColor/fogDensity; Scene::fogs -> SceneFog,
                game/SceneObjects appendSceneFogs -> FrameData::fogVolumes; only to look at), volumes (AssetKind::Volume, key "volume":

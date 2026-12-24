@@ -11,6 +11,7 @@
 #include "logic/LogicGraph.h"
 #include "logic/Script.h"
 #include "rules/Combat.h"
+#include "rules/PlayerMovement.h"
 #include "rules/SideScroller.h"
 
 // How a player plays: the character (movement and figure) and the camera. Both come from runes of the project
@@ -149,6 +150,7 @@ struct CharacterStyle {
     // Line "no fly": the debug key F4 (flying through everything, kButtonFly) is off for a player with this character -
     // in a race or a jump and run it would be a cheat; the server takes the button away, the client does not offer it
     bool        fly = true;
+    WalkRules   walk;                // the rest of free movement (rules/PlayerMovement.h)
     VitalRules  vitals;              // health, stamina and blows (rules/Combat.h)
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
@@ -161,6 +163,7 @@ struct CharacterStyle {
     // Graph of the character rune (nodes of NodeDomain::Character): runs for every simulation step of a player with
     // this character, on the server and in the prediction (rules/CharacterGraph.h); empty = the values above alone
     LogicGraph  graph;
+    const WalkRules*  walkRules() const { return movement == Movement::Free ? &walk : nullptr; }
     const SideRules*  sideRules() const { return movement == Movement::Side ? &side : nullptr; }
     const DriveRules* driveRules() const { return movement == Movement::Drive ? &drive : nullptr; }
     int actionIndex(std::string_view name) const; // -1 = none of that name
@@ -239,6 +242,7 @@ template <typename Style> struct StyleField {
     const char*  help;
 };
 std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
+std::span<const StyleField<WalkRules>>      walkFields();      // ... the rest of it ("rule KEY VALUE", only what differs)
 std::span<const StyleField<DriveRules>>     driveFields();     // the vehicle ("rule KEY VALUE")
 std::span<const StyleField<VitalRules>>     vitalFields();     // health, stamina, blows ("vital KEY VALUE")
 std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses

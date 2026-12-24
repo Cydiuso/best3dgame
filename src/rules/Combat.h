@@ -34,6 +34,10 @@ struct VitalRules {
     float respawnSeconds = 10;      // s until one comes back (enemies, the rules, a fall); 0 = at once, < 0 = never
     float meleeRespawnSeconds = 5;  // the same after a blow of another player
     float protectSeconds = 5;       // s invulnerable after coming back
+    // Pickups of the map (scene/Scene.h ScenePickup): so long one this character took stays away. Said by who takes it,
+    // because a map only names the two kinds and every movement can take them
+    float springSeconds = 20;       // s, kind 0 (jump spring)
+    float boxSeconds = 5;           // s, kind 1 (item box: many players want one in a row)
     // What a point of the attributes of the worn pieces is worth
     float healthPerStamina = 10;    // health points
     float damagePerStrength = 6;    // % more damage

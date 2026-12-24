@@ -267,7 +267,7 @@ std::vector<NodeDef> buildCatalog() {
         event("event.structure_torn_down", "Player tears down a structure", LogicEvent::StructureTornDown,
               {{"template", "Template", T::Template}},
               {{"player", "Player", T::Player}, {"template", "Template", T::Template}, {"place", "Place", T::Place}},
-              "A player tore down a structure in the build mode (template empty = any). It is gone, half its cost is back."),
+              "A player tore down a structure in the build mode (template empty = any). It is gone, the share of its cost its template gives back is back."),
         event("event.timer", "Timer runs out", LogicEvent::Timer, {{"name", "Name", T::Text}}, {{"name", "Name", T::Text}},
               "A timer set with \"Start timer\" has run out."),
         event("event.player_fell", "Player fell off", LogicEvent::PlayerFell, {},
@@ -277,7 +277,7 @@ std::vector<NodeDef> buildCatalog() {
         event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {{"kind", "Kind", T::Number, -1}},
               {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
               "A player touched a pickup of the map (kind 0 = jump spring, 1 = item box; -1 = any). It is gone for a "
-              "while: the spring 20 s, the box 5 s. What the player gets is up to the rules."),
+              "while (as long as the character of the player says). What the player gets is up to the rules."),
         event("event.volume_entered", "Player enters a volume", LogicEvent::VolumeEntered, {{"volume", "Volume##box", T::Text}},
               {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}},
               "A player walked into a volume of the map (object \"Volume\" in the scene). Volume = the name of that "
@@ -1671,8 +1671,8 @@ std::vector<NodeDef> buildCatalog() {
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
               "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "
               "it costs something. {build_name}, {build_cost} and {build_problem} in a text name the structure, its "
-              "cost and why it cannot stand there. A rune that reads this node draws the build mode itself: the game "
-              "leaves its own panel out."),
+              "cost and why it cannot stand there, {build_back} what tearing down the structure in front gives back. "
+              "A rune that reads this node draws the build mode itself: the game leaves its own panel out."),
         action("screen.action_icon", "Draw an action icon", "Screen", LogicFn::ScreenActionIcon,
                {{"icon", "Icon", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 2},
                 {"anchor", "Anchor", T::Number, 7}, {"faded", "Faded", T::Bool}},

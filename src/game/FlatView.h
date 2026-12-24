@@ -175,7 +175,7 @@ public:
     // A rectangle of the screen in the picture, not lit (the editor's grid, under the level)
     void plain(float x, float y, float w, float h, uint32_t rgba) const;
 
-    // The sky by the time of day (hours 0..24) with clouds and two rows of hills behind the level (they move slower:
+    // The sky by the time of day (hours 0..24 by the sun, WorldClock::sunHours) with clouds and two rows of hills behind the level (they move slower:
     // depth) - or, where backdrops name images of the atlas (far to near), those images repeated to the sides
     void sky(float hours, const std::vector<std::string>& backdrops = {}) const;
     // Editor preview of a map composed by a screen rune: the scene's backdrops cover its ground rectangle.

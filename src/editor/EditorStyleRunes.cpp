@@ -149,12 +149,20 @@ void Editor::drawStyleWorkspace() {
     auto note = [&](float nx, float& ny, std::string_view text) {
         ny += wrappedText(*overlay_, nx, ny, colW, text, th().textDim, S * 0.9f) + rowGap;
     };
-    // Number fields of a table (StyleField or SideField); the explanation of the row under the mouse in the status bar
+    // Number fields of a table (StyleField or SideField, whose flags are check boxes); the explanation of the row under
+    // the mouse in the status bar
     auto fields = [&](auto table, auto& style) {
         for (const auto& field : table) {
             float value = style.*field.member;
-            const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
-            if (numberField(label, value, x0, y, colW, rowH, 170)) {
+            bool flag = false;
+            if constexpr (requires { field.flag; }) flag = field.flag;
+            if (flag) {
+                if (ui_->checkbox(tr(field.name), value > 0, x0, y, colW, rowH)) {
+                    style.*field.member = value > 0 ? 0.0f : 1.0f;
+                    projectChanged();
+                }
+            } else if (const std::string label = field.unit[0] ? std::format("{} ({})", tr(field.name), field.unit) : tr(field.name);
+                       numberField(label, value, x0, y, colW, rowH, 170)) {
                 style.*field.member = std::clamp(value, field.min, field.max);
                 projectChanged();
             }
@@ -259,9 +267,10 @@ void Editor::drawStyleWorkspace() {
                            "3.1 m jump height clears one step, not two."));
         } else {
             fields(characterFields(), c);
+            fields(walkFields(), c.walk);
         }
         y += rowGap;
-        heading(x0, y, tr("Health, stamina and blows"));
+        heading(x0, y, tr("Health, stamina, blows and pickups"));
         fields(vitalFields(), c.vitals);
         // Own keys: the graph of the character and the rules of the match hear of them by their name
         y += rowGap;

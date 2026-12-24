@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 106; // 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
+constexpr uint16_t kProtocolVersion = 107; // 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -224,7 +224,9 @@ struct SnapshotMsg {
     uint32_t                    serverTick = 0;
     uint32_t                    ackSequence = 0;     // last processed command of this client
     uint32_t                    echoClientTimeMs = 0;
-    WorldClock                  clock;   // time of day, moon phase, stopped (the server runs the clock)
+    // Time of day, moon phase, stopped (the server runs the clock). When the sun rises and sets by the clock says the
+    // welcome alone (WorldSettings::sunrise): the client puts it back in
+    WorldClock                  clock;
     std::vector<SnapshotPlayer> players;
 };
 

@@ -347,6 +347,7 @@ private:
     StructureView buildCandidate() const;      // the chosen one at the spot you look at
     std::string buildProblem(const StructureView& spot) const; // empty = may be placed (as the server checks)
     void drawBuildHud(float s);
+    std::string tearDownBack() const;
     // Quick bar: key 1..6 equips the item from the top bag row (or swaps it)
     void useHotbar(int index);
     // Health, death and revival from the snapshot (own figure and messages about defeated players)
@@ -905,7 +906,7 @@ private:
     std::vector<ScreenGraph::Frame::Mark> screenMarks_;     // health bars of a match (fillMarksFrame)
     std::vector<ScreenGraph::Frame::Choice> screenRaces_, screenSides_; // races and sides to choose (screenFrame)
     std::vector<ScreenGraph::Frame::Recipe> screenRecipes_; // the recipes in the character view (fillCraftFrame)
-    std::string            screenBuildName_, screenBuildCost_, screenBuildProblem_; // the build mode (screenFrame)
+    std::string            screenBuildName_, screenBuildCost_, screenBuildProblem_, screenBuildBack_; // the build mode (screenFrame)
     float                  pouchLeft_ = 0;                  // units: left edge of the resource pouch (0 = none)
     std::vector<ScreenGraph::Frame::Slot> screenSlots_, screenPouch_; // (fillVitalsFrame)
     std::vector<float>                    screenPouchTextY_;

@@ -648,7 +648,7 @@ void Server::sideHitPlayer(Client& c, size_t id, const Monster& m, double now) {
         serverLog("{} was defeated by a {}", c.name, def.name);
         firePlayerDefeated(id);
     } else {
-        c.life.protectedUntil = now + kTouchProtectSeconds;
+        c.life.protectedUntil = now + (sideOf(c) ? sideOf(c)->touchProtect : SideRules{}.touchProtect);
     }
 }
 
@@ -747,7 +747,7 @@ void Server::updatePickups(double now) {
             const float dx = feet.x - at.x, dz = side ? 0.0f : feet.z - at.z;
             // (a vehicle takes it with any part of its body)
             if (drive ? outlineDistance(body, at.x, at.z) > kPickupReach : dx * dx + dz * dz > kPickupReach * kPickupReach) continue;
-            pickupBackAt_[p] = now + (pickups_[p].kind == 1 ? kPickupBoxSeconds : kPickupSeconds);
+            pickupBackAt_[p] = now + std::max(pickups_[p].kind == 1 ? style.vitals.boxSeconds : style.vitals.springSeconds, kTickDt);
             match_.pickupsTaken |= 1u << p;
             matchDirty_ = true;
             fireLogic(LogicEvent::PickedUp, {(double)id, (double)pickups_[p].kind});
@@ -809,9 +809,9 @@ void Server::updateSideGame(double now) {
             // (from above: falling - or it came down since the last check and has just landed -, and the feet were
             // above its lower half at the last check: a fast fall that crossed its top between two checks counts too)
             const bool falling = c.state.velY < -0.5f || before > feet.y + 0.05f;
-            if (falling && std::max(feet.y, before) > mf.y + def.height * 0.45f) {
+            if (side.stomp > 0 && falling && std::max(feet.y, before) > mf.y + def.height * 0.45f) {
                 defeatMonster(m, now);
-                c.state.velY = side.jumpSpeed() * kStompBounce; // key held: high up, otherwise sideStep cuts it
+                c.state.velY = side.jumpSpeed() * side.stompBounce; // key held: high up, otherwise sideStep cuts it
                 c.state.onGround = false;
                 c.state.sideFlags = (uint8_t)((c.state.sideFlags | kSideRising) & ~kSideAirJumped);
                 serverLog("{} jumped on a {}", c.name, def.name);
