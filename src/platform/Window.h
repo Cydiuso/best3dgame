@@ -24,8 +24,9 @@ struct SDL_Window;
 enum class DisplayMode : uint8_t { Windowed, Borderless, Fullscreen };
 
 // Shape of the mouse cursor (editor): the arrow, or the double arrow over an edge that can be dragged left/right
-// (ResizeHorizontal) or up/down (ResizeVertical), or the four arrows while something is moved (Move)
-enum class CursorShape : uint8_t { Arrow, ResizeHorizontal, ResizeVertical, Move, Count };
+// (ResizeHorizontal) or up/down (ResizeVertical), or the four arrows while something is moved (Move); in the game the
+// hand over what a click presses (Hand)
+enum class CursorShape : uint8_t { Arrow, ResizeHorizontal, ResizeVertical, Move, Hand, Count };
 
 // Game window with unaccelerated mouse motion. The game captures the mouse itself (setMouseCaptured), losing focus
 // releases it. Windows: Win32 + raw input (Window.cpp). Linux: SDL3, X11 or Wayland (WindowSdl.cpp).

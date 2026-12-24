@@ -161,6 +161,8 @@ public:
     // For sound: triggered elements or changes of the highlight since the last call (resets)
     int takeClicks() { return std::exchange(clicks_, 0); }
     int takeHovers() { return std::exchange(hovers_, 0); }
+    // Whether the mouse stands on something a click works on (since begin)
+    bool pointsAtControl() const { return pointsAtControl_; }
     float scale() const { return scale_; }
 
 private:
@@ -208,6 +210,7 @@ private:
     int           dragging_ = -1;        // slider currently being dragged
     int           hot_ = -1, lastHot_ = -1; // highlighted element in this or the last frame
     int           clicks_ = 0, hovers_ = 0;
+    bool          pointsAtControl_ = false;
     float         lastMouseX_ = -1, lastMouseY_ = -1;
     // Choice row whose arrow is currently lighting up (after switching): element, side -1/+1, until time_
     int           flashIndex_ = -1, flashSide_ = 0;

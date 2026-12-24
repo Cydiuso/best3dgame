@@ -1211,9 +1211,10 @@ std::vector<NodeDef> buildCatalog() {
                "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "
                "Only the last sound requested in each frame plays."),
         action("screen.music", "Background music", "Screen", LogicFn::ScreenMusic,
-               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
                "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "
-               "playing. The last choice wins. Loudness 0..1 changes the level without restarting the track."),
+               "playing. The last choice wins. Loudness 0..1 changes the level without restarting the track. Speed 0.5..2 "
+               "plays it slower or faster (and lower or higher), it glides there within a second."),
         action("screen.water", "Draw water plane", "Screen", LogicFn::ScreenWater,
                {{"horizon", "Horizon", T::Number}, {"waterline", "Waterline", T::Number, 200},
                 {"camera_x", "Camera x", T::Number}, {"ppm", "Pixels per metre", T::Number, 16},

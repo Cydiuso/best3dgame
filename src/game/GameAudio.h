@@ -73,7 +73,8 @@ public:
     // The match gets the server's WAVs. The local title keeps its own music across sessions.
     void useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
     void addTitleSound(const std::string& file, std::span<const uint8_t> bytes);
-    void music(std::string_view sound, float gain, bool title);
+    // speed: 1 = as recorded, faster is higher too; a running track glides to it
+    void music(std::string_view sound, float gain, bool title, float speed = 1, float seconds = 0);
     void uiClick();
     void uiHover();
 
@@ -117,7 +118,7 @@ private:
     std::vector<std::shared_ptr<const SoundBuffer>> retiredSounds_;
     Mixer::VoiceId musicVoice_ = 0;
     const SoundBuffer* musicBuffer_ = nullptr;
-    float musicGain_ = 0;
+    float musicGain_ = 0, musicSpeed_ = 1;
 
     SoundBank            bank_;
     Mixer                mixer_;

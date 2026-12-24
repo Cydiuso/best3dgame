@@ -2028,6 +2028,7 @@ int Editor::run(const EditorOptions& options) {
                               ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
                               : scrubCursor_ ? CursorShape::ResizeHorizontal // on the label of a number: drag to change it
                               : treeDragging_ || cardDragging_ || tabDragging_ ? CursorShape::Move
+                              : game_ && game_->pointsAtControl()              ? CursorShape::Hand
                                                                                : CursorShape::Arrow);
         scrubCursor_ = false;
         drawTabWindows(); // tabs in their own windows

@@ -416,7 +416,8 @@ void Window::setCursor(CursorShape shape) {
     cursorShape_ = shape;
     // Cursors of the system, created when first needed (they live as long as the program)
     static constexpr SDL_SystemCursor kSystem[(int)CursorShape::Count] = {
-        SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_EW_RESIZE, SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_MOVE};
+        SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_EW_RESIZE, SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_MOVE,
+        SDL_SYSTEM_CURSOR_POINTER};
     static SDL_Cursor* cursors[(int)CursorShape::Count] = {};
     SDL_Cursor*& cursor = cursors[(int)shape];
     if (!cursor) cursor = SDL_CreateSystemCursor(kSystem[(int)shape]);

@@ -427,9 +427,9 @@ vec4 ocean(out vec3 glow) {
         vec2 bank = vec2(x * 0.05 + t * 0.02, up * 1.3);
         up *= 1.0 + 0.7 * softNoise(bank) + 0.35 * softNoise(bank * 2.7 + 9.0); // (its upper side is uneven and drifts)
         float thin = max(1.0 - up, 0.0);
-        return vec4(haze, mist * thin * thin * (1.0 + 0.6 * up)); // (no upper edge either)
+        return vec4(haze, min(mist, 1.0) * thin * thin * (1.0 + 0.6 * up)); // (no upper edge either)
     }
-    float coverage = max(smoothstep(0.0, 1.6, vUv.y), mist);
+    float coverage = max(smoothstep(0.0, 1.6, vUv.y), min(mist, 1.0));
     if (front) coverage *= smoothstep(start, feather, shore);
     // The water throws light upwards: soft patches on the rock close above it, a breath of haze over the rest
     float above = max(-shore, 0.0) / ppm;
@@ -545,7 +545,7 @@ vec4 ocean(out vec3 glow) {
     water = mix(water, linearOf(mix(mix(vec3(0.42, 0.50, 0.74), vec3(0.95, 0.98, 0.96), day), haze, 0.45)), white);
 
     // The air before the horizon
-    water = mix(linearOf(haze), water, mix(0.25 + 0.75 * smoothstep(0.0, 0.42 * height, y), smoothstep(0.0, 0.75 * height, y), mist));
+    water = mix(linearOf(haze), water, mix(0.25 + 0.75 * smoothstep(0.0, 0.42 * height, y), smoothstep(0.0, 0.75 * max(mist, 1.0) * height, y), min(mist, 1.0)));
     vec3 paint = pow(max(water, vec3(0)), vec3(1.0 / 2.2));
     // (half a step of grain: a gradient this slow would show the steps of 8 bits at night)
     paint += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;

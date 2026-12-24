@@ -33,6 +33,7 @@ node 5 screen.menu 0 400
 node 6 screen.music 300 400
 value 6 "sound" "Game"
 value 6 "loudness" 0.25
+value 6 "speed" 1.12
 flow 5 "out" 6
 )");
     std::string line, error;
@@ -45,9 +46,9 @@ flow 5 "out" 6
     screen.drawTitle({}, overlay, ui);
     check(screen.music().sound == "Intro" && screen.music().loudness == 1, "title track");
     screen.draw({}, overlay);
-    check(screen.music().sound == "Game" && screen.music().loudness == 1, "match track, clamped");
+    check(screen.music().sound == "Game" && screen.music().loudness == 1 && screen.music().speed == 1, "match track, clamped");
     screen.drawMenu({}, overlay, ui);
-    check(screen.music().sound == "Game" && screen.music().loudness == 0.25f, "menu overrides level");
+    check(screen.music().sound == "Game" && screen.music().loudness == 0.25f && screen.music().speed == 1.12f, "menu overrides level and speed");
     screen.draw({}, overlay);
     check(screen.music().loudness == 1, "match level restored");
     screen.clear();

@@ -422,16 +422,22 @@ GameAudio::Sounds::const_iterator GameAudio::find(const Sounds& sounds, std::str
     return std::ranges::find_if(sounds, [&](const auto& s) { return s.first.starts_with('@') && shownName(s.first) == name; });
 }
 
-void GameAudio::music(std::string_view sound, float gain, bool title) {
+void GameAudio::music(std::string_view sound, float gain, bool title, float speed, float seconds) {
     const Sounds& sounds = title ? titleSounds_ : projectSounds_;
     const auto found = sound.empty() || !ready_ ? sounds.end() : find(sounds, sound);
     const SoundBuffer* next = found == sounds.end() ? nullptr : found->second.get();
     if (next != musicBuffer_) {
         mixer_.stop(musicVoice_);
         musicBuffer_ = next;
-        musicVoice_ = next ? mixer_.play(found->second, {.gain = gain, .loop = true}) : 0;
+        musicVoice_ = next ? mixer_.play(found->second, {.gain = gain, .pitch = speed, .loop = true}) : 0;
+        musicSpeed_ = speed;
     } else if (musicVoice_ && gain != musicGain_) {
         mixer_.setGain(musicVoice_, gain);
+    }
+    if (musicVoice_ && speed != musicSpeed_) {
+        const float step = 0.15f * seconds; // (12 % faster takes 0.8 s: heard as the band speeding up, not as a jump)
+        musicSpeed_ = std::clamp(speed, musicSpeed_ - step, musicSpeed_ + step);
+        mixer_.setPitch(musicVoice_, musicSpeed_);
     }
     musicGain_ = gain;
 }

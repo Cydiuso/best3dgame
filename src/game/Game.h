@@ -288,6 +288,12 @@ private:
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     bool pauseMenuVisible() const;
+public:
+    // The mouse is over something to click, of the interface or of a screen rune: the pointer becomes a hand
+    bool pointsAtControl() const {
+        return ui_.pointsAtControl() || (screen_ == Screen::Playing && pointerMode() && screenGraph_.pointsAtButton());
+    }
+private:
     bool singlePlayerPaused() const;
     void updatePlaying(float dt, double now);
     void notify(std::string text, uint32_t color = UiColor::kText);

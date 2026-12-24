@@ -374,6 +374,8 @@ public:
     bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
     bool asksPointer() const { return pointerAsked_; } // node "Mouse pointer" in the last picture
     bool hidesPointer() const { return pointerHidden_; }
+    // The mouse stands on a "Draw button" of the last picture (not while a press goes on that began beside the buttons)
+    bool pointsAtButton() const { return pointsAtButton_; }
     bool drawsPouch() const { return ownPouch_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
@@ -395,6 +397,7 @@ public:
     struct AudioCue {
         std::string_view sound;
         float loudness = 0;
+        float speed = 1; // (music only)
     };
     AudioCue music() const { return music_; }
     AudioCue effect() const { return effect_; }
@@ -556,6 +559,7 @@ private:
     void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
     bool                       pointerAsked_ = false, pointerHidden_ = false;
+    bool                       pointsAtButton_ = false, pressedElsewhere_ = false;
     std::vector<SettingStep>   settingSteps_;
     KeyRequest                 keys_;
     bool                       recording_ = false;

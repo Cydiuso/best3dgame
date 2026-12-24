@@ -21,6 +21,7 @@ static HCURSOR systemCursor(CursorShape shape) {
     case CursorShape::ResizeHorizontal: return LoadCursor(nullptr, IDC_SIZEWE);
     case CursorShape::ResizeVertical: return LoadCursor(nullptr, IDC_SIZENS);
     case CursorShape::Move: return LoadCursor(nullptr, IDC_SIZEALL);
+    case CursorShape::Hand: return LoadCursor(nullptr, IDC_HAND);
     default: return LoadCursor(nullptr, IDC_ARROW);
     }
 }
@@ -390,7 +391,8 @@ void Window::setCursor(CursorShape shape) {
     // Right away if the mouse is over the drawing surface; WM_SETCURSOR keeps it on every further move
     POINT p;
     RECT  r;
-    if (hwnd_ && !input_.isMouseCaptured() && GetCursorPos(&p) && ScreenToClient(hwnd_, &p) && GetClientRect(hwnd_, &r) &&
+    const bool shown = !input_.isMouseCaptured() || (input_.isPointer() && !pointerHidden_);
+    if (hwnd_ && !hidden_ && shown && GetCursorPos(&p) && ScreenToClient(hwnd_, &p) && GetClientRect(hwnd_, &r) &&
         PtInRect(&r, p))
         SetCursor(systemCursor(shape));
 }
@@ -408,7 +410,7 @@ void Window::setMouseCaptured(bool captured) {
     input_.setCaptured(captured);
     if (captured) {
         clipCursorToClient();
-        SetCursor(input_.isPointer() ? LoadCursor(nullptr, IDC_ARROW) : nullptr);
+        SetCursor(input_.isPointer() ? systemCursor(cursorShape_) : nullptr);
     } else {
         ClipCursor(nullptr);
         SetCursor(LoadCursor(nullptr, IDC_ARROW));
@@ -419,14 +421,14 @@ void Window::setMousePointer(bool pointer) {
     if (pointer == input_.isPointer()) return;
     pointerHidden_ = false;
     input_.setPointer(pointer);
-    if (!hidden_ && input_.isMouseCaptured()) SetCursor(pointer ? LoadCursor(nullptr, IDC_ARROW) : nullptr);
+    if (!hidden_ && input_.isMouseCaptured()) SetCursor(pointer ? systemCursor(cursorShape_) : nullptr);
 }
 
 void Window::setPointerHidden(bool hidden) {
     hidden = hidden && !hidden_ && input_.isMouseCaptured() && input_.isPointer();
     if (hidden == pointerHidden_) return;
     pointerHidden_ = hidden;
-    SetCursor(hidden ? nullptr : LoadCursor(nullptr, IDC_ARROW));
+    SetCursor(hidden ? nullptr : systemCursor(cursorShape_));
 }
 
 int Window::clientWidth() const {
@@ -618,7 +620,7 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_SETCURSOR:
         if (input_.isMouseCaptured() && LOWORD(lp) == HTCLIENT) {
-            SetCursor(input_.isPointer() && !pointerHidden_ ? LoadCursor(nullptr, IDC_ARROW) : nullptr);
+            SetCursor(input_.isPointer() && !pointerHidden_ ? systemCursor(cursorShape_) : nullptr);
             return TRUE;
         }
         // Over the drawing surface the program chooses the shape (setCursor); at the frame the system keeps its own

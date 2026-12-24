@@ -530,7 +530,9 @@ void ScreenGraph::signal(std::string_view name, float value) {
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     effect_ = {};
     acceptsEnter_ = acceptsEscape_ = false;
-    pointerHidden_ = false;
+    // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
+    pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
+    pointerHidden_ = pointsAtButton_ = false;
     music_ = {};
     if (!active()) return;
     if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
@@ -1462,6 +1464,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         const bool ownClick = takesClick(f, in[1], left, top, w, h);
+        if (over && !pressedElsewhere_ && !menu_) pointsAtButton_ = true;
         bool pressed = over && f.clicked && ownClick;
         bool chosen = false; // by the keys
         if (!menu_) {
@@ -1523,7 +1526,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         auto& cue = fn == LogicFn::ScreenMusic ? music_ : effect_;
         cue = {};
         if (in[0] >= 0 && in[0] < (double)texts.size())
-            cue = {texts[(size_t)in[0]], number(in[1], 0, 1)};
+            cue = {texts[(size_t)in[0]], number(in[1], 0, 1), fn == LogicFn::ScreenMusic ? number(in[2], 0.5, 2) : 1.0f};
         break;
     }
     case LogicFn::GroundProbe: {
@@ -1566,7 +1569,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float metre = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : 0;
         const float above = std::max(18.0f, (front && number(in[13], 0, 2) > 0 ? 5.0f : 1.8f) * metre);
         // Mist rises from the horizon by up to that share of the height of the water (flat.frag kMistHeight)
-        const float mist = water && !front ? number(in[14], 0, 1) : 0;
+        const float mist = water && !front ? number(in[14], 0, 2) : 0;
         const float top = std::clamp(front ? line - above : horizon - 0.95f * mist * (line - horizon), -halfH, halfH);
         // Clouds fade completely by 68% of the view height (flat.frag).
         const float bottom = water ? std::clamp(front ? halfH : line + std::max(8.0f, 1.5f * metre), top, halfH) : 0.36f * halfH;

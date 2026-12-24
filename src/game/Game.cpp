@@ -633,10 +633,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
+    if (!embedded_) window_.setCursor(pointsAtControl() ? CursorShape::Hand : CursorShape::Arrow); // (else the editor does)
     const bool titleMusic = title_ && (screen_ == Screen::MainMenu ||
                                        (screen_ == Screen::Connecting && titleGraph_.hasLoading()));
     const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
-    audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
+    audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic, music.speed, frameSeconds_);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
     audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.sunHours(),
                   rainAmount(clock_, serverTime, worldSeed_));

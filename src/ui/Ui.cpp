@@ -58,6 +58,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     if (hot_ >= 0 && hot_ != lastHot_) ++hovers_;
     lastHot_ = hot_;
     hot_ = -1;
+    pointsAtControl_ = false;
 
     bool shift = input.isKeyHeld(VK_SHIFT);
     move_ = 0;
@@ -108,12 +109,12 @@ bool Ui::hovered(float x, float y, float w, float h) const {
 
 bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
     places_.push_back({x, y, w, h, index});
-    if (clickable_ && input_->wasMouseClicked() && hovered(x, y, w, h)) {
-        focus_ = index;
-        move_ = 0;
-        return true;
-    }
-    return false;
+    if (!clickable_ || !hovered(x, y, w, h)) return false;
+    pointsAtControl_ = true;
+    if (!input_->wasMouseClicked()) return false;
+    focus_ = index;
+    move_ = 0;
+    return true;
 }
 
 bool Ui::button(std::string_view label, float x, float y, float w, float h, bool primary, float radius) {

@@ -250,8 +250,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                run: two trains, one to each side, as strong as each other in a calm, nearly only the one with the wind in a
                strong one (`SeaWaves::blow`). Gusts and toppling crests show the way too. Both default to zero. For a sea that is
                slower in a light wind let `time` pass more slowly (add it up yourself: never multiply a clock).
-               `mist` (0 to 1) on the far pass hides the horizon: the water fades into the haze and the haze rises
-               over what stands behind, up to 0.95 of the height from horizon to waterline.
+               `mist` (0 to 2) on the far pass hides the horizon: the water fades into the haze and the haze rises
+               over what stands behind, at 1 up to 0.95 of the height from horizon to waterline. Above 1 the bank only
+               grows, up over the hills and down over the water.
                The sea is one plane of water in true perspective (flat.frag `ocean`; the eye stands horizon-to-waterline / pixels per metre above it,
                `kSeaFocal` says how wide it looks) with the waves of a real one: renderer/passes/SeaWaves adds up
                thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 1 ms per
@@ -1099,6 +1100,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                A HUD can trigger one local sound per frame with `screen.sound` without changing the music.
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
+               Over a button (`screen.button`, also with `hit only`) the system cursor is a hand.
+               `screen.music` has a `speed` (0.5–2, higher is also higher in pitch), which changes smoothly.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
                A click selects the current line, Enter or a click elsewhere commits it, and Esc cancels it.
                The field shows the committed line until the rules answer (at most 1.5 s), not the old one.

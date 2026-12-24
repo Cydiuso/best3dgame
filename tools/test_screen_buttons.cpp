@@ -79,6 +79,21 @@ flow 3 "out" 4
     screen.requestConfirm();
     pressed = draw(0, 5);
     check(pressed.size() == 1 && pressed[0].button == 1, "back at the default button with the mouse");
+
+    // The pointer is a hand over a button, but not while a press that began beside it passes over
+    const auto point = [&](float x, bool down, bool clicked) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.pointerX = x, frame.pointerY = 360;
+        frame.primaryDown = down, frame.clicked = clicked;
+        screen.draw(frame, overlay);
+        screen.takePresses();
+        return screen.pointsAtButton();
+    };
+    check(!point(5, false, false) && point(540, false, false), "a hand over the button only");
+    check(point(540, true, true) && point(540, true, false), "still one while it is pressed");
+    check(!point(5, false, false) && !point(5, true, true) && !point(540, true, false), "a press from the field passes over");
+    check(point(540, false, false), "a hand again once the mouse button is up");
 }
 
 // What the text "{score}" shows cannot be read from here: the graph itself presses a button while the value is 12
