@@ -18,5 +18,6 @@ phase "Funkspruch" attack
 phase "Gerettet" won
 rune "GameMode"
 use "Standard"
+use "Natur"
 key attack "Strike"
 key use "Search, use"

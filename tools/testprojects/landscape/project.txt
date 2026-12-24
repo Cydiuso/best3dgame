@@ -6,3 +6,4 @@ map "Testland"
 landscape "Land"
 area 0
 features
+use "Natur"

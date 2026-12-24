@@ -15,7 +15,6 @@ import os
 import struct
 import sys
 
-from plant_templates import ALL, PROJECTS, write_plants
 
 BLOCK = 2.0
 x_of = lambda i: i * BLOCK + BLOCK / 2  # center of column i
@@ -42,7 +41,7 @@ class Level:
 
     def add(self, asset, x, y, z=0.0, yaw=0.0, scale=1.0, variant=0.5, name=None, floating=False, **extra):
         """extra: picture= an image of the project it is drawn as (a map in 2D), box= (w, h, d) of a shape,
-        ghost=True without collision, species= the template of a plant, glow=(reach m, "RRGGBB") the light it gives on a map in 2D."""
+        ghost=True without collision, species= a plant of the package "Natur", glow=(reach m, "RRGGBB") the light it gives on a map in 2D."""
         self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating, extra))
 
     # Ground: per column blocks from the terrain up to the ground height; the top layers grass, stone in the depth.
@@ -147,15 +146,14 @@ def sprunglauf(target):
                                 (2, "Kiefer", 0.4), (12, "Eiche", 0.5), (22, "Birke", 0.8),
                                 (33, "Kiefer", 0.7), (40, "Eiche", 0.3)):
         add("plant", x_of(i) + 0.3, top(i), z=-1.4, yaw=(i * 37) % 360, scale=0.8, variant=variant, name="Baum",
-            floating=True, species=species)
+            floating=True, species="@Natur/" + species)
     for n in range(22):  # far enough back so the figure in front stays easy to see
         x = -100 + n * 9.4 + (n * 7919 % 5) - 2
         z = -30 - (n * 104729 % 40)
-        species = ("Fichte", "Eiche", "Kiefer", "Birke")[n * 31 % 4]
+        species = ("@Natur/Fichte", "@Natur/Eiche", "@Natur/Kiefer", "@Natur/Birke")[n * 31 % 4]
         add("plant", x, 0, z=z, yaw=(n * 53) % 360, scale=1.5 + (n * 17 % 6) * 0.1, variant=(n * 29 % 10) / 10.0,
             name="Wald", species=species)
     level.write("Sprunglauf", target, 15.5, 4711)
-    write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
 
 
 def pixelsprung(target):

@@ -1,5 +1,6 @@
 // Where projects lie (logic/Project.h): those added from another folder are found by the name in their project.txt,
 // are listed beside those of the projects folder, keep their folder when renamed and lose no file when taken out.
+// Also what templates.txt holds: types, landscapes, plants and the templates of packages.
 // Works in a data folder of its own below the temporary folder of the system
 #include <algorithm>
 #include <cstdio>
@@ -206,6 +207,120 @@ void plants(const fs::path& dir) {
     require(scene->makeWorld()->trees().empty(), "a project without plants shows none");
 }
 
+// Templates of packages (Project::packages): the project names them "@PACKAGE/NAME", inside the package they name each
+// other without the mark, one of the project may stand in for one, and a missing one stops nothing
+void packages(const fs::path& dir) {
+    const fs::path garden = packagesDir() / "Garden";
+    fs::create_directories(garden / "runes");
+    fs::create_directories(garden / "images");
+    fs::create_directories(garden / "models");
+    std::ofstream(garden / "images" / "bark.png", std::ios::binary) << "picture";
+    std::ofstream(garden / "models" / "gnome.glb", std::ios::binary) << "model";
+    std::ofstream(garden / "templates.txt") << "type \"tool\" \"Tool\"\nfield \"power\" number 3 0 10 \"\" \"Power\" \"\"\n"
+                                               "template \"Fern\" plant\nproperty \"shade\" 1\nproperty \"fellable\" 1\n"
+                                               "property \"item\" \"Cane\"\n"
+                                               "template \"Oak 2\" plant\n"
+                                               "template \"Cane\" item\nproperty \"stack\" 40\n"
+                                               "template \"Chair\" recipe\nproperty \"result\" \"Cane\"\nproperty \"needs\" \"Cane 4, Rope 2\"\n"
+                                               "template \"Rope\" item\n"
+                                               "template \"Gnome\" structure\nproperty \"model\" \"gnome.glb\"\nproperty \"cost\" \"Rope 3\"\n"
+                                               "template \"Spade\" tool\nproperty \"power\" 8\n"
+                                               "template \"Meadow\" landscape\nproperty \"plants\" \"Fern 3, Oak 2 5 | Fern\"\nproperty \"lakes\" few\n";
+    std::string error;
+    std::vector<std::string> there = Project::installedPackages();
+    require(std::ranges::count(there, "Garden") == 1 && std::ranges::count(there, "Natur") == 1, "packages with templates are offered");
+    writeProject(dir, "Uses");
+    std::ofstream(dir / "project.txt", std::ios::app) << "features\nlandscape \"@Garden/Meadow\"\nuse \"Garden\"\n"
+                                                         "setting \"Seen\" 1 \"Keine = 0, Viele = 3\" sets \"@Garden/Meadow.lakes\"\n";
+    auto text = [](const Project& p, const char* name, const char* property) {
+        const int at = p.templateIndex(name);
+        return at < 0 ? std::string("(missing)") : p.templates[(size_t)at].text(property);
+    };
+    auto project = Project::load(dir, error);
+    require(project && project->problem.empty() && project->missingTemplates().empty(), "a project with a package loads");
+    require(text(*project, "@Garden/Fern", "item") == "@Garden/Cane", "a package names its own");
+    require(text(*project, "@Garden/Chair", "needs") == "@Garden/Cane 4, @Garden/Rope 2", "lists with counts too");
+    require(text(*project, "@Garden/Meadow", "plants") == "@Garden/Fern 3, @Garden/Oak 2 5 | @Garden/Fern", "and shares, also of a name with a number");
+    require(text(*project, "@Garden/Gnome", "model") == "@Garden/gnome.glb", "a model of the package");
+    require(isModelFileName("@Garden/gnome.glb") && isImageFileName("@Garden/bark.png") && !isModelFileName("@Garden/../gnome.glb") &&
+                !isImageFileName("@/bark.png"), "names of its files");
+    require(fs::equivalent(projectFilePath("Uses", "models", "@Garden/gnome.glb"), garden / "models" / "gnome.glb"), "and where they lie");
+    const TemplateType tool = project->findType("tool");
+    require(tool && tool->package == "Garden" && project->templates[(size_t)project->templateIndex("@Garden/Spade")].value("power") == 8, "its types");
+    Project chosen = *project;
+    require(chosen.applySettings({{"Seen", 3}, {"Meadow.mountains", 2}}).empty() && chosen.worldSettings({}).lakes == 3 &&
+                chosen.worldSettings({}).mountains == 2 && project->worldSettings({}).lakes == 1, "a setting sets a value of it");
+    require(project->meantTemplate("Fern") == project->templateIndex("@Garden/Fern") && project->templateIndex("Fern") < 0, "as a person writes it");
+    require(project->templatesText().find("Fern") == std::string::npos, "they are not saved with the project");
+    std::vector<AssetTemplate> sent; // (what the server sends)
+    require(Project::parseTemplates(project->matchTemplatesText(), sent, error) && sent.size() == project->templates.size(), "but sent to the clients");
+    const auto catalog = Project::plantCatalogOf(sent);
+    require(catalog && catalog->named("@Garden/Fern") == 0 && catalog->plants[0].itemId > 0, "with what they name");
+
+    // One of the project stands in: it says only what differs, and everybody who names the one of the package means it
+    std::ofstream(dir / "templates.txt") << "template \"Giant fern\" plant\nreplaces \"@Garden/Fern\"\nproperty \"shade\" 6\n"
+                                            "template \"Hut\" structure\nproperty \"cost\" \"@Garden/Cane 5\"\n";
+    project = Project::load(dir, error);
+    require(project && project->problem.empty(), "loads with a stand-in");
+    const int giant = project->templateIndex("@Garden/Fern");
+    require(giant >= 0 && project->templates[(size_t)giant].name == "Giant fern", "found by the name of the package's");
+    require(project->templates[(size_t)giant].value("shade") == 6 && project->templates[(size_t)giant].value("fellable") == 1 &&
+                project->templates[(size_t)giant].text("item") == "@Garden/Cane", "the rest is as there");
+    require(text(*project, "@Garden/Meadow", "plants") == "Giant fern 3, @Garden/Oak 2 5 | Giant fern", "the landscape of the package grows it");
+    require(std::ranges::count(project->templates, "@Garden/Fern", &AssetTemplate::name) == 0, "the other one is gone");
+    require(project->save(dir, error), "saves");
+    std::ifstream file(dir / "templates.txt");
+    const std::string saved((std::istreambuf_iterator<char>(file)), {}); file.close();
+    require(saved.find("replaces \"@Garden/Fern\"") != std::string::npos && saved.find("\"shade\" 6") != std::string::npos &&
+                saved.find("fellable") == std::string::npos && saved.find("Meadow") == std::string::npos, "only what differs is in the file");
+    const size_t count = project->templates.size();
+    project->loadPackages(); // (as the editor after a change)
+    require(project->templates.size() == count && project->templates[(size_t)project->templateIndex("Giant fern")].value("shade") == 6, "loaded again: the same");
+
+    // A map names one of the package, and a rune does
+    fs::create_directories(dir / "map");
+    std::ofstream(dir / "map" / "scene.txt") << "scene 1\nname Map\nterrain custom 32 flat 0\nseed 7\n"
+                                                "object 1 0 plant 5 0 5 0 1 0.5 One\ntemplate 1 @Garden/Fern\n"
+                                                "object 2 0 plant -5 0 5 0 1 0.5 Two\ntemplate 2 @Garden/Oak 2\n";
+    auto scene = Scene::load(dir / "map", error);
+    require(scene.has_value(), "the map loads");
+    project->takeStandIns(*scene);
+    const auto world = scene->makeWorld({}, Project::plantCatalogOf(project->templates));
+    require(world->trees().size() == 2 && world->plant(world->trees()[0]).name == "Giant fern" &&
+                world->plant(world->trees()[1]).name == "@Garden/Oak 2", "its plants");
+
+    // Missing: a name the package does not have (any more), and the whole package
+    project->landscape = "@Garden/Swamp";
+    require(project->missingTemplates() == std::vector<std::string>{"@Garden/Swamp"}, "a missing name is told");
+    fs::rename(garden, packagesDir() / "Away");
+    project = Project::load(dir, error);
+    require(project && !project->problem.empty() && project->templates.size() == 2, "a missing package: what is there works");
+    require(std::ranges::count(project->missingTemplates(), "@Garden/Fern") == 1, "and is told");
+    project->templates[0].set("shade", 5);
+    require(project->save(dir, error), "saves without it");
+    fs::rename(packagesDir() / "Away", garden);
+    project = Project::load(dir, error);
+    require(project && project->problem.empty() && project->templates[0].value("shade") == 5 && project->templates[0].value("fellable") == 1,
+            "there again: nothing was lost");
+
+    // The built-in one: who does not use it has nothing of it
+    require(!Project::builtinNature().templates.empty(), "plants and landscapes");
+    writeProject(dir / "empty", "Empty");
+    std::ofstream(dir / "empty" / "project.txt", std::ios::app) << "features\n"; // (not an older one, which gets what the engine had)
+    const auto empty = Project::load(dir / "empty", error);
+    require(empty && empty->templates.empty(), "nothing in a project that does not use it");
+    std::string note;
+    for (const char* name : {"Verteidigung", "Funkstille", "Rennen", "Sprunglauf"}) {
+        const Project example = Project::forName(name, note);
+        require(example.problem.empty() && example.missingTemplates().empty() && !Project::plantCatalogOf(example.templates)->plants.empty(), name);
+    }
+    const Project defense = Project::forName("Verteidigung", note);
+    const PlantMix mix = PlantMix::parse(defense.worldSettings({}).plants, *Project::plantCatalogOf(defense.templates));
+    require(mix.groups.size() == 2 && mix.groups[0].size() == 2 && mix.groups[1].size() == 2, "the forests of the defense");
+    require(Project::plantCatalogOf(defense.templates)->plants[0].fellable, "whose trees can be felled");
+    fs::remove_all(garden);
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -220,6 +335,7 @@ int main() {
     templateTypes(root / "typed");
     landscapes(root / "land");
     plants(root / "plants");
+    packages(root / "packages");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");
