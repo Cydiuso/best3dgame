@@ -432,8 +432,9 @@ void addHair(MeshData& mesh, const Xform& head, const FigureShape& look, const H
     case FigureHair::Ponytail:
     case FigureHair::Long: {
         // Cap over the back of the head, at the front up to the hairline (tilted); long hair has a lower hairline.
-        // The cap of thin hair is as large as the head: the skin shows through at the crown and the forehead
-        const bool longHair = look.hair == FigureHair::Long, thin = look.hair == FigureHair::Thin;
+        // The cap of thin hair is as large as the head: the skin shows through at the crown and the forehead. Under
+        // a cap or hat all short hair is that flat, otherwise it would poke through
+        const bool longHair = look.hair == FigureHair::Long, thin = look.hair == FigureHair::Thin || wear;
         if (!helmet) {
             const Xform cap = longHair ? head.child({0, 0.15f, 0.01f}, rotX(0.22f))
                               : thin   ? head.child({0, 0.15f, 0.01f}, rotX(0.45f))
@@ -968,18 +969,19 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     addLoft(mesh, pelvis, kPelvis, pantsColor, 16);
 
     // Skirt/hem over the pelvis, above it a belt with a buckle: of a chest piece (belt in the player color) or of a tunic
-    auto addSkirt = [&](const Vec3& color, const Vec3& beltColor) {
+    // (the cloth of a tunic goes on up below the chest: leaning forwards nothing of the trousers shows above the belt)
+    auto addSkirt = [&](const Vec3& color, const Vec3& beltColor, bool tunic) {
         // slightly flared so the thighs do not poke through sideways
-        const Ring skirt[] = {{0.13f, 0.166f, 0.112f, 0, -0.005f}, {0.06f, 0.178f, 0.12f}, {0.0f, 0.192f, 0.126f},
+        const Ring skirt[] = {{0.19f, 0.15f, 0.101f, 0, -0.006f}, {0.13f, 0.166f, 0.112f, 0, -0.005f}, {0.06f, 0.178f, 0.12f}, {0.0f, 0.192f, 0.126f},
                               {-0.06f, 0.206f, 0.132f}, {-0.105f, 0.214f, 0.136f}};
-        addLoft(mesh, pelvis, skirt, color, 20);
+        addLoft(mesh, pelvis, std::span(skirt).subspan(tunic ? 0 : 1), color, 20);
         // Belt just above the skirt (skirt at this height: rx 0.17-0.18, rz 0.116-0.12)
         const Ring belt[] = {{0.112f, 0.18f, 0.124f, 0, -0.003f}, {0.072f, 0.188f, 0.128f, 0, -0.002f}};
         addLoft(mesh, pelvis, belt, beltColor, 20);
         addBox(mesh, pelvis, {-0.026f, 0.07f, -0.14f}, {0.026f, 0.114f, -0.126f}, paint(kBuckle, kMetal));
     };
-    if (chest) addSkirt(itemColor(chest, chest->style == ItemStyle::kArmor ? 0.85f : 0.92f), paint(pose.shirtColor, kLeather, 0.85f));
-    else if (look.clothes == FigureClothes::Tunic) addSkirt(paint(pose.shirtColor, kCloth, 0.92f), paint(look.shoes, kLeather));
+    if (chest) addSkirt(itemColor(chest, chest->style == ItemStyle::kArmor ? 0.85f : 0.92f), paint(pose.shirtColor, kLeather, 0.85f), false);
+    else if (look.clothes == FigureClothes::Tunic) addSkirt(paint(pose.shirtColor, kCloth, 0.92f), paint(look.shoes, kLeather), true);
 
     // Necklace: beads along a curve on the chest, pendant in the second color
     if (necklace) {
