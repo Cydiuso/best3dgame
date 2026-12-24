@@ -6,45 +6,23 @@ import { postJson, sendCommand } from '../api.js';
 
 const kNewWorld = '__neu__';
 
-// Settings of a new world (WorldSettings in src/world/WorldSettings.h, server options --mountains ...): levels
-// 0..3 or minutes (day, night: 5..720 in steps of 5), default like the previous world. The same list in server.mjs
-// (kWorldSettings) for checking.
-const kWorldSettings = [
-    { key: 'mountains', label: 'Berge', levels: ['Hügelland', 'Mittelgebirge', 'Gebirge', 'Hochgebirge'], standard: 2 },
-    { key: 'valley-mountains', label: 'Berge im Tal', levels: ['Keine', 'Hügel', 'Einzelne Berge', 'Viele Berge'], standard: 0 },
-    { key: 'lakes', label: 'Seen', levels: ['Keine', 'Wenige', 'Einige', 'Viele'], standard: 0 },
-    { key: 'rivers', label: 'Flüsse', levels: ['Keine', 'Bäche', 'Bäche, Flüsse', 'Mit Strom'], standard: 0 },
-    { key: 'trees', label: 'Wald', levels: ['Licht', 'Normal', 'Dicht', 'Urwald'], standard: 1 },
-    { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
-    { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
-    { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Game mode (switch at the top of the form): no project (the bare valley) or a match of a project. What there is to choose for a
-    // match – rounds, difficulty, the size of the area ... – the project defines (form.matchSettings, --setting)
-    { key: 'mode', label: 'Spielmodus', levels: ['Ohne Projekt (leeres Tal)', 'Partie eines Projekts'], standard: 1, mode: true },
-];
+// What a new world is: a match of a project (server option --mode 1) or a flat bare ground without rules (0). What there
+// is to choose for a match - landscape, weather, rounds, difficulty ... - the project defines (form.matchSettings, --setting)
+const kModes = ['Ohne Projekt (leerer Boden)', 'Partie eines Projekts'];
+const modeOf = (settings) => settings?.mode ?? 1;
+const isMatch = (settings) => modeOf(settings) === 1;
+export const modeName = (settings) => kModes[modeOf(settings)];
 // "Runden=15, Schwierigkeit=1.3" -> [["Runden", "15"], ...] (only for the preview, the backend checks)
 const matchSettingsOf = (form) =>
     String(form.matchSettings ?? '').split(',').map((p) => p.trim()).filter((p) => p.lastIndexOf('=') > 0)
         .map((p) => `${p.slice(0, p.lastIndexOf('=')).trim()}=${p.slice(p.lastIndexOf('=') + 1).trim()}`);
-const kModeSetting = kWorldSettings.find((s) => s.mode);
-const kTerrainSettings = kWorldSettings.filter((s) => !s.mode && !s.match);
-const kMatchSettings = kWorldSettings.filter((s) => s.match); // (none at present: the project defines them)
-const isMatch = (settings) => (settings?.mode ?? 0) === 1;
-const settingOf = (form, s) => form.settings?.[s.key] ?? s.standard;
-const valueName = (s, v) => (s.minutes ? `${v} min` : s.levels[v]);
-// "Gebirge · Teich · Wald Normal · ..." for the description of an existing world (a match: plus what was chosen for its project)
-const describeSettings = (settings) =>
-    kTerrainSettings.map((s) => (s.key === 'trees' ? 'Wald ' : s.key === 'day' ? 'Tag ' : s.key === 'night' ? 'Nacht ' : '') +
-        valueName(s, settings?.[s.key] ?? s.standard)).join(' · ');
-export const modeName = (settings) => kModeSetting.levels[settings?.mode ?? 0];
 
 // This is how the server would be called – for orientation, the start uses the checked values of the backend
 function previewCommand(form) {
     const args = ['best3dgame_server', '--world', form.world || 'NAME', '--port', form.port, '--max-players', form.maxPlayers];
     if (form.newWorld) {
         args.push('--seed', form.seed.trim() || '<zufällig>');
-        for (const s of kWorldSettings)
-            if (!s.match || isMatch(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
+        args.push('--mode', modeOf(form.settings));
         if (isMatch(form.settings)) for (const setting of matchSettingsOf(form)) args.push('--setting', setting);
     }
     if (form.newWorld && isMatch(form.settings) && (form.project ?? '').trim()) args.push('--project', form.project.trim());
@@ -82,33 +60,6 @@ export default function ServerForm({ form, setForm, worlds, state }) {
 
     const stop = () => postJson('/api/stop').catch((err) => setError(err.message));
     const save = () => sendCommand('save').catch((err) => setError(err.message));
-    // A choice row or minutes field of a world setting
-    const settingField = (s) => (
-        <label key={s.key} className="field">
-            <span>{s.label}</span>
-            {s.minutes ? (
-                <input
-                    type="number"
-                    min={5}
-                    max={720}
-                    step={5}
-                    value={settingOf(form, s)}
-                    onChange={(e) => update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })}
-                />
-            ) : (
-                <select
-                    value={settingOf(form, s)}
-                    onChange={(e) => update({ settings: { ...form.settings, [s.key]: Number(e.target.value) } })}
-                >
-                    {s.levels.map((name, level) => (
-                        <option key={level} value={level}>
-                            {name}
-                        </option>
-                    ))}
-                </select>
-            )}
-        </label>
-    );
     const portOutsideRange = Number(form.port) < 8172 || Number(form.port) > 8191;
 
     return (
@@ -174,11 +125,11 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                         <div className="field">
                             <span>Spielmodus</span>
                             <div className="segments">
-                                {kModeSetting.levels.map((name, level) => (
+                                {kModes.map((name, level) => (
                                     <button
                                         key={level}
                                         type="button"
-                                        className={settingOf(form, kModeSetting) === level ? 'segment active' : 'segment'}
+                                        className={modeOf(form.settings) === level ? 'segment active' : 'segment'}
                                         onClick={() => update({ settings: { ...form.settings, mode: level } })}
                                     >
                                         {name}
@@ -190,21 +141,18 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                             <>
                                 <h3 className="group">Partie</h3>
                                 <div className="row wrap">
-                                    {kMatchSettings.map(settingField)}
                                     <label className="field grow">
                                         <span>Einstellungen des Projekts (NAME=ZAHL, …)</span>
                                         <input
                                             value={form.matchSettings ?? ''}
                                             maxLength={240}
-                                            placeholder="leer = Standard des Projekts, z. B. Runden=15, Schwierigkeit=1.3, Gebiet=400"
+                                            placeholder="leer = Standard des Projekts, z. B. Runden=15, Seen=3, Wetter=1"
                                             onChange={(e) => update({ matchSettings: e.target.value })}
                                         />
                                     </label>
                                 </div>
                             </>
                         )}
-                        <h3 className="group">Gelände und Wetter</h3>
-                        <div className="row wrap">{kTerrainSettings.map(settingField)}</div>
                         </>
                     ) : (
                         selected && (
@@ -218,8 +166,6 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                         {(selected.match ?? []).map((m) => ` · ${m}`)}
                                     </>
                                 )}
-                                <br />
-                                {describeSettings(selected.settings)}
                             </p>
                         )
                     )}
