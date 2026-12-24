@@ -736,7 +736,7 @@ private:
                   Icon icon = Icon::Count, bool translate = false);
 
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
-    void loadProject(const std::string& nameOrPath);
+    void loadProject(const std::string& nameOrPath, const std::string& example = {}); // example: what a new one copies
     // All projects to choose from: the built-in examples and those in the user's folder
     std::vector<std::string> projectNames() const;
     // If the scene is the map of another project, load that one – then "Spielen (F5)" plays it with its rules and play

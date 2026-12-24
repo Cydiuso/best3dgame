@@ -46,7 +46,7 @@ std::string utf8Of(const std::filesystem::path& p) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Load, save, play the project
 // ---------------------------------------------------------------------------------------------------------------------
-void Editor::loadProject(const std::string& nameOrPath) {
+void Editor::loadProject(const std::string& nameOrPath, const std::string& example) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
     setOpenProject({}, {});
     const std::string name = projectFromArgument(nameOrPath); // (--project with a path: it stays in that folder)
@@ -59,10 +59,15 @@ void Editor::loadProject(const std::string& nameOrPath) {
             // Its files are there but unreadable: the editor shows an empty project – say so before anything is saved
             say(tr("This project cannot be loaded (see the log) - saving would replace its files"));
         } else {
-            // A name without a project (script step "project NAME", --project NAME): by intent of whoever names it, it
-            // begins as a copy of the example "Verteidigung" – the test recipes build on its rules
-            project_ = Project::builtinDefense();
-            note = std::format("Project \"{}\" is new - it begins as a copy of the example \"Verteidigung\"", name);
+            // A name without a project (--project NAME, script step "project NAME"): a new one, empty like every other -
+            // or a copy of the example the step names
+            note = std::format("Project \"{}\" is new - it begins empty", name);
+            if (std::optional<Project> copy = Project::builtin(example)) {
+                project_ = std::move(*copy);
+                note = std::format("Project \"{}\" is new - it begins as a copy of the example \"{}\"", name, example);
+            } else if (!example.empty()) {
+                note += std::format(" (there is no example \"{}\")", example);
+            }
         }
         project_.problem.clear();
     }
@@ -498,8 +503,8 @@ bool Editor::runProjectScript(const std::string& step) {
         if (i < w.size()) parseNumberText(w[i], value);
         return value;
     };
-    if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
-        loadProject(w[1]);
+    if (w[0] == "project" && w.size() > 1) { // project NAME [EXAMPLE] (load it; a new one begins empty or as a copy)
+        loadProject(w[1], w.size() > 2 ? w[2] : std::string());
     } else if (w[0] == "project-name" && w.size() > 1) { // project-name NAME (as typed on the page Project)
         project_.name = w[1];
         projectDirty_ = true;

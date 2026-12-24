@@ -137,7 +137,7 @@ Character` and `B3DAI 1 camera 0 SideCamera`.
 $B/best3dgame --world /tmp/j --match --project Sprunglauf --bot --realtime --frames 1700 --screenshot /tmp/j.bmp
 $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novsync --cam -60 12 34 0 -8 \
   --script 'browse Jump and run' --screenshot /tmp/e.bmp
-$B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
+$B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf Verteidigung; play side; place block.grass \
   -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.crystal \
   1 0; place volume 1 0; save; workspace logic; map Testkarte; save-project'
 ```

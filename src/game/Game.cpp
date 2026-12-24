@@ -2287,6 +2287,12 @@ void Game::openNewWorld() {
     projectGrounds_.clear();
     projectSettings_.clear();
     newWorldOptionsOf_ = "\n"; // (no project: the page takes the standards of the one chosen)
+    // Nothing chosen yet: the first project of the main menu - the one played last, own ones before the examples
+    if (std::ranges::find(projectChoices_, newWorldProject_) == projectChoices_.end()) {
+        if (!art_.fresh()) art_.refresh(renderer_, WorldStore::list(hostedWorldsDir()));
+        const auto first = std::ranges::find_first_of(art_.projects(), projectChoices_);
+        newWorldProject_ = first != art_.projects().end() ? *first : projectChoices_.front();
+    }
     for (const std::string& name : projectChoices_) {
         std::string note;
         Project project = Project::forName(name, note);
@@ -2317,7 +2323,7 @@ void Game::createWorld() {
     } else {
         // What was chosen for the settings of the project (the page keeps newWorldOptions_ for the chosen one)
         newWorldSettings_.match.clear();
-        const auto project = std::ranges::find(projectChoices_, newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
+        const auto project = std::ranges::find(projectChoices_, newWorldProject_);
         if (newWorldSettings_.isMatch() && project != projectChoices_.end() && newWorldOptionsOf_ == *project) {
             const std::vector<ProjectSetting>& settings = projectSettings_[(size_t)(project - projectChoices_.begin())];
             for (size_t i = 0; i < settings.size() && i < newWorldOptions_.size(); ++i)

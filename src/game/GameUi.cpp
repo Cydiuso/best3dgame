@@ -957,7 +957,7 @@ void Game::drawWorldsMenu() {
 void Game::drawNewWorldMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
-    menuProject_ = newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_;
+    menuProject_ = newWorldProject_;
     drawBackdrop(menuProject_);
     ui_.begin(o, window_.input(), window_, s, uiTime_);
     MenuCommand command = MenuCommand::None;
@@ -972,8 +972,7 @@ void Game::drawNewWorldMenu() {
     // (logic/Project.h ProjectSetting: they reach its templates and its rules)
     WorldSettings& n = newWorldSettings_;
     n.mode = 1; // (every new world plays a project: 0 is the bare ground of test runs)
-    const auto it = std::find(projectChoices_.begin(), projectChoices_.end(),
-                              newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
+    const auto it = std::ranges::find(projectChoices_, newWorldProject_);
     const size_t at = it == projectChoices_.end() ? 0 : (size_t)(it - projectChoices_.begin());
     const std::vector<ProjectSetting>& own = projectSettings_[at];
     const ProjectGround& ground = projectGrounds_[at];

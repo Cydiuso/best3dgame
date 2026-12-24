@@ -8,8 +8,8 @@ B=build/linux-Release
 ```
 
 Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
-(loads it; a name without a project begins as a copy of the example "Verteidigung" – that is what the recipes below
-build on; an empty project: `new-project NAME`). Script steps: `workspace scene|project|logic|templates|translations`
+(loads it; a name without a project begins empty). The script step `project NAME [EXAMPLE]` does the same, and a new
+one begins as a copy of the example it names - the recipes below build on "Verteidigung"). Script steps: `workspace scene|project|logic|templates|translations`
 (opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
 POSITION` (the active tab to this place; 1 = right after the project), `detach-tab` (the active rune tab into a window
 of its own; a test run with `--screenshot F` also writes its picture as `F.window.bmp`, the output names "Tab window:
@@ -76,7 +76,7 @@ folder stands in userDataDir()/best3dgame/added-projects.txt (one path per line)
 example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
 shared folder userDataDir()/scenes, as a built-in example or in any project folder.
 ```sh
-$B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe; template Brocken; property Brocken \
+$B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe Verteidigung; template Brocken; property Brocken \
   health 200; value 18 template Brocken; value 36 template Brocken; value 26 b 5; save-project' --screenshot /tmp/l.bmp
 $B/best3dgame --world /tmp/w --match --project Probe --debug-match 1 --frames 600 --novsync  # "5 Brocken ... health 200"
 ```
@@ -107,7 +107,7 @@ world.txt keeps what they meant if the project has a setting with exactly the va
 makes guards stronger: "Enemy appears" -> "Set strength of the enemy" with the value of a setting.
 ```sh
 $B/best3dgame --world /tmp/s --match --setting Runden=5 --setting Schwierigkeit=1.6 --ready --frames 400 --novsync
-$B/best3dgame_editor --workspace project --frames 160 --novsync --script 'project Probe; setting Leben \
+$B/best3dgame_editor --workspace project --frames 160 --novsync --script 'project Probe Verteidigung; setting Leben \
   "1 Leben = 1, 3 Leben = 3" 3; node match.setting 100 3000; value 198 setting Leben; project-scroll 400; save-project' \
   --screenshot /tmp/p.bmp
 $B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Schwierigkeit" --screenshot /tmp/n.bmp
@@ -199,7 +199,7 @@ the edge points) – its icon and what is worn stay the built-in look. A model i
 `--equip 5`), look with --shadows 1 and 2.
 ```sh
 $B/best3dgame --world /tmp/c --match --frames 400 --novsync --debug-match 4 --craft 0 --place Holzwand --pos 10 -55
-$B/best3dgame_editor --workspace templates --frames 320 --novsync --script 'project Probe; template Splitter item; \
+$B/best3dgame_editor --workspace templates --frames 320 --novsync --script 'project Probe Verteidigung; template Splitter item; \
   property Splitter look nuggets; property Splitter resource 1; template Splitterader gather; property Splitterader \
   look ore_vein; property Splitterader item Splitter; property Splitterader mined 1; property Splitterader spread rocky; \
   template SplitterRezept recipe; property SplitterRezept result Splitter; property SplitterRezept needs "Stein 1"; \
@@ -238,8 +238,8 @@ on a server): `spawn 3 0 14` in the attack puts three enemies in front of player
 "attack", `structures` the falling health; `structure health Nexus 4` and the next blow ends the match ("Phase:
 Verloren"), `restart` places it anew; `structure build 0 Bett` then `player 0`.
 ```sh
-$B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'project Turmprobe; template Turm structure;   property Turm health 250; property Turm glow_color #FFB040; property Turm size 1.5; save-project' --screenshot /tmp/t.bmp
-$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place enemyspawn 90 0; save; workspace logic; map Testkarte; save-project'
+$B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'project Turmprobe Verteidigung; template Turm structure;   property Turm health 250; property Turm glow_color #FFB040; property Turm size 1.5; save-project' --screenshot /tmp/t.bmp
+$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe Verteidigung; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place enemyspawn 90 0; save; workspace logic; map Testkarte; save-project'
 $B/best3dgame --world /tmp/t --match --project Turmprobe --frames 400 --novsync --pos 8 16 --view -20 -8  # "2 structures placed from the map"
 $B/best3dgame --world /tmp/b --match --frames 300 --novsync --debug-match 4 --place Werkbank --pos 10 -55  # "Placing Werkbank at ..."
 ```
@@ -264,7 +264,7 @@ the selected template on the right (real renderer, studio) – image with `--scr
 the output at the end names every enemy with the name of its template; the server "Content for the clients: N
 templates, M models"; a client without the files loads the model from the server (folder cache/models).
 ```sh
-$B/best3dgame_editor --workspace templates --frames 160 --novsync --script 'project Probe; template Brocken; property \
+$B/best3dgame_editor --workspace templates --frames 160 --novsync --script 'project Probe Verteidigung; template Brocken; property \
   Brocken size 1.6; property Brocken body_color #2B2B30; property Brocken antlers 0; template Golem; property \
   Golem model golem.glb; value 18 template Golem; value 36 template Golem; save-project' --screenshot /tmp/v.bmp
 $B/best3dgame --world /tmp/w --match --project Probe --debug-match 1 --server "spawn 5 0 30" --frames 470 \
@@ -306,7 +306,7 @@ guard with health and spot ("0 enemies left": they do not count towards the wave
 `--attack`; defeated ones stand in match.txt (`guardsDefeated=`). Server API: `guards` (list), `guards reset`,
 `monsters` names "guard".
 ```sh
-$B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
+$B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht Verteidigung; template Brocken; \
   property Brocken health 120; place structure 0 0 Nexus; place spawn 4 4; place enemyspawn 90 0; place enemy 14 -6 Brocken; \
   browse Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --match --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
@@ -327,7 +327,7 @@ programs set themselves up there too).
 ```sh
 XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
   place structure 0 0 Nexus; place spawn 6 6; place enemyspawn 90 0; place enemyspawn -90 20; \
-  project Arena; template Eiche plant; workspace scene; place plant -8 -4 Eiche; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
+  project Arena Verteidigung; template Eiche plant; workspace scene; place plant -8 -4 Eiche; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
 XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --match --project Arena --debug-match 1 --frames 900 --novsync
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
 XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
