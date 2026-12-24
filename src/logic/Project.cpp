@@ -3016,3 +3016,25 @@ fs::path projectDirFor(std::string_view name) {
     }
     return projectsDir() / pathOf(projectFolderName(name));
 }
+
+fs::path ownProjectPicture(std::string_view name) {
+    std::error_code ec;
+    for (const char* ext : kPictureExtensions)
+        if (const fs::path file = projectDirFor(name) / (std::string("preview") + ext); fs::exists(file, ec)) return file;
+    return {};
+}
+
+fs::path autoProjectPicture(std::string_view name) {
+    // (by the place of the project: two folders of projects can have one of the same name)
+    const std::u8string where = projectDirFor(name).u8string();
+    uint64_t hash = 1469598103934665603ull;
+    for (const char8_t c : where) hash = (hash ^ (uint8_t)c) * 1099511628211ull;
+    return userDataDir() / "editor" / "previews" / std::format("{:016x}.bmp", hash);
+}
+
+fs::path projectPicture(std::string_view name) {
+    if (fs::path own = ownProjectPicture(name); !own.empty()) return own;
+    std::error_code ec;
+    const fs::path taken = autoProjectPicture(name);
+    return fs::exists(taken, ec) ? taken : fs::path();
+}

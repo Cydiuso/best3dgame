@@ -133,8 +133,10 @@ $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" -
 $B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
 # For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
-# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, tree
-# species (a free-standing real tree of the world), camp banner or bed (--viewer bed) – check new models there
+# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, camp
+# banner or bed (--viewer bed) – check new models there. It is a studio on the bare ground, so it has no trees
+# The engine's main menu: no world behind it (log "World (seed ...): 0 trees"); it lists the worlds played last and the
+# projects as cards (--ui "click NAME"), each with preview.png/.jpg in its folder or the picture the editor took
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
 # only the model in front of white (--studio), view angle --view YAW PITCH (0 0 = from the front), --zoom < 1 closer (face)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp

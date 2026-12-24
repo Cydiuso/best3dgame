@@ -153,7 +153,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                the valley from the seed, a project.txt without the line has it unless every camera shows only the
                screen rune –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
                grows no tree models, loads none of the engine's model files (Game::useEngineModels: only before a
-               world that can show one) and, started straight into such a world, no valley for the menu either;
+               world that can show one);
                the menu "New world" offers no landscape, weather or time). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; the server
@@ -925,7 +925,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                vehicles: per car an engine loop whose pitch and volume follow its speed and a loop of sliding tires,
                the own one centered, the others from where they are up to 110 m – trackVehicles, fed by
                Game::updateVehicles together with effects/VehicleEffects),
-               ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
+               ModelViewer (main menu "Models", --viewer: figures and banner one by one with the real renderer, in a
+               studio - trees only in a world that has some),
+               Launcher (the engine's own menu shows no world, Game::launcherShown: FrameData::screenOnly, a backdrop
+               painted once into the image atlas, the pictures of the projects (logic/Project.h projectPicture, else a
+               card in colors made of the name), the start page with the worlds played last and the projects; what a
+               world is drawn with is made when the first one comes, while the loading picture stands and before the
+               connection - Game::connectPending_),
                ScreenGraph (the screen rune: what a project draws on the screen of a player – the HUD of a game in
                3D, the whole picture of a game in 2D. It was called the HUD rune: files with the kind "hud", node
                keys "hud.NAME", "show=hud" and the project line "hud" are still read (currentNodeKey), the editor
@@ -1085,9 +1091,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                has it (Game::awaitGround asks for its revisions with an empty GroundRequestMsg, 8 s at most) – until then the renderer keeps the
                images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
                server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
-               (Game::titleMap_, loadMenuWorld: as --scene loads it; pickMenuSpot looks from its first start
+               (Game::titleMap_, loadTitleWorld: as --scene loads it; pickMenuSpot looks from its first start
                point, from the side for a jump and run: titleSide_), a map in 2D has nothing behind it. A project
-               without a world (Project::hasWorld) then never loads the valley (Game::bareTitle). The engine only
+               without a world (Project::hasWorld) then never loads one (Game::bareTitle). The engine only
                keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the
                colors of the menu it was opened from (ScreenGraph::pageTheme and colors -> the UiTheme and

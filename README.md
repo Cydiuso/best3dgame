@@ -59,7 +59,9 @@ folder holds `best3dgame`, `best3dgame_editor` and `best3dgame_server`.
 
 The main menu: **Singleplayer** (your worlds, **New world ...**), **Multiplayer** (connect to a server or
 **Host a game ...**), **Character** (name and figure: human, elf, orc or mossling), **Options** (graphics, display,
-sound, controls) and **Models** (a viewer for the built-in models).
+sound, controls) and **Models** (a viewer for the built-in models). Until you choose a page it shows the worlds you
+played last (one click continues) and your projects (a click starts a new world of one). A project's card shows the
+picture `preview.png` / `preview.jpg` of its folder, otherwise the one the editor took of its scene.
 
 **New world** asks for a name, a seed (empty = random; the same seed and settings give the same world) and the
 **project** the world plays, with the settings that project defines – *Verteidigung*, for example, has rounds,
