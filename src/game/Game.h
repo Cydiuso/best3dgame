@@ -383,6 +383,7 @@ private:
                (window_.input().isMouseCaptured() || (options_.maxFrames > 0 && !options_.showMenu));
     }
     int     ownMaxHealth() const;
+    float ownStaminaShare() const; // 1 = full
     Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : Faction::First; }
     std::string playerName(uint8_t id) const;
     int         humanCount() const; // players without NPCs
@@ -1009,7 +1010,7 @@ private:
     Faction             faction_ = kNoFactionWish; // the side wished for (--faction); the server decides it
     Faction             onlineFaction_ = Faction::First;
     // Combat
-    int                 ownHealth_ = kBaseHealth;
+    int                 ownHealth_ = 100; // (the server says it with the first snapshot)
     uint8_t             ownLives_ = 0;
     bool                hasCombatState_ = false; // a snapshot with the own figure has arrived already
     float               deadSince_ = 0;          // time_ at death

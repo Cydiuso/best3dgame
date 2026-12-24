@@ -276,7 +276,15 @@ bool Server::setCharacter(Client& c, std::string_view name) {
     const int index = styles_.characterIndex(name);
     if (index < 0) return false;
     if (c.character != (uint8_t)index) {
+        // Who is unhurt and rested starts as the new character starts; a hurt one keeps what is left, up to the new most
+        const VitalRules& before = vitalsOf(c);
+        const EquipmentIds& worn = c.inventory.equipment();
+        const bool unhurt = c.life.health >= startHealth(worn, before);
+        const bool rested = staminaTenths(c.state.stamina, before) >= staminaCapacity(before);
         c.character = (uint8_t)index;
+        if (c.life.alive())
+            c.life.health = unhurt ? startHealth(worn, vitalsOf(c)) : std::min(c.life.health, maxHealth(worn, vitalsOf(c)));
+        if (rested) c.state.stamina = kFullStamina;
         const CharacterStyle& style = styles_.character(c.character);
         if (style.movement == Movement::Side) { // into the play plane, standing on what is below
             c.state.feet.z = style.side.laneZ;
@@ -446,11 +454,11 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         }
     };
     auto heal = [&](Client& c, bool alsoDefeated) {
-        const int full = maxHealth(c.inventory.equipment());
+        const int full = maxHealth(c.inventory.equipment(), vitalsOf(c));
         if (!c.life.alive()) {
             if (!alsoDefeated) return;
             c.state = ownSpawn(c);
-            respawn(c.life, full, now);
+            respawn(c.life, vitalsOf(c), full, now);
         }
         c.life.health = full;
     };
@@ -614,13 +622,13 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (in[0] >= 0 && (size_t)in[0] < clients_.size() && clients_[(size_t)in[0]].active) {
             Client& c = clients_[(size_t)in[0]];
             const uint8_t powers = c.state.powers, figure = c.state.figure, pick = c.state.pick; // only "Fähigkeiten nehmen" takes powers
-            const int full = maxHealth(c.inventory.equipment());
+            const int full = startHealth(c.inventory.equipment(), vitalsOf(c)); // (a fresh start)
             c.state = startSpawn(&c);
             c.state.powers = powers;
             c.state.figure = figure;
             c.state.pick = pick;
             if (c.life.alive()) ++c.life.lives; // jump (do not interpolate)
-            else respawn(c.life, full, now);
+            else respawn(c.life, vitalsOf(c), full, now);
             c.life.health = full;
             c.fell = false;
         }
@@ -727,8 +735,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             // (the rules decide it - a fall into a shaft -, no attack: the protection after a revival or a hit, which
             // guards against attacks, does not hold it off)
             c->life.protectedUntil = 0;
-            if (applyHit(c->life, 100000, kNoAttacker, now)) {
-                c->life.respawnAt = now + kMatchRespawnSeconds;
+            if (applyHit(c->life, 100000, kNoAttacker, now, vitalsOf(*c).respawnSeconds)) {
                 if (in[1] != 0) c->state.sideFlags |= kSideBurst; // (every client sees it: the state goes to all; a
                                                                   // new life starts from a fresh state without it)
                 firePlayerDefeated((size_t)(c - clients_.data()));

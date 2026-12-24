@@ -10,6 +10,7 @@
 #include "core/InputCode.h"
 #include "logic/LogicGraph.h"
 #include "logic/Script.h"
+#include "rules/Combat.h"
 #include "rules/SideScroller.h"
 
 // How a player plays: the character (movement and figure) and the camera. Both come from runes of the project
@@ -146,6 +147,7 @@ struct CharacterStyle {
     // Line "no fly": the debug key F4 (flying through everything, kButtonFly) is off for a player with this character -
     // in a race or a jump and run it would be a cheat; the server takes the button away, the client does not offer it
     bool        fly = true;
+    VitalRules  vitals;              // health, stamina and blows (rules/Combat.h)
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)
@@ -236,6 +238,7 @@ template <typename Style> struct StyleField {
 };
 std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
 std::span<const StyleField<DriveRules>>     driveFields();     // the vehicle ("rule KEY VALUE")
+std::span<const StyleField<VitalRules>>     vitalFields();     // health, stamina, blows ("vital KEY VALUE")
 std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses
 
 // Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout", "car", "kart-human",

@@ -53,6 +53,52 @@ std::span<const StyleField<CharacterStyle>> characterFields() {
     return fields;
 }
 
+std::span<const StyleField<VitalRules>> vitalFields() {
+    static const StyleField<VitalRules> fields[] = {
+        {"health", trKey("Health"), &VitalRules::health, 1.0f, 30000.0f, "",
+         trKey("Health points at most, without equipment.")},
+        {"start_health", trKey("Health at the start"), &VitalRules::startHealth, 0.0f, 30000.0f, "",
+         trKey("Health on joining and coming back. 0 = full.")},
+        {"heal_delay", trKey("Heals after"), &VitalRules::healDelay, 0.0f, 600.0f, "s",
+         trKey("Seconds without a hit until health comes back by itself.")},
+        {"heal_per_second", trKey("Heals per second"), &VitalRules::healPerSecond, 0.0f, 1000.0f, "",
+         trKey("Health points per second. 0 = it does not heal by itself.")},
+        {"stamina", trKey("Stamina"), &VitalRules::stamina, 0.0f, 6000.0f, "",
+         trKey("Points at most. For endless stamina set \"Stamina use\" to 0.")},
+        {"sprint_cost", trKey("Sprinting costs"), &VitalRules::sprintCost, 0.0f, 1000.0f, "/s",
+         trKey("Stamina per second of sprinting.")},
+        {"jump_cost", trKey("A jump costs"), &VitalRules::jumpCost, 0.0f, 1000.0f, "",
+         trKey("Stamina per jump.")},
+        {"stamina_refill", trKey("Stamina refills"), &VitalRules::staminaRefill, 0.0f, 1000.0f, "/s",
+         trKey("Stamina that comes back per second (the race may change it).")},
+        {"sprint_from", trKey("Sprint again from"), &VitalRules::sprintFrom, 0.0f, 6000.0f, "",
+         trKey("Stamina needed to start sprinting again.")},
+        {"blow_damage", trKey("Bare hand damage"), &VitalRules::blowDamage, 0.0f, 10000.0f, "",
+         trKey("Health a blow without a weapon takes. 0 = there is no such blow.")},
+        {"blow_reach", trKey("Reach of a blow"), &VitalRules::blowReach, 0.5f, 20.0f, "m",
+         trKey("From body to body, with and without a weapon.")},
+        {"blow_seconds", trKey("Time of a blow"), &VitalRules::blowSeconds, 0.1f, 10.0f, "s",
+         trKey("Between two blows and two strokes of felling, without dexterity.")},
+        {"knockback", trKey("Knockback"), &VitalRules::knockback, 0.0f, 30.0f, "m/s",
+         trKey("How hard a blow pushes a computer-controlled figure back.")},
+        {"respawn", trKey("Back after"), &VitalRules::respawnSeconds, -1.0f, 3600.0f, "s",
+         trKey("Defeated by an enemy, the rules or a fall: 0 = back at once, -1 = only the rules revive.")},
+        {"respawn_melee", trKey("Back after a blow of a player"), &VitalRules::meleeRespawnSeconds, -1.0f, 3600.0f, "s",
+         trKey("Defeated by the blow of another player: 0 = back at once, -1 = only the rules revive.")},
+        {"protection", trKey("Safe after coming back"), &VitalRules::protectSeconds, 0.0f, 600.0f, "s",
+         trKey("No hit counts for this long after coming back.")},
+        {"health_per_stamina", trKey("Health per stamina point"), &VitalRules::healthPerStamina, 0.0f, 1000.0f, "",
+         trKey("What a point of the attribute \"stamina\" of worn items adds.")},
+        {"strength_percent", trKey("Damage per strength point"), &VitalRules::damagePerStrength, 0.0f, 1000.0f, "%",
+         trKey("What a point of the attribute \"strength\" of worn items adds.")},
+        {"dexterity_percent", trKey("Speed per dexterity point"), &VitalRules::speedPerDexterity, 0.0f, 1000.0f, "%",
+         trKey("How much faster a point of dexterity of worn items makes blows.")},
+        {"armor_half", trKey("Armor that halves damage"), &VitalRules::armorHalf, 1.0f, 100000.0f, "",
+         trKey("With this much armor a hit does half the damage.")},
+    };
+    return fields;
+}
+
 std::span<const StyleField<DriveRules>> driveFields() {
     static const StyleField<DriveRules> fields[] = {
         {"top_speed", trKey("Top speed"), &DriveRules::topSpeed, 2.0f, 120.0f, "m/s", trKey("Forward, with gas held.")},
@@ -289,6 +335,9 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
         out += std::format("choose{}{}\n", style.chooseRace ? " race" : "", style.chooseSide ? " side" : "");
     if (!style.fly) out += "no fly\n";
     for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
+    for (const auto& f : vitalFields()) // (only what differs from the standard)
+        if (style.vitals.*f.member != kPlainVitals.*f.member)
+            out += std::format("vital {} {}\n", f.key, numberText(style.vitals.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
     if (style.movement == Movement::Drive)
@@ -428,6 +477,11 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
             if (w[i] == "race") style.chooseRace = true;
             if (w[i] == "side") style.chooseSide = true;
         }
+        return true;
+    }
+    if (w[0] == "vital" && w.size() >= 3) {
+        for (const auto& f : vitalFields())
+            if (w[1] == f.key) parseNumber(w[2], style.vitals.*f.member, f.min, f.max);
         return true;
     }
     if (w[0] == "rule" && w.size() >= 3) { // (the rules of the movement named in the line "movement" before)

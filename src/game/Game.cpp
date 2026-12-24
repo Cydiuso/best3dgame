@@ -578,7 +578,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                 .speed = s.horizontalSpeed(),
                 .onGround = s.onGround,
                 .health = ownHealth_,
-                .maxHealth = maxHealth(inventory_.view().equipment()),
+                .maxHealth = ownMaxHealth(),
                 .seconds = dt,
                 .time = time_,
                 .actions = ownCharacter().actions,
@@ -2439,6 +2439,7 @@ void Game::updateNetwork(double now) {
             });
             if (!map) loadProjectModels(pack, nullptr);
             playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
+            remotes_.setStyles(&playStyles_); // (the health bars of the others: their characters)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);
@@ -2492,7 +2493,7 @@ void Game::updateNetwork(double now) {
             player_.setFlying(options_.fly);
             player_.setRace(welcome->race); // for known players the one from the save state
             onlineFaction_ = welcome->faction;
-            ownHealth_ = kBaseHealth; // the exact value comes with the first snapshot
+            ownHealth_ = ownMaxHealth(); // the exact value comes with the first snapshot
             combatFx_.clear();
             vehicleFx_.clear();
             shake_ = 0;
@@ -2973,7 +2974,8 @@ int Game::findEnemy() const {
         positions.push_back(p.feet);
         ids.push_back(p.id);
     }
-    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
+    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions,
+                                   ownCharacter().vitals.blowReach);
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
@@ -3092,7 +3094,8 @@ int Game::findMonster() const {
         positions.push_back(m.feet);
         ids.push_back(m.id);
     }
-    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions);
+    const int i = findAttackTarget(player_.state().feet, player_.camera().yaw, positions,
+                                   ownCharacter().vitals.blowReach);
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
@@ -3238,7 +3241,13 @@ int Game::humanCount() const {
     return (int)std::ranges::count_if(remotes_.roster(), [](const PlayerInfo& p) { return !p.npc; });
 }
 
-int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
+int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment(), ownCharacter().vitals); }
+
+float Game::ownStaminaShare() const {
+    const VitalRules& vitals = ownCharacter().vitals;
+    const int most = staminaCapacity(vitals);
+    return most > 0 ? (float)staminaTenths(player_.state().stamina, vitals) / (float)most : 0.0f;
+}
 
 int Game::restStructure() const {
     if (player_.state().lying || ownDead()) return -1;
@@ -3539,7 +3548,7 @@ void Game::sendClockDebug() {
 }
 
 void Game::startLocalTicks() {
-    localLife_ = Vitality{.health = maxHealth(inventory_.view().equipment())};
+    localLife_ = Vitality{.health = ownMaxHealth()};
     localAccumulator_ = 0;
     localTick_ = 0;
     remotes_.setLocalId(kLocalSelfId);
@@ -3571,7 +3580,7 @@ void Game::tickLocalWorld() {
     clock_ = localClock_;
     // As online at 30 Hz: a snapshot of the own figure (nobody hurts it here: no rules, no opponents)
     if (localTick_ % kSnapshotInterval != 0) return;
-    localLife_.health = maxHealth(inventory_.view().equipment());
+    localLife_.health = ownMaxHealth();
     SnapshotMsg snapshot{.serverTick = localTick_, .clock = localClock_};
     snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .health = (uint16_t)localLife_.health,
                                 .lives = localLife_.lives, .attacker = localLife_.lastAttacker});
@@ -3603,7 +3612,7 @@ void Game::buildCamps() {
 void Game::startSwing() {
     swing_ = 0;
     swingConnected_ = false;
-    swingDuration_ = swingSeconds(inventory_.view().equipment());
+    swingDuration_ = swingSeconds(inventory_.view().equipment(), ownCharacter().vitals);
     swingTarget_ = swingVictim_ = swingLog_ = -1;
     swingResource_ = -1;
     audio_.swing(player_.state().feet, true, swingDuration_);

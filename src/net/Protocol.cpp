@@ -156,7 +156,7 @@ public:
         const uint8_t flags = u8();
         s.onGround = (flags & 1) != 0;
         s.lying = (flags & 2) != 0;
-        s.stamina = std::min<uint16_t>(u16(), kMaxStamina);
+        s.stamina = u16(); // (at most what the character has: simulatePlayer)
         s.airTicks = u8();
         s.jumpBuffer = u8();
         s.sideFlags = u8();

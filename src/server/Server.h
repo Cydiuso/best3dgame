@@ -628,6 +628,8 @@ private:
     // the start place; who: the player's own character decides (jump and run: in its plane on the blocks), without
     // one the default of the match
     PlayerState startSpawn(const Client* who = nullptr);
+    // Health, stamina and blows of a player: what its character says (rules/Combat.h)
+    const VitalRules& vitalsOf(const Client& c) const { return styles_.character(c.character).vitals; }
     size_t      farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who);
     bool        mayHurt(const Client& a, const Client& b) const;
     int         teamOf(const Client& c) const;

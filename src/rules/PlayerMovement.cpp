@@ -381,6 +381,29 @@ float shapeTopAt(const ShapeCollider& s, float lx, float lz) {
     return h[0] + (h[3] - h[0]) * v + (h[2] - h[3]) * u;             // triangle 0-2-3
 }
 
+int staminaCapacity(const VitalRules& vitals) { return std::clamp((int)std::lround(vitals.stamina * 10.0f), 0, 60000); }
+
+int staminaTenths(uint16_t stamina, const VitalRules& vitals) {
+    return std::min((int)stamina, staminaCapacity(vitals));
+}
+
+namespace {
+// Tenths of this simulation step at a rate in tenths per step. Rates need not be whole: the running number of the step
+// spreads them evenly, the same on server and client
+int tenthsOfStep(double perStep, uint32_t sequence) {
+    return (int)(std::floor(perStep * ((double)sequence + 1.0)) - std::floor(perStep * (double)sequence));
+}
+
+void refillStamina(PlayerState& s, Race race, const VitalRules& vitals, uint32_t sequence) {
+    // (12 points per second are what the standard race staminaRegen = 2 gives)
+    const double perStep = (double)raceDef(race).staminaRegen * vitals.staminaRefill / 12.0;
+    s.stamina = (uint16_t)std::min(staminaCapacity(vitals), (int)s.stamina + tenthsOfStep(perStep, sequence));
+}
+const VitalRules& vitalsOf(const MoveObstacles& obstacles) {
+    return obstacles.vitals ? *obstacles.vitals : kPlainVitals;
+}
+} // namespace
+
 float PlayerState::horizontalSpeed() const { return std::sqrt(velForward * velForward + velRight * velRight); }
 
 PlayerState spawnPlayerState(const World& world, float x, float z, float yaw, float pitch) {
@@ -408,7 +431,7 @@ bool isSwimming(const PlayerState& s, const World& world, Race race) {
 // Runs through simulatePlayer like normal walking, so with prediction and on the server: everyone sees the figure fly.
 // Afterwards it keeps falling with the velocity from just before (velY) to the ground (if it lies inside the terrain,
 // it stands on top of it in the next step).
-static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float dt) {
+static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, const VitalRules& vitals, float dt) {
     const float sy = std::sin(s.yaw), cy = std::cos(s.yaw), sp = std::sin(s.pitch), cp = std::cos(s.pitch);
     const float fwd = axis(cmd.buttons, kButtonForward, kButtonBack);
     const float right = axis(cmd.buttons, kButtonRight, kButtonLeft);
@@ -431,7 +454,7 @@ static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float d
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.y = std::clamp(s.feet.y, kFlyMinY, kFlyMaxY);
     s.onGround = false;
-    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen);
+    refillStamina(s, race, vitals, cmd.sequence);
 }
 
 // Play style side view (rules/SideScroller.h): running and jumping in the plane z = laneZ. Keys: left/right, jump. The
@@ -472,7 +495,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     constexpr float kApexSpeed = 2.5f;    // m/s: below this, half gravity applies at the apex (key held)
     const SideRules& r = *obstacles.side;
     const Terrain& terrain = world.terrain();
-    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
+    refillStamina(s, race, vitalsOf(obstacles), cmd.sequence); // costs nothing here
     s.pitch = 0;
     s.velRight = 0;
     s.feet.z = r.laneZ;
@@ -875,7 +898,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
                       const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
     const DriveRules r = vehicleRules(*obstacles.drive, s.figure); // (a kart: a smaller body)
     s.pitch = 0;
-    s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
+    refillStamina(s, race, vitalsOf(obstacles), cmd.sequence); // costs nothing here
     // Powers the rules gave it (rules/SideScroller.h): spinning out or held at the start it does not obey its keys
     const bool  spinning = (s.powers & kPowerSpin) != 0, held = (s.powers & kPowerHold) != 0;
     const bool  boosted = (s.powers & kPowerBoost) != 0 && !spinning && !held;
@@ -984,6 +1007,8 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     // The graph of the character first: it may push, jump and tune this step. Its "pressed" compares with the actions
     // held in the step before, so those are part of the state
     StepTuning tune;
+    const VitalRules& vitals = vitalsOf(obstacles);
+    s.stamina = (uint16_t)staminaTenths(s.stamina, vitals); // (a fresh figure, or another character: what it has)
     if (!s.lying && !(cmd.buttons & kButtonFly)) rideAlong(s, obstacles, dt);
     if (obstacles.script && !s.lying && !(cmd.buttons & kButtonFly)) obstacles.script->step(s, cmd, tune, dt);
     s.actionsHeld = cmd.actions;
@@ -1004,7 +1029,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
         if (!(cmd.buttons & kGetUp)) {
             s.velForward = s.velRight = s.velY = 0;
             s.onGround = true;
-            s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
+            refillStamina(s, race, vitals, cmd.sequence);
             return;
         }
         standUpFromBed(s, std::isfinite(cmd.yaw) ? cmd.yaw : s.yaw, world, obstacles); // and right on as usual
@@ -1018,7 +1043,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     s.pitch = std::isfinite(cmd.pitch) ? std::clamp(cmd.pitch, -kPlayerMaxPitch, kPlayerMaxPitch) : s.pitch;
 
     if (cmd.buttons & kButtonFly) {
-        flyStep(s, cmd, race, dt);
+        flyStep(s, cmd, race, vitalsOf(obstacles), dt);
         return;
     }
 
@@ -1034,13 +1059,13 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     const float speedFactor = obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
     const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
-    const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= kSprintStartStamina);
+    const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= (int)std::lround(vitals.sprintFrom * 10.0f));
     // What sprinting and jumping cost: the character of the player may make it cheaper or free (staminaFactor)
     const float staminaFactor = std::max(obstacles.staminaFactor, 0.0f);
-    const int   sprintCost = (int)std::lround((float)kSprintStaminaPerTick * staminaFactor);
-    const int   jumpCost = (int)std::lround((float)kJumpStamina * staminaFactor);
+    const int   sprintCost = tenthsOfStep((double)vitals.sprintCost * staminaFactor * 10.0 / kTickRate, cmd.sequence);
+    const int   jumpCost = (int)std::lround(vitals.jumpCost * 10.0f * staminaFactor);
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - sprintCost);
-    else if (!(swimming && moving)) s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + traits.staminaRegen);
+    else if (!(swimming && moving)) refillStamina(s, race, vitals, cmd.sequence);
 
     float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
     if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed * speedFactor;

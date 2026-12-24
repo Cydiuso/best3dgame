@@ -691,8 +691,7 @@ void Server::sideHitPlayer(Client& c, size_t id, const Monster& m, double now) {
     c.state.velY = 7.0f;
     c.state.onGround = false;
     c.state.sideFlags &= (uint8_t)~kSideRising;
-    if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
-        c.life.respawnAt = now + kMatchRespawnSeconds;
+    if (applyHit(c.life, m.damage, kMonsterAttacker, now, vitalsOf(c).respawnSeconds)) {
         serverLog("{} was defeated by a {}", c.name, def.name);
         firePlayerDefeated(id);
     } else {
@@ -712,8 +711,7 @@ bool Server::inVolume(const Client& c, const SceneVolume& v) const {
 void Server::hurtPlayer(Client& c, double damage, const Client* by, double now) {
     if (!c.life.alive() || !(damage > 0)) return;
     const uint8_t attacker = by && by != &c ? (uint8_t)(by - clients_.data()) : kNoAttacker;
-    if (applyHit(c.life, (int)std::min(damage, 100000.0), attacker, now)) {
-        c.life.respawnAt = now + kMatchRespawnSeconds;
+    if (applyHit(c.life, (int)std::min(damage, 100000.0), attacker, now, vitalsOf(c).respawnSeconds)) {
         firePlayerDefeated((size_t)(&c - clients_.data()));
     }
 }
@@ -733,8 +731,7 @@ void Server::updateFalls(double now) {
         if (!c.active || !c.life.alive() || c.state.feet.y >= fallDepth_) continue;
         fireLogic(LogicEvent::PlayerFell, {(double)id});
         c.life.protectedUntil = 0; // (no attack: the protection after a revival does not hold it off)
-        if (applyHit(c.life, 100000, kNoAttacker, now)) {
-            c.life.respawnAt = now + kMatchRespawnSeconds;
+        if (applyHit(c.life, 100000, kNoAttacker, now, vitalsOf(c).respawnSeconds)) {
             firePlayerDefeated(id);
             serverLog("{} has fallen off the map", c.name);
         }
@@ -895,13 +892,14 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     auto it = std::ranges::find_if(monsters_, [&](const Monster& m) { return m.id == id; });
     if (it == monsters_.end() || !it->life.alive()) return;
     Monster& m = *it;
-    if (!inAttackRange(client.state.feet, m.state.feet, kHitTolerance + defOf(m).radius)) return;
+    if (!inAttackRange(client.state.feet, m.state.feet, kHitTolerance + defOf(m).radius, vitalsOf(client).blowReach)) return;
     if (attackBlocked(boxes_, client.state.feet, m.state.feet)) return; // not through walls
     if (client.swingCredit < 1.0f) return;
     client.swingCredit -= 1.0f;
     ++client.chops; // animation for the others
-    const int damage = damageAfterArmor(attackDamage(client.inventory.equipment()), 0);
-    m.knock = knockbackFrom(client.state.feet, m.state.feet);
+    const int damage = attackDamage(client.inventory.equipment(), vitalsOf(client)); // (no armor: 0)
+    if (damage <= 0) return; // nothing in the hand, and this character has no blow without a weapon
+    m.knock = knockbackFrom(client.state.feet, m.state.feet, vitalsOf(client).knockback);
     // Reward and everything else is handled by the graph (events "Enemy is hit", "Enemy was defeated")
     if (damageMonster(m, damage, (int)(&client - clients_.data()), now)) serverLog("{} defeated a {}", client.name, defOf(m).name);
     runLogic(now);
@@ -1283,8 +1281,9 @@ void Server::finishStrike(Monster& m, double now) {
             m.missed = false;
             const int armor = equipmentStats(target.inventory.equipment()).armor;
             wakeUp(target); // a hit wakes up
-            if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
-                target.life.respawnAt = now + kMatchRespawnSeconds;
+            const VitalRules& vitals = vitalsOf(target);
+            if (applyHit(target.life, damageAfterArmor(m.damage, armor, vitals), kMonsterAttacker, now,
+                         vitals.respawnSeconds)) {
                 serverLog("{} was defeated by a {}", target.name, def.name);
                 firePlayerDefeated((size_t)m.strikePlayer);
             }
