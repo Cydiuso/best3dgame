@@ -137,6 +137,11 @@ $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" -
 # its scene "Testland" - add what a check needs there, also with the editor: --project PATH --scene Testland); pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
 $B/best3dgame --project tools/testprojects/landscape --alone --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
+# Two landscapes whose ground is only templates and images of the project (a red desert, an ice land; made by
+# tools/testprojects/grounds.py, which draws the images too - about a minute). Look at them from the ground and from
+# above, at 13 and 18.5 o'clock, with --shading 0 and 1: near and far must have the same colors, nothing green
+$B/best3dgame --project tools/testprojects/desert --alone --seed 1337 --frames 90 --novsync --stop-npcs --time 13 --cam 0 90 150 0 -22 --screenshot /tmp/desert.bmp
+$B/best3dgame --project tools/testprojects/ice --alone --seed 1337 --frames 90 --novsync --stop-npcs --time 18.5 --cam 0 3 20 0 -12 --screenshot /tmp/ice.bmp
 # For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
 # View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, camp

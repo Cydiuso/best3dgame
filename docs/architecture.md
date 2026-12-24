@@ -294,7 +294,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = its
                landscape from the seed of the world). The landscape (Project::landscape, project.txt `landscape "NAME"`
                or none) is a template of the base type "landscape": mountains around and in the middle, lakes, rivers,
-               pond, grass, density of plants and which grow, weather, minutes of day and night. A scene made from a
+               pond, grass, density of plants and which grow, weather, minutes of day and night, and what its ground
+               looks like (GroundDef, see TerrainTextures under src/renderer). A scene made from a
                seed names one too (Scene::landscape, `terrain seed SEED NAME`); weather and day come from that of the
                project. A setting of the project (ProjectSetting) may set a value of any template: `setting NAME
                STANDARD "TEXT = NUMBER, ..." sets "TEMPLATE.field"` - Project::ofWorld puts the numbers chosen for a
@@ -1757,11 +1758,28 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                per tuft – grasscontact.vert/.frag, added; redrawn after 2 m of travel or new grass; set 0 binding 3,
                FrameLight.grassContact), terrain.frag takes sky light and sun there up to 15 m (grass casts no shadows
                in shadow maps/RT scene). SSAO hardly hits thin blades and flickered there.
-               TerrainTextures: ground materials (meadow, dirt, forest floor, rock, scree, snow, mud) from
-               textures/terrain/*.jpg next to the program (source assets/terrain, ambientCG CC0, see SOURCES.txt; CMake
-               copies them), missing ones are baked (terrainbake.frag); texture arrays 1024² with mipmaps;
-               terrain.frag decides where which lies (large-scale color), the tiles only provide the detail, transitions
-               by height.
+               The ground has seven places, named by where they lie (GroundLook.h GroundZone, terrainmaterials.glsl):
+               flat open ground, bare soil, ground under plants, steep rock, loose slopes, high ground, shore. What
+               lies there is said by the landscape of the project; the engine only has a standard for each.
+               terrain.frag decides where which place is and reads its large-scale colors from GROUND
+               (common.glsl GroundLook = GroundPalette in GroundLook.h, at the end of the FrameLight block: colors
+               per place, colors and height of the grass, how the far plants and the water look, where the high ground
+               begins, tile size and gloss per place) - grass.vert/.frag and water.frag read the same, therefore near
+               and far, both shader details and the grass agree. The defaults of GroundPalette are the standard.
+               TerrainTextures: the near detail, one layer per place in two texture arrays 1024² with mipmaps. The
+               standard comes from textures/terrain/*.jpg next to the program (source assets/terrain, ambientCG CC0, see
+               SOURCES.txt; CMake copies them), missing ones are baked (terrainbake.frag); pictures of a project replace
+               single layers (setPictures; only the layers that change are filled, before the next frame with a world,
+               and the standard is only read if a landscape leaves the place to it). The tiles only provide the detail
+               (picture / its mean), transitions by height.
+               The ground of a landscape: GroundDef (logic/Project.h, Project::groundDefOf) = the properties
+               ground_flat ... ground_shore (each a material of the project, empty = the standard), high_ground, grass
+               color, length and density, flowers, far plants, color of the water. loadGround (models/Materials.h)
+               makes a GroundLook of it: a picture per place, scaled to the layer, and the palette from its mean color
+               times the tint; a place the landscape leaves empty keeps the standard. Which landscape counts says
+               Project::groundLandscape (that of the map, else that of the project); it travels in the content
+               (ContentPack::landscape), whose templates and images the client loads it from (Game::loadGround). The
+               editor asks every frame whether it changed (Editor::reloadGround), so values and images show at once.
                PatternAtlas: leaf patterns of the leaf cards (leafpattern.glsl) and blade patterns of the grass tufts
                (grasspattern.glsl), both procedural, baked into texture arrays once at startup (atlasbake.vert +
                leafbake.frag: 4 leaf kinds x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
