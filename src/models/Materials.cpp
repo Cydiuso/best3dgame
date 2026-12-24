@@ -4,10 +4,13 @@
 #include <cmath>
 #include <format>
 #include <future>
+#include <optional>
+#include <tuple>
 
 #include "core/Log.h"
 #include "models/ImportedModels.h"
 #include "renderer/image/ImageFile.h"
+#include "renderer/passes/TerrainTextures.h" // kSize
 
 namespace {
 
@@ -34,17 +37,17 @@ uint8_t sampled(const ImageFile& image, int channel, int x, int y, int w, int h)
     return image.pixels[((size_t)sy * (size_t)image.width + (size_t)sx) * (size_t)image.channels + (size_t)channel];
 }
 
-ModelTexture makePicture(const Source& color) {
+ModelTexture makePicture(const Source& color, int limit = kPictureSize) {
     ImageFile decoded = decodeImageFile(color.bytes, 4);
     ModelTexture t{.width = decoded.width, .height = decoded.height, .pixels = std::move(decoded.pixels)};
-    shrinkTexture(t, true, kPictureSize);
+    shrinkTexture(t, true, limit);
     return t;
 }
 
 // The normal map with the height in its alpha (white = the surface): the normal image with the height image laid
 // into it, or - without a normal image - the slopes of the height itself. slope: depth of the height per tile.
 // hasHeight: whether its alpha says anything (the relief needs it)
-ModelTexture makeNormals(const Source& normal, const Source& height, float slope, bool& hasHeight) {
+ModelTexture makeNormals(const Source& normal, const Source& height, float slope, bool& hasHeight, int limit = kPictureSize) {
     const ImageFile n = normal.bytes.empty() ? ImageFile{} : decodeImageFile(normal.bytes, 4);
     const ImageFile h = height.bytes.empty() ? ImageFile{} : decodeImageFile(height.bytes, 1);
     ModelTexture t;
@@ -76,7 +79,7 @@ ModelTexture makeNormals(const Source& normal, const Source& height, float slope
                 out[3] = h.pixels[(size_t)y * (size_t)h.width + (size_t)x];
             }
     }
-    shrinkTexture(t, false, kPictureSize);
+    shrinkTexture(t, false, limit);
     return t;
 }
 
@@ -186,7 +189,189 @@ void addSphere(SurfaceMesh& mesh, const Vec3& center, float radius, const Materi
         }
 }
 
+// --- Ground of a landscape ---
+
+// The picture in the size of the ground textures (bilinear; it repeats, so its edges wrap). It has been halved below
+// that size before, so nothing is skipped
+std::vector<uint8_t> groundSized(const ModelTexture& t) {
+    constexpr int kSize = TerrainTextures::kSize;
+    std::vector<uint8_t> out((size_t)kSize * kSize * 4);
+    for (int y = 0; y < kSize; ++y) {
+        const float sy = ((float)y + 0.5f) * (float)t.height / kSize - 0.5f + (float)t.height;
+        const int y0 = (int)sy, ya = y0 % t.height, yb = (y0 + 1) % t.height;
+        const float fy = sy - (float)y0;
+        for (int x = 0; x < kSize; ++x) {
+            const float sx = ((float)x + 0.5f) * (float)t.width / kSize - 0.5f + (float)t.width;
+            const int x0 = (int)sx, xa = x0 % t.width, xb = (x0 + 1) % t.width;
+            const float fx = sx - (float)x0;
+            auto at = [&](int px, int py, int c) { return (float)t.pixels[((size_t)py * (size_t)t.width + (size_t)px) * 4 + (size_t)c]; };
+            for (int c = 0; c < 4; ++c) {
+                const float top = at(xa, ya, c) + (at(xb, ya, c) - at(xa, ya, c)) * fx;
+                const float bottom = at(xa, yb, c) + (at(xb, yb, c) - at(xa, yb, c)) * fx;
+                out[((size_t)y * kSize + (size_t)x) * 4 + (size_t)c] = (uint8_t)std::lround(top + (bottom - top) * fy);
+            }
+        }
+    }
+    return out;
+}
+
+// The picture of a place from the images of its material, and its mean color (linear, white without a color image)
+std::shared_ptr<GroundPicture> makeGroundPicture(const Source& color, const Source& normal, const Source& height, float slope,
+                                                 Vec3& mean) {
+    constexpr int kSize = TerrainTextures::kSize;
+    const size_t count = (size_t)kSize * kSize;
+    auto picture = std::make_shared<GroundPicture>();
+    const ModelTexture colors = color.there() ? makePicture(color, kSize) : ModelTexture{};
+    bool hasHeight = false;
+    const ModelTexture slopes = normal.there() || height.there() ? makeNormals(normal, height, slope, hasHeight, kSize) : ModelTexture{};
+    picture->albedo = colors.empty() ? std::vector<uint8_t>(count * 4, 255) : groundSized(colors);
+    const std::vector<uint8_t> tilt = slopes.empty() ? std::vector<uint8_t>() : groundSized(slopes);
+    picture->normal.resize(count * 2);
+    float linear[256];
+    for (int i = 0; i < 256; ++i) linear[i] = linearColorFromHex((unsigned)i).z;
+    double sum[3] = {};
+    for (size_t p = 0; p < count; ++p) {
+        uint8_t* c = &picture->albedo[p * 4];
+        for (int k = 0; k < 3; ++k) sum[k] += linear[c[k]];
+        // (without a height the bright spots stick out: better than places that meet along a straight line)
+        c[3] = hasHeight ? tilt[p * 4 + 3] : colors.empty() ? 128 : (uint8_t)((c[0] * 77 + c[1] * 151 + c[2] * 28) >> 8);
+        picture->normal[p * 2 + 0] = tilt.empty() ? 128 : tilt[p * 4 + 0];
+        picture->normal[p * 2 + 1] = tilt.empty() ? 128 : (uint8_t)(255 - tilt[p * 4 + 1]); // (y down like the rows)
+    }
+    mean = {(float)(sum[0] / (double)count), (float)(sum[1] / (double)count), (float)(sum[2] / (double)count)};
+    return picture;
+}
+
+// A shade of a color: factor on its brightness, warm > 0 more to the red, < 0 more to the blue. The shades of a place
+// are all made this way: whatever its color is, none of them turns into another hue
+GroundColor shadeOf(const Vec3& c, float factor, float warm = 0, float w = 0) {
+    return {std::min(c.x * factor * (1.0f + warm), 1.0f), std::min(c.y * factor, 1.0f), std::min(c.z * factor * (1.0f - warm), 1.0f), w};
+}
+
+GroundPalette paletteOf(const GroundSet& set) {
+    const GroundDef& def = set.def;
+    GroundPalette p;
+    std::array<std::optional<Vec3>, kGroundZones> own; // color of the places that have a material
+    for (size_t i = 0; i < kGroundZones; ++i) {
+        const MaterialDef& material = def.places[i];
+        if (material.name.empty()) continue;
+        const Vec3 tint = linearColorFromHex(material.tint);
+        const bool picture = !set.made[i].key.empty();
+        const Vec3 mean = picture ? set.made[i].mean : Vec3{1, 1, 1};
+        own[i] = Vec3{tint.x * mean.x, tint.y * mean.y, tint.z * mean.z};
+        if (picture) p.place[i].r = material.tile;
+        p.place[i].g = (1.0f - material.roughnessValue) * 0.2f; // (the usual 0.8: 0.04, like rock)
+    }
+    auto of = [&](GroundZone place) -> const std::optional<Vec3>& { return own[(size_t)place]; };
+    const std::optional<Vec3>&flat = of(GroundZone::Flat), &bare = of(GroundZone::Bare);
+    // Grass of another color, and the standard ground below it with it
+    if (def.grassColor != GroundDef::kGrassColor) {
+        const Vec3 g = linearColorFromHex(def.grassColor);
+        p.grassLush = shadeOf(g, 1.0f), p.grassDry = shadeOf(g, 1.45f, 0.12f), p.grassDark = shadeOf(g, 0.55f, -0.06f);
+        p.grassShort = shadeOf(g, 1.15f, 0.12f), p.grassTall = shadeOf(g, 0.8f, -0.08f), p.grassStraw = shadeOf(g, 1.3f, 0.14f);
+        p.grassDeep = shadeOf(g, 0.5f, -0.04f), p.grassTip = shadeOf(g, 1.6f, 0.12f);
+        p.flatMoist = shadeOf(g, 0.55f, -0.04f, p.flatMoist.w), p.flatMiddle = shadeOf(g, 0.75f, 0.04f, p.flatMiddle.w);
+        p.flatLight = shadeOf(g, 0.95f, 0.08f, p.flatLight.w), p.flatPale = shadeOf(g, 0.65f, 0.0f, p.flatPale.w);
+        p.flatHigh = {1, 1, 1, 1}, p.flatHighDry = shadeOf(g, 1.2f, 0.12f, 1.0f);
+    }
+    if (flat) {
+        // (w: its picture shows in full; no patches of the ground under plants in it, of bare soil only if that is the
+        // landscape's own as well)
+        p.flatMoist = shadeOf(*flat, 0.76f, -0.03f, 1.0f), p.flatMiddle = shadeOf(*flat, 1.0f, 0.0f, 1.0f);
+        p.flatLight = shadeOf(*flat, 1.16f, 0.03f, 0.0f), p.flatPale = shadeOf(*flat, 0.92f, 0.0f, bare ? 0.55f : 0.0f);
+        p.flatSparse = shadeOf(*flat, 1.04f, 0.02f), p.flatHighDry = shadeOf(*flat, 1.1f, 0.03f, 0.2f);
+        p.flatHigh = {1, 1, 1, 0.25f}; // (yellow patches show on snow, a green hue on sand)
+        if (!def.grass) // (where grass would be there is the ground itself, at every distance)
+            p.grassLush = shadeOf(*flat, 1.0f), p.grassDry = shadeOf(*flat, 1.12f, 0.02f), p.grassDark = shadeOf(*flat, 0.8f, -0.02f);
+        if (!bare) p.bareDry.w = 0;
+    }
+    p.grassLush.w = def.grassLength;
+    p.flatSparse.w = def.flowers && def.grass ? 1.0f : 0.0f;
+    if (bare) {
+        p.bareSpot = shadeOf(*bare, 1.0f), p.bareDry = shadeOf(*bare, 1.08f, 0.02f, p.bareDry.w);
+        p.bareMoist = shadeOf(*bare, 0.65f, -0.02f), p.bareSlope = shadeOf(*bare, 1.05f, 0.02f);
+    }
+    if (const auto& plants = of(GroundZone::Plants)) {
+        p.plantsDeep = shadeOf(*plants, 0.6f), p.plantsLitter = shadeOf(*plants, 1.1f, 0.02f), p.plantsDry = shadeOf(*plants, 1.25f, 0.04f);
+        p.plantsTrunk = shadeOf(*plants, 0.5f), p.plantsEdge = shadeOf(*plants, 1.1f);
+    }
+    if (def.farPlantsColor != GroundDef::kFarPlantsColor) p.farPlants = shadeOf(linearColorFromHex(def.farPlantsColor), 1.0f);
+    p.farPlants.w = def.farPlants ? 1.0f : 0.0f;
+    if (const auto& steep = of(GroundZone::Steep)) {
+        p.steepCool = shadeOf(*steep, 0.9f, -0.04f), p.steepWarm = shadeOf(*steep, 1.15f, 0.05f), p.steepDark = shadeOf(*steep, 0.58f);
+        p.steepGrowth = {0.9f, 0.9f, 0.9f};
+    }
+    if (const auto& loose = of(GroundZone::Loose)) p.loose = shadeOf(*loose, 1.0f);
+    if (const auto& high = of(GroundZone::High)) p.high = shadeOf(*high, 1.0f);
+    p.high.w = def.highFrom;
+    if (const auto& shore = of(GroundZone::Shore)) p.shore = shadeOf(*shore, 1.0f);
+    if (def.waterColor != GroundDef::kWaterColor) {
+        // The color of a deep layer; the light scattered in it is as bright as that of the standard, and what the color
+        // has least of the water swallows first
+        const Vec3 w = linearColorFromHex(def.waterColor);
+        const float most = std::max({w.x, w.y, w.z, 0.001f});
+        auto swallowed = [&](float c) { return std::clamp(0.7f * std::pow(most / std::max(c, 0.001f), 1.3f), 0.7f, 5.0f); };
+        p.waterBody = shadeOf(w, 1.0f), p.waterScatter = shadeOf(w, 0.9f / most);
+        p.waterAbsorb = {swallowed(w.x), swallowed(w.y), swallowed(w.z)};
+    }
+    return p;
+}
+
 } // namespace
+
+GroundSet loadGround(const GroundDef& def, const ImageSource& image, const GroundSet* before, bool sameFiles) {
+    GroundSet set{.def = def};
+    struct Job {
+        Source color, normal, height;
+        float  slope = 0;
+        std::shared_ptr<GroundPicture> picture;
+        Vec3   mean;
+        std::future<void> made;
+    };
+    std::map<std::string, std::shared_ptr<Job>> jobs; // (places with the same picture share it)
+    for (size_t i = 0; i < kGroundZones; ++i) {
+        const MaterialDef& m = def.places[i];
+        if (m.color.empty() && m.normal.empty() && m.height.empty()) continue; // (only a color, or the standard)
+        auto files = [](const MaterialDef& d) { return std::tie(d.color, d.normal, d.height, d.relief, d.tile); };
+        if (before && sameFiles && files(before->def.places[i]) == files(m)) {
+            set.made[i] = before->made[i];
+            set.look.pictures[i] = before->look.pictures[i];
+            continue;
+        }
+        auto job = std::make_shared<Job>();
+        auto read = [&](const std::string& name, Source& source) {
+            if (name.empty()) return;
+            source.bytes = image(name);
+            if (source.bytes.empty())
+                logInfo("Material {}: the image \"{}\" is missing in the folder \"images\" of the project - the ground shows without it", m.name, name);
+            else source.key = std::format("{}/{}/{:016x}", name, source.bytes.size(), imageBytesHash(source.bytes));
+        };
+        read(m.color, job->color);
+        read(m.normal, job->normal);
+        read(m.height, job->height);
+        if (!job->color.there() && !job->normal.there() && !job->height.there()) continue;
+        job->slope = m.relief > 0 ? m.relief / m.tile : kBumpOfTile;
+        const std::string key = std::format("{} {} {} {}", job->color.key, job->normal.key, job->height.key, job->slope);
+        set.made[i].key = key;
+        if (before && before->made[i].key == key) { // (its pixels are in this layer already)
+            set.made[i] = before->made[i];
+            set.look.pictures[i] = before->look.pictures[i];
+            continue;
+        }
+        jobs.try_emplace(key, job);
+    }
+    for (auto& [key, job] : jobs)
+        job->made = std::async(std::launch::async, [j = job.get()] { j->picture = makeGroundPicture(j->color, j->normal, j->height, j->slope, j->mean); });
+    for (auto& [key, job] : jobs) job->made.get();
+    for (size_t i = 0; i < kGroundZones; ++i)
+        if (const auto job = jobs.find(set.made[i].key); !set.look.pictures[i] && job != jobs.end()) {
+            set.look.pictures[i] = job->second->picture;
+            set.made[i].mean = job->second->mean;
+        }
+    set.look.palette = paletteOf(set);
+    if (!jobs.empty()) logInfo("Ground of the landscape: {} pictures made of its materials", jobs.size());
+    return set;
+}
 
 int MaterialSet::find(std::string_view name) const {
     for (size_t i = 0; i < looks.size(); ++i)

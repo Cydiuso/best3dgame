@@ -1,0 +1,87 @@
+# Written by tools/testprojects/grounds.py: a red desert of dunes, with a ground of its own and no grass
+template "Land" landscape
+property "mountains" range
+property "mountains_from" 1700
+property "mountain_height" 70
+property "hills" dunes
+property "hill_height" 22
+property "hill_length" 170
+property "inner_mountains" single
+property "lakes" none
+property "rivers" none
+property "pond" 1
+property "grass" 0
+property "plant_density" sparse
+property "weather" sunny
+property "ground_flat" "Sand"
+property "ground_bare" "Clay"
+property "ground_plants" "Dry ground"
+property "ground_steep" "Red rock"
+property "ground_loose" "Rubble"
+property "ground_shore" "Wet clay"
+property "high_ground" 10000
+property "far_plants" 0
+property "water_color" #2F6F66
+property "details" "Stone 0.5, Boulder"
+template "Stone" detail
+property "look" stone
+property "color" #B4703F
+property "second_color" #7E4424
+property "top_color" #B4703F
+property "top_share" 0
+property "size_min" 0.1
+property "size_max" 0.5
+property "scattered" 1
+property "slopes" 2
+template "Boulder" detail
+property "look" boulder
+property "color" #B4703F
+property "second_color" #7E4424
+property "top_color" #B4703F
+property "top_share" 0
+property "size_min" 0.7
+property "size_max" 1.6
+property "scattered" 0.12
+property "slopes" 0
+template "Sand" material
+property "color_map" "sand.jpg"
+property "height_map" "sand_height.jpg"
+property "tile" 3.2
+property "tint" #FFFFFF
+property "roughness" 0.9
+property "relief" 70
+template "Clay" material
+property "color_map" "clay.jpg"
+property "height_map" "clay_height.jpg"
+property "tile" 3.0
+property "tint" #FFFFFF
+property "roughness" 0.9
+property "relief" 50
+template "Dry ground" material
+property "color_map" "clay.jpg"
+property "height_map" "clay_height.jpg"
+property "tile" 2.4
+property "tint" #D9C2A6
+property "roughness" 0.9
+property "relief" 40
+template "Red rock" material
+property "color_map" "strata.jpg"
+property "height_map" "strata_height.jpg"
+property "tile" 7.0
+property "tint" #FFFFFF
+property "roughness" 0.85
+property "relief" 260
+template "Rubble" material
+property "color_map" "rubble.jpg"
+property "height_map" "rubble_height.jpg"
+property "tile" 2.4
+property "tint" #FFFFFF
+property "roughness" 0.9
+property "relief" 120
+template "Wet clay" material
+property "color_map" "clay.jpg"
+property "height_map" "clay_height.jpg"
+property "tile" 3.0
+property "tint" #9A7E68
+property "roughness" 0.4
+property "relief" 40

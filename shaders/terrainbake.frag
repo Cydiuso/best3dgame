@@ -254,12 +254,12 @@ vec4 mud(vec2 uv) {
 
 vec4 material(int layer, vec2 uv) {
     uv = fract(uv);
-    if (layer == kMatMeadow) return meadow(uv);
-    if (layer == kMatDirt) return dirt(uv);
-    if (layer == kMatForest) return forestFloor(uv);
-    if (layer == kMatRock) return rock(uv);
-    if (layer == kMatScree) return scree(uv);
-    if (layer == kMatSnow) return snow(uv);
+    if (layer == kFlatGround) return meadow(uv);
+    if (layer == kBareGround) return dirt(uv);
+    if (layer == kPlantGround) return forestFloor(uv);
+    if (layer == kSteepGround) return rock(uv);
+    if (layer == kLooseGround) return scree(uv);
+    if (layer == kHighGround) return snow(uv);
     return mud(uv);
 }
 
@@ -270,8 +270,8 @@ void main() {
         return;
     }
     // Normal from the height of the neighboring pixels (across the tile edge: patterns are periodic)
-    float texel = kMatTile[bake.layer] / kSize; // m per pixel
-    float depth = kMatDepth[bake.layer];
+    float texel = kBakeTile[bake.layer] / kSize; // m per pixel
+    float depth = kBakeDepth[bake.layer];
     float du = 1.0 / kSize;
     float hl = material(bake.layer, uv - vec2(du, 0.0)).a, hr = material(bake.layer, uv + vec2(du, 0.0)).a;
     float hd = material(bake.layer, uv - vec2(0.0, du)).a, hu = material(bake.layer, uv + vec2(0.0, du)).a;

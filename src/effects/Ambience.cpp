@@ -422,6 +422,7 @@ void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
 // ---------------------------------------------------------------------------
 void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry, double time) {
     const Terrain& terrain = world_->terrain();
+    if (!world_->settings().grass) return; // (a desert, a land of ice)
 
     // Butterflies: 9 am - 6 pm, in 12 m cells with 18 % probability; flutter along a looping path just above the grass
     // tips (below them you would not see them)

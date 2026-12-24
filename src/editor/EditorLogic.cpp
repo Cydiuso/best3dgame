@@ -176,6 +176,7 @@ bool Editor::reloadMaterials(bool force) {
     materialsOf_ = project_.name;
     materialFiles_ = materialFilesStamp();
     materialFilesAt_ = time_ + 1.0;
+    if (force) reloadGround(true); // (an image file changed, or another project)
     if (materialDefs_.empty() && materials_.empty()) return false;
     // (a changed value - tile size, tint - reads no file: only an image that is put together anew is read)
     materials_ = loadMaterials(materialDefs_, [&](const std::string& name) { return projectImage(project_, name); },
@@ -185,6 +186,28 @@ bool Editor::reloadMaterials(bool force) {
     // (the models hold the images and values as they were: read again - by reloadProjectModels if it asked)
     if (models && !loadingModels_) reloadProjectModels(true);
     return models;
+}
+
+void Editor::reloadGround(bool force) {
+    if (game_ || !scene_) return; // (a game played here shows the ground of its match)
+    const std::string landscape = project_.groundLandscape(&*scene_);
+    if (const std::string of = project_.name + "/" + landscape; of != groundOf_) {
+        groundOf_ = of;
+        force = true;
+    }
+    if (!force && groundRevision_ == projectRevision_) return;
+    groundRevision_ = projectRevision_;
+    Project shown = project_; // (with the standards of the settings, as sceneWorldSettings)
+    shown.applySettings({});
+    const GroundDef def = Project::groundDefOf(shown.templates, landscape);
+    if (!force && def == landLook_.def) return;
+    landLook_ = loadGround(def, [&](const std::string& name) { return projectImage(project_, name); }, &landLook_, !force);
+    renderer_.setGround(landLook_.look);
+    grass_.setGrowth({def.grassDensity, def.flowers});
+    if (world_ && scene_->terrainMode == Scene::TerrainMode::Custom && sceneSettings_.grass != def.grass) {
+        sceneSettings_.grass = def.grass; // (a landscape from a seed is made anew instead: followLandscape)
+        setGrassBare();
+    }
 }
 
 const ModelData* Editor::placedMesh(const SceneEntity& e) const {
@@ -1939,7 +1962,8 @@ void Editor::drawTemplatesWorkspace() {
             y += rowH + gap;
             continue;
         }
-        if (def && ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model || def->kind == PropertyKind::Template)) {
+        if (def && (def->kind == PropertyKind::Template ||
+                    (ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model)))) {
             // A sound, a model file or another template: chosen from what there is
             float rowY = y;
             if (pickName(word(def->name), p.text, fieldChoices(*def, t.name), tr("(none)").c_str(), x, rowY, fieldW,

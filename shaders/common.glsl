@@ -12,6 +12,30 @@ const bool kSunShadows = false;
 // shaders otherwise cost most of the frame time
 layout(constant_id = 1) const bool kSimpleShading = false;
 
+// What the ground of the landscape looks like (a project says it with its templates "landscape" and "material"), must
+// match GroundPalette in src/renderer/GroundLook.h: the colors (rgb, linear) the large-scale ground is mixed of, in w
+// other values. Everything that shows the ground reads these: terrain near and far, grass, water.
+struct GroundLook {
+    vec4 flatMoist, flatMiddle, flatLight, flatPale; // flat open ground: shades of its patches. w: share of the relief of
+                                                     // its picture in the color, in the normal; amount of the patches with
+                                                     // the picture of kPlantGround, of dry spots with bare soil
+    vec4 flatSparse;                                 // ... where little grows; w = 1: flowers in the grass
+    vec4 flatHigh, flatHighDry;                      // ... above the tree line: factor on the grass color; dry patches.
+                                                     // w of flatHigh: how much the hue of all ground varies (0..1);
+                                                     // of flatHighDry: what of the picture is left in the distance
+    vec4 grassLush, grassDry, grassDark;             // patches of the grass; w of grassLush = factor on its height
+    vec4 grassShort, grassTall, grassStraw, grassDeep, grassTip; // hues of single tufts, dry blade tips
+    vec4 bareSpot, bareDry, bareMoist, bareSlope;    // bare soil; w of bareDry = amount of open cores in the grass
+    vec4 plantsDeep, plantsLitter, plantsDry, plantsTrunk, plantsEdge; // ground under plants, at a trunk, at the edge
+    vec4 farPlants;                                  // plants on far slopes; w = amount
+    vec4 steepCool, steepWarm, steepDark, steepGrowth; // steep rock, large patches; growth on it (factor)
+    vec4 loose;                                      // loose slopes
+    vec4 high;                                       // high ground; w = from this height on (m above the valley)
+    vec4 shore;
+    vec4 waterBody, waterScatter, waterAbsorb;       // own color, light scattered in it, absorption per m
+    vec4 place[7];                                   // per place (terrainmaterials.glsl): x = m per tile, y = gloss
+};
+
 // must match SceneConstants in src/renderer/SceneConstants.h
 layout(push_constant) uniform Scene {
     mat4 viewProj;
@@ -49,6 +73,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 terrainShadow; // terrain shadow map (terrainShade): xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
     vec4 grassContact;  // contact shadows of the grass (terrain.frag): xy = corner (m), z = 1 / edge length (1/m), w = 1: valid
     vec4 grassBenders[64]; // xyz foot point (m), w strength 0..1 (unused: 0); kMaxGrassBenders in GrassData.h
+    GroundLook ground;     // the ground of the landscape
 } light;
 
 // Point lights by clusters (clustered forward, src/renderer/lighting/LightClusters.h). Must match GpuPointLights. Per
@@ -187,7 +212,7 @@ vec2 windDir(vec2 xz) {
 // Ambient light deliberately weak so shadows stay rich (art design: more painting than summer brochure).
 #define kSunColor (light.keyColor.rgb)
 
-// Ambient light from the direction of the normal: sky at the top (cool), reflected from the meadow at the bottom (warm,
+// Ambient light from the direction of the normal: sky at the top (cool), reflected from the ground at the bottom (warm,
 // dark)
 vec3 ambientLight(vec3 n) {
     return mix(light.ambientGround.rgb, light.ambientSky.rgb, n.y * 0.5 + 0.5);
@@ -355,17 +380,14 @@ vec3 finalColor(vec3 col, vec3 worldPos) {
 // (kGrassThinStart/kGrassThinEnd). Grass thins out, the ground takes over (terrain.frag).
 float grassKeep(float d) { return 1.0 - smoothstep(15.0, 75.0, d); }
 
-// Base color of the meadow: large patches of lush, dry and dark grass.
-// Ground and grass sprites use the same function so they match.
+// Base color of the grass: large patches of lush, dry and dark grass (in a landscape without grass the shades of its
+// flat ground). Ground and grass sprites use the same function so they match.
 vec3 grassAlbedo(vec2 p) {
-    const vec3 lush = vec3(0.088, 0.190, 0.045); // not too pure a green: some yellow and gray in it
-    const vec3 dry  = vec3(0.270, 0.250, 0.085);
-    const vec3 dark = vec3(0.042, 0.115, 0.032);
     // simple: one noise layer instead of four (same patch size, only smoother edges)
     float a = kSimpleShading ? latticeNoise(p * 0.015) : latticeFbm(p * 0.015);
     float b = kSimpleShading ? latticeNoise(p * 0.09 + 31.0) : latticeFbm(p * 0.09 + 31.0);
-    vec3 albedo = mix(lush, dry, smoothstep(0.50, 0.72, a));
-    return mix(albedo, dark, smoothstep(0.45, 0.75, b) * 0.55);
+    vec3 albedo = mix(light.ground.grassLush.rgb, light.ground.grassDry.rgb, smoothstep(0.50, 0.72, a));
+    return mix(albedo, light.ground.grassDark.rgb, smoothstep(0.45, 0.75, b) * 0.55);
 }
 
 // Sun + sky light from above / ground light from below; ao = occlusion (1 = free), sunVisible = share of the sunlight

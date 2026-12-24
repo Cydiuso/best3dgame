@@ -28,6 +28,6 @@ Surface surfaceAt(const World& world, const Vec3& feet) {
     const float occlusion = world.occlusion().sample(feet.x, feet.z);
     const GrassMask mask = grassMask(feet.x, feet.z, occlusion, world.seed());
     const float cover = mask.open * (0.08f + 0.92f * mask.light);
-    if (cover > 0.3f) return Surface::Grass;
+    if (cover > 0.3f && world.settings().grass) return Surface::Grass;
     return mask.light < 0.6f ? Surface::Leaves : Surface::Dirt;
 }

@@ -381,6 +381,7 @@ void Editor::loadSceneWorld(bool fresh) {
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
     sceneDetails_ = Project::detailsOf(project_.templates, project_.groundLandscape(&*scene_));
+    reloadGround();
     uploadDetails();
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {
@@ -1955,6 +1956,7 @@ int Editor::run(const EditorOptions& options) {
         figuresColor_ = 0;
         previewW_ = previewH_ = 0;
         reloadMaterials(); // (only if the materials of the project or their image files changed)
+        reloadGround();    // (likewise the ground of the landscape)
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
         const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;

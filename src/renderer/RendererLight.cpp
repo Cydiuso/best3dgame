@@ -33,6 +33,7 @@ struct FrameLightData {
     float terrainShadow[4]; // terrain shadow map: corner x, z (m), 1 / edge length (1/m), 1 = valid
     float grassContact[4];  // contact shadows of the grass: corner x, z (m), 1 / edge length (1/m), 1 = valid
     float grassBenders[kMaxGrassBenders][4]; // xyz foot point (m), w strength 0..1
+    GroundPalette ground;   // the ground of the landscape (setGround)
 };
 
 void Renderer::createLightResources() {
@@ -203,6 +204,7 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
         d.grassBendArea[2] = std::max(d.grassBendArea[2], b.position.x);
         d.grassBendArea[3] = std::max(d.grassBendArea[3], b.position.z);
     }
+    d.ground = ground_;
     memcpy(lightSlots_[frameIndex_].mapped, &d, sizeof d);
 
     // If the light moves (time of day), the mirror image of the probe gets outdated: then keep redrawing one face after

@@ -1312,6 +1312,12 @@ private:
     bool reloadMaterials(bool force = false); // true: a material a loaded model file names was loaded anew
     uint64_t                 materialFilesStamp() const; // the write times of the image files the materials name
     MaterialSet              materials_;
+    // The ground of the landscape the open scene shows (models/Materials.h loadGround): asked every frame, loads when the
+    // templates of the project changed (at once) or, forced, an image file
+    void                     reloadGround(bool force = false);
+    GroundSet                landLook_;
+    uint64_t                 groundRevision_ = UINT64_MAX; // projectRevision_ it was last compared at
+    std::string              groundOf_;                    // landscape and project it was loaded for
     std::vector<MaterialDef> materialDefs_;          // what materials_ was loaded from
     std::string              materialsOf_;           // ... and of which project
     uint64_t                 materialsRevision_ = 0; // projectRevision_ the templates were looked at for

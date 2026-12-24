@@ -324,10 +324,11 @@ void main() {
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
 
-    // Light that the water itself scatters back (suspended particles): the color a very thick layer takes on. Clear
-    // forest pond: green to turquoise. How much of it you see is determined by the attenuation below (Beer-Lambert)
-    // Murky forest pond: suspended particles scatter the light back – greenish-brown, a bit lighter than clear water
-    vec3 body = vec3(0.042, 0.068, 0.048);
+    // Light that the water itself scatters back (suspended particles): the color a very thick layer takes on (the
+    // landscape says it). How much of it you see is determined by the attenuation below (Beer-Lambert)
+    // The standard is a murky pond: suspended particles scatter the light back – greenish-brown, a bit lighter than clear
+    // water
+    vec3 body = light.ground.waterBody.rgb;
     // The own color is light from the water: as bright as the light around (noon = 1, clearly darker at night)
     float lightLevel = dot(light.ambientSky.rgb, vec3(1.0 / 3.0)) / 0.383 * 0.7 + dot(kSunColor, vec3(1.0 / 3.0)) / 0.85 * 0.3;
     body *= lightLevel;
@@ -447,14 +448,13 @@ void main() {
     {
         const float kG = 0.55;
         const float kEta = 1.0 / 1.33;
-        const vec3 kScatter = vec3(0.45, 0.75, 0.5) * 1.2; // color of the suspended particles (greenish, forest pond) x strength
         float above = smoothstep(0.0, 0.1, scene.sunDir.y);
         vec3 lightIn = refract(-scene.sunDir.xyz, nFresnel, kEta); // direction of the sunlight in the water
         vec3 toEyeIn = -refract(-v, nFresnel, kEta);               // in the water towards the eye
         float cosTheta = dot(lightIn, toEyeIn);
         float phase = (1.0 - kG * kG) / (4.0 * 3.14159265 * pow(1.0 + kG * kG - 2.0 * kG * cosTheta, 1.5));
         float enter = 1.0 - (0.02 + 0.98 * pow(1.0 - max(scene.sunDir.y, 0.0), 5.0));
-        body += kSunColor * kScatter * (phase * enter * sunHere * above);
+        body += kSunColor * light.ground.waterScatter.rgb * (phase * enter * sunHere * above);
     }
 
     vec3 waterColor = finalColor(body, vWorld);
@@ -517,9 +517,8 @@ void main() {
         // Plus murkiness: suspended particles scatter (the same for all colors). They take the view of the bottom
         // faster than the absorption – after ~0.6 m it can hardly be recognized – and give the water its own color
         // (body)
-        const vec3 kAbsorb = vec3(1.8, 0.7, 1.0);  // je m
         const float kTurbidity = 2.2;              // je m
-        vec3 transmit = exp(-(kAbsorb + kTurbidity) * (path + rapid * 0.8)); // churned: murkier
+        vec3 transmit = exp(-(light.ground.waterAbsorb.rgb + kTurbidity) * (path + rapid * 0.8)); // churned: murkier
         vec3 under = ground * transmit + waterColor * (1.0 - transmit);
         vec3 col = mix(under, reflection, fresnel) + glint;
         col = mix(col, foamColor, foam);
@@ -537,7 +536,7 @@ void main() {
     // grazing view (Fresnel)
     // Way through the water estimated from the depth and the view angle (Beer-Lambert as above, as opacity)
     float pathEstimate = max(depthM, 0.0) / max(v.y, 0.15);
-    float cover = 1.0 - dot(exp(-(vec3(1.8, 0.7, 1.0) + 2.2) * pathEstimate), vec3(1.0 / 3.0));
+    float cover = 1.0 - dot(exp(-(light.ground.waterAbsorb.rgb + 2.2) * pathEstimate), vec3(1.0 / 3.0));
     vec3 col = mix(mix(waterColor, reflection, fresnel) + glint, foamColor, foam);
     float alpha = clamp(cover + fresnel + rapid * 0.5 + foam, 0.0, 1.0) * shoreFade;
     outColor = vec4(col, alpha);

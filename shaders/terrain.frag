@@ -8,27 +8,32 @@
 #include "terrain.glsl"
 #include "terrainmaterials.glsl"
 
-// Terrain (terrain.vert): valley floor with meadow, forest floor, earth and pond shore; mountains with forest, alpine
-// meadows, scree, rock and snow.
+// Terrain (terrain.vert). The shader knows seven places by where they lie (terrainmaterials.glsl): in the valley flat
+// open ground, ground under plants, bare soil and the shore; on the mountains plants up to the tree line, open ground
+// above it, loose slopes, steep rock and high ground. What lies there is the landscape's: its pictures are the layers of
+// the textures, its colors stand in GROUND (common.glsl). The standard is a temperate valley: meadow, earth, forest
+// floor, rock, scree, snow, mud.
 //
 // Two levels:
-// - Large-scale (computed here): which material lies where and its base color – meadow patches, tree line, rock tones,
-// drainage streaks, hollows and ridges. This carries the image from afar.
-// - Near (baked textures, src/renderer/passes/TerrainTextures.h): pebbles, blades, leaves, rock slabs. They only
-// deliver the deviation from their mean, the base color stays the large-scale one. In the distance the mipmaps average
-// the detail away – no flicker.
+// - Large-scale (computed here): which place lies where and its base color – patches of the open ground, tree line, rock
+// tones, drainage streaks, hollows and ridges. This carries the image from afar.
+// - Near (textures, src/renderer/passes/TerrainTextures.h): pebbles, blades, leaves, rock slabs. They only deliver the
+// deviation from their mean, the base color stays the large-scale one. In the distance the mipmaps average the detail
+// away – no flicker.
 // Transitions between materials by the height in the tile: grass grows between the stones instead of blending softly.
 // The normal comes per pixel from the normal grids (terrain.glsl) plus that of the textures.
 // centroid: with MSAA the pixel center at edges might lie outside the triangle – cut at a grazing angle (far shore, in
 // the mirror) the extrapolated position would jump far out there and the lighting would give huge values (colored light
 // dots)
 layout(location = 0) centroid in vec3 vWorld;
-layout(location = 1) centroid in vec4 vColor; // r = occlusion under trees (1 = free), g = shore mud, b/a = grass mask open/light
+layout(location = 1) centroid in vec4 vColor; // r = occlusion under trees (1 = free), g = shore, b/a = grass mask open/light
 
 layout(location = 0) out vec4 outColor;
 
 layout(set = 2, binding = 7) uniform sampler2DArray uGroundAlbedo; // rgb = color, a = height
 layout(set = 2, binding = 8) uniform sampler2DArray uGroundNormal; // rg = normal (tile x, y) * 0.5 + 0.5
+
+#define GROUND light.ground // colors and values of the landscape (common.glsl GroundLook)
 
 // How clearly a pattern with wavelength lambda (m) may still show at px m per pixel: 1 = well resolved, 0 = only a few
 // pixels large (would flicker)
@@ -57,7 +62,7 @@ float triNoise(vec3 pos, vec3 w, float scale, float offset) {
 vec4 macroRock(vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
     const float kSize[2] = float[2](37.0, 11.0);     // m per tile
     const float kStrength[2] = float[2](0.9, 0.5);  // tilt
-    vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(kMatRock)), 20.0).rgb;
+    vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(kSteepGround)), 20.0).rgb;
     float meanLum = max(dot(mean, vec3(0.333)), 0.003);
     vec3 tilt = vec3(0.0);
     float lum = 0.0, lumWeight = 0.0;
@@ -70,7 +75,7 @@ vec4 macroRock(vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
             vec2 uv = axis == 0 ? pos.zy : axis == 1 ? pos.xz : pos.xy;
             vec2 dx = axis == 0 ? dpx.zy : axis == 1 ? dpx.xz : dpx.xy;
             vec2 dy = axis == 0 ? dpy.zy : axis == 1 ? dpy.xz : dpy.xy;
-            vec3 coord = vec3(uv * s + shift, float(kMatRock));
+            vec3 coord = vec3(uv * s + shift, float(kSteepGround));
             vec2 t = textureGrad(uGroundNormal, coord, dx * s, dy * s).rg * 2.0 - 1.0;
             float l = dot(textureGrad(uGroundAlbedo, coord, dx * s, dy * s).rgb, vec3(0.333));
             tilt += w * kStrength[k] * (axis == 1 ? vec3(t.x, 0.0, t.y) : axis == 0 ? vec3(0.0, t.y, t.x) : vec3(t.x, t.y, 0.0));
@@ -98,7 +103,7 @@ struct Ground {
 // both are read and mixed by the height in the tile (the border follows pebbles and blades instead of smearing).
 // This way it costs almost nothing extra.
 void addProjection(inout Ground g, int layer, vec2 uv, vec2 dx, vec2 dy, float weight, int axis, float pick) {
-    float s = 1.0 / kMatTile[layer];
+    float s = 1.0 / GROUND.place[layer].x;
     // only from above: on steep walls it cost ~0.5 ms (the coloring of the rocks breaks up the grid there anyway)
     float sel = axis == 1 ? smoothstep(0.42, 0.58, pick) : 0.0;
     vec4 a = vec4(0.0);
@@ -122,7 +127,7 @@ void addProjection(inout Ground g, int layer, vec2 uv, vec2 dx, vec2 dy, float w
     g.tilt += weight * (axis == 1 ? vec3(t.x, 0.0, t.y) : axis == 0 ? vec3(0.0, t.y, t.x) : vec3(t.x, t.y, 0.0));
 }
 
-// Material from above (flat ground) or from three sides (rock, scree, snow, earth on steep walls)
+// A place from above (flat ground) or from three sides (steep rock, loose slopes, high ground, bare soil on walls)
 Ground sampleGround(int layer, bool sides, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw, float pick) {
     Ground g = Ground(vec3(0.0), 0.0, vec3(0.0));
     if (!sides) {
@@ -143,12 +148,12 @@ Ground sampleGround(int layer, bool sides, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw
 }
 
 // Shares and base colors of the materials; over() lays a material with share amount over everything so far
-float weights[kMatCount];
-vec3 baseColor[kMatCount];
+float weights[kPlaceCount];
+vec3 baseColor[kPlaceCount];
 void over(int layer, float amount, vec3 color) {
     amount = clamp(amount, 0.0, 1.0);
     if (amount <= 0.0) return;
-    for (int i = 0; i < kMatCount; ++i) weights[i] *= 1.0 - amount;
+    for (int i = 0; i < kPlaceCount; ++i) weights[i] *= 1.0 - amount;
     // If the material already lies below, its base color mixes with the new one
     float before = weights[layer];
     baseColor[layer] = (baseColor[layer] * before + color * amount) / (before + amount);
@@ -182,34 +187,36 @@ const int kTerrainZone = kTerrainVariant & 1;
 // although the noise itself only needs ~1 ms. Here the shares stand in two vectors, the base colors are mixed into one
 // right away, at most two ground textures are read (once each, from above or from the sides). Without: fine noise
 // layers, flowers, large-scale rock structure (macroRock), gloss, wet shore.
-vec4 simpleMatA; // shares meadow, earth, forest floor, rock (order as in terrainmaterials.glsl)
-vec3 simpleMatB; // shares scree, snow, mud
+vec4 simplePartsA; // shares of the first four places (order as in terrainmaterials.glsl)
+vec3 simplePartsB; // ... and of the other three
 vec3 simpleBase; // mixed base color
 
 // Like over(): lays a material with share amount over everything so far
 void simpleOver(int layer, float amount, vec3 color) {
     amount = clamp(amount, 0.0, 1.0);
-    simpleMatA *= 1.0 - amount;
-    simpleMatB *= 1.0 - amount;
-    if (layer < 4) simpleMatA[layer] += amount;
-    else simpleMatB[layer - 4] += amount;
+    simplePartsA *= 1.0 - amount;
+    simplePartsB *= 1.0 - amount;
+    if (layer < 4) simplePartsA[layer] += amount;
+    else simplePartsB[layer - 4] += amount;
     simpleBase = mix(simpleBase, color, amount);
 }
-float simpleWeight(int layer) { return layer < 4 ? simpleMatA[layer] : simpleMatB[layer - 4]; }
+float simpleWeight(int layer) { return layer < 4 ? simplePartsA[layer] : simplePartsB[layer - 4]; }
 
-// kMatTile without an array access with a variable index (values as in terrainmaterials.glsl)
-float simpleTile(int layer) {
-    return layer == kMatDirt ? 2.5 : layer == kMatForest ? 2.0 : layer == kMatRock ? 5.0 : layer == kMatSnow ? 3.0 : 1.6;
+// How much of its picture the flat ground shows in the color (x) and in the normal (y). A picture shown in full (that of
+// a landscape) fades with the distance: over hundreds of meters its tiles would stand there as a grid
+vec2 flatShare() {
+    float far = smoothstep(20.0, 110.0, length(vWorld - scene.cameraPosTime.xyz));
+    return vec2(GROUND.flatMoist.w, GROUND.flatMiddle.w) * mix(1.0, GROUND.flatHighDry.w, far);
 }
 
 // Like sampleGround, only one reading of the tile per side
 Ground simpleGround(int layer, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
-    float s = 1.0 / simpleTile(layer);
+    float s = 1.0 / GROUND.place[layer].x;
     // In the valley patch (kTerrainZone 1) always only from above: there is no rock and scree there, and on phone GPUs
     // the three readings would otherwise all be computed for every material (branch flat); only on very steep earth
     // embankments the tile is then stretched a bit
     bool sides = kTerrainZone != 1 &&
-                 (layer == kMatRock || layer == kMatScree || layer == kMatSnow || layer == kMatDirt);
+                 (layer == kSteepGround || layer == kLooseGround || layer == kHighGround || layer == kBareGround);
     vec3 w = sides ? tw * step(vec3(0.01), tw) : vec3(0.0, 1.0, 0.0);
     w /= w.x + w.y + w.z;
     Ground g = Ground(vec3(0.0), 0.0, vec3(0.0));
@@ -239,9 +246,10 @@ Ground simpleGround(int layer, vec3 pos, vec3 dpx, vec3 dpy, vec3 tw) {
     }
     vec3 mean = textureLod(uGroundAlbedo, vec3(0.5, 0.5, float(layer)), 20.0).rgb; // mean = smallest mipmap
     g.detail /= max(mean, vec3(0.003));
-    if (layer == kMatMeadow) { // meadow tile damped as in main
-        g.detail = mix(vec3(1.0), g.detail, 0.45);
-        g.tilt *= 0.5;
+    if (layer == kFlatGround) { // damped as in main
+        vec2 share = flatShare();
+        g.detail = mix(vec3(1.0), g.detail, share.x);
+        g.tilt *= share.y;
     }
     return g;
 }
@@ -257,32 +265,31 @@ vec3 simpleTerrain() {
     vec3 tw = pow(abs(n), vec3(4.0));
     tw /= tw.x + tw.y + tw.z;
 
-    // --- Valley floor (as in main: grass mask, moisture, broken-up forest/meadow border) ---
+    // --- Valley floor (as in main: grass mask, moisture, broken-up border to the ground under plants) ---
     float open = vColor.b, lit = vColor.a;
     float moisture = latticeNoise(p * 0.12 + 41.0); // 0 dry .. 1 moist
     float breakup = (latticeNoise(p * 0.25 + 13.0) - 0.5) * 0.35 - 0.15 * (moisture - 0.5);
     float cover = open * (0.08 + 0.92 * lit);
     float canopy = (1.0 - smoothstep(0.1, 0.85, lit + breakup)) * (1.0 - smoothstep(0.35, 0.65, cover + 0.2 * breakup));
     float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
-    const vec3 kMoss = vec3(0.060, 0.105, 0.035), kOlive = vec3(0.115, 0.125, 0.050);
-    const vec3 kYellowGreen = vec3(0.150, 0.165, 0.060), kGreyGreen = vec3(0.085, 0.100, 0.065);
     float tint = latticeNoise(p * 0.15 + 21.0);
     vec3 blade = grassAlbedo(p);
-    vec3 meadow = mix(mix(kGreyGreen, kOlive, smoothstep(0.2, 0.6, tint)), kYellowGreen, smoothstep(0.55, 0.9, tint));
-    meadow = mix(meadow, kMoss, smoothstep(0.45, 0.85, moisture) * 0.7);
-    meadow = mix(mix(meadow, blade, 0.25), vec3(0.15, 0.13, 0.065), 0.15 + 0.3 * (1.0 - cover));
-    simpleMatA = vec4(1.0, 0.0, 0.0, 0.0);
-    simpleMatB = vec3(0.0);
-    simpleBase = meadow;
-    // Forest floor: leaf litter and humus, lighter and greener towards the edge
+    vec3 flatColor = mix(mix(GROUND.flatPale.rgb, GROUND.flatMiddle.rgb, smoothstep(0.2, 0.6, tint)),
+                         GROUND.flatLight.rgb, smoothstep(0.55, 0.9, tint));
+    flatColor = mix(flatColor, GROUND.flatMoist.rgb, smoothstep(0.45, 0.85, moisture) * 0.7);
+    flatColor = mix(mix(flatColor, blade, 0.25), GROUND.flatSparse.rgb, 0.15 + 0.3 * (1.0 - cover));
+    simplePartsA = vec4(1.0, 0.0, 0.0, 0.0);
+    simplePartsB = vec3(0.0);
+    simpleBase = flatColor;
+    // Ground under plants: litter and humus, lighter and more like the open ground towards the edge
     float litter = latticeNoise(p * 0.2 + 3.0);
-    vec3 forest = mix(vec3(0.045, 0.034, 0.024), vec3(0.11, 0.08, 0.048), smoothstep(0.3, 0.7, litter))
-                * mix(1.1, 0.7, moisture);
-    forest = mix(mix(meadow, vec3(0.12, 0.10, 0.06), 0.55), forest, smoothstep(0.55, 1.0, canopy));
-    simpleOver(kMatForest, canopy, forest);
-    simpleOver(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.09, 0.07, 0.045), moisture));
-    simpleOver(kMatDirt, smoothstep(0.30, 0.55, slope), vec3(0.20, 0.16, 0.10)); // steep slopes
-    simpleOver(kMatMud, vColor.g, vec3(0.12, 0.09, 0.055));                      // pond shore
+    vec3 plantsColor = mix(GROUND.plantsDeep.rgb, GROUND.plantsLitter.rgb, smoothstep(0.3, 0.7, litter))
+                     * mix(1.1, 0.7, moisture);
+    plantsColor = mix(mix(flatColor, GROUND.plantsEdge.rgb, 0.55), plantsColor, smoothstep(0.55, 1.0, canopy));
+    simpleOver(kPlantGround, canopy, plantsColor);
+    simpleOver(kBareGround, bare * (1.0 - canopy) * GROUND.bareDry.w, mix(GROUND.bareDry.rgb, GROUND.bareMoist.rgb, moisture));
+    simpleOver(kBareGround, smoothstep(0.30, 0.55, slope), GROUND.bareSlope.rgb); // steep slopes
+    simpleOver(kShoreGround, vColor.g, GROUND.shore.rgb);
 
     // --- Mountains (as in main, with less noise) ---
     if (kTerrainZone != 1 && height > 30.0) {
@@ -295,12 +302,12 @@ vec3 simpleTerrain() {
         float woods = smoothstep(0.48, 0.58, latticeNoise(p * 0.0025 + 40.0) + 0.12 * hollow - 0.1 * crest)
                     * smoothstep(60.0, 140.0, height)
                     * (1.0 - smoothstep(treeLine - 60.0, treeLine, height)) * (1.0 - smoothstep(0.35, 0.5, slope));
-        simpleOver(kMatForest, woods, vec3(0.030, 0.065, 0.035));
-        vec3 alpine = mix(blade * vec3(1.1, 1.0, 0.8), vec3(0.20, 0.19, 0.09),
+        simpleOver(kPlantGround, woods * GROUND.farPlants.w, GROUND.farPlants.rgb);
+        vec3 alpine = mix(blade * GROUND.flatHigh.rgb, GROUND.flatHighDry.rgb,
                           smoothstep(0.45, 0.75, large) * 0.6 * (1.0 - hollow));
-        simpleOver(kMatMeadow, smoothstep(treeLine - 40.0, treeLine + 100.0, height), alpine * shadeHollow);
+        simpleOver(kFlatGround, smoothstep(treeLine - 40.0, treeLine + 100.0, height), alpine * shadeHollow);
         float kind = latticeNoise(p * 0.004 + 7.0) * 0.6 + large * 0.4;
-        vec3 rock = mix(vec3(0.22, 0.23, 0.245), vec3(0.37, 0.31, 0.23), smoothstep(0.35, 0.7, kind));
+        vec3 rock = mix(GROUND.steepCool.rgb, GROUND.steepWarm.rgb, smoothstep(0.35, 0.7, kind));
         float sideW = tw.x + tw.z; // drainage streaks on steep walls (only the coarse ones)
         float streak = sideW > 0.05 ? (tw.x * latticeNoise(vec2(vWorld.z * 0.065, height * 0.0065))
                                        + tw.z * latticeNoise(vec2(vWorld.x * 0.065, height * 0.0065 + 5.0))) / sideW : 0.5;
@@ -309,18 +316,18 @@ vec3 simpleTerrain() {
                           smoothstep(treeLine + 150.0, treeLine + 400.0, height + 80.0 * (large - 0.5) - 120.0 * hollow));
         float scree = max(smoothstep(0.18, 0.30, slope), hollow * smoothstep(0.12, 0.25, slope)) * (1.0 - rocky)
                     * smoothstep(treeLine - 150.0, treeLine + 50.0, height);
-        simpleOver(kMatScree, scree * 0.85, vec3(0.24, 0.225, 0.195) * (0.85 + 0.3 * large) * shadeHollow);
-        simpleOver(kMatRock, rocky, rock);
-        float snowLine = 1150.0 + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
-        float snow = smoothstep(snowLine, snowLine + 80.0, height)
+        simpleOver(kLooseGround, scree * 0.85, GROUND.loose.rgb * (0.85 + 0.3 * large) * shadeHollow);
+        simpleOver(kSteepGround, rocky, rock);
+        float highLine = GROUND.high.w + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
+        float highest = smoothstep(highLine, highLine + 80.0, height)
                    * (1.0 - smoothstep(0.40 + 0.15 * hollow, 0.65 + 0.15 * hollow, slope));
-        simpleOver(kMatSnow, snow, vec3(0.80, 0.82, 0.86) * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
+        simpleOver(kHighGround, highest, GROUND.high.rgb * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
     }
 
     // --- Ground textures: the two materials with the largest share, mixed by their shares ---
-    int first = kMatMeadow, second = kMatMeadow;
+    int first = kFlatGround, second = kFlatGround;
     float w1 = -1.0, w2 = -1.0;
-    for (int i = 0; i < kMatCount; ++i) {
+    for (int i = 0; i < kPlaceCount; ++i) {
         float w = simpleWeight(i);
         if (w > w1) {
             w2 = w1;
@@ -353,7 +360,7 @@ vec3 simpleTerrain() {
         tilt *= 1.0 - 0.5 * sward * thinned;
     }
     float vary = tint - 0.5; // large-scale variation of brightness and warmth
-    albedo *= vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary);
+    albedo *= mix(vec3(1.0 + 0.1 * vary), vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary), GROUND.flatHigh.w);
     vec3 shadeNormal = normalize(n + tilt);
 
     // Light as in main (contact with the grass darkens sky light and some sun)
@@ -384,15 +391,15 @@ void main() {
     vec3 tw = pow(abs(n), vec3(4.0));
     tw /= tw.x + tw.y + tw.z;
 
-    for (int i = 0; i < kMatCount; ++i) {
+    for (int i = 0; i < kPlaceCount; ++i) {
         weights[i] = 0.0;
         baseColor[i] = vec3(0.0);
     }
 
     // --- Valley floor ---------------------------------------------------------------------------------------------
     // Grass mask (world/Grass.cpp grassMask): the same by which the grass grows. b = open (dense, patchy, bare
-    // patches), a = light under the crowns with a frayed edge. Forest floor under the crowns, earth at the few bare
-    // spots in the open; meadow in between. Edges broken up by noise (~4 m and ~1 m) and pushed by moisture and trunks,
+    // patches), a = light under the crowns with a frayed edge. Ground under plants there, bare soil at the few
+    // bare spots in the open; flat ground in between. Edges broken up by noise (~4 m and ~1 m) and pushed by moisture and trunks,
     // the tiles then mix by their height (blades grow into the joints).
     float open = vColor.b, lit = vColor.a;
     // Large-scale ground zones (2-10 m, slightly warped so the patches are not round): moist/dry and mossy. They
@@ -402,57 +409,55 @@ void main() {
     float mossy = smoothstep(0.5, 0.75, latticeNoise(warped * 0.22 + 77.0) * 0.7 + moisture * 0.3);
     // Nearness to trunks (trunk foot grid, 1 = free): humus and roots there instead of green
     float trunkNear = dist < 80.0 ? 1.0 - trunkFootOcclusion(p) : 0.0;
-    // Break up the forest/meadow border: noise in two sizes (~4 m tongues, ~1 m fringes), the forest floor reaches
-    // farther out where moist and at trunks
+    // Break up the border: noise in two sizes (~4 m tongues, ~1 m fringes), the ground under plants reaches farther out
+    // where moist and at trunks
     float breakup = (latticeNoise(warped * 0.25 + 13.0) - 0.5) * 0.35 + (latticeNoise(p * 1.1 + 2.0) - 0.5) * 0.15
                   - 0.15 * (moisture - 0.5) - 0.5 * trunkNear;
     float cover = open * (0.08 + 0.92 * lit);
-    // Forest floor only where little grass grows (the same mask as the grass): dense grass never stands on bare leaves
+    // Under plants only where little grass grows (the same mask as the grass): dense grass never stands on bare leaves
     // – the edge may fray but not wander under the blades
     float canopy = (1.0 - smoothstep(0.1, 0.85, lit + breakup)) * (1.0 - smoothstep(0.35, 0.65, cover + 0.2 * breakup));
     float bare = 1.0 - smoothstep(0.0, 0.12, open + breakup * 0.6);
-    // Meadow: no rich uniform green but overgrown ground – moss green, olive, yellow-green, gray-green, interspersed
-    // with earth; dry zones lighter and more yellowish, moist ones darker and richer. Muted saturation (painted)
-    const vec3 kMoss = vec3(0.060, 0.105, 0.035), kOlive = vec3(0.115, 0.125, 0.050);
-    const vec3 kYellowGreen = vec3(0.150, 0.165, 0.060), kGreyGreen = vec3(0.085, 0.100, 0.065);
+    // Flat open ground: no uniform color but patches of four shades (standard: overgrown ground in moss green, olive,
+    // yellow-green, gray-green), interspersed with bare soil; dry zones lighter, moist ones darker and richer
     float tint = latticeNoise(warped * 0.15 + 21.0);
-    vec3 meadowColor = mix(mix(kGreyGreen, kOlive, smoothstep(0.2, 0.6, tint)), kYellowGreen, smoothstep(0.55, 0.9, tint));
-    meadowColor = mix(meadowColor, kMoss, smoothstep(0.45, 0.85, moisture) * 0.7);
-    meadowColor = mix(meadowColor, grassAlbedo(p), 0.25); // matching the blades above
-    weights[kMatMeadow] = 1.0;
+    vec3 flatColor = mix(mix(GROUND.flatPale.rgb, GROUND.flatMiddle.rgb, smoothstep(0.2, 0.6, tint)),
+                         GROUND.flatLight.rgb, smoothstep(0.55, 0.9, tint));
+    flatColor = mix(flatColor, GROUND.flatMoist.rgb, smoothstep(0.45, 0.85, moisture) * 0.7);
+    flatColor = mix(flatColor, grassAlbedo(p), 0.25); // matching the blades above
+    weights[kFlatGround] = 1.0;
     // the sparser the grass, the earthier
-    baseColor[kMatMeadow] = mix(meadowColor, vec3(0.15, 0.13, 0.065), 0.15 + 0.3 * (1.0 - cover));
-    // Mossy ground in the meadow: leaf litter tile, tinted green (plant remains, short moss instead of a carpet of
-    // blades)
-    over(kMatForest, mossy * 0.75 * (1.0 - canopy), mix(kMoss, kOlive, 0.4) * 1.4);
-    // Dry, sparse spots: earth shining through (earth tile, olive brown)
+    baseColor[kFlatGround] = mix(flatColor, GROUND.flatSparse.rgb, 0.15 + 0.3 * (1.0 - cover));
+    // Patches with the picture of the ground under plants in the colors of the open one (standard: plant remains and
+    // short moss instead of a carpet of blades)
+    over(kPlantGround, mossy * GROUND.flatLight.w * (1.0 - canopy), mix(GROUND.flatMoist.rgb, GROUND.flatMiddle.rgb, 0.4) * 1.4);
+    // Dry, sparse spots: bare soil shining through
     float dryPatch = smoothstep(0.62, 0.85, latticeNoise(warped * 0.3 + 61.0)) * (1.0 - moisture) * (1.0 - canopy);
-    over(kMatDirt, dryPatch * 0.55, vec3(0.16, 0.14, 0.08));
+    over(kBareGround, dryPatch * GROUND.flatPale.w, GROUND.bareSpot.rgb);
 
-    // Forest floor: leaf litter (warm brown) and humus (almost black) in patches of ~5 m, darker when moist, humus and
-    // root earth at the trunks; moss cushions in between
+    // Under plants: litter (standard: warm brown) and humus (almost black) in patches of ~5 m, darker when moist, humus
+    // and root earth at the trunks; cushions of the open ground in between
     float litter = latticeNoise(warped * 0.2 + 3.0);
-    vec3 forestColor = mix(vec3(0.045, 0.034, 0.024), vec3(0.11, 0.08, 0.048), smoothstep(0.3, 0.7, litter));
-    forestColor = mix(forestColor, vec3(0.13, 0.10, 0.06), smoothstep(0.7, 0.9, latticeNoise(warped * 0.45 + 9.0)) * 0.6); // dry leaves
-    forestColor *= mix(1.1, 0.7, moisture);                    // darker when moist
-    forestColor = mix(forestColor, vec3(0.035, 0.026, 0.018), trunkNear * 0.6); // humus at the trunk
+    vec3 plantsColor = mix(GROUND.plantsDeep.rgb, GROUND.plantsLitter.rgb, smoothstep(0.3, 0.7, litter));
+    plantsColor = mix(plantsColor, GROUND.plantsDry.rgb, smoothstep(0.7, 0.9, latticeNoise(warped * 0.45 + 9.0)) * 0.6); // dry leaves
+    plantsColor *= mix(1.1, 0.7, moisture);                    // darker when moist
+    plantsColor = mix(plantsColor, GROUND.plantsTrunk.rgb, trunkNear * 0.6); // humus at the trunk
     // Lighter and greener towards the edge (litter with remains of grass and moss): only the core under dense crowns is
     // dark, so the forest floor fades out instead of breaking off as a dark patch
     float core = smoothstep(0.55, 1.0, canopy);
-    forestColor = mix(mix(baseColor[kMatMeadow], vec3(0.12, 0.10, 0.06), 0.55), forestColor, core);
-    over(kMatForest, canopy, forestColor);
+    plantsColor = mix(mix(baseColor[kFlatGround], GROUND.plantsEdge.rgb, 0.55), plantsColor, core);
+    over(kPlantGround, canopy, plantsColor);
     // Bare cores in the open: earth, only half covering (grass grows into it), dry to dark-moist
-    over(kMatDirt, bare * (1.0 - canopy) * 0.6, mix(vec3(0.17, 0.14, 0.09), vec3(0.09, 0.07, 0.045), moisture));
-    // Moss on the forest floor: muted green in cushions (~3 m, only where it is moist; not directly at the trunk)
+    over(kBareGround, bare * (1.0 - canopy) * GROUND.bareDry.w, mix(GROUND.bareDry.rgb, GROUND.bareMoist.rgb, moisture));
+    // Cushions of the open ground under plants (standard: moss; ~3 m, only where it is moist; not directly at the trunk)
     float moss = smoothstep(0.55, 0.8, latticeNoise(p * 0.33 + 77.0)) * smoothstep(0.4, 0.7, moisture) * (1.0 - trunkNear);
-    over(kMatMeadow, canopy * moss * 0.8, kMoss * 0.8);
-    // Steep slopes: earth with pebbles
-    over(kMatDirt, smoothstep(0.30, 0.55, slope), vec3(0.20, 0.16, 0.10) * (0.85 + 0.3 * latticeNoise(p * 0.05 + 3.0)));
-    // Muddy shore at the pond
-    over(kMatMud, vColor.g, vec3(0.12, 0.09, 0.055));
+    over(kFlatGround, canopy * moss * 0.8, GROUND.flatMoist.rgb * 0.8);
+    // Steep slopes: bare soil
+    over(kBareGround, smoothstep(0.30, 0.55, slope), GROUND.bareSlope.rgb * (0.85 + 0.3 * latticeNoise(p * 0.05 + 3.0)));
+    // Shore of the pond, lakes and rivers
+    over(kShoreGround, vColor.g, GROUND.shore.rgb);
 
-    // --- Mountains: forest on the lower slopes, above it alpine meadows, scree, rock, snow at the top
-    // ---------------------------
+    // --- Mountains: plants on the lower slopes, above them open ground, loose slopes, steep rock, high ground at the top
     // Only from 30 m above the valley (below that none of it has an effect): saves almost all noise on the valley floor
     if (kTerrainZone != 1 && height > 30.0) {
         float large = triNoise(vWorld, tw, 0.02, 0.0); // ~50 m: color patches
@@ -462,25 +467,25 @@ void main() {
         float hollow = smoothstep(0.03, 0.45, cavity), crest = smoothstep(0.03, 0.35, -cavity);
         float shadeHollow = (1.0 - 0.3 * hollow) * (1.0 + 0.1 * crest); // hollows darker, ridges catch light
 
-        // Forest (dark, bluish green) in large patches up to the tree line, preferably in hollows: from afar a surface
-        // of dark crowns
+        // Plants (standard: dark, bluish green) in large patches up to the tree line, preferably in hollows: from afar a
+        // surface of dark crowns
         float treeLine = 650.0 + 180.0 * ground + 80.0 * hollow;
-        float forest = smoothstep(0.48, 0.58, latticeFbm(p * 0.0025 + 40.0) + 0.12 * hollow - 0.1 * crest)
-                     * smoothstep(60.0, 140.0, height)
-                     * (1.0 - smoothstep(treeLine - 60.0, treeLine, height)) * (1.0 - smoothstep(0.35, 0.5, slope));
+        float woods = smoothstep(0.48, 0.58, latticeFbm(p * 0.0025 + 40.0) + 0.12 * hollow - 0.1 * crest)
+                    * smoothstep(60.0, 140.0, height)
+                    * (1.0 - smoothstep(treeLine - 60.0, treeLine, height)) * (1.0 - smoothstep(0.35, 0.5, slope));
         float crowns = mix(1.0, 0.6 + 0.8 * latticeNoise(p * 0.3), visibleAt(3.5, px)); // single crowns dabbed
-        over(kMatForest, forest, vec3(0.030, 0.065, 0.035) * (0.85 + 0.3 * latticeNoise(p * 0.03)) * crowns);
+        over(kPlantGround, woods * GROUND.farPlants.w, GROUND.farPlants.rgb * (0.85 + 0.3 * latticeNoise(p * 0.03)) * crowns);
 
-        // Alpine meadows above the tree line: patches from lush to dry, greener in hollows
-        vec3 meadow = grassAlbedo(p) * vec3(1.1, 1.0, 0.8);
-        meadow = mix(meadow, vec3(0.20, 0.19, 0.09), smoothstep(0.45, 0.75, large) * 0.6 * (1.0 - hollow));
-        over(kMatMeadow, smoothstep(treeLine - 40.0, treeLine + 100.0, height), meadow * shadeHollow);
+        // Open ground above the tree line: patches from lush to dry, lusher in hollows
+        vec3 alpine = grassAlbedo(p) * GROUND.flatHigh.rgb;
+        alpine = mix(alpine, GROUND.flatHighDry.rgb, smoothstep(0.45, 0.75, large) * 0.6 * (1.0 - hollow));
+        over(kFlatGround, smoothstep(treeLine - 40.0, treeLine + 100.0, height), alpine * shadeHollow);
 
-        // Rock: several rock tones in large patches (gray-bluish, ochre, dark), on top vertical drainage streaks on
+        // Rock: several rock tones in large patches (standard: gray-bluish, ochre, dark), on top vertical drainage streaks on
         // steep walls and layer bands
         float kind = latticeNoise(p * 0.004 + 7.0) * 0.6 + large * 0.4;
-        vec3 rockBase = mix(vec3(0.22, 0.23, 0.245), vec3(0.37, 0.31, 0.23), smoothstep(0.35, 0.7, kind));
-        rockBase = mix(rockBase, vec3(0.13, 0.125, 0.12), smoothstep(0.55, 0.8, latticeNoise(p * 0.009 + 21.0)) * 0.7);
+        vec3 rockBase = mix(GROUND.steepCool.rgb, GROUND.steepWarm.rgb, smoothstep(0.35, 0.7, kind));
+        rockBase = mix(rockBase, GROUND.steepDark.rgb, smoothstep(0.55, 0.8, latticeNoise(p * 0.009 + 21.0)) * 0.7);
         // Drainage streaks: noise from the side, stretched 10x vertically (~15 m wide, ~150 m long; fine ~4 m)
         float sideW = tw.x + tw.z;
         float streak = sideW > 0.05 ? (tw.x * latticeNoise(vec2(vWorld.z * 0.065, height * 0.0065))
@@ -493,22 +498,22 @@ void main() {
         float strata = latticeNoise(vec2((height + warp) * 0.17, 3.0)) * visibleAt(6.0, px);
         float tone = 0.75 + 0.5 * (streaks - 0.5) * sideW + 0.35 * (bandsCoarse - 0.25) + 0.25 * (strata - 0.5);
         vec3 rock = rockBase * clamp(tone, 0.35, 1.4) * shadeHollow;
-        rock = mix(rock, rock * vec3(0.85, 1.0, 0.7), smoothstep(0.6, 0.85, large) * 0.5 * (1.0 - crest)); // lichen
+        rock = mix(rock, rock * GROUND.steepGrowth.rgb, smoothstep(0.6, 0.85, large) * 0.5 * (1.0 - crest)); // lichen
 
-        // Rock on steep parts and ridges, alpine meadows and scree hold in hollows
+        // Rock on steep parts and ridges, open ground and loose slopes hold in hollows
         float rocky = max(smoothstep(0.30, 0.50, slope + 0.15 * crest - 0.12 * hollow) * smoothstep(30.0, 150.0, height),
                           smoothstep(treeLine + 150.0, treeLine + 400.0, height + 80.0 * (large - 0.5) - 120.0 * hollow));
 
-        // Scree at the foot of the rocks and in gullies
+        // Loose slopes at the foot of the rocks and in gullies
         float scree = max(smoothstep(0.18, 0.30, slope), hollow * smoothstep(0.12, 0.25, slope)) * (1.0 - rocky)
                     * smoothstep(treeLine - 150.0, treeLine + 50.0, height);
-        over(kMatScree, scree * 0.85, vec3(0.24, 0.225, 0.195) * (0.85 + 0.3 * large) * shadeHollow);
-        over(kMatRock, rocky, rock);
-        // Snow on flatter spots far up, lower down in hollows and gullies, blown away on ridges
-        float snowLine = 1150.0 + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
-        float snow = smoothstep(snowLine, snowLine + 80.0, height)
+        over(kLooseGround, scree * 0.85, GROUND.loose.rgb * (0.85 + 0.3 * large) * shadeHollow);
+        over(kSteepGround, rocky, rock);
+        // High ground (standard: snow) on flatter spots far up, lower down in hollows and gullies, blown away on ridges
+        float highLine = GROUND.high.w + 220.0 * ground + 60.0 * (large - 0.5) - 180.0 * hollow + 60.0 * crest;
+        float highest = smoothstep(highLine, highLine + 80.0, height)
                    * (1.0 - smoothstep(0.40 + 0.15 * hollow, 0.65 + 0.15 * hollow, slope));
-        over(kMatSnow, snow, vec3(0.80, 0.82, 0.86) * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
+        over(kHighGround, highest, GROUND.high.rgb * (0.93 + 0.1 * large) * (1.0 - 0.15 * hollow));
     }
 
     // --- Read the textures and mix by height ----------------------------------------------------------------
@@ -517,13 +522,13 @@ void main() {
     // Which reading of the tiles (addProjection): patches of ~20 m, the edge a bit restless. Larger than a pixel group
     // of the GPU even in the distance – otherwise neighboring pixels compute both branches
     float pick = latticeNoise(p * 0.05) * 0.85 + latticeNoise(p * 0.4 + 9.0) * 0.15;
-    Ground ground[kMatCount];
-    float score[kMatCount];
+    Ground ground[kPlaceCount];
+    float score[kPlaceCount];
     float best = -1.0;
-    for (int i = 0; i < kMatCount; ++i) {
+    for (int i = 0; i < kPlaceCount; ++i) {
         score[i] = -1.0;
         if (weights[i] < 0.004) continue;
-        bool sides = i == kMatRock || i == kMatScree || i == kMatSnow || i == kMatDirt;
+        bool sides = i == kSteepGround || i == kLooseGround || i == kHighGround || i == kBareGround;
         ground[i] = sampleGround(i, sides, vWorld, dpx, dpy, tw, pick);
         score[i] = weights[i] + 0.5 * ground[i].height;
         best = max(best, score[i]);
@@ -531,36 +536,37 @@ void main() {
     // In the distance the tiles have blurred into their mean, the height says nothing anymore there: then mix softly by
     // the shares (otherwise hard edges as if cut out)
     float far = smoothstep(0.015, 0.06, px);
-    // Width of the transition: narrow on the mountain (grass between stones), wider in the valley – forest and meadow
-    // floor blend softly there instead of switching hard at the tiles
+    // Width of the transition: narrow on the mountain (grass between stones), wider in the valley – open ground and
+    // that under plants blend softly there instead of switching hard at the tiles
     float window = height < 30.0 ? 0.5 : 0.2;
     float sharpTotal = 0.0;
-    for (int i = 0; i < kMatCount; ++i)
+    for (int i = 0; i < kPlaceCount; ++i)
         if (score[i] >= 0.0) sharpTotal += max(score[i] - (best - window), 0.0);
     vec3 albedo = vec3(0.0), tilt = vec3(0.0);
-    for (int i = 0; i < kMatCount; ++i) {
+    vec2 share = flatShare();
+    for (int i = 0; i < kPlaceCount; ++i) {
         if (score[i] < 0.0) continue;
         float b = mix(max(score[i] - (best - window), 0.0) / max(sharpTotal, 1e-4), weights[i], far);
-        // Meadow tile (blades, very fine-grained) only damped: fully it looked like carpet; shape and color come from
-        // the ground zones and the real blades above
-        vec3 detail = i == kMatMeadow ? mix(vec3(1.0), ground[i].detail, 0.45) : ground[i].detail;
+        // The standard picture of the flat ground (blades, very fine-grained) only damped: fully it looked like carpet;
+        // shape and color come from the ground zones and the real blades above
+        vec3 detail = i == kFlatGround ? mix(vec3(1.0), ground[i].detail, share.x) : ground[i].detail;
         albedo += b * baseColor[i] * detail;
-        tilt += b * ground[i].tilt * (i == kMatMeadow ? 0.5 : 1.0);
+        tilt += b * ground[i].tilt * (i == kFlatGround ? share.y : 1.0);
     }
 
-    // Scattered flowers (yellow and white) on the meadow in the valley
+    // Scattered flowers (yellow and white) in the grass of the valley (a landscape may have none)
     vec2 cell = floor(p * 1.5);
     vec2 inCell = fract(p * 1.5);
     vec2 flowerPos = vec2(hash12(cell + 3.0), hash12(cell + 5.0)) * 0.6 + 0.2;
     float flower = step(0.965, hash12(cell)) * (1.0 - smoothstep(0.05, 0.09, length(inCell - flowerPos))) * near
-                 * weights[kMatMeadow] * step(height, 30.0);
+                 * weights[kFlatGround] * step(height, 30.0) * GROUND.flatSparse.w;
     vec3 flowerColor = hash12(cell + 11.0) > 0.5 ? vec3(0.85, 0.65, 0.05) : vec3(0.80, 0.80, 0.75);
     albedo = mix(albedo, flowerColor, flower);
 
     // Rock structure that carries from afar too (macroRock): light and color of the rocks
-    if (weights[kMatRock] > 0.02) {
+    if (weights[kSteepGround] > 0.02) {
         vec4 macro = macroRock(vWorld, dpx, dpy, tw);
-        float r = weights[kMatRock];
+        float r = weights[kSteepGround];
         tilt += macro.xyz * r;
         albedo *= mix(1.0, macro.w, r);
     }
@@ -591,17 +597,16 @@ void main() {
     // Color variation: slight, large-scale variation of brightness and warmth (~10 m), so the same ground does not look
     // the same everywhere – painted, not tiled
     float vary = latticeNoise(p * 0.11 + 5.0) - 0.5;
-    albedo *= vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary);
+    albedo *= mix(vec3(1.0 + 0.1 * vary), vec3(1.0 + 0.16 * vary, 1.0 + 0.1 * vary, 1.0 - 0.06 * vary), GROUND.flatHigh.w);
 
-    // Gloss per material (share of reflected light): meadow matte, forest floor and earth hardly, rock a bit, mud
-    // moist, snow slightly shimmering. Distributed in patches (~8 m): sometimes a moister, sometimes a dry spot.
-    const float kGloss[kMatCount] = float[kMatCount](0.0, 0.03, 0.02, 0.05, 0.035, 0.08, 0.12);
+    // Gloss per place (share of reflected light; the standard: grass matte, litter and earth hardly, rock a bit, mud
+    // moist, snow slightly shimmering). Distributed in patches (~8 m): sometimes a moister, sometimes a dry spot.
     float gloss = 0.0;
-    for (int i = 0; i < kMatCount; ++i) gloss += weights[i] * kGloss[i];
+    for (int i = 0; i < kPlaceCount; ++i) gloss += weights[i] * GROUND.place[i].y;
     gloss *= mix(0.3, 1.7, latticeNoise(p * 0.13 + 21.0));
     // Moist ground in the valley (ground zones above) shines matte: dark earth and humus more than grass
     if (height < 30.0)
-        gloss += smoothstep(0.55, 0.85, moisture) * 0.06 * (weights[kMatForest] + weights[kMatDirt] + 0.3 * weights[kMatMeadow]);
+        gloss += smoothstep(0.55, 0.85, moisture) * 0.06 * (weights[kPlantGround] + weights[kBareGround] + 0.3 * weights[kFlatGround]);
 
     // Without ray tracing the precomputed occlusion under the crowns also darkens the sun, with ray tracing the real
     // shadow takes over. The shadow test takes the smooth normal (otherwise stripes through the relief).

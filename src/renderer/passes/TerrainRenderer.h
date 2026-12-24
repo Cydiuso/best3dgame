@@ -45,7 +45,8 @@ public:
     static constexpr float kMobileLodRange = 192.0f;
 
     void init(const VulkanContext& ctx); // the ground textures (still empty), descriptor set layout (set 2: grids, textures)
-    void prepareWorld(const VulkanContext& ctx) { textures_.prepareWorld(ctx); } // fills them, before the first ground
+    void prepareWorld(const VulkanContext& ctx) { textures_.prepareWorld(ctx); } // fills them if something is new
+    void setPictures(const GroundPictures& pictures) { textures_.setPictures(pictures); }
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
     // Set 2 with the grids (also for the terrain shadow map); VK_NULL_HANDLE while no terrain is loaded

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "logic/Project.h"
+#include "renderer/GroundLook.h"
 #include "renderer/ModelData.h"
 #include "rules/PlayerMovement.h"
 
@@ -61,6 +62,22 @@ struct MaterialSet {
 using ImageSource = std::function<std::vector<uint8_t>(const std::string&)>;
 MaterialSet loadMaterials(std::span<const MaterialDef> defs, const ImageSource& image, const MaterialSet* before = nullptr,
                           bool sameFiles = false);
+
+// The ground of a landscape (logic/Project.h GroundDef) for the renderer (Renderer::setGround): the colors of its places
+// - of a material the mean of its picture times its tint, from which the shades of the place are made - and their
+// pictures, scaled to the size of the ground textures.
+struct GroundSet {
+    GroundDef  def;
+    GroundLook look;
+    struct Made { // of the picture of a place
+        std::string key;  // the files it was made of with their checksums; empty = the standard one
+        Vec3        mean; // linear
+    };
+    std::array<Made, kGroundZones> made;
+};
+// before: the set the renderer shows now (Renderer::setGround got its look last) - pictures that would come out the same
+// are taken over from it. sameFiles: as for loadMaterials
+GroundSet loadGround(const GroundDef& def, const ImageSource& image, const GroundSet* before = nullptr, bool sameFiles = false);
 
 // Appends one part of a shape (a box with a slanting top or a sphere, as its collision: scene/Scene.h sceneShape)
 // covered with the material. anchor: the point its texture coordinates count from (the origin of the world for what

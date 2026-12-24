@@ -1,0 +1,7 @@
+# best3dgame project for test pictures, written by tools/testprojects/grounds.py: a red desert of dunes, with a ground of its own and no grass
+# Played by its path and without rules:
+#   best3dgame --project tools/testprojects/desert --alone --cam 0 30 0 0 -8 --screenshot desert.bmp
+name "Testwüste"
+landscape "Land"
+area 0
+features

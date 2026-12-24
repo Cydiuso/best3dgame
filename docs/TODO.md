@@ -103,9 +103,11 @@ of images). Open:
   (assets/models, the bed) have no project and keep theirs.
 - **A model's texture coordinates must fit the tile size** (they are the file's): a material made for shapes at 2 m
   per repeat shows on a model at whatever its UVs say, and the relief depth assumes they repeat every tile size.
-- **Step 3 - the ground of a project.** The terrain textures are the engine's (assets, TerrainRenderer); a project
-  cannot bring its own grass, rock or sand. A material per ground kind (the same template) would do; the shader
-  blends four fixed layers today.
+- **The ground of a landscape** is materials of the project per place (docs/architecture.md, TerrainRenderer). Left:
+  the light the ground throws up is still that of green ground (SkyLight.cpp kDayAmbientGround: warm enough for
+  sand and rock, a little too warm for ice); the sound of steps knows the place but not its material (sand on the flat
+  ground sounds like grass or earth, world/GroundSurface.cpp); relief (parallax) and glow of a material do not show on
+  the ground; a map cannot paint which material lies where - the places follow slope, height, water and plants.
 - **Image files are no cards.** The asset browser shows templates and model files, not the images of the folder
   "images": they can only be chosen in a drop-down row (and dropped onto the window to import). The card of a
   material shows its tint and the name of its picture, no thumbnail of the picture.
