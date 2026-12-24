@@ -2,6 +2,7 @@
 #include "game/FlatView.h"
 
 #include <algorithm>
+#include <span>
 #include <atomic>
 #include <cmath>
 #include <future>
@@ -1065,8 +1066,37 @@ constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96, kDugAlpha = 48;
 std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
 } // namespace
 
+// The pixels a burnt place can change
+static PixelGround::Area areaOf(const PixelGround& g, const GroundScorch& s) {
+    return {std::max(g.colOf(s.x - s.radius), 0), std::max(g.rowOf(s.y + s.radius), 0),
+            std::min(g.colOf(s.x + s.radius) + 1, g.width()), std::min(g.rowOf(s.y - s.radius) + 1, g.height())};
+}
+
+static PixelGround::Area common(const PixelGround::Area& a, const PixelGround::Area& b) {
+    return {std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+}
+
+static bool isEmpty(const PixelGround::Area& a) { return a.x0 >= a.x1 || a.y0 >= a.y1; }
+
+// Overlapping areas become the one around them, so no pixel is worked on twice; empty ones go
+static void joinOverlapping(std::vector<PixelGround::Area>& areas) {
+    std::erase_if(areas, isEmpty);
+    for (size_t i = 0; i < areas.size();) {
+        const auto other = std::find_if(areas.begin() + (std::ptrdiff_t)i + 1, areas.end(),
+                                        [&](const auto& b) { return !isEmpty(common(areas[i], b)); });
+        if (other == areas.end()) {
+            ++i;
+            continue;
+        }
+        PixelGround::Area& a = areas[i];
+        a = {std::min(a.x0, other->x0), std::min(a.y0, other->y0), std::max(a.x1, other->x1), std::max(a.y1, other->y1)};
+        areas.erase(other);
+        i = 0; // (it is larger now and may reach one that was clear before)
+    }
+}
+
 const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material,
-                                              bool mapped, bool coverBases) {
+                                              bool mapped, bool coverBases, std::span<const GroundScorch> scorched) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
     const int scale = ground.detail == 2 ? 2 : 1;
@@ -1096,28 +1126,44 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
             image_.originRow = (int)std::lround(-ground.top() * (float)ground.pixelsPerMeter()) * scale;
         }
     }
-    if (area.x0 < area.x1 && area.y0 < area.y1) {
+    std::vector<PixelGround::Area> areas; // what to compose anew
+    if (!isEmpty(area)) {
         // A mapped lip reads neighbouring columns either side of the root.
-        const int y0 = std::max(area.y0 - kLookReach - (mapped ? kLipRadius : 0), 0);
-        const int y1 = std::min(area.y1 + (mapped ? kDrapeDepth + kLipRadius : kLookReach), h);
-        const int x0 = std::max(area.x0 - kLookReach, 0), x1 = std::min(area.x1 + kLookReach, w);
-        // A new HD map can cover millions of texels. Each column samples
-        // the immutable collision grid and writes only its own output pixels.
-        // Small edits such as impact craters stay on the calling thread.
-        const int texels = (x1 - x0) * (y1 - y0) * scale * scale;
-        const int bands = texels < 1024 * 1024 ? 1 : (int)std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
-        std::vector<std::future<void>> jobs;
-        for (int i = 0; i < bands; ++i) {
-            const int a = x0 + (x1 - x0) * i / bands;
-            const int b = x0 + (x1 - x0) * (i + 1) / bands;
-            auto draw = [&, a, b] { compose(ground, sprites, a, y0, b, y1); };
-            if (i + 1 == bands) draw();
-            else jobs.push_back(std::async(draw));
+        areas.push_back({std::max(area.x0 - kLookReach, 0), std::max(area.y0 - kLookReach - (mapped ? kLipRadius : 0), 0),
+                         std::min(area.x1 + kLookReach, w),
+                         std::min(area.y1 + (mapped ? kDrapeDepth + kLipRadius : kLookReach), h)});
+    }
+    if (!std::ranges::equal(scorched_, scorched)) {
+        for (const GroundScorch& s : scorched)
+            if (std::ranges::find(scorched_, s) == scorched_.end()) areas.push_back(areaOf(ground, s));
+        for (const GroundScorch& s : scorched_)
+            if (std::ranges::find(scorched, s) == scorched.end()) areas.push_back(areaOf(ground, s));
+        scorched_.assign(scorched.begin(), scorched.end());
+    }
+    joinOverlapping(areas);
+    if (!areas.empty()) {
+        int firstRow = h, endRow = 0;
+        for (const auto& [x0, y0, x1, y1] : areas) {
+            // A new HD map can cover millions of texels. Each column samples
+            // the immutable collision grid and writes only its own output pixels.
+            // Small edits such as impact craters stay on the calling thread.
+            const int texels = (x1 - x0) * (y1 - y0) * scale * scale;
+            const int bands = texels < 1024 * 1024 ? 1 : (int)std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+            std::vector<std::future<void>> jobs;
+            for (int i = 0; i < bands; ++i) {
+                const int a = x0 + (x1 - x0) * i / bands;
+                const int b = x0 + (x1 - x0) * (i + 1) / bands;
+                auto draw = [&, a, b, y0 = y0, y1 = y1] { compose(ground, sprites, a, y0, b, y1); };
+                if (i + 1 == bands) draw();
+                else jobs.push_back(std::async(draw));
+            }
+            for (auto& job : jobs) job.get();
+            scorch(ground, {x0, y0, x1, y1});
+            firstRow = std::min(firstRow, y0), endRow = std::max(endRow, y1);
         }
-        for (auto& job : jobs) job.get();
         image_.previousVersion = all ? 0 : image_.version;
-        image_.firstRow = y0 * scale;
-        image_.endRow = y1 * scale;
+        image_.firstRow = firstRow * scale;
+        image_.endRow = endRow * scale;
         image_.version = ++gGroundVersions;
     }
     of_ = &ground;
@@ -1165,6 +1211,73 @@ uint32_t FlatGroundLook::colorAt(int col, int row) const {
     const size_t i = ((size_t)(row * scale) * (size_t)image_.width + (size_t)(col * scale)) * 4;
     if (i + 3 >= rgba_.size()) return 0;
     return (uint32_t)rgba_[i] << 24 | (uint32_t)rgba_[i + 1] << 16 | (uint32_t)rgba_[i + 2] << 8 | 0xFFu;
+}
+
+// Smooth noise of a whole number grid (0..1), cell texels wide: the same on every computer
+static float grain(int x, int y, int cell) {
+    auto hash = [](int cx, int cy) {
+        uint32_t h = (uint32_t)cx * 0x9E3779B1u ^ (uint32_t)cy * 0x85EBCA77u;
+        h ^= h >> 15, h *= 0x2C1B3C6Du, h ^= h >> 13;
+        return (float)(h & 0xFFFF) / 65535.0f;
+    };
+    const int cx = x / cell, cy = y / cell;
+    float fx = (float)(x % cell) / (float)cell, fy = (float)(y % cell) / (float)cell;
+    fx *= fx * (3 - 2 * fx), fy *= fy * (3 - 2 * fy);
+    return std::lerp(std::lerp(hash(cx, cy), hash(cx + 1, cy), fx), std::lerp(hash(cx, cy + 1), hash(cx + 1, cy + 1), fx), fy);
+}
+
+// Burnt ground: soot that is deepest at the surface and frays out into the rock, a little ash, and what grew over the
+// surface is gone where the fire was hottest
+void FlatGroundLook::scorch(const PixelGround& g, const PixelGround::Area& area) {
+    if (scorched_.empty()) return;
+    std::vector<PixelGround::Area> burnt;
+    for (const GroundScorch& s : scorched_) burnt.push_back(common(areaOf(g, s), area));
+    joinOverlapping(burnt);
+    const int scale = image_.width / g.width();
+    const float texel = g.pixelSize() / (float)scale; // m
+    for (const PixelGround::Area& part : burnt)
+        for (int y = part.y0 * scale; y < part.y1 * scale; ++y)
+            for (int x = part.x0 * scale; x < part.x1 * scale; ++x) {
+                uint8_t* pixel = rgba_.data() + ((size_t)y * (size_t)image_.width + (size_t)x) * 4;
+                if (!pixel[3]) continue; // air
+                const float wx = g.left + ((float)x + 0.5f) * texel, wy = g.top() - ((float)y + 0.5f) * texel;
+                float cool = 1; // what no fire reached
+                float fray = 0;
+                for (const GroundScorch& s : scorched_) {
+                    const float dx = (wx - s.x) / s.radius, dy = (wy - s.y) / s.radius * (wy < s.y ? 1.5f : 1.0f);
+                    const float far = dx * dx + dy * dy;
+                    if (far >= 1) continue;
+                    if (fray == 0) fray = (grain(x, y, 13) - 0.5f) * 0.45f + (grain(x, y, 4) - 0.5f) * 0.25f;
+                    const float t = std::clamp((1.0f - std::sqrt(far) + fray) / 0.42f, 0.0f, 1.0f) * std::min(1.0f, (1 - far) * 6);
+                    cool *= 1 - std::clamp(s.strength, 0.0f, 1.0f) * t * t * (3 - 2 * t);
+                }
+                const float burn = 1 - cool;
+                if (burn <= 0.004f) continue;
+                const int c = x / scale, r = y / scale;
+                // Grass over the surface burns off - over open sky; in a hole the wall behind it would be missing
+                if (!g.solid(c, r) && pixel[3] >= kGrownAlpha && !g.material(c, r) && burn > 0.35f + 0.5f * grain(x, y, 3)) {
+                    bool open = true;
+                    for (int above = r - 1; open && above >= 0; --above) open = !g.material(c, above);
+                    if (open) {
+                        std::fill_n(pixel, 4, (uint8_t)0);
+                        continue;
+                    }
+                }
+                const float soot = grain(x, y, 5), ash = std::clamp((grain(x, y, 7) * 0.7f + grain(x, y, 2) * 0.3f - 0.62f) * 4, 0.0f, 1.0f) * burn * 0.22f;
+                const float cover = burn * (0.84f + 0.12f * soot); // (a trace of the stone always shows)
+                // Alpha encodes the share of the repeating rock below the painted colour (shaders/flat.frag): the soot
+                // is painted over both of them
+                const bool rock = mapped_ && pixel[3] >= kGrownAlpha;
+                const float share = rock ? (float)(pixel[3] - kGrownAlpha) / (255 - kGrownAlpha) : 0.0f;
+                const float left = share * (1 - cover);
+                const float coal[3] = {10 + 24 * soot, 8 + 19 * soot, 8 + 17 * soot}, dust[3] = {126, 118, 110};
+                for (int k = 0; k < 3; ++k) {
+                    const float black = std::lerp(coal[k], dust[k], ash);
+                    const float paint = (float)pixel[k] * (1 - share) * (1 - cover) + black * cover;
+                    pixel[k] = (uint8_t)std::clamp(std::lround(paint / std::max(1 - left, 0.01f)), 0L, 255L);
+                }
+                if (rock) pixel[3] = (uint8_t)(kGrownAlpha + std::lround(left * (255 - kGrownAlpha)));
+            }
 }
 
 void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {

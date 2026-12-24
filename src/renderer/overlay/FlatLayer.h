@@ -63,6 +63,20 @@ struct FlatGroundImage {
     float fillScale = 0, relief = 0;  // chosen on the layer copy, independent of image version
 };
 
+// A burnt place on such a ground (m of the map; strength 0..1): FlatGroundLook chars the colours around it
+struct GroundScorch {
+    float x = 0, y = 0, radius = 0, strength = 0;
+    bool operator==(const GroundScorch&) const = default;
+};
+
+// The film of a fire: a sheet of pictures in the sprite atlas (texels), played in a loop. w 0: none, the flames are computed
+struct FlatFilm {
+    int   x = 0, y = 0, w = 0, h = 0;
+    int   columns = 1, rows = 1;
+    float rate = 30; // pictures per second
+    bool operator==(const FlatFilm&) const = default;
+};
+
 struct FlatLayer {
     enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6, Fragment = 7,
                 Fire = 8 };
@@ -77,6 +91,7 @@ struct FlatLayer {
     float  cutX = 0, cutY = 0, cutW = 0, cutH = 0;
     FlatLighting           light;
     // Ground uses a direction, clouds and water a light position relative to the view.
+    FlatFilm film; // of the fires in this layer
     struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
     float waveDrift = 0, wind = 0; // water displacement in metres and signed wind strength
     float shimmer = 0;             // strength of the light the near water throws on what stands above it
@@ -97,6 +112,7 @@ struct FlatLayer {
         lights.clear();
         quads.clear();
         ground = {};
+        film = {};
         shoreLayersBack = 0;
         sky = {};
         waveDrift = wind = shimmer = 0;

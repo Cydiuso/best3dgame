@@ -18,13 +18,13 @@
 #include "net/Protocol.h"
 #include "rules/PlayStyle.h"
 #include "ui/Ui.h"
+#include "renderer/overlay/FlatLayer.h" // FlatGroundImage, GroundScorch
 
 class Bindings;
 class Overlay;
 struct ContentPack;
 struct Inventory;
 struct UiTheme;
-struct FlatGroundImage;
 class PixelGround;
 
 // The screen (event "Draw the screen": the HUD) is drawn smaller than the menus: at this share of the scale of the
@@ -313,7 +313,7 @@ public:
         ScreenParts* parts = nullptr;
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
-        std::function<const FlatGroundImage&(int, bool, bool)> ground;
+        std::function<const FlatGroundImage&(int, bool, bool, std::span<const GroundScorch>)> ground;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
@@ -531,6 +531,7 @@ private:
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     GroundDebris               debris_;
     bool                       drewDebris_ = false;
+    std::vector<GroundScorch>  scorched_; // burnt places for the pixel ground of this picture
     const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
     std::optional<int>         chosenFigure_, shownFigure_, craft_, chosenRace_, chosenSide_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white

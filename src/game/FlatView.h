@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <optional>
 #include <string>
 #include <utility>
@@ -111,15 +112,18 @@ enum class FlatCast : uint8_t {
 class FlatGroundLook {
 public:
     // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
+    // scorched: the burnt places; a new or a missing one composes anew only what lies around it
     const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0,
-                                 bool mapped = false, bool coverBases = false);
+                                 bool mapped = false, bool coverBases = false, std::span<const GroundScorch> scorched = {});
     // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
     uint32_t colorAt(int col, int row) const;
 
 private:
     void compose(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1);
+    void scorch(const PixelGround& ground, const PixelGround::Area& area); // chars what was composed there
 
     std::vector<uint8_t> rgba_;
+    std::vector<GroundScorch> scorched_; // the burnt places in the image
     FlatGroundImage      image_;
     const PixelGround*   of_ = nullptr;    // the ground it was composed of, as it was then
     uint64_t             changes_ = 0;

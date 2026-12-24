@@ -1226,6 +1226,12 @@ std::vector<NodeDef> buildCatalog() {
                 {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
                "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
                "from the centre, daylight and cloud cover from 0 to 1."),
+        action("screen.scorch", "Scorch the ground", "Screen", LogicFn::ScreenScorch,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 2},
+                {"strength", "Strength", T::Number, 1}}, {},
+               "A burnt place on the pixel ground: soot and ash, and what grew there is gone. Run it before Draw pixel "
+               "ground, in every picture as long as the place is to be seen. Position and radius in metres of the map, "
+               "strength 0 to 1. Up to 64 places; one that stays the same costs next to nothing."),
         action("screen.light", "Light the ground", "Screen", LogicFn::ScreenLight,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 6},
                 {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"}}, {},
@@ -1235,11 +1241,16 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.fire", "Draw fire", "Screen", LogicFn::ScreenFire,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 160}, {"anchor", "Anchor", T::Number, 5}, {"time", "Time", T::Number},
-                {"strength", "Strength", T::Number, 1}, {"seed", "Seed", T::Number}, {"wind", "Wind", T::Number}}, {},
+                {"strength", "Strength", T::Number, 1}, {"seed", "Seed", T::Number}, {"wind", "Wind", T::Number},
+                {"image", "Image", T::Text}, {"columns", "Columns", T::Number, 8}, {"rows", "Rows", T::Number, 8},
+                {"rate", "Images per second", T::Number, 30}}, {},
                "A burning fire with smoke, sparks and embers. The rectangle holds the highest flames, the foot lies "
                "three tenths of its height above its lower edge. Over the pixel ground the fire follows the slope below it and "
                "goes out where there is none. Time in seconds, strength 0 to 1 (how high it burns), wind -1 (left) to 1 "
-               "(right). Give each fire another seed. Draw fires one after the other: that is one draw call."),
+               "(right). Give each fire another seed. Draw fires one after the other: that is one draw call. Image is the film "
+               "of a fire, a sheet of Columns x Rows pictures played in a loop: red says how bright it is, green how hot, "
+               "blue how dense the smoke, and the fire stands at fifteen sixteenths of their height. Without one the flames "
+               "are computed."),
         action("screen.ground_debris", "Draw ground fragments", "Screen", LogicFn::ScreenGroundDebris,
                {{"event", "Event ID", T::Number}, {"elapsed", "Elapsed seconds", T::Number, -1},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 3},

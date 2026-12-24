@@ -385,6 +385,44 @@ void mappedGround() {
           "a cut below the picture removes the cover, also in partial updates");
 }
 
+// Burnt places: soot in the colours of the ground, for the screen node and in partial updates
+void scorchedGround() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(256, 96);
+    ground.materials.push_back({"tile.pix", "top.pix"});
+    for (int c = 0; c < 256; ++c)
+        for (int r = 32; r < 96; ++r) ground.setMaterial(c, r, 1); // 8 m high
+    ContentPack pack;
+    const std::string tile = "pixels 2 1\ncolor X #c0a080\nrow XX\n";
+    std::string top = "pixels 1 48\ncolor X #00ff00\n";
+    for (int i = 0; i < 48; ++i) top += "row X\n";
+    pack.files.push_back({"tile.pix", {tile.begin(), tile.end()}});
+    pack.files.push_back({"top.pix", {top.begin(), top.end()}});
+    ScreenSprites atlas;
+    atlas.build(pack);
+    FlatGroundLook look, fresh;
+    const auto clean = look.update(ground, atlas, 1, true);
+    const std::vector<uint8_t> before = *clean.rgba;
+    const std::vector<GroundScorch> two{{6, 8, 2, 1}, {24, 8, 2, 1}};
+    const auto burnt = look.update(ground, atlas, 1, true, false, two);
+    const std::vector<uint8_t> after = *burnt.rgba;
+    auto green = [&](float x, float y) { return look.colorAt(ground.colOf(x), ground.rowOf(y)) >> 16 & 255; };
+    check(green(6, 7.8f) < 90 && green(24, 7.8f) < 90 && green(15, 7.8f) == 255, "soot where it burned, nowhere else");
+    int gone = 0;
+    for (float x = 5; x < 7; x += 0.125f) gone += look.colorAt(ground.colOf(x), ground.rowOf(8.3f)) == 0xFF; // (air)
+    check(gone > 8, "the grass over it has burned");
+    check(after == *fresh.update(ground, atlas, 1, true, false, two).rgba, "partial like complete");
+    check(burnt.previousVersion == clean.version && burnt.firstRow > 0 && burnt.endRow < burnt.height, "only those rows are new");
+    check(look.update(ground, atlas, 1, true, false, two).version == burnt.version, "the same places cost nothing");
+    ground.carve(6, 8, 1);
+    look.update(ground, atlas, 1, true, false, two);
+    check(*look.update(ground, atlas, 1, true, false, two).rgba == *FlatGroundLook().update(ground, atlas, 1, true, false, two).rgba,
+          "a crater in a burnt place");
+    ground.uncarveAll();
+    check(*look.update(ground, atlas, 1, true).rgba == before, "all as it was without them");
+}
+
 void runes() {
     const auto rules = graph(R"(node 1 event.player_joined 0 0
 node 2 player.action_held 0 200
@@ -433,7 +471,7 @@ flow 4 "out" 5
     FlatGroundImage image{&pixels, 1, 1, 10};
     int material = -1;
     bool coverBases = false;
-    frame.ground = [&](int selected, bool, bool cover) -> const FlatGroundImage& {
+    frame.ground = [&](int selected, bool, bool cover, std::span<const GroundScorch>) -> const FlatGroundImage& {
         material = selected;
         coverBases = cover;
         return image;
@@ -562,12 +600,17 @@ void firesAndLight() {
     FlatGroundImage image{&pixels, 1, 1, 10};
     image.fillW = image.fillH = 8;
     ScreenGraph::Frame frame;
-    frame.ground = [&](int, bool, bool) -> const FlatGroundImage& { return image; };
+    std::vector<GroundScorch> burnt;
+    frame.ground = [&](int, bool, bool, std::span<const GroundScorch> marks) -> const FlatGroundImage& {
+        burnt.assign(marks.begin(), marks.end());
+        return image;
+    };
     frame.terrain = &ground;
     frame.scale = 2;
     // A chain of nodes: each with its values
     ScreenGraph screen;
     Overlay overlay;
+    const ScreenSprites* sheet = nullptr;
     auto draw = [&](const std::vector<std::string>& nodes) {
         std::string text = "node 1 screen.frame 0 0\n";
         for (size_t i = 0; i < nodes.size(); ++i) {
@@ -581,7 +624,7 @@ void firesAndLight() {
         }
         ScreenStyle style;
         style.graph = graph(text);
-        screen.load(style);
+        screen.load(style, sheet);
         overlay.clear();
         screen.draw(frame, overlay);
     };
@@ -623,6 +666,31 @@ void firesAndLight() {
           flames[0].h == 80 && flames[0].fx[0] == 3 && flames[0].fx[1] == 2 && flames[0].fx[2] == 0.5f && flames[0].fx[3] == 1,
           "a strip of the fire");
     check(flames[0].color == 0x8080FFFF && flames[5].color == 0x80809900, "on level ground, thinning out towards the cliff");
+
+    // The film of a fire: another layer than the computed ones; a missing image leaves them computed
+    ContentPack pack;
+    const std::string film = "pixels 4 6\ncolor X #ffffff\nrow XXXX\nrow XXXX\nrow XXXX\nrow XXXX\nrow XXXX\nrow XXXX\n";
+    pack.files.push_back({"film.pix", {film.begin(), film.end()}});
+    ScreenSprites images;
+    images.build(pack);
+    sheet = &images;
+    draw({land, fire + " image \"film.pix\" columns 2 rows 3 rate 12", fire + " image \"none.pix\""});
+    check(overlay.flats().size() == 3, "a film has its own layer");
+    const FlatFilm& played = overlay.flats()[1].film;
+    check(played.w == 4 && played.h == 6 && played.columns == 2 && played.rows == 3 && played.rate == 12, "the film");
+    check(overlay.flats()[2].film.w == 0, "no such image: computed flames");
+    // (layers are used again: what comes after a fire must not play its film)
+    draw({land, "screen.water ppm 10 waterline 90", land, "screen.clouds"});
+    for (const FlatLayer& layer : overlay.flats()) check(layer.film.w == 0, "the film went out with the fire");
+    ScreenStyle named;
+    named.graph = graph("node 1 screen.frame 0 0\nnode 2 screen.fire 0 0\nvalue 2 \"image\" \"film.pix\"\nflow 1 \"out\" 2\n");
+    check(screenImageNames(named) == std::vector<std::string>{"film.pix"}, "the film is loaded with the images of the rune");
+    sheet = nullptr;
+    // Burnt places reach the picture of the ground of the same frame, not the next one
+    draw({"screen.scorch x 2 y 4 radius 1.5 strength 0.5", "screen.scorch x 3 radius 0", land, "screen.scorch x 5 y 4"});
+    check(burnt.size() == 1 && burnt[0] == GroundScorch{2, 4, 1.5f, 0.5f}, "marks before the ground");
+    draw({land});
+    check(burnt.empty(), "gone when they are not drawn any more");
 
     std::vector<std::string> floating{land};
     for (int i = 0; i < 6; ++i) floating.push_back("screen.fire x 35 y -30 width 10 height 10"), floating.push_back("screen.box");
@@ -1153,6 +1221,7 @@ int main() {
     fullAndPartialUpdates();
     mappedGround();
     runes();
+    scorchedGround();
     firesAndLight();
     groundFragments();
     probeScreenGround();

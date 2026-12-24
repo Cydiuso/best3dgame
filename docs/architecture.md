@@ -227,11 +227,21 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                moving net on the ground up to 5 m above it and a faint veil (additive, `glow` in flat.frag).
                `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
                make two neighbours one). The front water copies these lights and draws a broken streak below each,
-               so call it between the ground and that pass. `screen.fire` draws a fire (kind Fire, `flames`
-               in flat.frag: noise that rises, black body colours, smoke, sparks, embers). ScreenGraph cuts it
+               so call it between the ground and that pass. The slopes of the waves (`waves` in flat.frag) are
+               averaged over the metres a pixel covers. What that takes away goes into the mirror as roughness:
+               a wave finer than the pixels would show as hard, flickering dashes. Crests glow because light
+               enters them on the side of the sun and leaves towards the viewer (subsurface scattering:
+               `thin`, `backlit`), and rock mirrored or below the surface is read as a blurred picture (`softBank`).
+               `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64).
+               FlatGroundLook chars its image there once, when a mark is new or gone, and composes only
+               those areas anew; the ground itself and what is solid never change.
+               `screen.fire` draws a fire (kind Fire): with an `image` the film of one, a sheet whose
+               channels are brightness, heat and smoke (`filmedFlames`: two neighbouring pictures blended, each fire
+               with another start, speed and side by its seed), else computed (`flames`: noise that rises,
+               black body colours). Sparks and embers go on top of both. ScreenGraph cuts it
                into 8 upright strips with the height of the ground at their edges, so it follows a slope,
                thins out at a cliff and burns in front of a wall. Fires in a row are one draw call; there
-               are at most two fire layers per picture. Light and fire are separate: a fire lights nothing
+               are at most two fire layers per picture, and each has one film. Light and fire are separate: a fire lights nothing
                by itself.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.

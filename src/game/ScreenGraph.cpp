@@ -69,10 +69,11 @@ void lightGround(FlatLayer& layer, const GroundPlace& at, float x, float y, floa
 constexpr int   kFireStrips = 8;
 constexpr float kFireFoot = 0.7f;   // share of the height above the foot
 constexpr float kFireRange = 0.42f; // how far the ground may rise or fall, as a share of the height above the foot
+constexpr size_t kMaxScorches = 64; // burnt places on the pixel ground
 constexpr int   kMaxFireLayers = 2; // fires drawn with other things in between: more join the last layer
 
 void drawFire(Overlay& overlay, const ScreenGraph::Frame& f, float left, float top, float w, float h, float strength,
-              float time, float seed, float wind) {
+              float time, float seed, float wind, const FlatFilm& film) {
     const float foot = top + h * kFireFoot, range = h * kFireFoot * kFireRange;
     float height[kFireStrips + 1], hold[kFireStrips + 1]; // -1..1 of the range; 0..1
     bool known[kFireStrips + 1];                          // the height was found
@@ -105,11 +106,13 @@ void drawFire(Overlay& overlay, const ScreenGraph::Frame& f, float left, float t
     }
     // Fires in a row share a layer: one draw call
     FlatLayer* layer = overlay.lastFlat();
-    auto burns = [](const FlatLayer& l) { return !l.quads.empty() && l.quads.front().kind == (float)FlatLayer::Fire; };
+    auto isFire = [](const FlatLayer& l) { return !l.quads.empty() && l.quads.front().kind == (float)FlatLayer::Fire; };
+    auto burns = [&](const FlatLayer& l) { return isFire(l) && l.film == film; };
     if (!layer || !burns(*layer) || layer->at != overlay.quads().size() || !overlay.clippedAsNow(*layer)) {
-        if (std::ranges::count_if(overlay.flats(), burns) < kMaxFireLayers) {
+        if (std::ranges::count_if(overlay.flats(), isFire) < kMaxFireLayers) {
             layer = &overlay.beginFlat(f.left, f.top, f.width, f.height);
             layer->lit = false;
+            layer->film = film;
         } else {
             layer = overlay.lastFlatOf((float)FlatLayer::Fire);
             if (!overlay.clippedAsNow(*layer)) return;
@@ -533,6 +536,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = false;
+    scorched_.clear();
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
         edit_->seen = false;
@@ -1591,6 +1595,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(f.left, f.top + (top + halfH) * unit, f.width, (bottom - top) * unit);
         break;
     }
+    case LogicFn::ScreenScorch: { // x, y, radius, strength
+        const GroundScorch burnt{number(in[0], -65536, 65536), number(in[1], -65536, 65536), number(in[2], 0, 32), number(in[3], 0, 1)};
+        if (burnt.radius > 0 && burnt.strength > 0 && scorched_.size() < kMaxScorches) scorched_.push_back(burnt);
+        break;
+    }
     case LogicFn::ScreenLight: { // x, y, radius, strength, color
         FlatLayer* land = overlay_->groundFlat();
         if (!land || land->ground.fillScale <= 0 || !f.terrain || f.terrain->empty()) break;
@@ -1599,14 +1608,22 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                     number(in[2], 0, 1024), color(in[4]), number(in[3], 0, 8));
         break;
     }
-    case LogicFn::ScreenFire: { // x, y, width, height, anchor, time, strength, seed, wind
+    case LogicFn::ScreenFire: { // x, y, width, height, anchor, time, strength, seed, wind, image, columns, rows, rate
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[2], 1, 4000) * f.scale, h = number(in[3], 1, 4000) * f.scale;
         float left, top;
         place(f, in[4], number(in[0], -16384, 16384), number(in[1], -16384, 16384), w, h, left, top);
         const float strength = number(in[6], 0, 1);
         if (strength <= 0 || left > f.left + f.width || left + w < f.left || top > f.top + f.height || top + h < f.top) break;
-        drawFire(*overlay_, f, left, top, w, h, strength, number(in[5], -1e7, 1e7), number(in[7], -1e6, 1e6), number(in[8], -1, 1));
+        FlatFilm film;
+        const ScreenSprites::Sprite* sheet = in[9] >= 0 && (size_t)in[9] < imageOfText_.size() ? &imageOfText_[(size_t)in[9]] : nullptr;
+        if (sheet && sheet->width > 0 && sprites_ && sprites_->height() > 0) {
+            const float down = (float)sprites_->height(), across = (float)sprites_->pixels().size() / down; // texels of the atlas
+            film = {.x = (int)std::lround(sheet->u0 * across), .y = (int)std::lround(sheet->v0 * down),
+                    .w = (int)std::lround((sheet->u1 - sheet->u0) * across), .h = (int)std::lround((sheet->v1 - sheet->v0) * down),
+                    .columns = (int)number(in[10], 1, 64), .rows = (int)number(in[11], 1, 64), .rate = number(in[12], 0, 120)};
+        }
+        drawFire(*overlay_, f, left, top, w, h, strength, number(in[5], -1e7, 1e7), number(in[7], -1e6, 1e6), number(in[8], -1, 1), film);
         note(left, top, w, h);
         break;
     }
@@ -1630,7 +1647,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
-        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0, in[17] != 0);
+        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0, in[17] != 0, scorched_);
         if (in[7] > 0 && layer.ground.fillW > 0 && layer.ground.fillH > 0) {
             layer.ground.fillScale = number(in[7], 0.125, 8);
             layer.ground.relief = number(in[8], 0, 4);

@@ -400,6 +400,14 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.fillParams[1] = (float)image.originRow;
         head.fillParams[2] = image.fillScale;
         head.fillParams[3] = image.relief;
+        if (layer.film.w > 0) { // (a fire: its film takes the place of the fill)
+            const FlatFilm& film = layer.film;
+            const int rect[] = {film.x, film.y, film.w, film.h};
+            std::copy(std::begin(rect), std::end(rect), head.fillRect);
+            head.fillParams[0] = (float)film.columns;
+            head.fillParams[1] = (float)film.rows;
+            head.fillParams[2] = film.rate;
+        }
         head.sky[0] = layer.sky.x;
         head.sky[1] = layer.sky.y;
         head.sky[2] = layer.sky.daylight;

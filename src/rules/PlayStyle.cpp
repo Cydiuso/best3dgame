@@ -279,9 +279,10 @@ std::vector<std::string> screenImageNames(const ScreenStyle& style) {
                 if (const TemplateTable::Value* v = t.find(text); v && v->image) add(v->text);
     }
     for (const LogicNode& node : graph.nodes) {
-        if ((node.type != "screen.image" && node.type != "screen.image_frame") || node.values.empty()) continue;
-        const std::string& name = node.values[0].text; // (input 0: the file)
-        if (!name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
+        const bool fire = node.type == "screen.fire";
+        if (!fire && node.type != "screen.image" && node.type != "screen.image_frame") continue;
+        const size_t input = fire ? 9 : 0; // the file
+        if (node.values.size() > input) add(node.values[input].text);
     }
     // ... and those its templates name, where a node asks for that property (its input 1)
     for (const LogicNode& node : graph.nodes)
