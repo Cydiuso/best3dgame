@@ -43,8 +43,8 @@ its graph instead of its values; nodes go into it like into any rune), `screen-r
 live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `translate CODE "ENGLISH" "TEXT"` (the
 project's own translation, as in the tab "Translations"; "" takes it away - saved to lang/CODE.txt), `translations [CODE [all|missing ["SEARCH"]]]` (opens that tab with this language, filter and search; the log at the
 end says how many texts there are, are missing and are shown, which row has the keyboard and how far it is scrolled),
-`template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
-gather; in a template tab: open its tab),
+`template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe,
+gather or plant; in a template tab: open its tab),
 `new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
 template - with OF_TYPE only templates of that type),
@@ -59,7 +59,7 @@ workbench|bed, size, glow_color, model; `property T look wood_wall preset` also 
 as the button below the preview; item: look cap|helmet|hat|necklace|tunic|armor|gloves|trousers|plated_trousers|
 shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets, color, accent_color, surface
 cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
-chops 0|1, mine, light 0|1, from_trees 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
+work N, mine, light 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
 gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
 none|scattered|under_trees|rocky|veins, density, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` = valley from
@@ -126,10 +126,10 @@ XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --match --project Leer --frames
 
 Items, recipes and gathering spots (templates of the base types "item", "recipe", "gather"; the example "Verteidigung"
 has 16 items, 12 recipes and 4 kinds of spots): an item says where it is worn and how it looks (`look`), its values,
-what it can do in the hand (`chops`, `mine`, `light`: a torch burns; the looks `flashlight`, `pistol` and `rifle`
+what it can do in the hand (`work`: work points per blow on a plant, `mine`, `light`: a torch burns; the looks `flashlight`, `pistol` and `rifle`
 with light shine where one looks - "Point lights: N" of the game counts the lamp, it stops at walls; `crowbar` is held
 forward like them; the example "Funkstille" has a pistol with a lamp), whether it is a resource in the pouch (`resource`, the first
-six) and whether felling trees gives it (`from_trees`); its number in a match is its place among the item templates,
+six); its number in a match is its place among the item templates,
 save states name items by their names. A recipe names its result, what it needs ("Holz 3, Stein 2") and the station
 (a structure nearby whose template has that `station`; empty = by hand); the list in the character window shows the
 recipes in template order. A gathering spot says its look, the item and the amount per pick or blow, whether it is
@@ -144,8 +144,20 @@ world without a project (without --match) has no items at all. What a new player
 wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
 defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
 resources in the pouch.
+Plants (templates of the base type "plant", world/Plants.h; at most 32 species): a new template is a plain broadleaf
+tree. `growth forking|tiers` is the way it grows: a trunk that forks into `branches`, `side_branches` and `twigs`, or a
+straight trunk with tiers of branches (`tier_spacing`, `even_tiers`, `crown_curve`, `tips_up`, `stubs`: spruce and pine
+of the examples are both of these); the page shows only the fields of the way chosen, and the preview grows anew with
+every change. `leaf`, `bark` and the colors are its look, `size_min`/`size_max` how large it is where it grows by
+itself. Felling: `fellable`, `work` (points at size 1), `item`, `yield`, `pieces`, `piece_yield`, `regrow` (s). Which of
+them grow by themselves in the landscape says the line `plants "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"` of project.txt
+(groups divided by | are groves of their own, the numbers shares in them; without the line all plant templates alike,
+`plants "none"` nothing); on a map `place plant X Z TEMPLATE`. The four trees of the examples come from
+tools/plant_templates.py (`write_plants`), which the generators of the examples call: change them there. Test: the
+server API `plants [NAME [X Z]]`, `--viewer NAME --project PROJECT`; tests in tools/test_projects.cpp (`plants`).
 Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four): each names one of the four figures
-(`look human|elf|orc|mossling`) and its `speed`, `jump`, `stamina_regen`, `chop_power`, `bonus_wood`, `description`.
+(`look human|elf|orc|mossling`) and its `speed`, `jump`, `stamina_regen`, `work_power` (factor on the work
+points of its tools), `extra_yield` (more of what a felled plant gives), `description`.
 The figure a test run plays is `race=KEY` in its settings.txt (or `--race KEY`); the server's line "NAME (...) joined
 ... - RACE, new in this world" names the race (the template's name in a project with races, otherwise the figure),
 API `players` its figure ("race":"orc"). Test: a project whose only race is an orc with `speed 1.5`, a client with
@@ -284,8 +296,8 @@ XDG_DATA_HOME of the examples (only set it for the game, server and editor, not 
 programs set themselves up there too).
 ```sh
 XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
-  place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
-  project Arena; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
+  place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; \
+  project Arena; template Eiche plant; workspace scene; place plant -8 -4 Eiche; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
 XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --match --project Arena --debug-match 1 --frames 900 --novsync
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
 XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server

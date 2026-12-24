@@ -60,18 +60,28 @@ src/net/       Socket (UDP, non-blocking; setNetTrouble holds back and drops wha
                ("K7QM-2XRD", text {code}), accepted by "Join a server". It only leads into the own network - over the
                internet friends need the address ({internet}); there is no server that would mediate
 --- shared (b3d_common, also in the server) ---
-src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap, Forest (felling trees in chop points,
-               chopping up a lying trunk with kLogChops blows -> firewood billets (up to 10 per tree: 0..7 from
+src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap,
+               Plants (the species of a project; the engine knows none: PlantCatalog, made by
+               Project::plantCatalogOf from its templates "plant" – the same on server and client –, at most
+               kMaxPlantKinds with up to kMaxPlantShapes models each. A PlantDef says how it grows (PlantGrowth:
+               Forking = the trunk forks into branches, side branches, twigs; Tiers = a straight trunk with tiers of
+               branches; the rest is numbers), leaf shape, bark pattern, colors, size, shade and what felling takes
+               and gives. World holds the catalog; a Tree has species, variant (0..1: which model) and model.
+               What grows by itself: WorldSettings::plants, a text read by PlantMix ("Oak 7, Birch 3 | Spruce 65,
+               Pine 35": groves, shares in them), from the line `plants` of project.txt or, without it, every
+               plant template alike; "none" or no template = nothing grows. Scene objects "plant" name theirs),
+               Forest (felling plants in work points,
+               chopping up a lying trunk with kLogChops blows -> pieces, "billets" in the code (up to 10 per plant: 0..7 from
                chopping up, 8..9 from the crown; bit mask 16 bits in ForestMsg::billets; start point
-               Forest::billetStart the same everywhere, then physics; picked up with E, action PickBillet; they give
-               most of the wood, felling only 1),
+               Forest::billetStart the same everywhere, then physics; picked up with E, action PickBillet; plant
+               template: what item it gives, how much for felling and per piece),
                falling physics fallTilt up to the first impact (Forest::impactSeconds); there the crown breaks
                apart (TreeEffects breakCrown: leaves and bark fly up; 1-2 billets, spawnCrownBillets) and
                world/LogPhysics takes over: the trunk alone as a Jolt body, a chain of tapered capsules along its
                crooked center line (World::trunkPath from the tree skeleton, logLocalPath) – bounces, rolls, bumps
                into trees (just as crooked), stumps, rocks, building pieces; billets are boxes. Trees fell trees:
                when felling, the authority plans (Forest::planFallHits) the hits of the falling curve on neighbor
-               trunks (up to kTrunkColliderHeight), chop points from ½Iω² (kJoulesPerChopPoint); if it is enough, the
+               trunks (up to kTrunkColliderHeight), work points from ½Iω² (kJoulesPerWorkPoint); if it is enough, the
                neighbor tips over too (domino, hitTree), otherwise the trunk gets stuck there (landing angle =
                Fall::hang in the network, the physics takes over); rolling trunks knock things over via a Jolt
                ContactListener from kMinHitSpeed (½mv²). Surroundings per tree: height field 64 m from
@@ -505,14 +515,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                of systems a project switches on – what a match has follows from its templates). Items (rules/
                Equipment.h): Project::itemCatalogOf builds the ItemCatalog of a match – ItemId = place among the
                item templates + 1; an ItemDef has the look (ItemLook: one of the built-in models and icons, which
-               also decides where it is worn), colors, values, what it can do in the hand (chops, mine, light; the
+               also decides where it is worn), colors, values, what it can do in the hand (work, mine, light; the
                looks crowbar, pistol, rifle and flashlight are held forward - models/PlayerModel heldForward, a gun
                aims level and kicks on a blow -, and one of them with light shines where its holder looks instead of
                burning: shinesAhead, a point light along the view that Game::lampReach stops at the first wall or
                the ground, effects/TorchFire addLampLight; the beam reaches the others through the view of a remote
                player),
-               whether it is a resource (it lies in the pouch: the first kPouchSlots such items) and whether trees
-               give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
+               whether it is a resource (it lies in the pouch: the first kPouchSlots such items). Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
                the server the one of its project (Server::items_, set in loadProject and at the start of run – the
                server inside the game runs in its own thread), the game the one from the content of its server
                (Game::items_), and without one – the bare valley, the menus – none (the engine has no table of
@@ -749,7 +758,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                smallest side, setFaction / node "Put player on a side" / API faction move one),
                Race (the four built-in figure looks human/elf/orc/mossling with their eye height, look in
                PlayerModel.cpp, stored in the save state by key; at most 4, 2 bits in the network. What a race can
-               do – speed, jump, stamina, chopping, wood – is a RaceCatalog of the project: templates of the base type
+               do – speed, jump, stamina, work power, extra yield – is a RaceCatalog of the project: templates of the base type
                "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
                none = neutral values; offeredRace: the server gives a player whose figure the project does not
                offer its first race),
@@ -920,7 +929,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                vehicles: per car an engine loop whose pitch and volume follow its speed and a loop of sliding tires,
                the own one centered, the others from where they are up to 110 m – trackVehicles, fed by
                Game::updateVehicles together with effects/VehicleEffects),
-               ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
+               ModelViewer (main menu "Models", --viewer: figures, the plants of the world's catalog and the banner one by one
+               with the real renderer),
                ScreenGraph (the screen rune: what a project draws on the screen of a player – the HUD of a game in
                3D, the whole picture of a game in 2D. It was called the HUD rune: files with the kind "hud", node
                keys "hud.NAME", "show=hud" and the project line "hud" are still read (currentNodeKey), the editor
@@ -1159,7 +1169,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                heights of grounded parents add up, so lifting a group lifts everything in it; not grounded = fixed height
                above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
                height as a number: a group off the ground has the shape it was built in, whatever the terrain). Asset
-               catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
+               catalog assetCatalog(): plant (AssetKind::Tree, key "plant": a species of the project by the name of its
+               template, SceneEntity::templateName; older maps with "tree.NAME" load as the template of that name), models
                (model.bed, model.banner, model.nexus = a crystal on a stone base, only to look at), torch (light.torch),
                spawn point (spawn), enemy village (village), structure (AssetKind::Structure, key "structure": a thing
                with health from a template of the project, rules/Structure.h – see src/logic),
@@ -1544,12 +1555,15 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the
                preview: the real renderer draws the model in the studio into a section (setSceneRect,
-               previewMesh_/previewModels_), it walks and strikes; the explanation of a property appears under the
+               previewMesh_/previewModels_; a plant: its models beside each other, FrameData::studioTrees, grown anew from
+               the values when one changes), it walks and strikes; the explanation of a property appears under the
                mouse; saving into the project, "Play (F5)" starts a new test world with the project). Scene:
                strip of tools, scene tree, inspector, asset browser (per enemy template of the project a card
                with an icon in its colors, drawTemplateIcon – an enemy of this template gets placed, in the picture with
                its look; selected it shows its attention in red and kGuardLeash outside, in the inspector you change
-               the template; the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
+               the template; per plant template a card with its picture in the category "Plants": Editor::refreshPlants
+               builds the catalog anew when a plant template changes, and with it the world and the cards;
+               the scene is only computed in between: Renderer::setSceneRect – all scene targets in this size, created anew only after 8
                frames of the same size, stretched until then), gizmo at the selected object (EditorGizmo.cpp: drawn in
                screen space via the overlay, W/E/R move/rotate/scale, Shift snaps, Esc while dragging aborts; snapping is also
                a setting at the right end of the strip above the scene (Editor::snapOn_, snapMove_ in m, snapTurn_ in
@@ -1590,7 +1604,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                button in the options. 128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
                Overlay::image: u from 2 = image atlas); a test run with --screenshot writes it as FILE.thumbnails.bmp.
                Game and editor share everything except main (CMake library b3d_client)
-src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicleModel – the car, or a kart with its
+src/models/    PlayerModel/TreeModels (procedural meshes; TreeModels grows the models of a PlantCatalog, one after the
+               other, in the two generic ways of world/Plants.h – same numbers and seed = same model –, and draws the
+               small picture of a species for its card in the editor, plantPicture; vehicles: appendVehicleModel – the car, or a kart with its
                driver sitting at the wheel (PlayerPose::seated: pelvis on the seat, tilted with the kart, hands on the
                wheel turned by the steering; the sprout: SproutModel appendSproutSeated – built once per step of the
                wheel at 40 % of her segments, SproutModel gDetail/seg, then only moved: ~0.4-0.8 ms per sprout kart in
@@ -1742,20 +1758,21 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                by height.
                PatternAtlas: leaf patterns of the leaf cards (leafpattern.glsl) and blade patterns of the grass tufts
                (grasspattern.glsl), both procedural, baked into texture arrays once at startup (atlasbake.vert +
-               leafbake.frag: 4 leaf kinds x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
+               leafbake.frag: 4 leaf shapes x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
                256², binding 6; RGBA8 with mipmaps, edges as a ramp like a distance field, therefore sharp up close
                too); leaves.frag, treeshadow.frag, treedepth.frag, grass.frag and the shadow ray only read the texture
                (computing the pattern per pixel cost ~6 of 15 ms on a Radeon 890M). Shadow casters bind set 0 for it
                (casterLayout_). Trees in the picture without MSAA with a depth prepass (treedepth.frag writes only
                depth, then leaves and bark with depth test "equal" and without discard: GraphicsPipelineDesc::
                depthEqual, kAfterPrepass; --prepass 0 turns it off for measuring). Far tree level (from 45 m): branches
-               with half as many rings, twigs of the spruce gone completely (Skeleton::farTwigRadius). In the picture
+               with half as many rings, the thin twigs of plants in tiers gone completely (Skeleton::farTwigRadius). In the picture
                the trees are drawn from front to back (near crowns already hide the ones behind in the depth test).
                NoiseLattice: random values of the value noise as a texture (2048² R8, set 0 binding 5); latticeNoise()
                / latticeFbm() in common.glsl read the four corners of a cell with one textureGather – the same pattern
                as valueNoise, without integer hashes (terrain, water, haze, cloud shadows, particles). valueNoise stays
                for bake shaders without set 0 and for everything that must match the C++ code exactly (wind).
-               TreeRenderer: search in a 64 m grid, parts stump/trunk/branches/leaves (TreeModelRanges; felled: per
+               TreeRenderer: the colors of a species travel with every instance (PlantLook in TreeInstance, tree.glsl), so
+               species cost no draw calls or bindings of their own; search in a 64 m grid, parts stump/trunk/branches/leaves (TreeModelRanges; felled: per
                part rotation + offset around the cut face, TreeInstance turn/shift), from 300 m trees only as an image
                (treefar.*, all trees fixed in GPU memory). CloudRenderer: volumetric clouds after Nubis (Guerrilla):
                cumulus 900–3800 m (mountains reach into them, more above the mountains), Perlin-Worley base shape

@@ -48,7 +48,7 @@ Server API: admin packets over the UDP port of the game, `B3DAI <no> <command> <
 `B3DAI <no> <JSON>` (table `Server::adminCommands` in `src/server/ServerChat.cpp`; JSON keys in English, errors as
 `{"ok":false,"error":...}`). The server only accepts them from this machine (127.0.0.1 or ::1). Queries:
 `player ID`, `players`, `monsters`, `guards` (guards of the map, `guards reset` puts them back), `match`, `world`,
-`time` (without a number), `billets` (firewood), `state`, `items`. `help` lists all commands with arguments and
+`time` (without a number), `plants` (by the names of their templates), `pieces` (of chopped trunks), `state`, `items`. `help` lists all commands with arguments and
 description – enter new commands there, then the AI (via `server_command`) and later a mod can use them right away.
 
 Trying it without Claude: `printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 8172`.

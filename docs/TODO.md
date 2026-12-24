@@ -24,8 +24,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   to a target (not one a project would want them to aim at); they take the first character of the project.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
-- **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
-  "What the key does ahead"); the trees of the valley stand in every world with a landscape.
+- **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also ForestMsg and forest.txt
+  of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
+  fronds or a plant from a model of the project (GLB) would be further ones. The grass and the small plants between
+  it (ferns, reeds: models/PropModels) are not templates yet.
 - **The model viewer** shows figures without equipment (there are no items without a project).
 - **The bare valley alone runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
   purpose: a test run with --screenshot is reproducible only alone (a server in the game runs in real time), and a

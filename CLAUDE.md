@@ -81,7 +81,9 @@ multilingual: the English text stands in the source and is the key, every furthe
    "recipe" and "gather" (rules/Equipment.h ItemCatalog, rules/Crafting.h, rules/Resources.h) – a match has the items
    of its project and no others; races and factions are templates "race" and "faction" the same way
    (rules/Race.h: the engine has only the four figure looks, what a race can do is the project's; rules/Faction.h:
-   names, colors and camps of the sides are the project's). The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
+   names, colors and camps of the sides are the project's). Plants went the same way: a species of tree
+   is a template "plant" (world/Plants.h: two generic ways to grow, the rest numbers and colors), and without one
+   nothing grows. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
    built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
    project "Freies Spiel"; removed on 2026-12-11): a world without a project is the bare valley from the seed - no
    items, no rules, no sides (Project::bareValley; older worlds and test runs) -, every new world plays a project, and
@@ -131,7 +133,7 @@ $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --cam X Y Z YAW PITCH
 $B/best3dgame_server --world /tmp/testworld --port 27999 &  # network test
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction corrections and ping
 printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999        # server API directly (any command of adminCommands)
-XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --script "place tree.oak -8 -4; save" \
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --script "place light.torch -8 -4; save" \
   --screenshot /tmp/e.bmp
 python tools/lang.py                                        # translations: must report 0 missing
 ```
@@ -145,8 +147,8 @@ Rules for every test run:
   Online movement with `--realtime`, otherwise the client runs away from the server.
 - Test runs take over the user's saved graphics levels – for comparisons give `--shading`, `--shadows`,
   `--render-scale` explicitly. The output names ms per frame and the GPU time; use visible runs only for requested display measurements.
-- Targeted testing only reproducibly: build the scene in the test world (`--testworld`, `placeTestTrees` in
-  src/world/Trees.cpp) and look there with `--cam`; compare before/after with the same commands.
+- Targeted testing only reproducibly: build the scene in a map of the test project (tools/testprojects/landscape,
+  map "Testwelt": docs/testing/game.md) and look there with `--cam`; compare before/after with the same commands.
 - Look at screenshots (BMP, convert to PNG) to check visuals. Check UI pages at 50 % and 130 % and with `--lang de`.
 - Test runs are English unless `--lang CODE`; menus by script with `--ui "click LABEL; next LABEL; ..."`.
 - Loops with option lists in `bash -c` (the Bash tool runs zsh, which does not split `$o`).

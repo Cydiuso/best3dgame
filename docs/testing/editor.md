@@ -53,7 +53,8 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 `play-start map|title [PAGE]|save NAME` sets where playing starts for the loaded project (its setting "Play starts" on the project page, project.txt `play ...`: map = a test world on the map being edited, title = the project's title screen as the game starts, PAGE = a page of its menu, save = continues a saved world of the project; in the editor "Back to title" stays in the game, "Quit" on the title returns to the editor); `play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor; fullscreen plays in the editor too, its window borderless over the whole screen and nothing of the editor drawn - only window and two-players start programs) – two-players starts best3dgame_server on port 8191 with
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
-(`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
+(`category` means the same): a folder of the project, else a category of the engine (Geometry: "Plants" - a card per plant template, only
+if the project has any -, "Models",
 "Light", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
 "Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
 assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project|favorites` chooses the
@@ -64,7 +65,7 @@ the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-mo
 with spaces in quotes),
 `asset-template FOLDER|- [BASE_TYPE]`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
 folder "models" of the project becomes an asset), `asset-import FILE.glb`, `grid ID X Y Z` (cell counts for grid models; in the inspector the rows Floors, Width and Length step with the arrows, and a click on the value between them makes the row a text field - Enter or a click on another row takes the number, metres to the nearest whole cell, held within what the model allows: Editor::typedChoice), `pick-center` (select by a ray from the centre of the viewport), `asset-place PATH X Z` (place an asset,
-template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
+template or prefab; an asset of the engine by its key, e.g. light.torch), `asset-search [TEXT]`, `asset-filter
 all|scenes|runes|templates|prefabs|models`, and to
 look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
@@ -92,7 +93,7 @@ light theme, never use fixed colors there (editor/ui/EditorTheme.h, `th()`). Fra
 moment the thumbnails are done (a new data folder renders them first).
 ```sh
 XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
-  --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
+  --script "sculpt raise 0 -10 25 6; template Eiche plant; workspace scene; place plant -8 -4 Eiche; place light.torch 2 16; save" --screenshot /tmp/e.bmp
 XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
 

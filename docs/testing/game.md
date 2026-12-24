@@ -78,14 +78,18 @@ $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction 
 $B/best3dgame --connect 127.0.0.1:27999 --faction 1 --pos 0 0 --frames 1500 &
 $B/best3dgame --connect 127.0.0.1:27999 --faction 2 --pos 1.2 0 --view -90 0 --attack --frames 1300
 # Trunk physics: fell tree 1916 on the slope (falls along the contour line, rolls ~11 m down, still from frame ~800);
-# the output names per lying trunk the lower end, distance to the stump, tilt, and every billet with position and
-# height above the ground (8/9 = from the crown). Billets from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
+# the output names per lying trunk the lower end, distance to the stump, tilt, and every piece with position and
+# height above the ground (8/9 = from the crown). Pieces from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
 # --chop, frame 700).
-# Trees fell trees (test world): --testworld --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
-# "Tree 8 hits tree ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak); on the slope (tree 1916) the
+# Trees fell trees (the test project "Testlandschaft", see below; hosted, because it needs the axe as an item):
+# --world W --match --project Testlandschaft --realtime --server "give 0 2 1" --equip 2 --pos 28.8 5 --view 90 5 --chop
+# (a spruce knocks over two pines, output "... hits ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak);
+# on the slope of the landscape of Verteidigung (tree 1916) the
 # rolling trunk knocks over tree 2057 ("Physics: rolling trunk ... fells tree ...").
-# Chopping needs an axe: a world of a project with one (--world W --match --project Verteidigung, then the server API
-# "give" - the bare valley has no items). Locally with --screenshot the game time also runs in fixed 1/60 s
+# Felling needs plants (a project with templates "plant") and in the hand an item with work points (field "work"): a
+# world of a project with both (--world W --match --project Verteidigung, then the server API "give 0 5 1" and
+# --equip 5 for its axe - a world alone has no items). The server API "plants [NAME [X Z]]" lists the plants by the
+# names of their templates, the nearest first, "pieces" what lies on the ground. Locally with --screenshot the game time also runs in fixed 1/60 s
 # (reproducible); online real time (--frames 5500 without --novsync or similar)
 $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
   --cam 96 137 -1074 -30 -14 --screenshot /tmp/trunk.bmp
@@ -127,14 +131,15 @@ $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated s
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
 # NPC: only in a project that names "opponents 1" (no built-in one does; the user project qmatch does); it goes for
 # the players at once - the debug switch F9 or --stop-npcs makes it stand, --run-npcs lets it walk again; it comes out of the enemy camp after ~20 s. The output at the end names its health
-# Test world with known positions (local only): trees fixed around the pond (table placeTestTrees in Trees.cpp),
-# pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
+# Test scene with known positions: the project "Testlandschaft" (tools/testprojects/landscape; copy that folder to
+# best3dgame/projects/Testlandschaft of the data folder of the run) with 13 plants fixed around the pond on its map
+# "Testwelt"; nothing else grows there (`plants "none"` in its project.txt). Pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
-$B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
+$B/best3dgame --project Testlandschaft --scene Testwelt --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
 # For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
-# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, tree
-# species (a free-standing real tree of the world), camp banner or bed (--viewer bed) – check new models there
+# View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, the
+# plants of a project (--project Verteidigung --viewer Eiche: a free-standing one of its landscape), camp banner or bed (--viewer bed) – check new models there
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
 # only the model in front of white (--studio), view angle --view YAW PITCH (0 0 = from the front), --zoom < 1 closer (face)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp
@@ -200,8 +205,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 - Do not pass option lists in loops as `$o` to the game: the Bash tool runs under zsh, which does not split at spaces
   there ("--ssao 0" would arrive as one unknown argument) – write such loops in `bash -c`.
 - **Targeted testing only reproducibly:** if something specific is to be checked (e.g. a graphics bug at one spot), do
-  not try random or guessed positions in the random forest. Build the needed scene in the test world (`--testworld`,
-  table `placeTestTrees` in src/world/Trees.cpp, extend it if needed) and look there deliberately with
+  not try random or guessed positions in a random landscape. Build the needed scene in a map of the test project
+  (tools/testprojects/landscape, map "Testwelt"; extend it if needed) and look there deliberately with
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
   Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of
   the model, treeTrunkShapes), lying trunks, building pieces, figures and the outlines of vehicles glowing into the
