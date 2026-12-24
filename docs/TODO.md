@@ -34,6 +34,15 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also FellingMsg and plants.txt
   of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
   fronds or a plant from a model of the project (GLB) would be further ones.
+- **Numbers that are the same for every project** (each a constant today; a project value within the budget of the network would be better): at most
+  12 computer players and opponents (Server.h kMaxBots, Project.h kMaxOpponents), 60 enemies (Match.h kMaxMonsters), 30 guards, 8 waves,
+  4 factions (Faction.h, 2 bits in the network), 640 structures; the grid of structures and of the enemies' ways is 2 m (Structure.h
+  kGridSize, Pathing.cpp, the built-in grid models).
+- **What one can wear and carry** (Equipment.h): the nine places, the 6 x 4 bag, the quick bar of six and the six places of the pouch are fixed; a
+  list of places in the project would need the messages with the equipment to follow it.
+- **Kinds of phases** (Match.h): Setup, Prepare, Attack, Won, Lost. A draw or a finish has no kind of its own: a project shows it by its
+  own runes (TicTacToe stays in one phase), or by a phase of the kind "Won" with another name (not tried).
+- **Looks of shapes on a map** (EditorScenePanels.cpp: stone, wood, grass, sand ...) are a fixed list beside the materials of a project.
 - **Words of the world**: the hints about plants, firewood and trunks are the engine's unless a rune words them (node
   "What the key does ahead").
 - **Details of a landscape** (world/Details.h): they lie within 180 m of the middle and at the shore of the pond, not at

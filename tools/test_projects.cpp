@@ -3,6 +3,7 @@
 // Also what templates.txt holds: types, landscapes, plants and the templates of packages.
 // Works in a data folder of its own below the temporary folder of the system
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -126,6 +127,19 @@ void landscapes(const fs::path& dir) {
     const LandForm form = shaped.worldSettings({}).form;
     require(form.hills == LandForm::Hills::Dunes && form.hillHeight == LandForm::kMaxHillHeight && form.mountainHeight == 0 &&
                 form.stepHeight == 12 && form.mountainsFrom == 900, "its values, within their limits");
+    // Mountains that begin near the level middle rise from its edge, without a wall around it
+    WorldSettings early;
+    early.mountains = 3;
+    early.form.mountainsFrom = 300;
+    early.clamp();
+    const Heightmap high(7, early);
+    float step = 0;
+    for (int i = 0; i < 360; ++i) {
+        const float a = (float)i * kPi / 180;
+        for (float r = 230; r < 300; r += 8)
+            step = std::max(step, std::abs(high.heightAt(std::cos(a) * (r + 8), std::sin(a) * (r + 8)) - high.heightAt(std::cos(a) * r, std::sin(a) * r)));
+    }
+    require(step < 12, "no wall around the middle");
     const AssetTemplate& goblin = project.templates[(size_t)project.templateIndex("Goblin")];
     require(goblin.value("health") == 20 && goblin.value("Gold") == 9, "also of an enemy, also a value of the project");
     require(project.applySettings({{"Tal.unknown", 1}, {"Nobody.health", 1}, {"Tal.plants", 1}}).size() == 3, "what is no number field is reported");
@@ -418,7 +432,7 @@ void packages(const fs::path& dir) {
     require(project->missingTemplates() == std::vector<std::string>{"@Garden/Swamp"}, "a missing name is told");
     fs::rename(garden, packagesDir() / "Away");
     project = Project::load(dir, error);
-    require(project && !project->problem.empty() && project->templates.size() == 2, "a missing package: what is there works");
+    require(project && !project->problem.empty() && project->templates.size() == 3, "a missing package: what is there works");
     require(std::ranges::count(project->missingTemplates(), "@Garden/Fern") == 1, "and is told");
     project->templates[0].set("shade", 5);
     require(project->save(dir, error), "saves without it");
