@@ -95,8 +95,9 @@ multilingual: the English text stands in the source and is the key, every furthe
    difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and
    options with numbers; the menu "New world" shows those of the chosen project, the node "Setting of the world"
    reads what was chosen) – the engine has no setting of a world that only one kind of game needs. The landscape
-   went the same way: mountains, lakes, rivers, plants, pond, grass, weather and the length of day and night are values
-   of a template "landscape" the project names (Project::landscape; a scene from a seed names one too), and a setting may
+   went the same way: the shape of the land (hills, dunes, steps, mountains), lakes, rivers, plants, pond, grass, what
+   the ground is made of (templates "material" per place), what lies on it (templates "detail"), the animals of the air,
+   weather and the length of day and night are values of a template "landscape" the project names (Project::landscape; a scene from a seed names one too), and a setting may
    set a value of any template without a rune (project.txt: setting ... sets "TEMPLATE.field"). The size of the
    player area is said by the project too (Project::areaMeters, or one of its settings: areaSetting). What used to be
    named after the defense and means any match is named so: --match, --debug-match, MatchState, MatchView,
@@ -108,7 +109,7 @@ multilingual: the English text stands in the source and is the key, every furthe
    bag). A building block is made once: runes use and run other runes ("Run a rune" with the
    variables a rune marks as pins), packages hold building blocks for several projects: runes, templates (plants,
    landscapes, items, types ...), the images, models and sounds they name, words (folder "packages" beside "projects";
-   built in: assets/packages/standard and natur, whose plants and landscapes the examples share). They are named
+   built in: assets/packages/standard and natur, whose plants, details and landscapes the examples share). They are named
    "@PACKAGE/NAME", and a template of the project may stand in for one (`replaces`, "Make it my own") - a package is no
    project, and a project never uses another project. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
    work and keep it current.

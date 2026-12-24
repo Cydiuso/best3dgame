@@ -78,7 +78,7 @@ A world is its own save state (the world, your figure, equipment and bag); it sa
 | Mouse            | right stick        | look around                                                |
 | Shift            | left stick pressed | sprint                                                     |
 | Space            | A                  | jump                                                       |
-| Left click       | RT                 | attack, fell a tree, build                                 |
+| Left click       | RT                 | attack, fell a plant, build                                 |
 | E                | X                  | pick up, use, lie down                                     |
 | 1 – 6            |                    | quick bar                                                  |
 | C                | Y                  | character: equipment, bag, crafting                        |
