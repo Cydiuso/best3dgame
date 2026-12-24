@@ -2774,6 +2774,7 @@ void Game::updatePlaying(float dt, double now) {
         player_.setPlatforms(std::move(crateTops));
         player_.setStyle(ownCharacter());
         bindings_.setActions(ownCharacter().actions); // its keys: rows of the options "Controls"
+        bindings_.setProject(playStyles_.commands);   // ... and what the project calls those of the game
         if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew
             wasSideView_ = side;
             sideCamValid_ = false;

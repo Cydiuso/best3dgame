@@ -632,7 +632,8 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
                figure (also kFigureCar and the karts kFigureKart + driver: vehicleRules), factors on
                speed and jump, SideRules, up to 16 character actions and a graph. Each CharacterAction has a name
-               and default keys ("action NAME KEY [KEY2 [PAD]]"). PlayerCommand::actions and PlayerState::actionsHeld
+               and default keys ("action NAME KEY [KEY2 [PAD]]", after them optionally when computer players press it: "near M",
+               "hurt SHARE", "sometimes S" - CharacterAction::bot, Server::pressBotActions). PlayerCommand::actions and PlayerState::actionsHeld
                carry one bit per action. The rules use action names and players choose their keys in the controls
                menu (game/Bindings). CameraStyle = first person, third person, from the side with
                distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
@@ -882,8 +883,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                command – held(Command::Jump), pressed(Command::Use), actionHeld(i) for the actions of the character
                played, label(command) for hints, which names the gamepad's button while the gamepad is in use. Every
                command and every action has three places: key, alternative key (keyboard or mouse) and gamepad; the
-               standard comes from the table kCommands or from the character rune, what the player changed is
-               saved in settings.txt ("bind=KEY1 KEY2 PAD COMMAND", actions as "action NAME"). Options "Controls"
+               standard comes from commandDefs() (rules/PlayStyle.h) or from the character rune, what the player changed is
+               saved in settings.txt ("bind=KEY1 KEY2 PAD COMMAND", actions as "action NAME"). Which commands a match
+               lists is one table (Bindings.cpp kRules: command -> what the world must have, filled by
+               Game::describeCommands; movement named after its kind), in the main menu all of them; a project names
+               them and sets standard keys in project.txt ("key COMMAND "NAME" [KEY ALT PAD]", sent with the play styles,
+               translated by the project's language files) and a command it names is always listed. Options "Controls"
                (Game::drawControlsOptions: section by section, a click on a place waits for the next key –
                updateBindCapture takes it first in the frame; a red line = the key triggers another command of the
                same context too). New keys of the game: a Command with its standard, never Input::wasKeyPressed

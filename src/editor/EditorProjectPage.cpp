@@ -278,7 +278,56 @@ float Editor::drawProjectColumn(float x, float y, float w) {
             openRune(cardChosen_);
         }
     }
-    return drawPackages(x, y + rowH + 18 * S, w);
+    return drawPackages(x, drawCommandNames(x, y + rowH + 18 * S, w), w);
+}
+
+// What the list of the keys calls commands of the game in this project (project.txt "key ..."): per command named its
+// name and first standard key (the alternative and the gamepad's are set in the file)
+float Editor::drawCommandNames(float x, float y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, keyW = std::floor(86 * S), removeW = 26 * S;
+    overlay_->text(x, y, tr("Names of the keys"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::span<const CommandDef> defs = commandDefs();
+    int remove = -1;
+    for (size_t i = 0; i < project_.commands.size(); ++i) {
+        CommandStyle& command = project_.commands[i];
+        const CommandDef& def = *std::ranges::find_if(defs, [&](const CommandDef& d) { return command.command == d.key; });
+        overlay_->text(x, y, tr(def.name), th().textDim, S * 0.9f);
+        y += 16 * S;
+        const float nameW = w - keyW - removeW - 2 * gap;
+        const std::string before = command.name;
+        ui_->textField("", command.name, 48, x, y, nameW, rowH, 0);
+        if (command.name != before) projectChanged();
+        InputCode key = command.ownKeys ? command.keys[0] : def.keys[0];
+        if (keyButton("command " + command.command, key, false, x + nameW + gap, y, keyW, rowH)) {
+            if (!command.ownKeys) command.keys = def.keys;
+            command.keys[0] = key;
+            command.ownKeys = true;
+            projectChanged();
+        }
+        if (ui_->button("x", x + w - removeW, y, removeW, rowH)) remove = (int)i;
+        y += rowH + gap;
+    }
+    if (remove >= 0) {
+        project_.commands.erase(project_.commands.begin() + remove);
+        projectChanged();
+    }
+    std::vector<DropItem> items;
+    for (const CommandDef& def : defs)
+        if (std::ranges::none_of(project_.commands, [&](const CommandStyle& c) { return c.command == def.key; }))
+            items.push_back({.value = def.key, .label = tr(def.name)});
+    std::string picked;
+    if (dropRow("key name", "", tr("+ Name a key"), "", std::move(items), x, y, w, rowH, picked) && !picked.empty()) {
+        const CommandDef& def = *std::ranges::find_if(defs, [&](const CommandDef& d) { return picked == d.key; });
+        project_.commands.push_back({.command = picked, .name = tr(def.name)});
+        projectChanged();
+    }
+    y += rowH + gap;
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("The list of the keys shows the commands this project has something for, under neutral names. A "
+                        "command named here is listed under this name (translated like the other texts of the project)."),
+                     th().textDim, S * 0.9f);
+    return y + 18 * S;
 }
 
 // The project's own word for an English text in a language (its first `own` texts; "" takes it away)
@@ -367,6 +416,8 @@ const std::vector<std::string>& Editor::translationTexts() {
         for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
             if (const std::string& text = language.texts[i].first; !known.contains(text) && std::ranges::find(translationExtras_, text) == translationExtras_.end())
                 translationExtras_.push_back(text);
+    for (const CommandStyle& command : project_.commands)
+        if (!command.name.empty()) add(command.name); // (what the list of the keys calls them)
     for (const std::string& text : translationExtras_) add(text); // (also one whose field was just emptied: it stays to be filled)
     if (translationTexts_ != before) translationShownFor_.clear(); // the table is made anew
     return translationTexts_;

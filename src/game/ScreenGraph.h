@@ -151,12 +151,11 @@ public:
         const Bindings* bindings = nullptr;
         // The page of the key bindings a rune draws (node "Key bindings"): the sections shown (BindSection), the place
         // of the one shown among them, the rows of it (indices into Bindings::rows), the place that waits for a key
-        // (index into Bindings::rows, -1 = none; slot 0 key, 1 alternative, 2 gamepad) and the sections a clash counts in
+        // (index into Bindings::rows, -1 = none; slot 0 key, 1 alternative, 2 gamepad)
         std::span<const int>    keySections;
         int                     keySection = 0;
         std::span<const size_t> keyRows;
         int                     keyWaitRow = -1, keyWaitSlot = 0;
-        uint32_t                keyShown = 0;
         // The own figure: how fast it moves (m/s: on the ground plane, and along its heading) and its powers
         float   speed = 0, forward = 0;
         bool    onGround = true;

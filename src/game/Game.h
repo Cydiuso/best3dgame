@@ -820,7 +820,8 @@ private:
     bool                   bindShown_ = false; // the page was drawn in the frame before
     void drawControlsOptions(float x, float& cy, float w, float bottom);
     // The sections of keys the project uses (BindSection; never empty) and the clash mask of them (bit per section)
-    std::vector<int> keySections(uint32_t& shown) const;
+    std::vector<int> keySections();
+    void             describeCommands(); // which commands the list shows and what they are called
     // The page of the keys a rune draws (nodes "Key bindings" ...): what it reads, and what it asked for after it ran
     std::vector<int>    screenKeySections_;
     std::vector<size_t> screenKeyRows_;

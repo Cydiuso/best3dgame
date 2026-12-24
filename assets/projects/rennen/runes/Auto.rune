@@ -10,7 +10,7 @@ no fly
 speed 1
 jump 1
 stamina 0
-action "Einsatz" f q pad-b
+action "Einsatz" f q pad-b sometimes 6
 rule top_speed 32
 rule reverse_speed 9
 rule acceleration 15

@@ -273,6 +273,9 @@ struct Project {
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
     std::string                screenRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
+    // What the project calls commands of the game in the list of the keys, and their standard keys (rules/PlayStyle.h;
+    // project.txt "key COMMAND "NAME" [KEY ALT PAD]"). A command named here is listed in any case
+    std::vector<CommandStyle>  commands;
     // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
     // without values (core/Text.h trKey), empty = all is well. The server tells the players
     std::string                problem;

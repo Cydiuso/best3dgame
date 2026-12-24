@@ -8,8 +8,8 @@ speed 1
 jump 1
 stamina 0
 action "Dash" q - pad-b
-action "Feuerball" f - pad-rb
-action "Heilen" r - pad-lb
+action "Feuerball" f - pad-rb near 14
+action "Heilen" r - pad-lb hurt 0.5
 variable "Used" number 0
 variable "WasJump" bool 0
 

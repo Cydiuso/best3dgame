@@ -15,13 +15,15 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Looks of the engine's parts**: the minimap (part 2: a picture of the terrain rendered for it, a rune can only
   place it), the line where the chat is typed (part 12), Game::drawPlayerList and the notices for older runes. Parts 4
   to 11 cannot be placed (only 1 to 3, "Draw a part ...").
-- **Key bindings** (the rune "Keys" of the package "Standard", nodes "Key bindings" ...): inside a section all commands
-  stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); the engine's own page (page 5 of "Open a page of the game") is still
-  there for older runes.
-- **Computer players** (Server::fightAsBot): on foot they press no actions of their character - what an action means
-  is the project's (in Verteidigung pressing them at random voted "ready" and ended the preparation): a project would
-  have to mark the actions a computer player may press, and when. They strike only a structure that blocks their way
-  to a target (not one a project would want them to aim at); they take the first character of the project.
+- **Key bindings**: what a command needs is worked out from what the client knows (Game::describeCommands) - keys a
+  script of the rules reads in another way are only listed once project.txt names them; the editor sets a name and the
+  first standard key (alternative and gamepad only in the file); a long name is cut off in the page of the keys; the
+  engine's page cuts the last rows of a character with more than 13 actions. The engine's page (page 5 of "Open a page
+  of the game") is still there for older runes.
+- **Computer players** (Server::fightAsBot): they press actions their character marks (never / opponent nearby /
+  health low / now and then) as taps - no holding, no other conditions (ammunition, a cooldown they know of, a thing to
+  use). They strike only a structure that blocks their way to a target (not one a project would want them to aim at);
+  they take the character "Set computer players" names (the standard one otherwise), never one of several by chance.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
@@ -183,10 +185,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   **Next for qmatch (asked by the user): the computer players are still too good.** The pistol shall spread: the
   faster one shoots one after the other the more (a spread that grows per shot and falls back over time), more while
   moving and still more while jumping or falling - for humans and computer players alike, as rules of the rune
-  "Pistole". Missing building blocks for it: "Shoot projectile" has no spread (an input in degrees by which its
-  direction is off at random - the server picks it, so every client sees the same shot), and a rune of the match
-  cannot ask whether a player is on the ground ("Speed of the player" exists; "On the ground" only in character and
-  camera runes). Then make the computer players weaker: about 20 % worse (rune "Bots") - but check first how much the
+  "Pistole". The building blocks are there ("Shoot projectile" input "Spread",
+  "Player is on the ground"). Then make the computer players weaker: about 20 % worse (rune "Bots") - but check first how much the
   spread alone already does (they move and shoot at once too), and tune after it.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no

@@ -2313,7 +2313,9 @@ def main():
               "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · "
               "{key build}: done": "{key attack}: bauen · {key build-turn}: drehen · {key build-next}: nächstes · "
               "{key build-remove}: abreißen · {key build}: fertig",
-              # (the key bindings)
+              # (the key bindings; and names the built-in examples give the keys, project.txt "key")
+              "Attack": "Angreifen", "Strike": "Zuschlagen", "Use, open": "Benutzen, öffnen",
+              "Search, use": "Durchsuchen, benutzen",
               "Standard keys": "Standardtasten", "Key": "Taste", "Alternative": "Alternative", "Gamepad": "Gamepad",
               "Press a button of the gamepad · Backspace: none · Esc: leave it":
                   "Knopf des Gamepads drücken · Rücktaste: keiner · Esc: so lassen",
@@ -2337,7 +2339,10 @@ def main():
     write_language(os.path.join(ASSETS, "verteidigung", "lang", "de.txt"), {
         # (the debug page of its menu; its rules say what the buttons do)
         "Debug": "Debug", "Next phase": "Phase weiter", "Defeat all enemies": "Alle Gegner besiegen",
-        "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)"},
+        "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)",
+        # (what its project.txt calls the keys)
+        "Attack, fell a tree, build": "Schlagen, Baum fällen, bauen",
+        "Pick up, use, lie down": "Aufheben, benutzen, hinlegen"},
         "the example \"Verteidigung\"")
 
 

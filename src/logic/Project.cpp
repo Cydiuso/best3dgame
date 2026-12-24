@@ -529,6 +529,9 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             }
             else if (w[0] == "spawn" && w.size() > 1) p.spawnFar = w[1] == "far"; // (else: random)
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
+            else if (w[0] == "key") {
+                if (CommandStyle command; parseCommandLine(w, command)) p.commands.push_back(std::move(command));
+            }
             else if (w[0] == "use" && w.size() > 1) p.packages.push_back(w[1]); // a project whose runes this one uses
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
@@ -1938,6 +1941,16 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     PlayStyles styles;
     styles.characters.clear();
     styles.cameras.clear();
+    styles.commands = commands; // (with what the language files call their names)
+    for (CommandStyle& command : styles.commands) {
+        command.names.clear();
+        for (const Language& language : languages)
+            for (const auto& [english, text] : language.texts)
+                if (english == command.name) {
+                    command.names.emplace_back(language.code, text);
+                    break;
+                }
+    }
     auto rune = [&](std::string_view path, RuneKind kind) -> const Rune* {
         const Rune* r = findRune(path);
         return r && r->kind == kind ? r : nullptr;
@@ -2129,6 +2142,9 @@ static std::string projectFileText(const Project& p) {
         projectText += std::format("map {}\n", quoteText(p.map));
     // Without a map: the valley the engine makes from the seed of the world, or no world at all (only the screen)
     projectText += std::format("landscape {}\n", p.valleyWithoutMap() ? "valley" : "none");
+    if (!p.commands.empty())
+        projectText += "# Keys of the game: what this project calls them, and their standard keys (key alternative gamepad)\n";
+    for (const CommandStyle& command : p.commands) projectText += commandLine(command);
     if (!p.characterRune.empty()) projectText += std::format("character {}\n", quoteText(p.characterRune));
     if (!p.cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(p.cameraRune));
     if (!p.screenRune.empty()) projectText += std::format("screen {}\n", quoteText(p.screenRune));

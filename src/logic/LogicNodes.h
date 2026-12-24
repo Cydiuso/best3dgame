@@ -263,6 +263,7 @@ enum class LogicFn : uint16_t {
     PlayerRank,               // player, name of a value -> rank among all players by that value (1 = the highest), of
     RoadProgress,             // player -> share of the road driven (0..1), m along it, m beside its middle
     PlayerSpeed,              // player -> m/s (forward, sideways)
+    PlayerOnGround,           // player -> truth
     AnnouncePlayer,           // text, player, number: line in the chat with the name of the player
     // Graphs on the client (camera, HUD): motion and powers of the own figure
     OwnMotion,                // -> speed (m/s), forward (m/s), on the ground

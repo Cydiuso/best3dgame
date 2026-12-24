@@ -997,7 +997,6 @@ void Server::setBots(int count, std::string_view character, double now, float st
         c.driver.line = kLines[number % (int)std::size(kLines)];
         c.driver.skill = kSkills[number % (int)std::size(kSkills)];
         c.lastHeard = c.joinedAt = now;
-        c.botActionAt = now + rng_.range(3.0f, 8.0f);
         playerListDirty_ = true;
         ++have;
         fireLogic(LogicEvent::PlayerJoined, {(double)(slot - clients_.begin())});
@@ -1029,13 +1028,8 @@ void Server::updateBots(double now) {
                 ++c.life.lives;
                 serverLog("Computer player {} is put back on the road at ({:.0f}, {:.0f})", c.name, action.backAt.x, action.backAt.z);
             }
-            // The actions of its character (what they do is up to the rules: use an item, a horn ...): one of them now
-            // and then, sooner when a vehicle is right in front of it
-            if (!style.actions.empty() && now >= c.botActionAt - (action.wantsAction ? 3.0 : 0.0)) {
-                const size_t which = std::min((size_t)(rng_.uniform() * (float)style.actions.size()), style.actions.size() - 1);
-                cmd.actions = (uint16_t)(1u << which);
-                c.botActionAt = now + rng_.range(4.0f, 8.0f);
-            }
+            // (a vehicle right in front of it: what it does now and then, it does sooner)
+            cmd.actions = pressBotActions(c, style, obstacles, now, action.wantsAction, cmd);
         } else if (NpcAction fight = fightAsBot(c, obstacles, now);
                    fight.attackTarget >= 0 || fight.attackStructure || fight.command.buttons || fight.chasing >= 0) {
             // A character that fights from afar (its line "bot"): aim at the one it goes for and press the action
@@ -1059,6 +1053,7 @@ void Server::updateBots(double now) {
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;
             cmd.pitch = fight.command.pitch;
+            cmd.actions |= pressBotActions(c, style, obstacles, now, false, cmd);
             keepOffEdges(c, cmd);
             applyKnockback(c.state.feet, c.knock, kTickDt);
             stepClient(c, cmd, obstacles);
@@ -1071,9 +1066,55 @@ void Server::updateBots(double now) {
                 hitStructure(*blocker, attackDamage(c.inventory.equipment()), 0);
             }
             continue;
+        } else if (c.life.alive()) { // nobody to go for: it still does what needs nobody (heal, a horn)
+            cmd.actions = pressBotActions(c, style, obstacles, now, false, cmd);
         }
         stepClient(c, cmd, obstacles);
     }
+}
+
+uint16_t Server::pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
+                                 bool sooner, PlayerCommand& cmd) {
+    constexpr double kSoonerSeconds = 3.0;
+    if (!c.life.alive()) return 0;
+    uint16_t pressed = 0;
+    const Vec3 eyes = c.state.feet + Vec3{0, raceDef(c.race).eyeHeight - 0.15f, 0};
+    // The nearest opponent within reach metres it sees (nullptr: none) - looked for only when an action asks
+    auto opponent = [&](float reach) {
+        const Client* nearest = nullptr;
+        float best = reach;
+        for (const Client& o : clients_) {
+            if (!o.active || !mayHurt(c, o) || !o.life.vulnerable(now)) continue;
+            const Vec3 chest = o.state.feet + Vec3{0, kBotAimHeight, 0};
+            if (const float d = length(chest - eyes); d <= best && firstObstacleAlong(obstacles, eyes, chest) >= 0.999f)
+                nearest = &o, best = d;
+        }
+        return nearest;
+    };
+    for (size_t i = 0; i < style.actions.size() && i < c.botPressAt.size(); ++i) {
+        const CharacterAction& action = style.actions[i];
+        if (action.bot == BotPress::Never) continue;
+        double& at = c.botPressAt[i];
+        const bool sometimes = action.bot == BotPress::Sometimes;
+        // Pauses differ from press to press, so computer players do not act in step; a rule with a cooldown simply
+        // ignores a press that comes too early
+        const auto pause = [&] { return sometimes ? action.botValue * rng_.range(0.6f, 1.4f) : rng_.range(1.0f, 2.5f); };
+        if (at <= 0) at = now + (sometimes ? pause() : rng_.range(0.3f, 0.9f)); // (the first time: a moment to react)
+        if (now < at - (sometimes && sooner ? kSoonerSeconds : 0.0)) continue;
+        if (action.bot == BotPress::Hurt &&
+            (float)c.life.health >= action.botValue * (float)maxHealth(c.inventory.equipment()))
+            continue;
+        if (action.bot == BotPress::Near) {
+            const Client* target = opponent(action.botValue);
+            if (!target) continue;
+            const Vec3 to = target->state.feet + Vec3{0, kBotAimHeight, 0} - eyes;
+            cmd.yaw = std::atan2(to.x, -to.z); // (forward is sin, -cos)
+            cmd.pitch = std::atan2(to.y, std::hypot(to.x, to.z));
+        }
+        pressed |= (uint16_t)(1u << i);
+        at = now + pause();
+    }
+    return pressed;
 }
 
 // A computer player on foot goes for the nearest player it may hurt (rules/NpcAi.h: run, sprint when far, strike in

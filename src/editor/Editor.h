@@ -874,6 +874,7 @@ private:
     std::string takePackageRune(const std::string& path); // a rune of a package becomes one of the project
     int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
     void setScreenBuiltinHud(Rune& rune, int shows);
+    float drawCommandNames(float x, float y, float w);
     float drawPackages(float x, float y, float w);        // project page: the packages and their runes
     // --- Tab "Translations" (EditorProjectPage.cpp): the texts of the project in other languages, a table ---
     float drawTranslationsSummary(float x, float y, float w); // project page: how far they are, opens the tab

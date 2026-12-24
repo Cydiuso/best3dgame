@@ -677,9 +677,8 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                x + half + gap * 2);
         cy += sh + 10 * s;
     }
+    const std::vector<int> sections = keySections(); // (also says which commands are used)
     const std::span<const Bindings::Row> rows = bindings_.rows();
-    uint32_t shown = 0; // the sections that count for a clash of keys
-    const std::vector<int> sections = keySections(shown);
     bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
     // One row: the section on the left, "back to the standard" on the right (sized by its label)
     const std::string resetLabel = tr("Standard keys");
@@ -703,16 +702,15 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                        pageLook.textDim, s * 0.9f);
     cy += Overlay::lineHeight(s * 0.9f) + 4 * s;
     // The rows share the room down to the hint: lower ones where a section has many (a large interface)
-    const int count = (int)std::ranges::count_if(rows, [&](const Bindings::Row& r) { return (int)r.section == sections[(size_t)bindSection_]; });
+    const int count = (int)std::ranges::count_if(
+        rows, [&](const Bindings::Row& r) { return r.used && (int)r.section == sections[(size_t)bindSection_]; });
     rh = std::clamp(std::floor((bottom - cy - lh - 8 * s) / (float)std::max(count, 1) - gap), 20 * s, rh);
     bool clash = false;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Bindings::Row& row = rows[i];
-        if ((int)row.section != sections[(size_t)bindSection_]) continue;
+        if (!row.used || (int)row.section != sections[(size_t)bindSection_]) continue;
         if (cy + rh > bottom) break; // small window: better cut off than overflow
-        // (the name of an action is content of the project and not translated)
-        o.text(x, cy + (rh - lh) * 0.5f, fitText(row.action ? row.name : std::string(tr(row.name)), labelW - 8 * s, s),
-               pageLook.text, s);
+        o.text(x, cy + (rh - lh) * 0.5f, fitText(bindings_.rowName(i), labelW - 8 * s, s), pageLook.text, s);
         for (int slot = 0; slot < kBindSlots; ++slot) {
             const float bx = x + labelW + (float)slot * (keyW + gap);
             const bool waiting = bindRow_ == (int)i && bindSlot_ == slot;
@@ -722,7 +720,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                 bindRow_ = (int)i;
                 bindSlot_ = slot;
             }
-            if (!waiting && bindings_.clashes(i, slot, shown)) { // the key triggers something else too: a red line below it
+            if (!waiting && bindings_.clashes(i, slot)) { // the key triggers something else too: a red line below it
                 o.rect(bx + 4 * s, cy + rh - 4 * s, keyW - 8 * s, 2 * s, UiColor::kError);
                 clash = true;
             }
@@ -737,45 +735,74 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? pageLook.accent : clash ? UiColor::kError : pageLook.textDim, s);
 }
 
-// While a world is played only the sections its project uses: building only with structures players place, the quick
-// bar only with items. Walking stays: a character rune reads those keys ("Input") also in a game without a world. In
-// the main menu every section: the keys are for whatever project comes. Only sections that have rows (the character's
-// only while one with actions of its own is played)
-std::vector<int> Game::keySections(uint32_t& shown) const {
-    auto used = [&](BindSection section) {
-        if (screen_ != Screen::Playing) return true;
-        switch (section) {
-        case BindSection::Build: return !buildKinds().empty();
-        case BindSection::QuickBar: return items_ && !items_->items.empty();
-        default: return true;
-        }
-    };
-    const std::span<const Bindings::Row> rows = bindings_.rows();
+// What the world played has for the commands of the game: only those are listed, the movement named after its kind.
+// In the main menu everything, under neutral names: the keys are for whatever project comes
+void Game::describeCommands() {
+    CommandUse use;
+    if (screen_ != Screen::Playing) {
+        bindings_.setProject({});
+        bindings_.setUse(use);
+        return;
+    }
+    const CharacterStyle& character = ownCharacter();
+    const SideRules& side = character.side;
+    // A character rune may read the keys itself (node "Input"), also where no figure is seen
+    const bool reads = std::ranges::any_of(character.graph.nodes,
+                                           [](const LogicNode& node) { return node.type == "character.input"; });
+    const bool sideways = character.movement == Movement::Side, drives = character.movement == Movement::Drive;
+    const bool enemies = std::ranges::any_of(monsterDefs_, [](const MonsterDef& def) { return !def.name.empty(); });
+    const bool trees = world_ && !world_->trees().empty();
+    const bool items = items_ && !items_->items.empty();
+    use.movement = character.movement;
+    // (a camera that shows only the screen: no figure is seen, and a click belongs to its buttons)
+    const bool seen = ownCamera().view != CameraView::Screen;
+    use.walks = seen || reads;
+    use.back = use.walks && (!sideways || side.crouchHeight > 0);
+    use.sprints = use.walks && character.movement == Movement::Free;
+    // (side view: only a character with a blow; a vehicle has none)
+    use.strikes = seen && !drives &&
+                  (sideways ? side.attackDamage > 0 || side.attackDig > 0
+                            : items || enemies || trees || !resources_.empty() || !structureDefs_.empty() ||
+                                  worldSettings_.factions);
+    use.uses = seen &&
+               (trees || !resources_.empty() ||
+                std::ranges::any_of(live_.objects(), [](const LiveObject& o) { return o.usable; }) ||
+                std::ranges::any_of(structureDefs_, [](const StructureDef& def) { return def.rest > 0; }));
+    use.bag = items;
+    use.figures = (sideways || choosingVehicle()) && !choiceFigures().empty();
+    use.builds = !buildKinds().empty();
+    bindings_.setActions(character.actions); // (also before the first step of a match that starts paused)
+    bindings_.setProject(playStyles_.commands);
+    bindings_.setUse(use);
+}
+
+// The sections of the list that have a command to show, the character's own actions first
+std::vector<int> Game::keySections() {
+    describeCommands();
+    static constexpr BindSection kOrder[] = {BindSection::Character, BindSection::Movement, BindSection::Actions,
+                                             BindSection::QuickBar, BindSection::Build};
+    static_assert(std::size(kOrder) == (size_t)BindSection::Count);
     std::vector<int> sections;
-    for (int i = 0; i < (int)BindSection::Count; ++i)
-        if (used((BindSection)i) && std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; }))
-            sections.push_back(i);
-    if (sections.empty()) sections.push_back((int)BindSection::Actions); // (never empty: a page needs one)
-    shown = 0;
-    for (const int i : sections) shown |= 1u << (unsigned)i;
-    return sections;
+    for (const BindSection section : kOrder)
+        if (std::ranges::any_of(bindings_.rows(),
+                                [&](const Bindings::Row& r) { return r.used && r.section == section; }))
+            sections.push_back((int)section);
+    return sections; // (never empty: the player list is always one)
 }
 
 // The keys for a rune that draws their page (nodes "Key bindings" ...): the section shown and its rows
 void Game::fillKeysFrame(ScreenGraph::Frame& frame) {
-    uint32_t shown = 0;
-    screenKeySections_ = keySections(shown);
+    screenKeySections_ = keySections();
     bindSection_ = std::clamp(bindSection_, 0, (int)screenKeySections_.size() - 1);
     screenKeyRows_.clear();
     const std::span<const Bindings::Row> rows = bindings_.rows();
     for (size_t i = 0; i < rows.size(); ++i)
-        if ((int)rows[i].section == screenKeySections_[(size_t)bindSection_]) screenKeyRows_.push_back(i);
+        if (rows[i].used && (int)rows[i].section == screenKeySections_[(size_t)bindSection_]) screenKeyRows_.push_back(i);
     frame.keySections = screenKeySections_;
     frame.keySection = bindSection_;
     frame.keyRows = screenKeyRows_;
     frame.keyWaitRow = bindRow_;
     frame.keyWaitSlot = bindSlot_;
-    frame.keyShown = shown;
 }
 
 // ... and what it asked for, after it ran (the next key goes to the place that waits: updateBindCapture)
