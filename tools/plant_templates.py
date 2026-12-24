@@ -59,12 +59,12 @@ TREES = tuple(PLANTS)
 
 # No tree: several short stems that lean outwards under a dense, rounded crown; one walks through it. No landscape of
 # the package names it: it is there for the maps and landscapes of a project
-PLANTS["Busch"] = dict(growth="forking", shapes=3, shape_seed=12, trunk_min=0.5, trunk_max=0.75, trunk_radius=0.05,
-                       trunk_tip=0.6, lean=5, crooked=0.08, roots=0.6, stems=5, stem_spread=44, blocks=0, crown_start=0.45,
-                       branches=3, branch_angle=42, branch_angle_top=30, branch_length=0.72, taper=0.25,
+PLANTS["Busch"] = dict(growth="forking", shapes=3, shape_seed=12, trunk_min=0.5, trunk_max=0.9, trunk_radius=0.05,
+                       trunk_tip=0.6, lean=5, crooked=0.08, roots=0.6, stems=5, stem_spread=38, blocks=0, crown_start=0.45,
+                       branches=3, branch_angle=48, branch_angle_top=30, branch_length=0.85, taper=0.25,
                        branch_thickness=0.7, gnarl=0.14, rise=0.05, droop=0.1, side_branches=2, side_angle=42,
-                       side_length=0.6, side_start=0.3, twigs=0, leaf="small", leaf_color="#4B7031",
-                       through_color="#7C9A3C", leaf_size=0.62, leaf_cards=6, leaf_top=1, drops_leaves=0, bark="furrows",
+                       side_length=0.6, side_start=0.3, twigs=0, leaf="broad", leaf_color="#40642E",
+                       through_color="#708E36", leaf_size=0.92, leaf_cards=5, leaf_top=1, drops_leaves=0, bark="furrows",
                        bark_color="#66543F", moss=0, size_min=0.7, size_max=1.4, shade=1.3, work=3, pieces=0)
 
 # What lies on the ground: per 100 m2 (shore: per 10 m of it). The order counts where several could lie at a spot
