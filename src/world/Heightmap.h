@@ -4,13 +4,16 @@
 #include <filesystem>
 #include <vector>
 
+#include "world/WorldSettings.h"
+
 // Large-scale heightmap: the valley around the start point and the mountains around it (backdrop to the horizon).
 //
 // Structure (distance r from the world center):
 //   r < 250 m      nothing – there only the fine terrain from Terrain applies (hills, pond), as it always was
 //   250 .. 900 m   gentle foothills (a few tens of meters)
 //   250 .. 1050 m  depending on the world setting "Berge im Tal": knolls and single mountains (massifs with ridges)
-//   from ~800 m    mountains whose foot runs irregularly around the valley; up to 1.5 km high, steep, with ridges and
+//   from ~800 m    (LandForm::mountainsFrom, height LandForm::mountainHeight)
+//                  mountains whose foot runs irregularly around the valley; up to 1.5 km high, steep, with ridges and
 //                  gullies and finer rock ribs and ravines on them (down to ~30 m small). The chains are warped (domain
 //                  warping), gullies run downhill (radialChannels), in places rock steps with grass bands
 //                  (terraced, layered rock)
@@ -31,10 +34,10 @@ public:
     static constexpr float kHalfExtent = 0.5f * kCells * kSpacing; // reaches from -8192 to +8192 m
     static constexpr float kCoreRadius = 250.0f;  // up to here the map contributes nothing
 
-    // mountainScale: factor on the mountain height (WorldSettings, 1 = default); valleyMountains: level "Berge im Tal"
-    // (0 none, 1 hills, 2 single mountains, 3 many mountains)
-    // flat: all heights stay 0 and nothing is computed (a map with its own height grid never asks the heightmap)
-    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f, int valleyMountains = 0, bool flat = false);
+    // The mountains around (level, begin, height) and those in the middle (level) come from the settings
+    Heightmap(uint32_t seed, const WorldSettings& settings);
+    // All heights stay 0 and nothing is computed (a map with its own height grid never asks the heightmap)
+    Heightmap() : values_((size_t)kCells * kCells) {}
 
     // Contribution of the map to the terrain height at (x, z) in m (outside the map: edge value)
     float heightAt(float x, float z) const;
@@ -50,12 +53,14 @@ private:
     };
     float at(int ix, int iz) const;
 
-    uint32_t           seed_;
-    float              mountainScale_;
+    uint32_t           seed_ = 0;
+    float              mountainScale_ = 1;  // factor on the height of the peaks around
+    float              foot_ = 1;           // ... and on the high ground they stand on (0..1: 0 = no mountains around)
+    float              mountainsFrom_ = 900; // m from the middle
     std::vector<Massif> massifs_;
     std::vector<float> values_;
     // The grid kept on disk between two starts (Heightmap.cpp: checked against the formula before it is taken)
-    static std::filesystem::path cacheFile(uint32_t seed, float mountainScale, int valleyMountains);
+    std::filesystem::path cacheFile(int valleyMountains) const;
     bool loadCache(const std::filesystem::path& file);
     void saveCache(const std::filesystem::path& file) const;
 };

@@ -122,9 +122,12 @@ float cubic(float p0, float p1, float p2, float p3, float t) { // Catmull-Rom
 
 } // namespace
 
-Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bool flat)
-    : seed_(seed), mountainScale_(mountainScale), values_((size_t)kCells * kCells) {
-    if (flat) return; // (all heights 0: nothing to compute - that saves most of the time a map takes to load)
+Heightmap::Heightmap(uint32_t seed, const WorldSettings& settings)
+    : seed_(seed),
+      mountainScale_(kMountainScale[settings.mountains % WorldSettings::kLevels] * ((float)settings.form.mountainHeight / 100.0f)),
+      foot_(std::min((float)settings.form.mountainHeight / 100.0f, 1.0f)),
+      mountainsFrom_((float)settings.form.mountainsFrom), values_((size_t)kCells * kCells) {
+    const int valleyMountains = settings.innerMountains;
     // Mountains in the valley: massifs (large mountains) and knolls, outside the core (start, camps) and before the
     // valley rim.
     // Level 1 only knolls, 2 plus single mountains, 3 many and higher ones
@@ -143,7 +146,7 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bo
                     Massif m;
                     m.radius = rng.range(kind.minRadius, kind.maxRadius);
                     m.height = rng.range(kind.minHeight, kind.maxHeight);
-                    const float minDist = kCoreRadius + 80.0f + m.radius, maxDist = 1050.0f;
+                    const float minDist = kCoreRadius + 80.0f + m.radius, maxDist = mountainsFrom_ + 150.0f;
                     if (minDist >= maxDist) break;
                     const float angle = rng.range(0.0f, 2.0f * kPi), dist = rng.range(minDist, maxDist);
                     m.x = std::cos(angle) * dist;
@@ -166,7 +169,7 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bo
     // The grid of this world from the last time it was computed (the formula takes about a second on all cores)
     const auto start = std::chrono::steady_clock::now();
     auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
-    const std::filesystem::path cache = cacheFile(seed, mountainScale, valleyMountains);
+    const std::filesystem::path cache = cacheFile(valleyMountains);
     if (loadCache(cache)) {
         logInfo("Heights of the terrain from the cache in {:.0f} ms", ms());
         return;
@@ -187,16 +190,17 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bo
     logInfo("Heights of the terrain computed in {:.0f} ms (kept for the next start)", computed);
 }
 
-// --- The grid on disk: userDataDir()/best3dgame/cache/heightmap-SEED-SCALE-MOUNTAINS.bin, the newest kCacheFiles ---
+// --- The grid on disk: userDataDir()/best3dgame/cache/heightmap-SEED-SCALE-BEGIN-MOUNTAINS.bin, the newest kCacheFiles ---
 namespace {
 constexpr char   kCacheMagic[8] = {'B', '3', 'D', 'H', 'G', 'T', '0', '1'};
 constexpr int    kCacheProbes = 256; // points computed anew to check a file
 constexpr size_t kCacheFiles = 4;    // worlds kept (16 MB each)
 } // namespace
 
-std::filesystem::path Heightmap::cacheFile(uint32_t seed, float mountainScale, int valleyMountains) {
+std::filesystem::path Heightmap::cacheFile(int valleyMountains) const {
     return userDataDir() / "best3dgame" / "cache" /
-           std::format("heightmap-{}-{:08x}-{}.bin", seed, std::bit_cast<uint32_t>(mountainScale), valleyMountains);
+           std::format("heightmap-{}-{:08x}-{}-{}.bin", seed_, std::bit_cast<uint32_t>(mountainScale_), (int)mountainsFrom_,
+                       valleyMountains);
 }
 
 // A file is only taken if points spread over the grid, computed anew, are exactly what it holds: a formula that
@@ -277,8 +281,9 @@ float Heightmap::formula(float x, float z) const {
     const float foothills = (fbm(x / 380.0f, z / 380.0f, 4, seed_ + 501) - 0.5f) * 80.0f * std::min(mountainScale_, 1.0f)
                             * smoothstep(kCoreRadius, 700.0f, r);
 
-    // Valley rim: where the mountains begin, varies around 900 m (sometimes a bay, sometimes a protruding ridge)
-    const float edge = 900.0f + 500.0f * (valueNoise(x / 900.0f, z / 900.0f, seed_ + 502) - 0.5f);
+    // Valley rim: where the mountains begin, varies around it (sometimes a bay, sometimes a protruding ridge)
+    if (foot_ <= 0.0f) return foothills + valley; // (none around)
+    const float edge = mountainsFrom_ + 500.0f * (valueNoise(x / 900.0f, z / 900.0f, seed_ + 502) - 0.5f);
     const float mountains = smoothstep(edge - 150.0f, edge + 1100.0f, r);
     if (mountains <= 0.0f) return foothills + valley;
 
@@ -295,7 +300,7 @@ float Heightmap::formula(float x, float z) const {
     // World setting "Berge" scales the peaks (the finer shapes follow via rugged)
     const float peaks = std::pow(shape, 2.5f) * 2900.0f * ranges * mountainScale_;
     // The foot rises with the distance: the valleys lie higher at the back, the chains look staggered
-    const float base = 80.0f + 220.0f * smoothstep(1000.0f, 6000.0f, r);
+    const float base = (80.0f + 220.0f * smoothstep(1000.0f, 6000.0f, r)) * foot_;
 
     // Finer shapes on the mountains, the higher the stronger (calm at the foot and in the valley):
     // - Rock ribs and ridges: ridge noise (~500 m to ~60 m), sharp crests

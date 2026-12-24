@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 102; // 102: the species of plants are templates of the project (trees, felling)
+constexpr uint16_t kProtocolVersion = 103; // 103: the shape of the land travels in the welcome; 102: the species of plants are templates of the project (trees, felling)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter

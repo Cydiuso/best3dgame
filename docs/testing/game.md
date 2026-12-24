@@ -43,6 +43,8 @@ $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # 
 # "mode":"none"). --project NAME --alone shows the landscape or map of a project without its rules, locally and
 # without a server (reproducible with --screenshot): --seed N makes another landscape, --setting NAME=NUMBER chooses a
 # setting of the project, --setting "TEMPLATE.field=NUMBER" sets any value of a template (--setting Tal.pond=0).
+# Shapes of the land: --setting Land.hills=1 (dunes), hill_height, hill_length, step_height (table mountains),
+# mountains_from, mountain_height=0 (none around) - with --project tools/testprojects/landscape --alone
 # NAME may be a path to a folder with a project.txt (also of server and editor). Without --alone --project shows
 # the title screen of the project. What needs items (chopping, torches, combat) needs a world of a project that has
 # them: --world W --match --project Verteidigung, items with the server API "give".

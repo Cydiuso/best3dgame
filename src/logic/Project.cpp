@@ -985,6 +985,17 @@ std::span<const BaseTypeDef> baseTypes() {
               PropertyKind::Choice, false,
               {{"hills", trKey("Hill country")}, {"low", trKey("Low mountains")}, {"range", trKey("Mountain range")},
                {"high", trKey("High mountains")}}},
+             {"mountain_height", trKey("Height of the mountains"), 100, 0, LandForm::kMaxMountainHeight, "%",
+              trKey("Of the mountains around; 0 = none, the land runs on to the horizon")},
+             {"mountains_from", trKey("Mountains from"), 900, LandForm::kMinMountainsFrom, LandForm::kMaxMountainsFrom, "m",
+              trKey("So far from the middle the mountains around begin")},
+             {"hills", trKey("Hills"), 0, 0, 1, "", trKey("The shape of the ground between the mountains"), PropertyKind::Choice, false,
+              {{"round", trKey("Rolling")}, {"dunes", trKey("Dunes")}}},
+             {"hill_height", trKey("Height of the hills"), 14, 0, LandForm::kMaxHillHeight, "m", trKey("0 = an even plain")},
+             {"hill_length", trKey("Distance of the hills"), 125, LandForm::kMinHillLength, LandForm::kMaxHillLength, "m",
+              trKey("From one hill or dune to the next")},
+             {"step_height", trKey("Steps"), 0, 0, LandForm::kMaxStepHeight, "m",
+              trKey("The land rises in steps of this height, with flat tops and steep walls (table mountains); 0 = smooth")},
              {"inner_mountains", trKey("Mountains in the middle"), 0, 0, 3, "",
               trKey("What rises between the start and the mountains around (the first 250 m stay gentle)"),
               PropertyKind::Choice, false,
@@ -2761,6 +2772,12 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
         auto level = [&](const char* key) { return (uint8_t)std::lround(ground->value(key)); };
         world.mountains = level("mountains");
         world.innerMountains = level("inner_mountains");
+        world.form = {.hills = (LandForm::Hills)level("hills"),
+                      .hillHeight = (uint8_t)std::lround(ground->value("hill_height", 14)),
+                      .hillLength = (uint16_t)std::lround(ground->value("hill_length", 125)),
+                      .stepHeight = (uint8_t)std::lround(ground->value("step_height")),
+                      .mountainsFrom = (uint16_t)std::lround(ground->value("mountains_from", 900)),
+                      .mountainHeight = (uint8_t)std::lround(ground->value("mountain_height", 100))};
         world.lakes = level("lakes");
         world.rivers = level("rivers");
         world.trees = level("plant_density");

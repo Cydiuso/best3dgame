@@ -26,8 +26,9 @@ struct Pond {
 
 struct TerrainData;
 
-// Hilly grassland with a pond in a valley, mountains all around (Heightmap). The height is a function, so players,
-// server and display use the same.
+// The land of a world: hills, dunes or a plain (LandForm), a pond near the start, mountains all around (Heightmap),
+// lakes and rivers - or the heights of a custom map. The height is a function, so players, server and display use the
+// same.
 class Terrain {
 public:
     static constexpr float kHalfSize = Heightmap::kHalfExtent; // terrain reaches from -8192 to +8192 m
@@ -74,10 +75,12 @@ public:
 
 private:
     void detailPoint(TerrainData& data, const OcclusionMap& occlusion, int ix, int iz) const; // one point of the fine grid
-    float baseHeight(float x, float z) const; // hills without pond and mountains
+    float hillHeight(float x, float z) const; // the hills alone
+    float landHeight(float x, float z) const; // hills, mountains and steps, without water
     void  noPond();
 
     uint32_t  seed_;
+    LandForm  form_;
     std::shared_ptr<const HeightGrid> custom_; // custom map, otherwise empty
     Heightmap   heightmap_;
     Pond        pond_;

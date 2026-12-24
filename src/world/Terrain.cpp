@@ -27,22 +27,20 @@ float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, 
 // Terrain
 // ---------------------------------------------------------------------------
 Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
-    : seed_(seed),
-      heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels], settings.innerMountains) {
+    : seed_(seed), form_(settings.form), heightmap_(seed, settings) {
     // Pond somewhat in front of the start point (the player initially looks along -Z)
     pond_.radius = 13.0f;
     pond_.centerX = 4.0f;
     pond_.centerZ = -32.0f;
-    pondGround_ = baseHeight(pond_.centerX, pond_.centerZ);
+    pondGround_ = landHeight(pond_.centerX, pond_.centerZ);
     pond_.waterLevel = pondGround_ - kWaterBelowGround;
     if (!settings.pond) noPond();
     // Lakes and rivers by the world settings, from the terrain without water (hills and mountains)
-    water_.build(seed, settings, kDetailHalfSize - 40.0f,
-                 [this](float x, float z) { return baseHeight(x, z) + heightmap_.heightAt(x, z); });
+    water_.build(seed, settings, kDetailHalfSize - 40.0f, [this](float x, float z) { return landHeight(x, z); });
 }
 
 Terrain::Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid)
-    : seed_(seed), custom_(std::move(grid)), heightmap_(seed, 0.0f, 0, true) { // (the grid has the heights)
+    : seed_(seed), custom_(std::move(grid)) { // (the grid has the heights)
     noPond();
 }
 
@@ -63,16 +61,35 @@ float Terrain::shoreDistance(float x, float z) const {
     return water_.empty() ? pond : std::min(pond, water_.shoreDistance(x, z));
 }
 
-float Terrain::baseHeight(float x, float z) const {
-    // Gentle hills (~125 m wavelength) plus smaller waves
-    float hills = fbm(x * 0.008f, z * 0.008f, 3, seed_);
-    float bumps = valueNoise(x * 0.03f, z * 0.03f, seed_ + 10);
-    return (hills - 0.5f) * 14.0f + (bumps - 0.5f) * 2.0f;
+float Terrain::hillHeight(float x, float z) const {
+    const float height = (float)form_.hillHeight, scale = 1.0f / (float)form_.hillLength;
+    // Smaller waves on top of the hills (~33 m); a plain has none
+    const float bumps = (valueNoise(x * 0.03f, z * 0.03f, seed_ + 10) - 0.5f) * 2.0f * std::min(height / 14.0f, 1.0f);
+    if (form_.hills == LandForm::Hills::Dunes) {
+        // Ridges across the wind: a long gentle side, then a steep one down which the sand slides. Their lines wind and
+        // their crests rise and sink, so they run into each other like dunes do
+        const float along = (0.8f * x + 0.6f * z) * scale, across = (-0.6f * x + 0.8f * z) * scale;
+        const float at = along + 2.2f * fbm(along * 0.45f, across * 0.3f, 2, seed_ + 20);
+        const float f = at - std::floor(at);
+        constexpr float kCrest = 0.72f; // share of the gentle side
+        const float side = f < kCrest ? smoothstep(0.0f, kCrest, f) : 1.0f - smoothstep(kCrest, 1.0f, f);
+        const float crest = 0.35f + 0.65f * smoothstep(0.25f, 0.7f, fbm(along * 0.5f, across * 0.35f, 2, seed_ + 21));
+        return (side * crest - 0.4f) * height + bumps * 0.4f;
+    }
+    return (fbm(x * scale, z * scale, 3, seed_) - 0.5f) * height + bumps;
+}
+
+float Terrain::landHeight(float x, float z) const {
+    const float h = hillHeight(x, z) + heightmap_.heightAt(x, z); // in the core the heightmap contributes 0
+    if (form_.stepHeight == 0) return h;
+    // Steps: a broad top that still slopes a little, then a steep wall to the next one
+    const float step = (float)form_.stepHeight, k = h / step, f = k - std::floor(k);
+    return (std::floor(k) + 0.1f * f + 0.9f * smoothstep(0.78f, 1.0f, f)) * step;
 }
 
 float Terrain::heightAt(float x, float z) const {
     if (custom_) return custom_->sample(x, z);
-    float h = baseHeight(x, z) + heightmap_.heightAt(x, z); // in the core the heightmap contributes 0
+    float h = landHeight(x, z);
 
     float dx = x - pond_.centerX, dz = z - pond_.centerZ;
     float d = std::sqrt(dx * dx + dz * dz);

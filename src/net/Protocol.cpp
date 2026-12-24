@@ -440,6 +440,12 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0) |
                                (m.world.bare ? 0x20 : 0) | (m.world.pond ? 0 : 0x10) | (m.world.grass ? 0 : 0x08)));
                 w.u16(m.world.areaMeters);
+                w.u8((uint8_t)m.world.form.hills);
+                w.u8(m.world.form.hillHeight);
+                w.u16(m.world.form.hillLength);
+                w.u8(m.world.form.stepHeight);
+                w.u16(m.world.form.mountainsFrom);
+                w.u8(m.world.form.mountainHeight);
                 w.str(m.world.plants, WorldSettings::kMaxPlantsText);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
@@ -820,6 +826,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.world.grass = (m.world.mode & 0x08) == 0;
         m.world.mode &= 0x07;
         m.world.areaMeters = r.u16();
+        m.world.form.hills = (LandForm::Hills)r.u8();
+        m.world.form.hillHeight = r.u8();
+        m.world.form.hillLength = r.u16();
+        m.world.form.stepHeight = r.u8();
+        m.world.form.mountainsFrom = r.u16();
+        m.world.form.mountainHeight = r.u8();
         m.world.plants = r.str();
         m.world.clamp();
         m.serverTick = r.u32();

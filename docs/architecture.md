@@ -307,7 +307,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                and displayed with their translated name), a game mode (GameMode: name and phases with kind =
                PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = its
                landscape from the seed of the world). The landscape (Project::landscape, project.txt `landscape "NAME"`
-               or none) is a template of the base type "landscape": mountains around and in the middle, lakes, rivers,
+               or none) is a template of the base type "landscape": the shape of the land (WorldSettings LandForm: rolling
+               hills, dunes or a plain, their height and distance, steps with steep walls = table mountains, from
+               where and how high the mountains around rise, 0 % = none; its standards are the green valley; Terrain
+               computes it, Heightmap the mountains), mountains in the middle, lakes, rivers,
                pond, grass, density of plants and which grow, weather, minutes of day and night. A scene made from a
                seed names one too (Scene::landscape, `terrain seed SEED NAME`); weather and day come from that of the
                project. A setting of the project (ProjectSetting) may set a value of any template: `setting NAME

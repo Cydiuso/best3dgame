@@ -21,6 +21,30 @@ struct MatchSetting {
     bool operator==(const MatchSetting&) const = default;
 };
 
+// The shape of the land itself, on which the levels of WorldSettings put water and plants. The standard is a green
+// valley: gentle hills with mountains all around. Heights and lengths in m
+struct LandForm {
+    enum class Hills : uint8_t { Round, Dunes }; // Dunes: long ridges with a gentle and a steep side
+    Hills    hills = Hills::Round;
+    uint8_t  hillHeight = 14;      // from the hollows to the tops; 0 = an even plain
+    uint16_t hillLength = 125;     // from one hill to the next
+    uint8_t  stepHeight = 0;       // the land rises in steps with flat tops and steep walls; 0 = smooth
+    uint16_t mountainsFrom = 900;  // so far from the middle the mountains around begin
+    uint8_t  mountainHeight = 100; // % of what the level of the mountains says; 0 = none around
+    static constexpr int kMaxHillHeight = 80, kMinHillLength = 40, kMaxHillLength = 1000, kMaxStepHeight = 80;
+    static constexpr int kMinMountainsFrom = 300, kMaxMountainsFrom = 6000, kMaxMountainHeight = 200;
+
+    bool operator==(const LandForm&) const = default;
+    void clamp() {
+        if (hills > Hills::Dunes) hills = Hills::Round;
+        hillHeight = (uint8_t)std::min<int>(hillHeight, kMaxHillHeight);
+        hillLength = (uint16_t)std::clamp<int>(hillLength, kMinHillLength, kMaxHillLength);
+        stepHeight = (uint8_t)std::min<int>(stepHeight, kMaxStepHeight);
+        mountainsFrom = (uint16_t)std::clamp<int>(mountainsFrom, kMinMountainsFrom, kMaxMountainsFrom);
+        mountainHeight = (uint8_t)std::min<int>(mountainHeight, kMaxMountainHeight);
+    }
+};
+
 struct WorldSettings {
     static constexpr int kLevels = 4;
     static constexpr int kMinMinutes = 5, kMaxMinutes = 12 * 60, kMinuteStep = 5; // day and night length
@@ -36,6 +60,7 @@ struct WorldSettings {
     uint16_t nightMinutes = 5; // sunset to sunrise
     bool     pond = true;      // a pond near the start
     bool     grass = true;     // grass grows on the ground
+    LandForm form;             // the shape of the land
     // Which project the world plays: 1 = the project the world names (every world the menu "New world" makes),
     // 0 = none - a flat bare ground (a server or a test run without --mode 1 / --match; logic/Project.h projectOfWorld)
     uint8_t mode = 0;
@@ -72,6 +97,7 @@ struct WorldSettings {
     void clamp() {
         for (uint8_t* v : {&mountains, &innerMountains, &lakes, &rivers, &trees, &weather})
             if (*v >= kLevels) *v = kLevels - 1;
+        form.clamp();
         if (areaMeters != 0) areaMeters = (uint16_t)std::clamp((int)areaMeters, kMinArea, kMaxArea);
         if (mode > 1) mode = 1;
         for (uint16_t* m : {&dayMinutes, &nightMinutes}) // round to 5 min steps

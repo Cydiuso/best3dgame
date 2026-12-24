@@ -115,6 +115,12 @@ void landscapes(const fs::path& dir) {
     require(project.applySettings({{"Lakes", 3}, {"Health", 20}, {"Rounds", 10}, {"Goblin.Gold", 9}, {"Tal.mountains", 99}}).empty(),
             "settings, and fields named directly");
     require(project.worldSettings({}).lakes == 3 && project.worldSettings({}).mountains == 3, "chosen, within the limits of the field");
+    require(world.form == LandForm{}, "gentle hills in a valley, unless the landscape says otherwise");
+    require(project.applySettings({{"Tal.hills", 1}, {"Tal.hill_height", 500}, {"Tal.mountain_height", 0}, {"Tal.step_height", 12}}).empty(),
+            "the shape of the land");
+    const LandForm form = project.worldSettings({}).form;
+    require(form.hills == LandForm::Hills::Dunes && form.hillHeight == LandForm::kMaxHillHeight && form.mountainHeight == 0 &&
+                form.stepHeight == 12 && form.mountainsFrom == 900, "its values, within their limits");
     const AssetTemplate& goblin = project.templates[(size_t)project.templateIndex("Goblin")];
     require(goblin.value("health") == 20 && goblin.value("Gold") == 9, "also of an enemy, also a value of the project");
     require(project.applySettings({{"Tal.unknown", 1}, {"Nobody.health", 1}, {"Tal.plants", 1}}).size() == 3, "what is no number field is reported");
