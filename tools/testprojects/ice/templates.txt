@@ -1,0 +1,60 @@
+# Written by tools/testprojects/grounds.py: a land of snow and ice
+template "Land" landscape
+property "mountains" high
+property "inner_mountains" hills
+property "lakes" some
+property "rivers" none
+property "pond" 1
+property "grass" 0
+property "plant_density" sparse
+property "weather" changeable
+property "ground_flat" "Snow"
+property "ground_bare" "Ice"
+property "ground_plants" "Trodden snow"
+property "ground_steep" "Slate"
+property "ground_loose" "Broken ice"
+property "ground_high" "Fresh snow"
+property "ground_shore" "Ice"
+property "high_ground" 260
+property "far_plants" 0
+property "water_color" #2A5680
+template "Snow" material
+property "color_map" "snow.jpg"
+property "height_map" "snow_height.jpg"
+property "tile" 4.0
+property "tint" #FFFFFF
+property "roughness" 0.7
+property "relief" 60
+template "Ice" material
+property "color_map" "ice.jpg"
+property "height_map" "ice_height.jpg"
+property "tile" 3.5
+property "tint" #FFFFFF
+property "roughness" 0.25
+property "relief" 15
+template "Trodden snow" material
+property "color_map" "snow.jpg"
+property "height_map" "snow_height.jpg"
+property "tile" 2.2
+property "tint" #C6CAD8
+property "roughness" 0.9
+property "relief" 60
+template "Slate" material
+property "color_map" "slate.jpg"
+property "height_map" "slate_height.jpg"
+property "tile" 6.0
+property "tint" #FFFFFF
+property "roughness" 0.75
+property "relief" 220
+template "Broken ice" material
+property "color_map" "shards.jpg"
+property "height_map" "shards_height.jpg"
+property "tile" 2.6
+property "tint" #FFFFFF
+property "roughness" 0.5
+property "relief" 130
+template "Fresh snow" material
+property "tile" 2.0
+property "tint" #F6F6FD
+property "roughness" 0.7
+property "relief" 40
