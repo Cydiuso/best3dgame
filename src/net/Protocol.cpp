@@ -19,7 +19,7 @@ static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 2 * 3 + 2 + kFelledPerMsg * 2 + 1 + kDamagedPerMsg * 3 + 1 + kFallsPerMsg * 5 +
-                  1 + kBilletsPerMsg * 9 <=
+                  1 + kPilesPerMsg * 9 <=
               kMaxPacketSize);
 
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
@@ -546,7 +546,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(m.falls[i].age);
                     w.u8(m.falls[i].hang);
                 }
-                const size_t billets = std::min<size_t>(m.billets.size(), kBilletsPerMsg);
+                const size_t billets = std::min<size_t>(m.billets.size(), kPilesPerMsg);
                 w.u8((uint8_t)billets);
                 for (size_t i = 0; i < billets; ++i) {
                     w.u16(m.billets[i].tree);

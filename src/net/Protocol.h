@@ -59,7 +59,7 @@ constexpr int      kSnapshotInterval = 2;       // server ticks between snapshot
 constexpr int      kMaxPlayerActions = 8;    // unacknowledged actions per client
 constexpr int      kMaxPlants = 65535;     // tree numbers are uint16
 constexpr int      kFelledPerMsg = 340;   // felled trees per FellingMsg (more: spread over several messages)
-constexpr int      kDamagedPerMsg = 40, kFallsPerMsg = 40, kBilletsPerMsg = 40;
+constexpr int      kDamagedPerMsg = 40, kFallsPerMsg = 40, kPilesPerMsg = 40;
 constexpr int      kLogsPerMsg = 36;            // trunks per LogsMsg (17 B per trunk)
 constexpr int      kBilletsPerMsg = 40;         // billets per LogsMsg (18 B per billet)
 constexpr int      kMonstersPerMsg = 64;        // enemies per MonstersMsg (there are no more anyway, kMaxMonsters)

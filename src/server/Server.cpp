@@ -1326,7 +1326,7 @@ void Server::sendFelling(double now) {
         take(felled, f, msg.felled, kFelledPerMsg, [](uint16_t t) { return t; });
         take(damaged, d, msg.damaged, kDamagedPerMsg, [](const Felling::Damage& x) { return x.tree; });
         take(falls, l, msg.falls, kFallsPerMsg, [](const Felling::Fall& x) { return x.tree; });
-        take(billets, b, msg.billets, kBilletsPerMsg, [](const Felling::BilletPile& x) { return x.tree; });
+        take(billets, b, msg.billets, kPilesPerMsg, [](const Felling::BilletPile& x) { return x.tree; });
         // What lies behind the (possibly shortened) end belongs in the next message
         auto trim = [&](auto& list, size_t& at, auto treeOf) {
             while (!list.empty() && treeOf(list.back()) >= msg.end) {
