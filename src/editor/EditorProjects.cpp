@@ -18,6 +18,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/EditorIcons.h"
 #include "editor/ui/EditorLayout.h"
+#include "game/Launcher.h"
 #include "net/Content.h"
 #include "platform/Keys.h"
 #include "renderer/image/ImageFile.h"
@@ -56,58 +57,11 @@ bool isPictureFile(const fs::path& file) {
     return std::find(std::begin(kPictureExtensions), std::end(kPictureExtensions), ext) != std::end(kPictureExtensions);
 }
 
-// The section x, y, w, h of an RGBA image (rows from the top) into a cell of kPreviewW x kPreviewH: the largest part
-// of it with that shape from its middle, each pixel of the cell the mean of its block
+// The section x, y, w, h of an RGBA image (rows from the top) into a cell of kPreviewW x kPreviewH
 void fillCell(std::vector<uint32_t>& atlas, int cell, const uint32_t* rgba, int stride, int x, int y, int w, int h) {
-    if (w <= 0 || h <= 0) return;
-    const float aspect = (float)kPreviewW / (float)kPreviewH;
-    int cw = w, ch = h;
-    if ((float)w / (float)h > aspect) cw = std::max(1, (int)((float)h * aspect));
-    else ch = std::max(1, (int)((float)w / aspect));
-    x += (w - cw) / 2;
-    y += (h - ch) / 2;
     const int cx = (cell % kPreviewsPerRow) * kPreviewW, cy = kPreviewStripTop + (cell / kPreviewsPerRow) * kPreviewH;
-    const size_t atlasSize = HudRenderer::kImageAtlasSize;
-    for (int ty = 0; ty < kPreviewH; ++ty)
-        for (int tx = 0; tx < kPreviewW; ++tx) {
-            const int sx0 = x + tx * cw / kPreviewW, sx1 = std::max(sx0 + 1, x + (tx + 1) * cw / kPreviewW);
-            const int sy0 = y + ty * ch / kPreviewH, sy1 = std::max(sy0 + 1, y + (ty + 1) * ch / kPreviewH);
-            uint32_t sum[3] = {}, count = 0;
-            for (int sy = sy0; sy < sy1; ++sy)
-                for (int sx = sx0; sx < sx1; ++sx) {
-                    const uint32_t c = rgba[(size_t)sy * (size_t)stride + (size_t)sx];
-                    sum[0] += c & 0xFF, sum[1] += (c >> 8) & 0xFF, sum[2] += (c >> 16) & 0xFF;
-                    ++count;
-                }
-            atlas[(size_t)(cy + ty) * atlasSize + (size_t)(cx + tx)] =
-                (sum[0] / count) | ((sum[1] / count) << 8) | ((sum[2] / count) << 16) | 0xFF000000u;
-        }
-}
-
-// A picture as a BMP file of kPreviewW x kPreviewH (24 bits; rows from the bottom as BMP has them)
-bool writePictureBmp(const fs::path& path, const std::vector<uint32_t>& atlas, int cell) {
-    const uint32_t w = kPreviewW, h = kPreviewH, rowSize = (w * 3 + 3) & ~3u;
-    std::string file(54 + (size_t)rowSize * h, '\0');
-    auto put32 = [&](size_t at, uint32_t v) { std::memcpy(&file[at], &v, 4); };
-    file[0] = 'B', file[1] = 'M';
-    put32(2, (uint32_t)file.size());
-    put32(10, 54);
-    put32(14, 40);
-    put32(18, w);
-    put32(22, h);
-    file[26] = 1, file[28] = 24;
-    const int cx = (cell % kPreviewsPerRow) * kPreviewW, cy = kPreviewStripTop + (cell / kPreviewsPerRow) * kPreviewH;
-    for (uint32_t y = 0; y < h; ++y)
-        for (uint32_t x = 0; x < w; ++x) {
-            const uint32_t c = atlas[(size_t)(cy + (int)(h - 1 - y)) * HudRenderer::kImageAtlasSize + (size_t)cx + x];
-            char* d = &file[54 + (size_t)y * rowSize + x * 3];
-            d[0] = (char)(c >> 16), d[1] = (char)(c >> 8), d[2] = (char)c;
-        }
-    std::error_code ec;
-    fs::create_directories(path.parent_path(), ec);
-    std::ofstream out(path, std::ios::binary);
-    out << file;
-    return (bool)out;
+    constexpr int kAtlas = (int)HudRenderer::kImageAtlasSize;
+    shrinkPicture(rgba, stride, x, y, w, h, atlas.data() + (size_t)cy * kAtlas + (size_t)cx, kAtlas, kPreviewW, kPreviewH);
 }
 } // namespace
 
@@ -200,16 +154,24 @@ void Editor::updatePicture(bool sceneShown) {
         pictureRequested_ = false;
         if (std::exchange(closeAfterPicture_, false)) leaveProject();
     };
-    if (++pictureFrames_ > kPictureWaitFrames || (!pictureRequested_ && !sceneShown)) { // nothing to take
+    // A project that is all screen has no scene: its page "Screen" shows it with the values it starts with. The picture
+    // the game took while it was played is the better one and stays
+    std::error_code ec;
+    const bool screen = !sceneShown && screenPictureRect_[2] > 0 &&
+                        (pictureWish_ == PictureWish::Own || !fs::exists(autoProjectPicture(project_.name), ec));
+    if (++pictureFrames_ > kPictureWaitFrames || (!pictureRequested_ && !sceneShown && !screen)) { // nothing to take
         if (pictureWish_ == PictureWish::Own) say(tr("Only the view of a scene can become the picture - open the scene"));
         done();
         return;
     }
+    // (a map in 2D leaves its grid and frames out while a picture is wished: from the frame after the wish on)
+    if (!pictureRequested_ && !screen && flatScene() && pictureFrames_ == 1) return;
     if (!pictureRequested_) { // grab this frame (without the interface); the section of the scene in it
         renderer_.requestCapture();
         pictureRequested_ = true;
         pictureRect_[0] = (int)viewLeft(), pictureRect_[1] = (int)viewTop();
         pictureRect_[2] = (int)(viewRight() - viewLeft()), pictureRect_[3] = (int)(viewBottom() - viewTop());
+        if (screen) std::ranges::copy(screenPictureRect_, pictureRect_);
         return;
     }
     std::vector<uint32_t> rgba;
@@ -217,13 +179,10 @@ void Editor::updatePicture(bool sceneShown) {
     if (!renderer_.takeCapture(rgba, w, h)) return;
     const int x = std::clamp(pictureRect_[0], 0, (int)w), y = std::clamp(pictureRect_[1], 0, (int)h);
     const int cw = std::min(pictureRect_[2], (int)w - x), ch = std::min(pictureRect_[3], (int)h - y);
-    // The last cell of the strip holds it on its way into the file (the cards take theirs anew afterwards)
-    const int cell = kPreviewCells - 1;
-    fillCell(thumbAtlas_, cell, rgba.data(), (int)w, x, y, cw, ch);
     const bool own = pictureWish_ == PictureWish::Own;
     const fs::path file = own ? projectDirFor(project_.name) / "preview.bmp" : autoProjectPicture(project_.name);
     if (own) removeOwnPicture(project_.name);
-    if (!writePictureBmp(file, thumbAtlas_, cell)) logInfo("Editor: cannot write the picture {}", utf8Of(file));
+    if (!writeProjectPicture(file, rgba.data(), (int)w, x, y, cw, ch)) logInfo("Editor: cannot write the picture {}", utf8Of(file));
     else if (own) say(tr("The current view is the picture of the project now"));
     done();
 }

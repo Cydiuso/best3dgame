@@ -467,7 +467,8 @@ void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const 
     const VkRect2D scissor{.extent = extent};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    if (frame.overlay) recordOverlay(cmd, extent, *frame.overlay, 0);
+    if (frame.overlay)
+        recordOverlay(cmd, extent, *frame.overlay, 0, captureRequested_ && !captureUi_ ? &info : nullptr, swapchain_.image(imageIndex));
     vkCmdEndRendering(cmd);
 }
 
@@ -550,19 +551,11 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     });
     // Outline of chosen objects over the finished image (still in the rectangle of the scene)
     if (outlineThisFrame_) outline_.record(cmd, area.extent, frame.outline->color, frame.outline->width);
-    if (captureRequested_ && !captureUi_) {
-        // Grab the image without UI (editor: thumbnails), then keep drawing the UI on top
-        vkCmdEndRendering(cmd);
-        screenshotExtent_ = swapchain_.extent();
-        recordScreenshotCopy(cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        VkRenderingAttachmentInfo keep = color;
-        keep.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        VkRenderingInfo again = info;
-        again.pColorAttachments = &keep;
-        vkCmdBeginRendering(cmd, &again);
-    }
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
-    if (frame.overlay && drawn(kSkipHud)) recordOverlay(cmd, extent, *frame.overlay, 0);
+    // (a picture without the UI - editor: thumbnails - is grabbed where the interface begins, also without one)
+    const bool capture = captureRequested_ && !captureUi_;
+    if (frame.overlay && drawn(kSkipHud)) recordOverlay(cmd, extent, *frame.overlay, 0, capture ? &info : nullptr, image);
+    else if (capture) recordOverlay(cmd, extent, Overlay{}, 0, &info, image);
     vkCmdEndRendering(cmd);
 }

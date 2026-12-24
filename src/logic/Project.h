@@ -677,13 +677,13 @@ void                     setProjectsDir(const std::filesystem::path& dir); // em
 std::vector<std::string> listProjects(); // names of the user's projects, the added ones too (alphabetical)
 std::filesystem::path    projectDirFor(std::string_view name);
 // The picture that stands for a project where it is listed (project selection of the editor, main menu of the game):
-// preview.png/.jpg/.jpeg/.bmp in its folder, else the one the editor took of its scene (autoProjectPicture, in the
-// user's data), else the cover a built-in example comes with (assets/projects/FOLDER/cover.jpg, part of the program and
+// preview.png/.jpg/.jpeg/.bmp in its folder, else the one the editor took of its scene or the game while it was played
+// (autoProjectPicture, in the user's data), else the cover a built-in example comes with (assets/projects/FOLDER/cover.jpg, part of the program and
 // not of the project: no player downloads it, no copy of the example gets it). projectPicture gives the content of the
 // image file (decodeImageFile reads it), empty = it has none
 inline constexpr const char* kPictureExtensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
 std::filesystem::path    ownProjectPicture(std::string_view name); // empty = none
-std::filesystem::path    autoProjectPicture(std::string_view name); // where the editor writes it, there or not
+std::filesystem::path    autoProjectPicture(std::string_view name); // where editor and game write it, there or not
 std::vector<uint8_t>     projectPicture(std::string_view name);
 // The name of a project as the name of a folder (characters a file system refuses become "_"): for what is kept per
 // project elsewhere (test worlds, recovery) - the folder of an added project may be named otherwise than the project

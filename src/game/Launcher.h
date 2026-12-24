@@ -3,6 +3,8 @@
 // What the engine's own menu shows instead of a world (Launcher.cpp): a painted backdrop that belongs to no genre, the
 // pictures of the projects, and the projects and last played worlds of the start page.
 
+#include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +13,12 @@
 
 class Overlay;
 class Renderer;
+
+// The section x, y, w, h of an RGBA image (rows from the top; stride: pixels per row) scaled down into cellW x cellH
+// pixels: the largest part of it with that shape from its middle, each pixel the mean of its block
+void shrinkPicture(const uint32_t* rgba, int stride, int x, int y, int w, int h, uint32_t* to, int toStride, int cellW, int cellH);
+// The same as the picture of a project (a BMP file of 320 x 180, logic/Project.h autoProjectPicture)
+bool writeProjectPicture(const std::filesystem::path& file, const uint32_t* rgba, int stride, int x, int y, int w, int h);
 
 class LauncherArt {
 public:

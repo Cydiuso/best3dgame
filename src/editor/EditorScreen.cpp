@@ -476,6 +476,9 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     }
     Overlay::setTextScale(textScale);
     overlay_->append(screenOverlay_, px, py);
+    overlay_->markPicture(); // (what follows are marks of the editor)
+    const float place[] = {px, py, pw, ph};
+    for (int i = 0; i < 4; ++i) screenPictureRect_[i] = (int)place[i];
     if (title && !screenPreview_.hasTitle())
         overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no title screen (event \"Draw the title screen\")"),
                        th().textDim, S);

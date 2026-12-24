@@ -563,7 +563,8 @@ void Editor::drawFlatScene() {
     if (screen) view.screenBackdrop(shown);
     else view.sky(hours, shown.backdrops);
     // The grid of the blocks: a faint line every 2 m, the bottom of the abyss (y = 0) a little clearer
-    if (flatCamera_.pixels >= 2.0f) {
+    const bool picture = pictureBusy(); // (the picture of the project shows only what players see)
+    if (flatCamera_.pixels >= 2.0f && !picture) {
         const float first = std::floor(view.planeX(x0) / kBlockSize) * kBlockSize;
         for (float x = first; view.screenX(x) < x1; x += kBlockSize)
             if (view.screenX(x) >= x0) view.plain(view.screenX(x), y0, 1, y1 - y0, 0xFFFFFF14);
@@ -586,6 +587,8 @@ void Editor::drawFlatScene() {
     for (const SceneEntity& e : shown.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
+        if (picture && def->kind != AssetKind::Pickup && def->kind != AssetKind::Enemy && !view.has(e.picture) &&
+            !(def->kind == AssetKind::Loose && (LooseKind)def->sub == LooseKind::Crate)) continue;
         const WorldPlacement p = shown.placement(e, terrain);
         const float facing = std::sin(p.yaw) >= 0 ? 1.0f : -1.0f;
         float box[4];
@@ -622,6 +625,7 @@ void Editor::drawFlatScene() {
     }
     if (!screen) view.depthHaze(t); // (as in the game; the frames of the selection stay clear over it)
     view.finish();
+    overlay_->markPicture();
     // Under the mouse and selected: frames; while placing a block the cell it goes into
     const uint32_t hot = overViewport() && placing_.empty() && !flatDragging_ ? flatPick(false) : 0;
     for (const SceneEntity& e : shown.entities) {

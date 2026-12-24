@@ -179,7 +179,8 @@ public:
     // --- Inside the editor: begin, then one frame per frame of the editor, then end ---
     // Section of the window the game is shown in (pixels): the picture, the HUD and the mouse count from its corner
     struct View {
-        int x = 0, y = 0, w = 1, h = 1;
+        int  x = 0, y = 0, w = 1, h = 1;
+        bool shown = true; // false: the frame is not drawn (the editor shows something else there)
     };
     bool begin(const GameOptions& options); // starts what the options say (embedded: a session right away)
     // One frame: updates and fills out what the renderer shall draw (the HUD in out.overlay, from 0, 0 of the
@@ -749,6 +750,11 @@ private:
     // F8: a report of what is on the screen right now, for whoever looks for the mistake (GameReport.cpp)
     void                   updateReport();
     void                   startReport();
+    // The picture of the project where projects are listed, taken while it is played (GameReport.cpp)
+    void                   updateProjectPicture();
+    std::string            pictureOf_;            // the project this run has dealt with
+    float                  pictureSeconds_ = 0;   // s it has been on the screen
+    std::filesystem::path  pictureFile_;          // asked for with the frame before: where it goes
     std::filesystem::path  reportFolder_;         // the picture of this one is still missing
     std::string            playedProject_;        // its name, if the players have it themselves (ContentPack::installed)
     bool                   reportWritten_ = false; // its texts are complete

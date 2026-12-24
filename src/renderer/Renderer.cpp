@@ -748,7 +748,8 @@ void Renderer::prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int t
     if (maps && target == 0) gpuMark(cmd, "Light 2D"); // (the light images; the main window's are timed)
 }
 
-void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {
+void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target,
+                             const VkRenderingInfo* captureInto, VkImage captured) {
     // In the order of the overlay: its quads up to a map, the map, and so on
     size_t from = 0, index = 0, clip = 0;
     const std::span<const Overlay::Clip> clips = overlay.clips();
@@ -773,12 +774,27 @@ void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overl
             from = end;
         }
     };
+    const Overlay::PictureEnd picture = overlay.pictureEnd();
+    auto grab = [&] { // here the interface begins: the image so far is the picture
+        quadsTo(std::clamp(picture.quads, from, overlay.quads().size()));
+        vkCmdEndRendering(cmd);
+        screenshotExtent_ = extent;
+        recordScreenshotCopy(cmd, captured, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo keep = *captureInto->pColorAttachments;
+        keep.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        VkRenderingInfo again = *captureInto;
+        again.pColorAttachments = &keep;
+        vkCmdBeginRendering(cmd, &again);
+        captureInto = nullptr;
+    };
     for (const FlatLayer& layer : overlay.flats()) {
+        if (captureInto && index >= picture.flats) grab();
         const size_t to = std::clamp(layer.at, from, overlay.quads().size());
         quadsTo(to);
         flat_.draw(cmd, extent, target, index++); // (leaves the scissor at the whole picture)
         if (target == 0) gpuMark(cmd, "Map 2D");
     }
+    if (captureInto) grab();
     quadsTo(overlay.quads().size());
     if (!clips.empty()) vkCmdSetScissor(cmd, 0, 1, &whole);
 }

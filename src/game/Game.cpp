@@ -179,7 +179,7 @@ int Game::run(const GameOptions& options) {
 // Inside the editor: the section of the editor's window is the game's screen; leaving the session ends the game -
 // unless it started at the title of its project ("play title"): then it goes back there, and "Quit" ends it
 bool Game::frame(const View& view, FrameData& out) {
-    view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1)};
+    view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1), view.shown};
     // Quickly in and out: a click into the game takes the mouse again (its menu, the bag, the chat keep it free); the
     // click itself is no blow
     Input& input = window_.input();
@@ -521,6 +521,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     switch (screen_) {
     case Screen::MainMenu:
         drawMainMenu();
+        if (title_) overlay_.markPicture(); // (the title is the picture)
         break;
     case Screen::Worlds:
         drawWorldsMenu();
@@ -617,6 +618,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
 
     updateReport();
+    updateProjectPicture();
     if (minimized) return true;
     if (!options_.screenshotPath.empty() && options_.screenshotFrom > 0 && frames_ + 1 >= options_.screenshotFrom &&
         frames_ + 1 <= options_.maxFrames) { // (a sequence: one file per frame, the number before the extension)

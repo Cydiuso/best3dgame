@@ -154,7 +154,7 @@ void Editor::updatePlayInEditor() {
         Overlay::setTextScale(1.0f);
         const Input kept = in; // (swallowFrame cannot be taken back: the editor gets its input of this frame again)
         in.swallowFrame();
-        const bool running = game_->frame({x, y, w, h}, gameFrame_);
+        const bool running = game_->frame({x, y, w, h, false}, gameFrame_);
         in = kept;
         Overlay::setTextScale(textScale);
         gameFrameReady_ = false;

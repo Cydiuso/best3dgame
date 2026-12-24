@@ -60,6 +60,8 @@ def main() -> int:
                 return 1
             shutil.rmtree(projects / name, ignore_errors=True)
             shutil.move(str(made / name), str(projects / name))
+            # (the editor embeds the cover under the name of the example only: the copy gets it as its own picture)
+            shutil.copyfile(root / "assets" / "projects" / example.lower() / "cover.jpg", projects / name / "preview.jpg")
             print(f"{name}: written")
     print(f"in {projects}")
     return 0

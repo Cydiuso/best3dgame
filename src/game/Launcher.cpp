@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <fstream>
 
 #include "core/Text.h"
 #include "game/Game.h"
@@ -16,6 +17,57 @@
 #include "renderer/image/ImageFile.h"
 #include "renderer/overlay/Overlay.h"
 #include "renderer/passes/HudRenderer.h"
+
+void shrinkPicture(const uint32_t* rgba, int stride, int x, int y, int w, int h, uint32_t* to, int toStride, int cellW, int cellH) {
+    if (w <= 0 || h <= 0) return;
+    const float aspect = (float)cellW / (float)cellH;
+    int cw = w, ch = h;
+    if ((float)w / (float)h > aspect) cw = std::max(1, (int)((float)h * aspect));
+    else ch = std::max(1, (int)((float)w / aspect));
+    x += (w - cw) / 2;
+    y += (h - ch) / 2;
+    for (int ty = 0; ty < cellH; ++ty)
+        for (int tx = 0; tx < cellW; ++tx) {
+            const int sx0 = x + tx * cw / cellW, sx1 = std::max(sx0 + 1, x + (tx + 1) * cw / cellW);
+            const int sy0 = y + ty * ch / cellH, sy1 = std::max(sy0 + 1, y + (ty + 1) * ch / cellH);
+            uint32_t sum[3] = {}, count = 0;
+            for (int sy = sy0; sy < sy1; ++sy)
+                for (int sx = sx0; sx < sx1; ++sx) {
+                    const uint32_t c = rgba[(size_t)sy * (size_t)stride + (size_t)sx];
+                    sum[0] += c & 0xFF, sum[1] += (c >> 8) & 0xFF, sum[2] += (c >> 16) & 0xFF;
+                    ++count;
+                }
+            to[(size_t)ty * (size_t)toStride + (size_t)tx] =
+                (sum[0] / count) | ((sum[1] / count) << 8) | ((sum[2] / count) << 16) | 0xFF000000u;
+        }
+}
+
+bool writeProjectPicture(const std::filesystem::path& file, const uint32_t* rgba, int stride, int x, int y, int w, int h) {
+    constexpr uint32_t kW = 320, kH = 180, kRow = (kW * 3 + 3) & ~3u;
+    if (w <= 0 || h <= 0) return false;
+    std::vector<uint32_t> small((size_t)kW * kH);
+    shrinkPicture(rgba, stride, x, y, w, h, small.data(), kW, kW, kH);
+    std::string bmp(54 + (size_t)kRow * kH, '\0'); // 24 bits, rows from the bottom
+    auto put32 = [&](size_t at, uint32_t v) { std::memcpy(&bmp[at], &v, 4); };
+    bmp[0] = 'B', bmp[1] = 'M';
+    put32(2, (uint32_t)bmp.size());
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, kW);
+    put32(22, kH);
+    bmp[26] = 1, bmp[28] = 24;
+    for (uint32_t row = 0; row < kH; ++row)
+        for (uint32_t col = 0; col < kW; ++col) {
+            const uint32_t c = small[(size_t)(kH - 1 - row) * kW + col];
+            char* d = &bmp[54 + (size_t)row * kRow + col * 3];
+            d[0] = (char)(c >> 16), d[1] = (char)(c >> 8), d[2] = (char)c;
+        }
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    std::ofstream out(file, std::ios::binary);
+    out << bmp;
+    return (bool)out;
+}
 
 namespace {
 
@@ -68,26 +120,9 @@ void paintBackdrop(std::vector<uint32_t>& atlas) {
         }
 }
 
-// The middle part of the image with the shape of the cell, each texel the mean of what it covers
 void fillCell(std::vector<uint32_t>& atlas, int atX, int atY, int cellW, int cellH, const ImageFile& image) {
-    const float aspect = (float)cellW / (float)cellH;
-    int w = image.width, h = image.height;
-    if ((float)w / (float)h > aspect) w = std::max(1, (int)((float)h * aspect));
-    else h = std::max(1, (int)((float)w / aspect));
-    const int left = (image.width - w) / 2, top = (image.height - h) / 2;
-    for (int y = 0; y < cellH; ++y)
-        for (int x = 0; x < cellW; ++x) {
-            const int x0 = left + x * w / cellW, x1 = std::max(x0 + 1, left + (x + 1) * w / cellW);
-            const int y0 = top + y * h / cellH, y1 = std::max(y0 + 1, top + (y + 1) * h / cellH);
-            uint32_t sum[3] = {};
-            for (int sy = y0; sy < y1; ++sy)
-                for (int sx = x0; sx < x1; ++sx)
-                    for (int c = 0; c < 3; ++c)
-                        sum[c] += (uint8_t)image.pixels[((size_t)sy * (size_t)image.width + (size_t)sx) * 4 + (size_t)c];
-            const float n = (float)((x1 - x0) * (y1 - y0));
-            atlas[(size_t)(atY + y) * kAtlas + (size_t)(atX + x)] =
-                texel((float)sum[0] / n, (float)sum[1] / n, (float)sum[2] / n);
-        }
+    shrinkPicture((const uint32_t*)image.pixels.data(), image.width, 0, 0, image.width, image.height,
+                  atlas.data() + (size_t)atY * kAtlas + (size_t)atX, kAtlas, cellW, cellH);
 }
 
 // Box blur of a cell, a few times over: close to a Gaussian, so the picture stays soft when drawn over the screen

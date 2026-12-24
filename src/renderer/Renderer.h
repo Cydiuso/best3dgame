@@ -242,9 +242,9 @@ public:
     void overlayWindowResized(int index) {
         if (index >= 0 && index < kMaxOverlayWindows && overlayWindows_[(size_t)index]) overlayWindows_[(size_t)index]->dirty = true;
     }
-    // Fetch the next image into memory instead of a file – without the UI (editor: thumbnails of the assets; grabbed
-    // before the HUD, on the screen it still lies on top, e.g. a loading image) or the whole window as it is shown
-    // (withUi: also a screen without a scene, e.g. a map in 2D).
+    // Fetch the next image into memory instead of a file – without the UI (editor: thumbnails of the assets; on the
+    // screen it still lies on top, e.g. a loading image. A map or a game in 2D is part of the overlay: up to
+    // Overlay::markPicture it counts as the picture) or the whole window as it is shown (withUi).
     // takeCapture returns it as soon as it is there: RGBA bytes (sRGB-encoded as on the screen), rows from the top
     void requestCapture(bool withUi = false) { captureRequested_ = true, captureUi_ = withUi; }
     bool canCapture() const { return swapchain_.canCopyFrom(); } // (not every surface lets its images be read)
@@ -421,7 +421,10 @@ private:
     // maps in 2D (FlatRenderer). target: 0 = the main window, 1.. = a further window. prepareOverlay before that
     // pass begins, outside of any pass (it uploads and draws the light images of the maps)
     void prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int target);
-    void recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target);
+    // captureInto: the pass that is open, if the picture without the interface is to be grabbed on the way (the pass
+    // ends for the copy and goes on)
+    void recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target,
+                       const VkRenderingInfo* captureInto = nullptr, VkImage captured = VK_NULL_HANDLE);
     std::array<std::unique_ptr<OverlayWindow>, kMaxOverlayWindows> overlayWindows_;
     std::vector<OverlayShown> overlaysShown_;
     VkExtent2D       screenshotExtent_{}; // size of the image being captured

@@ -1,6 +1,7 @@
 // F8: a report of what is on the screen right now - the picture, the log, what the rules have told, how to look at it
 // again and, when the game runs its own server, a copy of the world that can be played on. It goes into a folder of its
 // own in the user's data (reports/DATE_TIME) and nowhere else; the path is put on the clipboard to pass it on.
+// Below it: the picture of a project, taken while it is played (updateProjectPicture).
 #include "platform/Keys.h"
 
 #include <array>
@@ -9,11 +10,14 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <utility>
 
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
 #include "game/Game.h"
+#include "game/Launcher.h"
+#include "logic/Project.h"
 
 namespace {
 namespace fs = std::filesystem;
@@ -168,4 +172,39 @@ void Game::updateReport() {
     const float x = ((float)viewWidth() - w) * 0.5f, y = 12 * s;
     overlay_.roundedRect(x, y, w, h, 6 * s, 0x10151AF2u);
     overlay_.text(x + 12 * s, y + 6 * s, text, 0xF2EEE2FFu, size, false, FontStyle::Regular);
+}
+
+// Where projects are listed (main menu, project selection of the editor) each shows a picture. One the user gave it
+// comes first (preview.png ... in its folder); without one, the view the editor took of its scene. A project that is
+// all screen has no scene, and one that was never open in the editor no view: then this is what it looks like a few
+// seconds into playing it, once per run. Only for projects that lie on this machine
+void Game::updateProjectPicture() {
+    constexpr float kAfter = 10; // s: the first moments (a fade, an empty board, a countdown) say little
+    std::vector<uint32_t> rgba;
+    uint32_t width = 0, height = 0;
+    if (!pictureFile_.empty()) {
+        const fs::path file = std::exchange(pictureFile_, {});
+        if (renderer_.takeCapture(rgba, width, height) && view_.x + viewWidth() <= (int)width && view_.y + viewHeight() <= (int)height &&
+            !writeProjectPicture(file, rgba.data(), (int)width, view_.x, view_.y, viewWidth(), viewHeight()))
+            logInfo("Cannot write the picture of the project {}", pathToUtf8(file));
+        return;
+    }
+    const bool title = title_ && screen_ == Screen::MainMenu;
+    const bool playing = screen_ == Screen::Playing && !awaitsMatch() && !choosing_ && !character_.isOpen() && !chatOpen_ &&
+                         !debugPanel_ && !pauseMenuVisible() && (!screenView() || screenGraph_.active());
+    const std::string& project = title ? titleProject_ : shownProject_;
+    if (!(title || playing) || !view_.shown || !reportFolder_.empty() || project.empty() || project == pictureOf_) {
+        if (project != pictureOf_ && !title && !playing) pictureSeconds_ = 0;
+        return;
+    }
+    pictureSeconds_ += frameSeconds_;
+    if (pictureSeconds_ < kAfter || !renderer_.canCapture()) return;
+    pictureOf_ = project;
+    pictureSeconds_ = 0;
+    std::error_code ec;
+    const fs::path file = autoProjectPicture(project);
+    if (!fs::exists(projectDirFor(project) / "project.txt", ec) || !ownProjectPicture(project).empty()) return;
+    if (!(title || screenView()) && fs::exists(file, ec)) return; // (the view of its scene, chosen in the editor)
+    renderer_.requestCapture();
+    pictureFile_ = file;
 }

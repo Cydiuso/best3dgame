@@ -38,6 +38,7 @@ public:
         clips_.clear();
         clip_ = {};
         flatCount_ = 0;
+        picture_ = {};
         uiFont().resetIfFull();
     }
 
@@ -124,12 +125,21 @@ public:
     void noClip() { clipFromHere({}); }
     std::span<const Clip> clips() const { return clips_; }
 
+    // What was drawn so far belongs to the picture of the world - a map in 2D, a game that is all screen -, what follows
+    // is interface on top of it: Renderer::requestCapture without the UI takes the picture as it is here
+    struct PictureEnd {
+        size_t quads = 0, flats = 0;
+    };
+    void       markPicture() { picture_ = {quads_.size(), flatCount_}; }
+    PictureEnd pictureEnd() const { return picture_; }
+
     const std::vector<OverlayQuad>& quads() const { return quads_; }
     // Everything another overlay holds, moved by dx, dy pixels (the editor puts the HUD of the game it shows into its
     // section; whole pixels keep the text sharp)
     void append(const Overlay& other, float dx, float dy) {
         const size_t base = quads_.size();
         const Clip   own = clip_;
+        if (const PictureEnd end = other.picture_; end.quads || end.flats) picture_ = {base + end.quads, flatCount_ + end.flats};
         for (Clip c : other.clips_) { // (inside the own one)
             c.at += base;
             c.x += dx;
@@ -177,6 +187,7 @@ private:
     std::vector<OverlayQuad> quads_;
     std::vector<FlatLayer>   flats_; // (the first flatCount_ are of this frame)
     size_t                   flatCount_ = 0;
+    PictureEnd               picture_;
     std::vector<Clip>        clips_; // where the clip changes, in the order of the quads
     Clip                     clip_;  // the one of what is drawn now
 };

@@ -2257,6 +2257,7 @@ void Game::drawFlatMap(float dt) {
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
     view.finish(); // (the lanterns of the map after the torches of the figures)
+    overlay_.markPicture();
     for (const RemotePlayers::Shown& p : remotes_.shown()) // (names over all, not lit)
         if (!p.vehicle && p.health > 0) view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     if (showCollision_) drawFlatCollision(view);
@@ -2372,6 +2373,7 @@ void Game::drawHud(const Camera& camera) {
                      .hint = screenAimHint_};
         if (seen) {
             screenGraph_.draw(frame, o);
+            if (screenView()) o.markPicture(); // (a game that is all screen: this is its picture)
             if (const auto cue = screenGraph_.effect(); !cue.sound.empty() && cue.loudness > 0)
                 audio_.named(cue.sound, cue.loudness);
         } else {

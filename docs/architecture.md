@@ -1372,7 +1372,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                picture of the project" in the inspector of the scene: preview.png/.jpg/.bmp in the folder of the
                project) or else the view of its scene the editor takes on Ctrl+S, when the project is closed and
                when the editor is left (Editor::wishPicture/updatePicture: a capture of the frame without the
-               interface, cut to the scene; userDataDir()/editor/previews, keyed by the place of the project), or else
+               interface, cut to the scene; userDataDir()/editor/previews, keyed by the place of the project; what belongs
+               to the picture of a map or game in 2D, which is all overlay: Overlay::markPicture). A project that is all screen
+               has no scene: its page "Screen" gives a first picture, and the game takes one ten seconds into its
+               title or a match (Game::updateProjectPicture, also played in the editor; never over the view of a
+               scene). Or else
                the cover of a built-in example (assets/projects/FOLDER/cover.jpg, taken from the game itself by
                tools/cover_pictures.py; CMake embeds them as covers.inc beside the project, so no player downloads one
                and no copy of the example gets it). Any project brings one: the file preview.png, .jpg, .jpeg or .bmp

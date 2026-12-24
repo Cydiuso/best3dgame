@@ -290,7 +290,9 @@ private:
     // --- Pictures of the projects (EditorProjects.cpp): a card in the project selection shows one – the picture the
     // user gave the project (an image file dropped onto its card, or "Use the current view as its picture": the file
     // preview.png/.jpg/.bmp in the folder of the project, it goes along with the project), otherwise the view of its
-    // scene the editor took when it was saved, closed or left (userDataDir()/editor/previews, only on this machine).
+    // scene the editor took when it was saved, closed or left (userDataDir()/editor/previews, only on this machine); a
+    // project without a scene: what its screen rune draws, and what the game took while it was played
+    // (Game::updateProjectPicture).
     // In the image atlas from kPreviewStripTop; a project beyond its cells shows the placeholder ---
     enum class PictureWish { None, Auto, Own };
     void  loadProjectPictures();                   // the pictures of projectList_ into the atlas
@@ -304,6 +306,7 @@ private:
     bool        pictureRequested_ = false;
     bool        closeAfterPicture_ = false;        // close the project as soon as its picture is taken
     int         pictureRect_[4] = {};              // section of the scene in the window when it was requested
+    int         screenPictureRect_[4] = {};        // where the page "Screen" drew the game in this frame, w = 0: nowhere
 
     // --- The window: small while the project selection is shown (like the launchers of other engines), the size of
     // the editor while a project is open (fitWindowToPage) ---

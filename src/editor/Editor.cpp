@@ -1975,6 +1975,7 @@ int Editor::run(const EditorOptions& options) {
         reloadGround();    // (likewise the ground of the landscape)
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
+        screenPictureRect_[2] = 0;
         const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;
         if (optionsOpen_) {
             drawOptionsPage(); // instead of the page below it
