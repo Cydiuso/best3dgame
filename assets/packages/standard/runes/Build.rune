@@ -2,7 +2,7 @@
 # Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Basics" uses it.
 # The panel of the build mode, drawn with "Build mode"
 rune 2 screen
-comment 1 20 -160 2160 1080 2 "In the build mode: above the quick bar the structure and its cost, below it the keys - or why it cannot stand there"
+comment 1 20 -160 2430 1320 2 "In the build mode: above the quick bar the structure and its cost, below it the keys - or why it cannot stand there"
 node 1 screen.frame 40 60
 node 2 screen.build 40 300
 node 3 screen.size 40 540
@@ -56,19 +56,41 @@ flow 14 "out" 12
 node 15 flow.branch 1660 60
 flow 12 "then1" 15
 data 2 "problem" 15 "condition"
-node 16 screen.text 1930 -100
-value 16 "text" "Not possible: {build_problem}"
-value 16 "x" 0
-value 16 "anchor" 8
-value 16 "font" 1
-value 16 "color" "#E0705E"
+node 16 flow.branch 1930 -100
 flow 15 "true" 16
-data 10 "result" 16 "y"
-node 17 screen.text 1930 140
-value 17 "text" "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · {key build}: done"
+data 2 "back" 16 "condition"
+node 17 screen.text 2200 -100
+value 17 "text" "Not possible: {build_problem} · {key build-remove}: tear down ({build_back} back)"
 value 17 "x" 0
 value 17 "anchor" 8
 value 17 "font" 1
-value 17 "color" "#B5AA96"
-flow 15 "false" 17
+value 17 "color" "#E0705E"
+flow 16 "true" 17
 data 10 "result" 17 "y"
+node 18 screen.text 2200 140
+value 18 "text" "Not possible: {build_problem}"
+value 18 "x" 0
+value 18 "anchor" 8
+value 18 "font" 1
+value 18 "color" "#E0705E"
+flow 16 "false" 18
+data 10 "result" 18 "y"
+node 19 flow.branch 1930 380
+flow 15 "false" 19
+data 2 "back" 19 "condition"
+node 20 screen.text 2200 380
+value 20 "text" "{key attack}: build · {key build-turn}: turn · {key build-remove}: tear down ({build_back} back) · {key build}: done"
+value 20 "x" 0
+value 20 "anchor" 8
+value 20 "font" 1
+value 20 "color" "#B5AA96"
+flow 19 "true" 20
+data 10 "result" 20 "y"
+node 21 screen.text 2200 620
+value 21 "text" "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · {key build}: done"
+value 21 "x" 0
+value 21 "anchor" 8
+value 21 "font" 1
+value 21 "color" "#B5AA96"
+flow 19 "false" 21
+data 10 "result" 21 "y"

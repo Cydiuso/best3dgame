@@ -1668,10 +1668,11 @@ std::vector<NodeDef> buildCatalog() {
               "felled trunk into pieces (Count: blows), 3 mine (Count of Of: blows done), 4 attack, 5 fell a plant (Count: "
               "blows left), 6 use an object of the map (its hint in the inspector)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
-              {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
-              "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "
-              "it costs something. {build_name}, {build_cost} and {build_problem} in a text name the structure, its "
-              "cost and why it cannot stand there, {build_back} what tearing down the structure in front gives back. "
+              {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool},
+               {"back", "Gives back", T::Bool}},
+              "Whether the player is in the build mode, whether the structure cannot stand where it would, whether it "
+              "costs something and whether tearing down the one in front gives something back. {build_name}, {build_cost} and {build_problem} in a text name the structure, its "
+              "cost and why it cannot stand there, {build_back} what comes back for the structure in front. "
               "A rune that reads this node draws the build mode itself: the game leaves its own panel out."),
         action("screen.action_icon", "Draw an action icon", "Screen", LogicFn::ScreenActionIcon,
                {{"icon", "Icon", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 2},

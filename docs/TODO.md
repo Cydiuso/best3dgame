@@ -39,6 +39,11 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Details of a landscape** (world/Details.h): they lie within 180 m of the middle and at the shore of the pond, not at
   that of lakes and rivers (PropModels buildProps goes around the pond only); a map of one's own has none
   (the editor cannot scatter them yet); the editor shows no fog banks and animals in its scene (as before).
+- **Rules still fixed in the engine** after those that became fields (docs/testing/projects.md): the knock back of a touch in
+  the side view (ServerMatch.cpp sideHitPlayer: 6 m/s away, 7 m/s up), the steepest slope one can walk (PlayerMovement.cpp
+  kSteepNormalY, about 42 degrees); the ways of enemies and computer players are laid with the standard step of 0.4 m
+  (Pathing.cpp, one net for all) and the legs of the figures reach no higher step (HumanoidMotion.cpp), whatever
+  `step_height` a character has; a structure costs at most two kinds of items (Structure.h).
 - **The model viewer** shows figures without equipment (there are no items without a project).
 - **A landscape alone (--alone) runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
   purpose: a test run with --screenshot is reproducible only alone (a server in the game runs in real time), and a

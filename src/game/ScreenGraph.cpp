@@ -1132,6 +1132,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.building ? 1 : 0;
         out[1] = f.buildProblem.empty() ? 0 : 1;
         out[2] = f.buildCost.empty() ? 0 : 1;
+        out[3] = f.buildBack.empty() ? 0 : 1;
         break;
     case LogicFn::ScreenActionIcon: { // icon, x, y, size, anchor, faded: an icon of the action bar
         const int which = (int)number(in[0], 1.0, 3.0);
