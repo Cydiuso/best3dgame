@@ -19,9 +19,14 @@ constexpr float  kPace = 0.8f;  // the time of the sea against that of the clock
 constexpr float  kSharpen = 0.85f; // 0: round waves, 1: as pointed as they get before they break
 constexpr float  kPi = std::numbers::pi_v<float>;
 
-// Where the waves run to: two trains across each other, both partly towards the viewer (-z). A single one along the view
-// would lie as stripes across the picture. Returns the share of the direction, 1 over the full circle
-float spread(float kx, float kz, float k) {
+constexpr float  kSideways = 0.57f; // rad, how far the two trains turn from straight sideways towards the viewer
+constexpr float  kFollow = 0.47f;   // share of the waves that a strong wind takes from the train against it (0.5: all)
+
+// Where the waves run to: one train to the right, one to the left, both partly towards the viewer (-z). A single one along
+// the view would lie as stripes across the picture, straight across it as lines that meet at the horizon. Returns the
+// share of this direction in each train, 1 over the full circle
+struct Shares { float right, left; };
+Shares spread(float kx, float kz, float k) {
     const float angle = std::atan2(kz, kx);
     auto train = [&](float middle, float narrow) {
         return std::pow(std::abs(std::cos(0.5f * (angle - middle))), narrow); // (abs: the same after a full turn)
@@ -30,7 +35,7 @@ float spread(float kx, float kz, float k) {
     const float narrow = std::clamp(14.0f * std::pow(k * kLongest / (2 * kPi), -0.45f), 2.0f, 14.0f);
     // integral of cos^n(a / 2) over the circle, close enough for n = 2 .. 14
     const float whole = 2 * std::sqrt(2 * kPi / (narrow + 0.65f));
-    return (0.62f * train(-0.72f, narrow) + 0.38f * train(-2.35f, narrow)) / whole;
+    return {train(-kSideways, narrow) / whole, train(kSideways - kPi, narrow) / whole};
 }
 
 uint16_t half(float v) {
@@ -83,6 +88,7 @@ SeaWaves::SeaWaves() {
         // Each tile takes the waves it can still draw round, the next one goes on where it ends
         const float step = 2 * kPi / kMeters[tile], to = 0.62f * step * (float)(kN / 2);
         std::vector<float> re((size_t)kN * kN), im(re.size());
+        std::vector<Shares> shares(re.size());
         for (int row = 0; row < kN; ++row)
             for (int col = 0; col < kN; ++col) {
                 const size_t i = (size_t)row * kN + (size_t)col;
@@ -90,10 +96,11 @@ SeaWaves::SeaWaves() {
                 const float kx = step * (float)(col < kN / 2 ? col : col - kN), kz = step * (float)(row < kN / 2 ? row : row - kN);
                 const float k = std::sqrt(kx * kx + kz * kz);
                 if (k <= std::max(from, 0.5f * step) || k > to) continue;
-                const float energy = kSteepness * std::pow(k, -4.0f) * std::pow(std::max(k / peak, 1.0f), -kCalm) * std::exp(-1.25f * (peak / k) * (peak / k)) * spread(kx, kz, k);
+                const float energy = kSteepness * std::pow(k, -4.0f) * std::pow(std::max(k / peak, 1.0f), -kCalm) * std::exp(-1.25f * (peak / k) * (peak / k));
                 const float size = std::sqrt(energy * step * step) * 0.5f;
                 re[i] = size * a;
                 im[i] = size * b;
+                shares[i] = spread(kx, kz, k);
             }
         for (int row = 0; row < kN; ++row)
             for (int col = 0; col < kN; ++col) {
@@ -102,10 +109,12 @@ SeaWaves::SeaWaves() {
                 if (m <= i || (re[i] == 0 && re[m] == 0)) continue; // (a wave and its mirror are worked out together)
                 const float kx = step * (float)(col < kN / 2 ? col : col - kN), kz = step * (float)(row < kN / 2 ? row : row - kN);
                 const float k = std::sqrt(kx * kx + kz * kz);
-                waves_[(size_t)tile].push_back({(uint32_t)i, (uint32_t)m, kx, kz, k, std::sqrt(kGravity * k), re[i], im[i], re[m], im[m]});
+                waves_[(size_t)tile].push_back({(uint32_t)i, (uint32_t)m, kx, kz, k, std::sqrt(kGravity * k),
+                                              {re[i], im[i], shares[i].right, shares[i].left}, {re[m], im[m], shares[m].right, shares[m].left}});
             }
         from = to;
     }
+    blow(0);
 
     // What each level loses, measured at one moment (over a whole tile it hardly changes)
     for (int tile = 0; tile < kTiles; ++tile) {
@@ -159,6 +168,21 @@ void SeaWaves::transform(Field& f) {
                 f.im[(size_t)col * kN + (size_t)row] = scratch_.im[(size_t)row * kN + (size_t)col];
             }
     }
+}
+
+// How high each wave stands under this wind: the energy moves between the two trains, the sea as a whole stays as rough
+void SeaWaves::blow(float wind) {
+    wind_ = wind;
+    const float right = 0.5f + kFollow * std::clamp(wind, -1.0f, 1.0f);
+    for (std::vector<Wave>& tile : waves_)
+        for (Wave& w : tile) {
+            const float own = std::sqrt(right * w.own.right + (1 - right) * w.own.left);
+            const float back = std::sqrt(right * w.back.right + (1 - right) * w.back.left);
+            w.re = own * w.own.re;
+            w.im = own * w.own.im;
+            w.mirrorRe = back * w.back.re;
+            w.mirrorIm = back * w.back.im;
+        }
 }
 
 // A tile at this time into level_ (4 numbers per texel)
@@ -215,9 +239,10 @@ void SeaWaves::fill(int tile, double time) {
         }
 }
 
-std::span<const std::byte> SeaWaves::at(double time) {
-    if (time != time_) {
+std::span<const std::byte> SeaWaves::at(double time, float wind) {
+    if (time != time_ || wind != wind_) {
         time_ = time;
+        if (wind != wind_) blow(wind);
         for (int tile = 0; tile < kTiles; ++tile) {
             fill(tile, time);
             uint16_t* out = texels_.data() + offset(tile, 0) / sizeof(uint16_t);

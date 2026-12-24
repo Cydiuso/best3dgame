@@ -95,6 +95,7 @@ struct FlatLayer {
     struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
     float waveDrift = 0, wind = 0; // water displacement in metres and signed wind strength
     float shimmer = 0;             // strength of the light the near water throws on what stands above it
+    float mist = 0;                // 0..1, how thick mist hides the line where far water meets the sky
     std::vector<FlatLight> lights; // at most kMaxLights
     // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
     // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands
@@ -115,7 +116,7 @@ struct FlatLayer {
         film = {};
         shoreLayersBack = 0;
         sky = {};
-        waveDrift = wind = shimmer = 0;
+        waveDrift = wind = shimmer = mist = 0;
         col0 = row0 = cols = rows = 0;
         lit = true;
     }

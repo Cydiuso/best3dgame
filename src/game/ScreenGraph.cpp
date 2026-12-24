@@ -1565,7 +1565,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // The shimmer reaches five metres up.
         const float metre = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : 0;
         const float above = std::max(18.0f, (front && number(in[13], 0, 2) > 0 ? 5.0f : 1.8f) * metre);
-        const float top = std::clamp(front ? line - above : horizon, -halfH, halfH);
+        // Mist rises from the horizon by up to that share of the height of the water (flat.frag kMistHeight)
+        const float mist = water && !front ? number(in[14], 0, 1) : 0;
+        const float top = std::clamp(front ? line - above : horizon - 0.95f * mist * (line - horizon), -halfH, halfH);
         // Clouds fade completely by 68% of the view height (flat.frag).
         const float bottom = water ? std::clamp(front ? halfH : line + std::max(8.0f, 1.5f * metre), top, halfH) : 0.36f * halfH;
         const int key = water ? 5 : 2;
@@ -1585,6 +1587,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (water) {
             layer.waveDrift = number(in[11], -1e7, 1e7);
             layer.wind = number(in[12], -1, 1);
+            layer.mist = mist;
             if (front) {
                 layer.shimmer = number(in[13], 0, 2);
                 if (const FlatLayer* land = layer.shoreLayersBack ? overlay_->groundFlat() : nullptr) layer.lights = land->lights;

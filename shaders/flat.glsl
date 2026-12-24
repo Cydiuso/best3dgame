@@ -15,7 +15,7 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  ambient;      // rgb, linear light
     vec4  sunDirection; // xyz towards the sun in the plane (x right, y up, z towards the viewer)
     vec4  sun;          // rgb
-    vec4  hazeTint;     // rgb on the colours of the mist
+    vec4  hazeTint;     // rgb on the colours of the mist, w the mist over the horizon of the far water (0..1)
     vec4  voidColor;    // rgb (sRGB): below the level, what a pit fades into
     ivec4 mask;         // first column and row, columns and rows of the shadow mask (0 columns: none)
     ivec4 lightMap;     // first column and row, columns and rows of the light image (picture pixels of the view)

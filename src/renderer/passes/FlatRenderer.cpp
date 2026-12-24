@@ -351,9 +351,9 @@ void FlatRenderer::updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, G
     ground.ready = true;
 }
 
-void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time) {
+void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time, float wind) {
     SeaImage& sea = seas_[target];
-    if (sea.image && sea.time == time) return;
+    if (sea.image && sea.time == time && sea.wind == wind) return;
     VkDevice device = ctx.device();
     if (!waves_) waves_ = std::make_unique<SeaWaves>();
     const bool fresh = !sea.image;
@@ -391,7 +391,7 @@ void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         };
         VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &sea.view));
     }
-    const VkBuffer buffer = seaStaging_[(size_t)target].upload(ctx, frameSlot, waves_->at(time));
+    const VkBuffer buffer = seaStaging_[(size_t)target].upload(ctx, frameSlot, waves_->at(time, wind));
     barrier(cmd, sea.image, fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
             VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -411,6 +411,7 @@ void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     sea.time = time;
+    sea.wind = wind;
 }
 
 bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
@@ -449,10 +450,11 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
 
     // The waves of the first water of this target (its other passes show the same moment)
     double seaTime = std::max(seas_[t].time, 0.0);
+    float  seaWind = seas_[t].wind;
     for (int i = shown.count - 1; i >= 0; --i)
         for (const FlatQuad& q : layers[(size_t)i].quads)
-            if (q.kind == (float)FlatLayer::Water) seaTime = q.fx[2];
-    updateSea(ctx, cmd, t, frameSlot, seaTime);
+            if (q.kind == (float)FlatLayer::Water) seaTime = q.fx[2], seaWind = layers[(size_t)i].wind;
+    updateSea(ctx, cmd, t, frameSlot, seaTime, seaWind);
 
     for (int i = 0; i < shown.count; ++i) {
         const FlatLayer& layer = layers[(size_t)i];
@@ -468,6 +470,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.depth[1] = l.depthBottom;
         head.depth[2] = l.haze;
         std::copy(l.hazeTint, l.hazeTint + 3, head.hazeTint);
+        head.hazeTint[3] = layer.mist;
         std::copy(l.voidColor, l.voidColor + 3, head.voidColor);
         std::copy(l.ambient, l.ambient + 3, head.ambient);
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);

@@ -246,11 +246,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                camera x in metres, pixels per metre, time and lighting. Optional `wave_drift` is
                accumulated horizontal travel in metres (positive right). Supply it alongside `wind`
                (−1 to 1) on both passes. The water follows the drift slowly (0.3 of it) and
-               wind magnitude raises its waves, to about three times their height in a calm. Both default to zero.
+               wind magnitude raises its waves, to about three times their height in a calm. The sign says where they
+               run: two trains, one to each side, as strong as each other in a calm, nearly only the one with the wind in a
+               strong one (`SeaWaves::blow`). Gusts and toppling crests show the way too. Both default to zero. For a sea that is
+               slower in a light wind let `time` pass more slowly (add it up yourself: never multiply a clock).
+               `mist` (0 to 1) on the far pass hides the horizon: the water fades into the haze and the haze rises
+               over what stands behind, up to 0.95 of the height from horizon to waterline.
                The sea is one plane of water in true perspective (flat.frag `ocean`; the eye stands horizon-to-waterline / pixels per metre above it,
                `kSeaFocal` says how wide it looks) with the waves of a real one: renderer/passes/SeaWaves adds up
                thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 1 ms per
-               picture while water shows, once about 3 ms when the first 2D layer is drawn; it follows from the time alone, so every player sees the same). Three
+               picture while water shows, once about 3 ms when the first 2D layer is drawn; it follows from time and wind alone, so every player sees the same). Three
                repeating tiles of 89, 23 and 5.3 m hold height, slopes and squeeze (FlatRenderer binding 4, RGBA16F
                with mipmaps, uploaded per frame). The shader looks for the wave a pixel meets (12 steps), mirrors the
                sky by the angle, lets light through thin crests and turns waves of less than about 2.6 pixels

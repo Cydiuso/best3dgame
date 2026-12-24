@@ -1221,12 +1221,13 @@ std::vector<NodeDef> buildCatalog() {
                 {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
                 {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"},
                 {"wave_drift", "Wave drift", T::Number}, {"wind", "Wind", T::Number},
-                {"shimmer", "Shimmer", T::Number}}, {},
+                {"shimmer", "Shimmer", T::Number}, {"mist", "Mist", T::Number}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
                "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes. Shimmer (0 to 2) is "
                "the light the foreground throws up on the ground close above it. It also mirrors the lights of \"Light the "
-               "ground\"."),
+               "ground\". Mist (0 to 1) lies over the horizon of the distant water, so that no line shows where it meets "
+               "the background."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},

@@ -380,6 +380,7 @@ vec3 mirroredSky(float up, vec3 haze, float day, float sunset) {
 // The sea: far water from the horizon down to the waterline, and (near pass) in front of the island. Both passes show the
 // same surface, only their edge differs. glow: light (linear) it adds on top of the picture - the shimmer above the
 // waterline (near pass)
+const float kMistHeight = 0.95; // of the water between horizon and waterline (ScreenGraph.cpp makes the quad as high)
 vec4 ocean(out vec3 glow) {
     glow = vec3(0);
     float t = vFx.z, ppm = vFx.y, height = layer.sky.w;
@@ -419,7 +420,16 @@ vec4 ocean(out vec3 glow) {
         float edge = 4.0 * land * (1.0 - land);
         start -= edge * min(0.30 * ppm, 4.0);
     }
-    float coverage = smoothstep(0.0, 1.6, vUv.y);
+    // Mist lies over the horizon, thickest right on it: sky and water both fade into it and no line is left
+    float mist = front ? 0.0 : layer.hazeTint.w;
+    if (mist > 0.0 && vUv.y < 0.0) {
+        float up = -vUv.y / (kMistHeight * mist * height);
+        vec2 bank = vec2(x * 0.05 + t * 0.02, up * 1.3);
+        up *= 1.0 + 0.7 * softNoise(bank) + 0.35 * softNoise(bank * 2.7 + 9.0); // (its upper side is uneven and drifts)
+        float thin = max(1.0 - up, 0.0);
+        return vec4(haze, mist * thin * thin * (1.0 + 0.6 * up)); // (no upper edge either)
+    }
+    float coverage = max(smoothstep(0.0, 1.6, vUv.y), mist);
     if (front) coverage *= smoothstep(start, feather, shore);
     // The water throws light upwards: soft patches on the rock close above it, a breath of haze over the rest
     float above = max(-shore, 0.0) / ppm;
@@ -457,6 +467,10 @@ vec4 ocean(out vec3 glow) {
     vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, rough) * strength;
     rough = rough * strength * strength + 0.0012;
     vec2 slope = wave.yz;
+    // Gusts run over the water with the wind: dull patches of fine ripples
+    float blow = abs(layer.waves.y);
+    float gust = blow * smoothstep(0.45, 0.80, softNoise(vec2((place.x - layer.waves.x) * 0.075, place.y * 0.045)));
+    rough += 0.022 * gust;
 
     // How much it mirrors: little where one looks into it, nearly all where the look grazes it
     vec3 look = normalize(vec3(vUv.x, -y, kSeaFocal)), up = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -519,6 +533,10 @@ vec4 ocean(out vec3 glow) {
     // Foam: a few breaking crests, and a torn hem where the water meets the rock
     float torn = valueNoise(place * vec2(2.3, 1.7) + vec2(t * 0.21, -t * 0.13)) * 0.6 + valueNoise(place * 6.1 - t * 0.17) * 0.4;
     float white = smoothstep(0.52, 0.95, wave.w + 0.35 * (torn - 0.5)) * 0.55 * smoothstep(0.35, 0.65, torn);
+    // (a strong wind breaks more of them, and they topple the way it blows: foam on that side of the crest)
+    float lee = smoothstep(0.02, 0.22, -slope.x * sign(layer.waves.y)) * smoothstep(-0.05, 0.25, wave.x);
+    float broken = smoothstep(0.45, 1.0, blow) * lee * smoothstep(0.10, 0.55, wave.w + 0.5 * (torn - 0.5) + 0.25 * gust);
+    white = max(white, 0.6 * broken * smoothstep(0.38, 0.62, torn));
     if (foam > 0.0) {
         float lap = 0.5 + 0.5 * sin(t * 0.9 + 1.7 * sin(x * 0.45) + 6.0 * lift);
         float hem = valueNoise(vec2(x * 0.7 + 0.3 * sin(t * 0.3), 3.0 + t * 0.08)); // (long stretches of the rock have none)
@@ -527,7 +545,7 @@ vec4 ocean(out vec3 glow) {
     water = mix(water, linearOf(mix(mix(vec3(0.42, 0.50, 0.74), vec3(0.95, 0.98, 0.96), day), haze, 0.45)), white);
 
     // The air before the horizon
-    water = mix(linearOf(haze), water, 0.25 + 0.75 * smoothstep(0.0, 0.42 * height, y));
+    water = mix(linearOf(haze), water, mix(0.25 + 0.75 * smoothstep(0.0, 0.42 * height, y), smoothstep(0.0, 0.75 * height, y), mist));
     vec3 paint = pow(max(water, vec3(0)), vec3(1.0 / 2.2));
     // (half a step of grain: a gradient this slow would show the steps of 8 bits at night)
     paint += (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;
@@ -593,7 +611,7 @@ float hash1(float n) { return fract(sin(n * 12.9898) * 43758.547); }
 vec4 filmedFlames(vec2 at, float ground, float seed, float t, float lean, float power, float hold) {
     const float kBed = 0.9375;
     if (hold <= 0.0 || at.y < -0.06) return vec4(0);
-    float size = 0.45 + 0.55 * power; // (a dying fire is smaller, not only lower)
+    float size = max(power * (1.45 - 0.45 * power), 0.02); // (a dying fire is smaller, not only lower, down to nothing)
     float y = at.y / size;
     // On a slope the bed follows the ground, the tips stay level
     y += 0.6 * ground * smoothstep(0.0, 0.4, y);
@@ -676,7 +694,7 @@ vec4 fireStrip() {
         gas = flames(at, ground, aspect, vFx.x, vFx.y, vFx.z, vFx.w, high, hold);
         gas.rgb = shaded(gas.rgb, vec3(0, 0, 1), false, false, false);
     }
-    vec4 glow = embers(at, aspect, vFx.x, vFx.y, vFx.z, vFx.w, high, hold);
+    vec4 glow = embers(at, aspect, vFx.x, vFx.y, vFx.z, vFx.w, high, hold) * smoothstep(0.0, 0.35, vFx.w); // (the bed cools)
     return vec4(gas.rgb * (1.0 - 0.5 * glow.a) + shaded(glow.rgb, vec3(0, 0, 1), false, false, false),
                 max(gas.a, glow.a));
 }

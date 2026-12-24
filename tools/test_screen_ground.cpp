@@ -1219,6 +1219,29 @@ void seaWaves() {
     check(first.size() == SeaWaves::offset(SeaWaves::kTiles, 0), "all levels of all tiles are there");
     check(first == again && first == copy(other.at(5.0)), "the sea follows from the time alone");
     check(first != moved, "the sea moves");
+    // The way of the waves: how the heights of one moment fit those of the next, moved to either side
+    auto heights = [&](double time, float wind) {
+        const auto tiles = one.at(time, wind);
+        const uint16_t* half = reinterpret_cast<const uint16_t*>(tiles.data());
+        std::vector<float> h;
+        for (int i = 0; i < SeaWaves::kSize * SeaWaves::kSize; ++i) {
+            const int bits = half[i * 4], exponent = (bits >> 10) & 31;
+            h.push_back((bits & 0x8000 ? -1.0f : 1.0f) * (exponent ? std::ldexp(1.0f + (float)(bits & 1023) / 1024.0f, exponent - 15) : 0.0f));
+        }
+        return h;
+    };
+    auto towardsRight = [&](float wind) {
+        const auto from = heights(5.0, wind), to = heights(5.6, wind);
+        double sum = 0;
+        for (int row = 0; row < SeaWaves::kSize; ++row)
+            for (int col = 0; col < SeaWaves::kSize; ++col) {
+                const auto at = [&](int c) { return (size_t)(row * SeaWaves::kSize + (c + SeaWaves::kSize) % SeaWaves::kSize); };
+                sum += (double)from[at(col)] * (to[at(col + 3)] - to[at(col - 3)]);
+            }
+        return sum;
+    };
+    check(towardsRight(1) > 0 && towardsRight(-1) < 0, "the waves run with the wind");
+    check(copy(one.at(5.0, 1)) != first && copy(one.at(5.0)) == first, "a wind changes the sea, a calm brings it back");
     const uint16_t* texel = reinterpret_cast<const uint16_t*>(first.data());
     float highest = 0;
     for (int i = 0; i < SeaWaves::kSize * SeaWaves::kSize; ++i) { // (half floats: sign, 5 bits exponent, 10 bits)

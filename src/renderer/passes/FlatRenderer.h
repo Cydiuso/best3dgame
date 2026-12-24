@@ -117,8 +117,9 @@ private:
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkImageView    view = VK_NULL_HANDLE;
         double         time = -1;
+        float          wind = 0;
     };
-    void updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time);
+    void updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time, float wind);
 
     std::unique_ptr<SeaWaves> waves_;
     SeaImage                  seas_[kMaxTargets];
