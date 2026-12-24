@@ -557,6 +557,7 @@ set(SOURCES
   src/renderer/overlay/Font.cpp
   src/renderer/passes/HudRenderer.cpp
   src/renderer/passes/FlatRenderer.cpp
+  src/renderer/passes/SeaWaves.cpp
   src/renderer/passes/PostProcess.cpp
   src/renderer/passes/PostProcess.h
   src/renderer/passes/AmbientOcclusion.cpp
@@ -569,6 +570,7 @@ set(SOURCES
   src/renderer/ColorGrading.h
   src/renderer/passes/HudRenderer.h
   src/renderer/passes/FlatRenderer.h
+  src/renderer/passes/SeaWaves.h
   src/renderer/vulkan/Mesh.cpp
   src/renderer/vulkan/Mesh.h
   src/renderer/overlay/Overlay.cpp

@@ -1,0 +1,50 @@
+#pragma once
+
+// The waves of the sea of a screen in 2D (flat.frag, kind Water): a height field made of thousands of sine waves whose
+// sizes and directions are spread as measured on a real sea under a light wind, each running at its own speed (deep
+// water: long ones faster). The sum is an inverse Fourier transform on the CPU, small enough for every frame. Three
+// square tiles that repeat without a seam hold waves of different size; together they never seem to repeat.
+// Everything follows from the time alone: the same time gives the same sea, for every player and every test picture.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+class SeaWaves {
+public:
+    static constexpr int kSize = 128;   // texels of the side of a tile
+    static constexpr int kLevels = 8;   // with its mipmaps down to 1 x 1
+    static constexpr int kTiles = 3;
+    static constexpr float kMeters[kTiles] = {89.0f, 23.0f, 5.3f}; // side of each tile (flat.frag kSeaTile)
+    static constexpr size_t kTexelBytes = 8; // RGBA16F: height (m), slope along x and z, how much the crest is squeezed
+
+    SeaWaves();
+    // The tiles at this time (s), all levels of the first tile, then of the next (offset() finds them)
+    std::span<const std::byte> at(double time);
+    static size_t offset(int tile, int level); // bytes
+
+    // Slopes that a level no longer shows (variance), summed over what a mipmap averages away: the finer waves make the
+    // surface rough there
+    float lostSlope(int tile, int level) const { return lost_[(size_t)tile][(size_t)level]; }
+
+private:
+    struct Wave { // one of the sine waves: k (1/m), its speed of turning (1/s) and its two halves at time 0
+        uint32_t index, mirror;
+        float    kx, kz, k, omega;
+        float    re, im, mirrorRe, mirrorIm;
+    };
+    struct Field { std::vector<float> re, im; };
+    void transform(Field& f);
+    void fill(int tile, double time);
+
+    std::array<std::vector<Wave>, kTiles> waves_;
+    std::array<std::array<float, kLevels>, kTiles> lost_{};
+    Field heights_, shifts_, scratch_;
+    std::vector<float> sharp_, level_, next_;
+    std::vector<uint16_t> texels_;
+    std::vector<float> turnRe_, turnIm_;
+    std::vector<uint32_t> swapped_;
+    double time_ = -1e300;
+};

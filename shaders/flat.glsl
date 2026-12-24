@@ -24,6 +24,7 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  sky;          // xy light direction or position, z daylight (-1 off), w cloud cover
     vec4  waves;        // x displacement in metres, y signed wind strength, z blend shore tiles, w shimmer above the water
     vec4  shoreRect;    // ground rectangle in target pixels for the near water
+    vec4  seaLost[6];   // the slopes (variance) each level of the waves no longer shows: 8 levels of 3 tiles, one after another
     Lamp  lamps[16];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
 } layer;

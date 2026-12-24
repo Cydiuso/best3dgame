@@ -42,7 +42,8 @@ void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayo
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = image,
-        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = VK_REMAINING_MIP_LEVELS,
+                             .layerCount = VK_REMAINING_ARRAY_LAYERS},
     };
     const VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
                                .pImageMemoryBarriers = &b};
@@ -80,7 +81,7 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     maxLightRows_ = std::max(side, 128);
 
     // Binding 0: the sprite atlas, binding 1: the data of the layer, binding 2: its light image, binding 3: the image
-    // of its ground of pixels (see flat.frag)
+    // of its ground of pixels, binding 4: the waves of the sea (see flat.frag)
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
@@ -89,6 +90,8 @@ void FlatRenderer::init(const VulkanContext& ctx) {
         {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 4, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     // The pass of the light image: binding 0, the data of the layer (flatlight.frag)
@@ -109,7 +112,7 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots * kMaxLayers;
     const VkDescriptorPoolSize poolSizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * kSets},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kSets},
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * kSets},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
@@ -142,6 +145,21 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     quadBuffers_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT});
     dataBuffers_.assign(kMaxTargets * kMaxLayers, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
     groundStaging_.assign(kMaxTargets * kMaxLayers + 1, DynamicBuffer{VK_BUFFER_USAGE_TRANSFER_SRC_BIT});
+    seaStaging_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_TRANSFER_SRC_BIT});
+    const float anisotropy = std::min(ctx.maxAnisotropy(), 8.0f);
+    const VkSamplerCreateInfo seaSampler{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .anisotropyEnable = anisotropy > 1.0f ? VK_TRUE : VK_FALSE,
+        .maxAnisotropy = anisotropy,
+        .maxLod = VK_LOD_CLAMP_NONE,
+    };
+    VK_CHECK(vkCreateSampler(device, &seaSampler, nullptr, &seaSampler_));
 }
 
 void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
@@ -166,6 +184,16 @@ void FlatRenderer::destroy(VkDevice device) {
     for (DynamicBuffer& b : quadBuffers_) b.destroy(device);
     for (DynamicBuffer& b : dataBuffers_) b.destroy(device);
     for (DynamicBuffer& b : groundStaging_) b.destroy(device);
+    for (DynamicBuffer& b : seaStaging_) b.destroy(device);
+    seaStaging_.clear();
+    for (SeaImage& sea : seas_) {
+        vkDestroyImageView(device, sea.view, nullptr);
+        vkDestroyImage(device, sea.image, nullptr);
+        vkFreeMemory(device, sea.memory, nullptr);
+        sea = {};
+    }
+    vkDestroySampler(device, seaSampler_, nullptr);
+    seaSampler_ = VK_NULL_HANDLE;
     quadBuffers_.clear();
     dataBuffers_.clear();
     groundStaging_.clear();
@@ -323,6 +351,68 @@ void FlatRenderer::updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, G
     ground.ready = true;
 }
 
+void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time) {
+    SeaImage& sea = seas_[target];
+    if (sea.image && sea.time == time) return;
+    VkDevice device = ctx.device();
+    if (!waves_) waves_ = std::make_unique<SeaWaves>();
+    const bool fresh = !sea.image;
+    if (fresh) {
+        const VkImageCreateInfo imageInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .imageType = VK_IMAGE_TYPE_2D,
+            .format = VK_FORMAT_R16G16B16A16_SFLOAT,
+            .extent = {SeaWaves::kSize, SeaWaves::kSize, 1},
+            .mipLevels = SeaWaves::kLevels,
+            .arrayLayers = SeaWaves::kTiles,
+            .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL,
+            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+        VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &sea.image));
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(device, sea.image, &req);
+        const VkMemoryAllocateInfo allocInfo{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = req.size,
+            .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+        };
+        VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &sea.memory));
+        VK_CHECK(vkBindImageMemory(device, sea.image, sea.memory, 0));
+        const VkImageViewCreateInfo viewInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = sea.image,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY,
+            .format = VK_FORMAT_R16G16B16A16_SFLOAT,
+            .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = SeaWaves::kLevels,
+                                 .layerCount = SeaWaves::kTiles},
+        };
+        VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &sea.view));
+    }
+    const VkBuffer buffer = seaStaging_[(size_t)target].upload(ctx, frameSlot, waves_->at(time));
+    barrier(cmd, sea.image, fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    std::vector<VkBufferImageCopy> regions;
+    for (int tile = 0; tile < SeaWaves::kTiles; ++tile)
+        for (int level = 0; level < SeaWaves::kLevels; ++level) {
+            const uint32_t side = (uint32_t)SeaWaves::kSize >> level;
+            regions.push_back({
+                .bufferOffset = SeaWaves::offset(tile, level),
+                .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = (uint32_t)level,
+                                     .baseArrayLayer = (uint32_t)tile, .layerCount = 1},
+                .imageExtent = {side, side, 1},
+            });
+        }
+    vkCmdCopyBufferToImage(cmd, buffer, sea.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)regions.size(), regions.data());
+    barrier(cmd, sea.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    sea.time = time;
+}
+
 bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
                            int target, VkImageView sprites, VkSampler sampler) {
     const int t = std::clamp(target, 0, kMaxTargets - 1);
@@ -356,6 +446,13 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
                   {(uint32_t)std::max(x1 - x0, 0.0f), (uint32_t)std::max(y1 - y0, 0.0f)}};
     }
     shown.quads = quadBuffers_[(size_t)t].upload(ctx, frameSlot, std::as_bytes(std::span(quads_)));
+
+    // The waves of the first water of this target (its other passes show the same moment)
+    double seaTime = std::max(seas_[t].time, 0.0);
+    for (int i = shown.count - 1; i >= 0; --i)
+        for (const FlatQuad& q : layers[(size_t)i].quads)
+            if (q.kind == (float)FlatLayer::Water) seaTime = q.fx[2];
+    updateSea(ctx, cmd, t, frameSlot, seaTime);
 
     for (int i = 0; i < shown.count; ++i) {
         const FlatLayer& layer = layers[(size_t)i];
@@ -415,6 +512,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.waves[0] = layer.waveDrift;
         head.waves[1] = layer.wind;
         head.waves[3] = layer.shimmer;
+        for (int k = 0; k < SeaWaves::kTiles * SeaWaves::kLevels; ++k)
+            head.seaLost[k] = waves_->lostSlope(k / SeaWaves::kLevels, k % SeaWaves::kLevels);
         const size_t words = ((size_t)layer.cols * (size_t)layer.rows + 31) / 32;
         const bool masked = words > 0 && layer.solid.size() >= words && layer.shade.size() >= words;
         head.mask[0] = layer.col0;
@@ -470,6 +569,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         const VkImageView groundView = shore >= 0 ? grounds_[t][shore].view : ground.view;
         const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = groundView,
                                                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo seaInfo{.sampler = seaSampler_, .imageView = seas_[t].view,
+                                            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkWriteDescriptorSet writes[] = {
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &imageInfo},
@@ -479,6 +580,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &lightInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 3, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &groundInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 4, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &seaInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = lightSet, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
         };

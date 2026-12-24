@@ -245,23 +245,26 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
                camera x in metres, pixels per metre, time and lighting. Optional `wave_drift` is
                accumulated horizontal travel in metres (positive right). Supply it alongside `wind`
-               (−1 to 1) on both passes. The water follows the drift slowly (0.4 of it) and
-               wind magnitude raises the contrast of its shapes. Both default to zero. The sea is meant to be
-               calm: few large shapes, nothing thin, quick or repeated. Beside an island the front pass shows the
-               water from its side and soft throughout (`billows` in flat.frag, two layers of smooth noise): teal
-               below the crest, dark in the depth, a wide pool of light and faint shafts below the sun or moon. The
-               open sea (no ground near, as behind a menu) and the far pass are seen from above and painted with form:
-               rows of broad swells, each with one crisp lit edge that fades downwards (`strokes`), the light as a
-               pillar of about a dozen flat facets (`pillar`), a clear horizon under a thin bright haze. The front
+               (−1 to 1) on both passes. The water follows the drift slowly (0.3 of it) and
+               wind magnitude raises its waves, to about three times their height in a calm. Both default to zero.
+               The sea is one plane of water in true perspective (flat.frag `ocean`; the eye stands horizon-to-waterline / pixels per metre above it,
+               `kSeaFocal` says how wide it looks) with the waves of a real one: renderer/passes/SeaWaves adds up
+               thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 1 ms per
+               picture while water shows, once about 3 ms when the first 2D layer is drawn; it follows from the time alone, so every player sees the same). Three
+               repeating tiles of 89, 23 and 5.3 m hold height, slopes and squeeze (FlatRenderer binding 4, RGBA16F
+               with mipmaps, uploaded per frame). The shader looks for the wave a pixel meets (12 steps), mirrors the
+               sky by the angle, lets light through thin crests and turns waves of less than about 2.6 pixels
+               (`kSeaSoft`) into roughness (`seaLost`): drawn, they would weave a flickering pattern of tiny boxes. Sun or
+               moon glitter where facets of that roughness face them (`glitter`), at the place the picture shows them.
+               How rough, long, pointed and fast the waves are: the constants at the top of SeaWaves.cpp. The front
                pass reuses the earlier ground mask and material in the translated ground rectangle for submerged rock
-               and the soft reflection of the island. Foam fades at the sides of each contact and requires
-               solid ground. With no ground at the waterline (or more than 260 units beside it) the water
-               continues as open sea without a waterline. The physics surface stays under game control. Each
+               and the island's mirror image, bent by the larger waves and blurred by the small ones. Foam lies in
+               torn stretches where the water meets solid ground. The physics surface stays under game control. Each
                screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light
-               the water throws upwards: soft moving patches on the ground up to 5 m above it and a faint veil
+               the water throws upwards: soft moving patches on the ground up to 5 m above it
                (additive, `glow` in flat.frag).
                `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
-               make two neighbours one). The front water copies these lights and draws a soft streak below each,
+               make two neighbours one). The front water copies these lights and glitters with each,
                so call it between the ground and that pass. Submerged rock is read at the corners of wide cells
                and blended (`rockWash`): averaging the painting around each pixel leaves a weave of its grain.
                `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64).

@@ -4,9 +4,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "renderer/overlay/FlatLayer.h"
+#include "renderer/passes/SeaWaves.h"
 #include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/vulkan/Pipeline.h"
 
@@ -61,12 +63,13 @@ public:
         float   sky[4];          // light direction or position, daylight, cloud cover
         float   waves[4];        // wave displacement in metres, signed wind strength, blend shore tiles, shimmer
         float   shoreRect[4];    // ground rectangle in target pixels for the near water
+        float   seaLost[SeaWaves::kTiles * SeaWaves::kLevels]; // SeaWaves::lostSlope
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 736, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 832, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on
@@ -106,6 +109,21 @@ private:
     // changed; staging: the buffer for this frame slot
     void updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, GroundImage& ground, const FlatGroundImage& from,
                       DynamicBuffer& staging, int frameSlot);
+
+    // The waves of a sea at the time of this frame: an image of three layers with mipmaps per target, copied up inside
+    // the frame while a layer of it shows water (and once before, so the binding is never empty)
+    struct SeaImage {
+        VkImage        image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView    view = VK_NULL_HANDLE;
+        double         time = -1;
+    };
+    void updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time);
+
+    std::unique_ptr<SeaWaves> waves_;
+    SeaImage                  seas_[kMaxTargets];
+    VkSampler                 seaSampler_ = VK_NULL_HANDLE; // (repeats, all levels)
+    std::vector<DynamicBuffer> seaStaging_; // one per target
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;

@@ -2,6 +2,7 @@
 #include "net/Content.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
+#include "renderer/passes/SeaWaves.h"
 #include "world/GroundPhysics.h"
 #include "world/PixelGround.h"
 #include "server/WorldStore.h"
@@ -1208,9 +1209,34 @@ flow 7 "true" 8
     screen.draw(frame, overlay);
     check(screen.effect().sound.empty() && screen.takePresses().empty(), "no edges without pointer");
 }
+// The waves of the sea: the same time gives the same sea, however one gets there; they move, stay low and are rougher
+// the more of them a level averages away
+void seaWaves() {
+    SeaWaves one, other;
+    auto copy = [](std::span<const std::byte> from) { return std::vector<std::byte>(from.begin(), from.end()); };
+    const auto first = copy(one.at(5.0)), moved = copy(one.at(5.5)), again = copy(one.at(5.0));
+    other.at(900.0);
+    check(first.size() == SeaWaves::offset(SeaWaves::kTiles, 0), "all levels of all tiles are there");
+    check(first == again && first == copy(other.at(5.0)), "the sea follows from the time alone");
+    check(first != moved, "the sea moves");
+    const uint16_t* texel = reinterpret_cast<const uint16_t*>(first.data());
+    float highest = 0;
+    for (int i = 0; i < SeaWaves::kSize * SeaWaves::kSize; ++i) { // (half floats: sign, 5 bits exponent, 10 bits)
+        const uint16_t h = texel[i * 4];
+        const int exponent = (h >> 10) & 31;
+        highest = std::max(highest, exponent ? std::ldexp(1.0f + (float)(h & 1023) / 1024.0f, exponent - 15) : 0.0f);
+    }
+    check(highest > 0.15f && highest < 0.8f, "the swell of a light wind is knee-high");
+    for (int tile = 0; tile < SeaWaves::kTiles; ++tile) {
+        check(one.lostSlope(tile, 0) == 0, "the finest level shows every wave");
+        for (int level = 1; level < SeaWaves::kLevels; ++level)
+            check(one.lostSlope(tile, level) >= one.lostSlope(tile, level - 1), "coarser levels lose more of the slopes");
+    }
+}
 } // namespace
 
 int main() {
+    seaWaves();
     surface();
     fineGrid();
     stamps();

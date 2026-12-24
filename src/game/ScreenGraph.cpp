@@ -1561,13 +1561,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float halfW = f.width / (2 * unit), halfH = f.height / (2 * unit);
         const float horizon = water ? number(in[0], -16384, 16384) * scale : -halfH;
         const float line = water ? std::max(horizon + 1, number(in[1], -16384, 16384) * scale) : halfH;
-        // Allow up to eight units of wave height and eight of antialiased wash.
+        // Allow for the highest crests and lowest troughs of a strong wind (flat.frag kSeaCrest: up to 1.4 m) and the antialiased wash.
         // The shimmer reaches five metres up.
         const float metre = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : 0;
-        const float above = std::max(18.0f, front && number(in[13], 0, 2) > 0 ? 5 * metre : 0.0f);
+        const float above = std::max(18.0f, (front && number(in[13], 0, 2) > 0 ? 5.0f : 1.8f) * metre);
         const float top = std::clamp(front ? line - above : horizon, -halfH, halfH);
         // Clouds fade completely by 68% of the view height (flat.frag).
-        const float bottom = water ? std::clamp(front ? halfH : line + 8, top, halfH) : 0.36f * halfH;
+        const float bottom = water ? std::clamp(front ? halfH : line + std::max(8.0f, 1.5f * metre), top, halfH) : 0.36f * halfH;
         const int key = water ? 5 : 2;
         FlatLayer& layer = overlay_->beginFlat(f.left, f.top, f.width, f.height);
         layer.lit = false;
