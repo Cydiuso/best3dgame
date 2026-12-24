@@ -22,7 +22,7 @@ struct MapPlaces {
         float y = 0;        // m, height of the object (side view: you start on the block below it)
     };
     std::vector<Spawn>  spawns;   // start points of the players (as long as they have no bed)
-    std::vector<Vec3>   villages; // enemy villages: round 1 comes from the first, then in turn
+    std::vector<Vec3>   enemySpawns; // enemy spawn points: number 1 is the first, then in turn
 };
 
 // The game world: terrain, pond, trees and grass. Generated deterministically from a seed.

@@ -236,7 +236,7 @@ Icon Editor::kindIcon(AssetKind kind) {
     case AssetKind::Resource: return Icon::Rock;
     case AssetKind::Nexus:
     case AssetKind::Structure: return Icon::Crystal;
-    case AssetKind::Village: return Icon::House;
+    case AssetKind::EnemySpawn: return Icon::House;
     case AssetKind::Enemy: return Icon::Template;
     case AssetKind::Block:
     case AssetKind::Shape: return Icon::Project; // (a plain body: the cube)

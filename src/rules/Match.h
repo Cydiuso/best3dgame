@@ -15,7 +15,7 @@ class World;
 //
 // A match consists of rounds. Before the first round (Setup) and between rounds (Prepare) the players gather and build;
 // the first preparation has no time limit, the others last the configured time. If all players vote "ready", the attack
-// begins immediately. In the attack (Attack) forest creatures march from a village beyond the border of the player area
+// begins immediately. In the attack (Attack) enemies march from a spawn point beyond the border of the player area
 // towards the nexus; the round ends when all are defeated or kAttackSeconds are over (the rest vanish). Afterwards
 // everyone is healed. Whoever survives all rounds wins (Won); if the nexus falls, the match is lost (Lost).
 // (That is the example "Verteidigung". Its nexus is a structure of the project, rules/Structure.h – the engine only
@@ -26,14 +26,14 @@ class World;
 //
 // The flow itself (phases, rounds, waves, reward, victory and defeat) is no longer here in C++ but a graph in the
 // project (logic/Project.h, assets/projects/verteidigung) – what stays here are the building blocks the graph uses:
-// enemy village, player area. PhaseKind is the kind of a phase of the project (ModePhase::kind).
+// enemy spawn point, player area. PhaseKind is the kind of a phase of the project (ModePhase::kind).
 
 enum class PhaseKind : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
 constexpr float kAttackSeconds = 600.0f;        // an attack lasts at most this long
 constexpr float kCorpseSeconds = 2.5f;           // a defeated enemy still lies there this long (death animation)
 constexpr float kMatchRespawnSeconds = 10.0f; // players come back after this many seconds
-constexpr float kVillageBeyond = 45.0f;         // m: the enemy village lies this far behind the border
+constexpr float kSpawnBeyond = 45.0f;         // m: without one on the map the enemy spawn point lies this far behind the border
 constexpr int   kMaxMonsters = 60;              // at most this many enemies at once (network, performance)
 
 float areaRadius(const WorldSettings& s);       // radius of the player area around the world center (m), 0 = none
@@ -43,9 +43,9 @@ const char* matchPhaseName(PhaseKind phase);
 // map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands.
 // (A player who owns a structure one starts at – StructureDef::spawn, a bed – starts there instead.)
 Vec3 defaultStart(const World& world);
-// Enemy village of a round: one of the villages of the map (in turn), otherwise behind the border, direction from seed
-// and round, on dry ground
-Vec3 villageFor(const World& world, uint32_t seed, int round);
+// Enemy spawn point number `round` (from 1): those of the map in turn, on a map without one behind the border of the
+// player area, direction from seed and number, on dry ground
+Vec3 enemySpawnFor(const World& world, uint32_t seed, int round);
 // Is (x, z) in the player area? And the nearest point in it
 bool insideArea(const WorldSettings& s, float x, float z);
 void clampToArea(const WorldSettings& s, float& x, float& z);
@@ -57,7 +57,8 @@ std::string groundProblem(const World& world, float x, float z);
 struct MatchState {
     PhaseKind phase = PhaseKind::Setup;
     float        secondsLeft = -1;  // until the end of the phase, < 0 = no time limit
-    float        villageX = 0, villageZ = 0; // village of the current round (only during the attack)
+    float        spawnX = 0, spawnZ = 0; // enemy spawn point of the current wave, 0 0 = none
+    bool         camp = false;      // a camp stands there during the attack (models appendCamp)
     uint8_t      enemiesLeft = 0;   // living and still coming enemies
     uint8_t      changes = 0;       // counts phase changes (the client reports them)
     uint32_t     pickupsTaken = 0;    // pickups of the map (scene/Scene.h): bit i = number i is currently gone
@@ -75,20 +76,31 @@ constexpr float kStompBounce = 0.8f;      // share of the jump speed after jumpi
 constexpr float kTouchProtectSeconds = 1.2f; // s invulnerable after a hit by touch
 
 // --- Enemies ---
-// Enemy kind = number of the template in the project (logic/Project.h, at most 64: 6 bits in the network). For now the
-// model is the forest creature made of roots, bark and moss for all
-enum class MonsterKind : uint8_t { Treant = 0 };
+// Enemy kind = number of the template in the project (logic/Project.h, at most 64: 6 bits in the network)
+enum class MonsterKind : uint8_t {};
+
+// The built-in looks of an enemy (property "look" of its template; the order is that of its options)
+enum class EnemyLook : uint8_t {
+    Figure = 0, // an upright, human-like figure (models/PlayerModel)
+    Brute = 1,  // a stooped, gnarled creature with long arms, moss and antlers (models/MonsterModel)
+};
+constexpr int kEnemyLooks = 2;
 
 // Look of an enemy kind (properties of the template; models/MonsterModel builds the model from it). Colors sRGB
-// 0xRRGGBB. The defaults give the forest creature
+// 0xRRGGBB
 struct MonsterStyle {
+    EnemyLook look = EnemyLook::Figure;
     float    scale = 1.0f;   // size: factor on the whole model (and on body radius and height)
     float    width = 1.0f;   // width: < 1 slim and wiry, > 1 bulky
-    float    antlers = 1.0f; // antlers: 0 = none, 1 = normal, 2 = sweeping
-    uint32_t body = 0x4A3626;   // body (bark)
-    uint32_t growth = 0x4E6A2A; // growth (moss on shoulders and head, beard)
-    uint32_t eyes = 0xF2B83E;   // eyes and embers in the chest (glows)
-    // Custom model instead of the forest creature: .glb file in the project's "models" folder (empty = none).
+    float    antlers = 1.0f; // brute: 0 = none, 1 = normal, 2 = sweeping
+    float    stoop = 0.0f;   // figure: 0 = upright .. 1 = bent forwards, arms hanging in front
+    uint32_t body = 0x4A3626;   // figure: clothes; brute: hide
+    uint32_t growth = 0x4E6A2A; // brute: growth (moss on shoulders and head, beard)
+    uint32_t skin = 0xC98F66;   // figure
+    uint32_t hair = 0x2B1E16;   // figure
+    uint32_t eyes = 0xF2B83E;   // eyes (brute: also the embers in its chest; they glow)
+    bool     glowingEyes = false; // figure: its eyes glow
+    // Custom model instead of a built-in look: .glb file in the project's "models" folder (empty = none).
     // modelIndex is set by the client once it has loaded the file (index for drawing, renderer/ModelData.h; -1 =
     // built-in)
     std::string model;
@@ -101,9 +113,9 @@ struct MonsterStyle {
 // Values of an enemy kind, from the properties of its template (Project::monsterDefs). The server packs the templates
 // for the clients (net/Content.h) – everyone computes with the same values
 struct MonsterDef {
-    std::string name = "Forest creature";
-    float       radius = 0.45f;      // m, body (collision, hits)
-    float       height = 2.1f;       // m, for health bar and name tag
+    std::string name = "Enemy";
+    float       radius = 0.4f;       // m, body (collision, hits)
+    float       height = 1.85f;      // m, for health bar and name tag
     float       swingSeconds = 2.0f; // s between two blows
     float       reach = 2.0f;        // m between the body centers from which it hits
     float       aggroRange = 9.0f;   // m: players this close divert it from its way
@@ -129,7 +141,7 @@ constexpr float kGuardRegenPerSecond = 0.1f;  // back at the spot: share of the 
 // What every client knows about an enemy (MonstersMsg)
 struct MonsterView {
     uint16_t    id = 0;
-    MonsterKind kind = MonsterKind::Treant;
+    MonsterKind kind = MonsterKind{};
     Vec3        feet;
     float       yaw = 0;
     uint16_t    health = 0, maxHealth = 1;

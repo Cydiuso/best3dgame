@@ -575,8 +575,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 const MatchState& s = m.state;
                 w.u8((uint8_t)s.phase);
                 w.f32(s.secondsLeft);
-                w.f32(s.villageX);
-                w.f32(s.villageZ);
+                w.f32(s.spawnX);
+                w.f32(s.spawnZ);
+                w.u8(s.camp ? 1 : 0);
                 w.u8(s.enemiesLeft);
                 w.u8(s.changes);
                 w.u32(s.pickupsTaken);
@@ -973,8 +974,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         if (phase > (uint8_t)PhaseKind::Lost) return std::nullopt;
         s.phase = (PhaseKind)phase;
         s.secondsLeft = r.f32();
-        s.villageX = r.f32();
-        s.villageZ = r.f32();
+        s.spawnX = r.f32();
+        s.spawnZ = r.f32();
+        s.camp = r.u8() != 0;
         s.enemiesLeft = r.u8();
         s.changes = r.u8();
         s.pickupsTaken = r.u32();

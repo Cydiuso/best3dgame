@@ -48,7 +48,7 @@ Start without items. With bare hands: pick up **branches** (wood) and **loose st
 - Every round: preparation, then attack.
 - **Preparation:** adjustable 2–5 min (first round without a time limit), end it earlier by vote. Gather, build,
   repair, craft.
-- **Attack:** outside the player area (invisible border) an enemy village appears; from there the enemies march to
+- **Attack:** outside the player area (invisible border) an enemy camp appears; from there the enemies march to
   the nexus. At most **10 min**.
 - **End:** all enemies defeated or 10 min over (round survived; the remaining enemies disappear, less gold for it).
   Nexus destroyed = match lost.

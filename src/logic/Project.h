@@ -285,7 +285,7 @@ struct Project {
     bool removeType(std::string_view key); // only one without templates
     GameMode                   mode;
     std::vector<ProjectSetting> settings;    // what the creator of a world chooses for its matches
-    // The player area of a match: a circle around the middle of the world nobody leaves (enemy villages of the
+    // The player area of a match: a circle around the middle of the world nobody leaves (enemy spawn points of the
     // valley lie behind it, its gathering spots inside). Its radius in m (0 = no border) – or, if areaSetting names
     // one of the settings, the number chosen for that one. A map is never larger than it is. project.txt "area N" /
     // "area SETTING"
@@ -503,7 +503,7 @@ struct Project {
     // map name by name
     static std::vector<MaterialDef> materialDefsOf(std::span<const AssetTemplate> templates);
     // Enemy kinds: one per template (index = MonsterKind = value of a template pin; a template of another base type
-    // gives the values of the forest creature)
+    // gives the values of a template without any)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
     // Structures (rules/Structure.h): one per template, with the same index; StructureDef::structure tells those of

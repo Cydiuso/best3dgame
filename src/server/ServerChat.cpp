@@ -276,13 +276,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (int i = 0; i < count && (int)s.monsters_.size() < kMaxMonsters; ++i, ++spawned) {
                  const float across = ((float)i - (float)(count - 1) * 0.5f) * 1.6f;
                  const Vec3 p = target->state.feet + forward * (distance + (float)(i / 8) * 2.0f) + side * across;
-                 s.spawnMonsterAt(p.x, p.z, now);
+                 s.spawnMonsterAt(p.x, p.z, s.wave_, now);
              }
              s.matchDirty_ = true;
-             serverLog("API: {} forest creatures in front of {}", spawned, target->name);
+             serverLog("API: {} enemies in front of {}", spawned, target->name);
              return ok(std::format("\"spawned\":{}", spawned));
          }},
-        {"killall", "", "Defeat all enemies: forest creatures or the computer opponents",
+        {"killall", "", "Defeat all enemies and computer opponents",
          [](Server& s, std::string&, double now) {
              int killed = 0;
              for (Monster& m : s.monsters_) // also the guards of the map (back with "guards reset")
@@ -290,7 +290,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      s.defeatMonster(m, now);
                      ++killed;
                  }
-             if (s.match_.phase == PhaseKind::Attack) s.monstersToSpawn_ = 0;
+             if (s.match_.phase == PhaseKind::Attack) s.waves_.clear();
              s.saveMatch(); // record defeated guards right away
              for (Client& c : s.clients_)
                  if (c.active && c.bot && !s.styles_.character(c.character).driveRules() && c.life.alive()) {
@@ -1182,11 +1182,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format(
                  "\"phase\":{},\"seconds_left\":{:.0f},\"start_x\":{:.1f},\"start_z\":{:.1f},"
                  "\"structures\":{},\"enemies_alive\":{},"
-                 "\"enemies_to_come\":{},\"enemies_left\":{},\"players\":{},\"village_x\":{:.1f},"
-                 "\"village_z\":{:.1f},\"area_radius_m\":{:.0f},\"guards_alive\":{},\"guards\":{}",
+                 "\"enemies_to_come\":{},\"enemies_left\":{},\"players\":{},\"spawn_x\":{:.1f},"
+                 "\"spawn_z\":{:.1f},\"area_radius_m\":{:.0f},\"guards_alive\":{},\"guards\":{}",
                  jsonString(phaseKindKey(d.phase)), d.secondsLeft, s.start_.x, s.start_.z, s.structures_.size(),
-                 alive, s.monstersToSpawn_, d.enemiesLeft,
-                 s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
+                 alive, s.enemiesToCome(), d.enemiesLeft,
+                 s.activeCount(), d.spawnX, d.spawnZ, areaRadius(s.world_.settings()),
                  s.guardCount(), s.mapGuards_.size()));
          }},
         {"world", "", "World: seed, game mode, world settings, trees (felled), players online/maximum",

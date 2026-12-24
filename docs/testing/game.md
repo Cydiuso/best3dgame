@@ -99,7 +99,7 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # --debug-match 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
 # the end names phase, gold/wood/stone/ore, every structure with its health ("Structure 1 (Nexus): 100 of 100 health
 # at ...", of those in the grid the first twelve and how many there are, "Own start: Bett at ..., lying in it") and
-# every forest creature (round and vote: `logic`, its variables). --act 1 presses the second action of the
+# every enemy (round and vote: `logic`, its variables). --act 1 presses the second action of the
 # character once per second (in the example: "Nexus versetzen" – the nexus moves 3 m in front of the figure, once, only
 # in the phase Aufbau; --act 2 = "Bett": the own bed in front of the figure, again and again). --gather picks up
 # everything within reach, --craft N crafts recipe N (collect over several runs with --key), --place NAME places a
@@ -117,7 +117,7 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # --debug-match 7 halves the own health (check healing). Lying in a bed: --rest lies down as soon as a structure one can rest in is
 # within reach; e.g. --world H --match --place Bett --rest --debug-match 7 --frames 480 (full again in bed, ~50
 # without --rest; the server API `player 0` names "start", "lying")
-# Fight against the first wave (the village lies around (-292, -39) at seed 1337):
+# Fight against the first wave (the camp lies around (-292, -39) at seed 1337):
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --world V --match --ready --pos -245 -36 --view -90 0 --attack --frames 2500 --novsync
 $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated server with a match (the example)
 # Chat and AI (tools/mcp): --chat TEXT sends a chat line after connecting, received ones stand as "Chat: ..." in the

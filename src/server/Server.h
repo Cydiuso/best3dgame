@@ -178,7 +178,7 @@ private:
     // nearby, otherwise what its order says)
     struct Monster {
         uint16_t    id = 0;
-        MonsterKind kind = MonsterKind::Treant;
+        MonsterKind kind = MonsterKind{};
         PlayerState state;
         Vitality    life;
         int         maxHealth = 1, damage = 1, structureDamage = 1;
@@ -230,7 +230,6 @@ private:
     }
     static constexpr float kMonsterGap = 0.35f; // m of air between two enemies (in addition to the body radius)
     bool nearBox(const Vec3& p, float distance) const;
-    void spawnMonsterAt(float x, float z, double now); // with the values of wave_
 
     // --- Logic of the game mode (ServerLogic.cpp): the flow of the match comes as a graph from the project ---
     // Values with which enemies currently appear (node "Welle starten"; otherwise those of the template)
@@ -238,8 +237,22 @@ private:
         uint8_t kind = 0;        // template
         int     health = 55, damage = 7, structureDamage = 3;
         float   speed = 0.45f;   // factor on the walking speed of the players
-        float   interval = 1.5f; // s between two enemies from the village
+        float   interval = 1.5f; // s between two enemies of the wave
     };
+    void spawnMonsterAt(float x, float z, const WaveValues& values, double now);
+    // A started wave that has not sent all its enemies yet; several run side by side
+    struct Wave {
+        WaveValues values;
+        int        toSpawn = 0;
+        double     nextAt = 0;   // server time of its next enemy
+        float      x = 0, z = 0; // the enemy spawn point it comes from
+    };
+    static constexpr size_t kMaxWaves = 8; // at once; one more takes the place of the oldest
+    int enemiesToCome() const {
+        int sum = 0;
+        for (const Wave& w : waves_) sum += w.toSpawn;
+        return sum;
+    }
     struct PendingEvent {
         LogicEvent event = LogicEvent::Count;
         uint8_t    count = 0;
@@ -487,7 +500,7 @@ private:
     void        resetMatch(double now);        // new match: everything as at the start
     void        updateMatch(double now);       // one tick: voting, phases, enemies
     void        updateMonsters(double now);
-    void        spawnMonster(double now);
+    void        spawnMonster(const Wave& wave, double now);
     void        placeGuards();                   // place the guards of the map (all except the defeated ones)
     void        restGuard(Monster& m);           // guard rests at its spot (nothing to simulate)
     void        defeatMonster(Monster& m, double now); // defeated: still lies there for kCorpseSeconds; remember guards
@@ -660,9 +673,10 @@ private:
     bool                 restartRequested_ = false; // node "Start a new match": resetMatch after the rules ran
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;
-    int                  monstersToSpawn_ = 0;
-    double               nextSpawnAt_ = 0;
-    WaveValues           wave_{};
+    std::vector<Wave>    waves_;
+    std::optional<Vec3>  placedSpawn_;       // the spawn point of the node "Place enemy spawn point"
+    int                  wavesStarted_ = 0;  // of this match: without a placed one the map's spawn points in turn
+    WaveValues           wave_{};             // of the last started wave (what the API spawns)
     bool                 monstersShown_ = false; // last sent MonstersMsg was not empty
     bool                 structuresEver_ = false; // a structure existed since the start: their list is sent
     bool                 monstersQuiet_ = false; // all enemies are resting guards: MonstersMsg only twice per s

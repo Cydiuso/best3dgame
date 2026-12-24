@@ -211,7 +211,7 @@ on a server): `spawn 3 0 14` in the attack puts three enemies in front of player
 Verloren"), `restart` places it anew; `structure build 0 Bett` then `player 0`.
 ```sh
 $B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'project Turmprobe; template Turm structure;   property Turm health 250; property Turm glow_color #FFB040; property Turm size 1.5; save-project' --screenshot /tmp/t.bmp
-$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place village 90 0; save; workspace logic; map Testkarte; save-project'
+$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place enemyspawn 90 0; save; workspace logic; map Testkarte; save-project'
 $B/best3dgame --world /tmp/t --match --project Turmprobe --frames 400 --novsync --pos 8 16 --view -20 -8  # "2 structures placed from the map"
 $B/best3dgame --world /tmp/b --match --frames 300 --novsync --debug-match 4 --place Werkbank --pos 10 -55  # "Placing Werkbank at ..."
 ```
@@ -265,14 +265,14 @@ guard with health and spot ("0 enemies left": they do not count towards the wave
 `monsters` names "guard".
 ```sh
 $B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
-  property Brocken health 120; place structure 0 0 Nexus; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
+  property Brocken health 120; place structure 0 0 Nexus; place spawn 4 4; place enemyspawn 90 0; place enemy 14 -6 Brocken; \
   browse Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --match --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
   --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
-a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, structures", "Content for
+a world with the project. The server names "Map: scene ... N trees, spawn points, enemy spawn points, structures", "Content for
 the clients: ... KB" and "N structures placed from the map"; the client "Map ... loaded from the server (KB in s)" – it does
 not need the files (test: a client with another data folder). A project with "content installed": the server says "...
 - the players have the project: map and files are only checked (N of them)", the client "Content of the server: map and
@@ -284,7 +284,7 @@ XDG_DATA_HOME of the examples (only set it for the game, server and editor, not 
 programs set themselves up there too).
 ```sh
 XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
-  place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
+  place structure 0 0 Nexus; place spawn 6 6; place enemyspawn 90 0; place enemyspawn -90 20; place tree.oak -8 -4; \
   project Arena; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
 XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --match --project Arena --debug-match 1 --frames 900 --novsync
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &

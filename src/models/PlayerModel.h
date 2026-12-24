@@ -49,6 +49,13 @@ struct PlayerRigs {
 constexpr int kPlayerJoints = 15;
 int appendPlayerRig(std::vector<ModelData>& models, size_t source);
 
+// Colors of a figure that is not a player (an enemy with the look "upright figure"): they replace those of its race,
+// and it wears plain clothes - shirtColor above, pants and shoes below (sRGB)
+struct FigureTint {
+    uint32_t skin = 0, hair = 0, eyes = 0, pants = 0, shoes = 0;
+    bool     glowingEyes = false;
+};
+
 // Everything needed for the look of a figure in one frame
 struct PlayerPose {
     Vec3            feet;
@@ -65,6 +72,14 @@ struct PlayerPose {
     // (pitch nose up, roll right side down – CarLook), legs stretched forwards, hands on the wheel turned by steer
     bool            seated = false;
     float           seatPitch = 0, seatRoll = 0, steer = 0; // radians
+    // What a figure of an enemy does beyond a player's (not for a rig and not seated)
+    const FigureTint* tint = nullptr;
+    Vec3            stretch{1, 1, 1}; // factors on the body: width, height, depth
+    float           stoop = 0;        // 0 = upright .. 1 = bent forwards, the arms hanging in front
+    float           strikeArm = 0;    // radians the right arm is raised forwards (0 hanging, about 2.7 over the head) ...
+    float           strikeLean = 0;   // ... radians the upper body leans (negative = forwards) ...
+    float           strikeWeight = 0; // ... and how much of that counts: 0 none .. 1 a blow
+    float           topple = 0;       // radians the whole body has tipped forwards about its feet (it falls)
 };
 
 // Appends a figure in world coordinates to mesh: skeleton with round, smoothly shaded body parts, face, hair, clothing

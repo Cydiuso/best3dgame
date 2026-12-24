@@ -4,6 +4,7 @@
 # match its picture (14 x 10 pixels at 8 pixels a metre: 1.75 m wide, 1.25 m high), so a jump hits what one sees.
 # size stays 1: it scales the 3D model and also radius and height, but not the picture in 2D.
 template "Schleimling" enemy
+property "look" brute
 property "health" 10
 property "damage" 34
 property "structure_damage" 0

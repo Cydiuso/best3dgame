@@ -65,12 +65,12 @@ public:
     float                     secondsLeft() const { return secondsLeft_; } // keeps running between the messages
     const std::vector<Shown>& shown() const { return shown_; }
     const Shown*              find(uint16_t id) const;
-    // The own axe hits this creature (predicted, at the moment of impact): flash and flinch. The server's answer
+    // The own axe hits this enemy (predicted, at the moment of impact): flash and flinch. The server's answer
     // shortly after does not trigger either again
     void                      predictHit(uint16_t id);
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
 
-    // Structures, enemies and (during the attack) the enemy village into mesh. Of the structures only those whose
+    // Structures, enemies and (during the attack) the camp of the enemies into mesh. Of the structures only those whose
     // picture can change (a crystal, a bed with the blanket in its owner's color – roster –, a model of the project):
     // the building pieces are in the fixed mesh of the game (structureIsStatic, Game::uploadBuildingMesh).
     // defs: enemy kinds of the project (index = MonsterKind) – the look per enemy comes from them; structureDefs: the
@@ -89,7 +89,7 @@ private:
     };
     struct Monster {
         std::deque<Sample> samples;
-        MonsterKind        kind = MonsterKind::Treant;
+        MonsterKind        kind = MonsterKind{};
         MonsterPose        pose;
         int                health = 0, maxHealth = 1;
         uint8_t            swings = 0;
@@ -112,7 +112,7 @@ private:
     std::vector<Shown>          shown_;
     std::vector<Event>          events_;
     float                       time_ = 0;
-    // Village: built once while it stands at the same spot
-    MeshData                    village_;
-    float                       villageX_ = 1e9f, villageZ_ = 1e9f;
+    // Camp: built once while it stands at the same spot
+    MeshData                    camp_;
+    float                       campX_ = 1e9f, campZ_ = 1e9f;
 };

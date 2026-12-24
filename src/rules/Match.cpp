@@ -9,7 +9,7 @@
 #include "world/World.h"
 
 namespace {
-constexpr float kOpenArea = 250.0f; // m: where villages and gathering spots lie in a world without a border
+constexpr float kOpenArea = 250.0f; // m: where enemy spawn points and gathering spots lie in a world without a border
 } // namespace
 
 float areaRadius(const WorldSettings& s) { return s.areaMeters; }
@@ -35,13 +35,13 @@ Vec3 defaultStart(const World& world) {
     return campSpot(world, 0, 70); // (the valley: a spot 70 m north of the middle)
 }
 
-Vec3 villageFor(const World& world, uint32_t seed, int round) {
-    // Map with placed enemy villages: round 1 the first, then in turn
-    if (const std::vector<Vec3>& villages = world.places().villages; !villages.empty())
-        return villages[(size_t)(std::max(round, 1) - 1) % villages.size()];
+Vec3 enemySpawnFor(const World& world, uint32_t seed, int round) {
+    // Map with placed spawn points: number 1 the first, then in turn
+    if (const std::vector<Vec3>& spawns = world.places().enemySpawns; !spawns.empty())
+        return spawns[(size_t)(std::max(round, 1) - 1) % spawns.size()];
     const float angle = hashToUnit(round, 7, seed + 4242) * 2.0f * kPi;
     const float area = areaRadius(world.settings());
-    const float start = (area > 0 ? area : kOpenArea) + kVillageBeyond;
+    const float start = (area > 0 ? area : kOpenArea) + kSpawnBeyond;
     const Terrain& terrain = world.terrain();
     // Outwards until the spot is dry and not too steep (past a lake); when in doubt the first
     float x = std::sin(angle) * start, z = -std::cos(angle) * start;

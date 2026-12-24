@@ -47,7 +47,7 @@ enum class Icon {
     Road, // a road or one of its points
     Star, // a pickup
     Crystal, // a structure (and the model of a crystal)
-    House, // an enemy village
+    House, // an enemy spawn point
     Cone, // a loose object of the physics
     Count
 };

@@ -43,15 +43,15 @@ struct MapPlaces;
 // for a custom map heights.bin (heights as float, little endian).
 //
 // Map of a match: a project (logic/Project.h, Project::map) names a scene as its map. The server builds the world from
-// it (makeWorld) and reads what the scene prescribes for the match: spawn points, enemy villages (places), structures
+// it (makeWorld) and reads what the scene prescribes for the match: spawn points, enemy spawn points (places), structures
 // (structures: also the walls and floors a map starts with) and gathering spots (resources). The clients get the scene from the server when
 // connecting (net/Content.h) and build the same world – the order of trees and gathering spots must therefore be the
 // same everywhere.
 // What an object is (determines how it is drawn and used in the game)
 // Resource: gathering spot of a template of the project (rules/Resources.h; templateName – older scenes had four
 // kinds as assets of the engine, "gather.*": they load with the template "look:KEY" = the first of the project with
-// that look); Village: enemy village of a match (the
-// enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
+// that look); EnemySpawn: enemy spawn point of a match
+// (waves set out from there; invisible in the game, a marker in the editor); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
 // at this spot (rules/Match.h); Structure: a thing with health from a template of the project of the base type
 // "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
@@ -71,7 +71,7 @@ struct MapPlaces;
 // Fog: a box of mist (SceneEntity::size, fogColor, fogDensity), thick at its bottom and thinning upwards - an abyss
 // whose end nobody sees, a misty valley; only to look at (the renderer draws it, rules and collision ignore it)
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
+    Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, EnemySpawn, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
@@ -402,7 +402,7 @@ public:
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
     // Where the forest of the valley leaves room (seed mode, World::clearTrees): what stands on the ground of the map -
-    // shapes and blocks, structures, models, banners, lights, spawn points, enemy villages and roads. A house of boxes
+    // shapes and blocks, structures, models, banners, lights, spawn points, enemy spawn points and roads. A house of boxes
     // stands on a clearing instead of among trunks. Trees placed by hand stay where they are
     std::vector<GrassBare> treeClearings(const class Terrain& terrain) const;
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)

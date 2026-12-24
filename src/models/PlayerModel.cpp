@@ -637,6 +637,21 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.arms[0].roll -= 0.25f * k;
     }
 
+    if (pose.stoop > 0) {
+        b.lean -= 0.45f * pose.stoop;
+        b.neckPitch += 0.3f * pose.stoop; // the head stays up
+        for (ArmPose& arm : b.arms) {
+            arm.swing += 0.55f * pose.stoop;
+            arm.elbow += 0.2f * pose.stoop;
+        }
+    }
+    if (const float w = pose.strikeWeight; w > 0) { // a blow with the bare arms, the right one leads
+        b.arms[1] = mix(b.arms[1], ArmPose{pose.strikeArm, 0.2f, 0.45f}, w);
+        b.arms[0] = mix(b.arms[0], ArmPose{pose.strikeArm * 0.6f, -0.2f, 0.7f}, w);
+        b.lean += pose.strikeLean * w;
+        b.neckPitch -= 0.7f * pose.strikeLean * w;
+    }
+
     // Crouching (side view): knees bent, the pelvis as low as the bent legs bring it, the upper body forwards and the
     // head up again
     if (a.crouch > 0.001f) {
@@ -856,8 +871,9 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     const ItemDef* legs = worn(pose, kSlotLegs);
     const ItemDef* feet = worn(pose, kSlotFeet);
 
-    const uint32_t skinTone = skinToneOf(pose);
-    const uint32_t hairTone = pick(look.hair, pose.look * 3u + 1u);
+    const FigureTint* tint = pose.tint;
+    const uint32_t skinTone = tint ? tint->skin : skinToneOf(pose);
+    const uint32_t hairTone = tint ? tint->hair : pick(look.hair, pose.look * 3u + 1u);
     const Vec3 skin = paint(skinTone, kSkin);
     const Vec3 hair = paint(hairTone, kHair);
     auto itemColor = [](const ItemDef* item, float shade = 1.0f) { return paint(item->color, materialOf(*item), shade); };
@@ -869,14 +885,15 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     // (kLyingTilt), and raised by kLyingLift (the back lies on the mattress)
     const Mat3 turn = pose.lying    ? rotY(pose.yaw) * rotY(kPi) * rotX(kPi * 0.5f - kLyingTilt)
                       : pose.seated ? rotY(pose.yaw) * rotX(pose.seatPitch) * rotZ(-pose.seatRoll)
-                                    : rotY(pose.yaw);
+                                    : rotY(pose.yaw) * rotX(-pose.topple);
     // Shorter legs (race): the pelvis sinks by what thigh and shin are shorter
     const float hipHeight = kHipHeight - (kThighLength + kShinLength) * (1.0f - look.legLength);
     // Seated: feet names the pelvis on the seat, so the body starts that far below it
     const Vec3  origin = pose.seated  ? pose.feet - (turn * scaled(look.bodyScale)) * Vec3{0, hipHeight, 0}
                          : pose.lying ? pose.feet + Vec3{0, kLyingLift, 0}
                                       : pose.feet;
-    const Xform body{turn * scaled(look.bodyScale), origin};
+    const Vec3  size{look.bodyScale.x * pose.stretch.x, look.bodyScale.y * pose.stretch.y, look.bodyScale.z * pose.stretch.z};
+    const Xform body{turn * scaled(size), origin};
     if (pose.rig >= 0 && held && !pose.seated)
         return drawRig(mesh, pose, b, body, *held, torchFlame, muzzle);
     const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
@@ -891,7 +908,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     for (Ring& r : torso) r.rz *= 1.0f + 0.015f * b.breath; // breathing
     addLoft(mesh, chestFrame, torso, torsoColor, 16);
 
-    const Vec3 pantsColor = legs ? itemColor(legs) : paint(kUnderwear, kCloth);
+    const Vec3 pantsColor = legs ? itemColor(legs) : paint(tint ? tint->pants : kUnderwear, kCloth);
     addLoft(mesh, pelvis, kPelvis, pantsColor, 16);
 
     if (chest) {
@@ -930,14 +947,19 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
     else
         addLoft(mesh, headFrame, pose.race == Race::Orc ? std::span<const Ring>(kOrcNose) : std::span<const Ring>(kNose),
                 skin, 8);
-    const Vec3 iris = paint(pick(look.iris, pose.look / 2u), kGlossy, 0.8f);
+    const Vec3 iris = paint(tint ? tint->eyes : pick(look.iris, pose.look / 2u), kGlossy, 0.8f);
+    // Glowing eyes (material 8 of character.frag, "glow": unlit; the red channel below 1 also carries the material)
+    Vec3 glowing = linearColorFromHex(tint ? tint->eyes : 0u) * 0.95f;
+    glowing.x = std::min(glowing.x, 0.99f) + 16.0f;
+    const bool glows = tint && tint->glowingEyes;
     for (int side = -1; side <= 1; side += 2) {
         const float sign = (float)side;
         const float x = 0.036f * sign;
         const float e = look.eyeSize;
         addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f}, Vec3{0.017f, 0.0115f, 0.012f} * e,
-                     paint(kEyeWhite, kGlossy), 10, 5);
-        addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f - 0.0105f * e}, Vec3{0.0085f, 0.0085f, 0.0035f} * e, iris, 8, 4);
+                     glows ? glowing : paint(kEyeWhite, kGlossy), 10, 5);
+        if (!glows)
+            addEllipsoid(mesh, headFrame, {x * e, 0.135f, -0.088f - 0.0105f * e}, Vec3{0.0085f, 0.0085f, 0.0035f} * e, iris, 8, 4);
         addFaceSides(mesh, headFrame, pose.race, sign, skin, hair);
     }
     if (pose.race == Race::Moosling) {
@@ -948,7 +970,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         }
     } else {
         addEllipsoid(mesh, headFrame, {0, 0.062f, -0.094f}, {0.022f, 0.005f, 0.006f},
-                     paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
+                     tint ? paint(skinTone, kSkin, 0.6f) : paint(pose.race == Race::Orc ? kOrcLips : kLips, kSkin), 10, 3);
     }
     if (pose.race == Race::Orc) {
         // Tusks: from the lower jaw next to the lips upwards, tips slightly forwards and outwards
@@ -1043,10 +1065,10 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         const Xform foot = ankle.child({}, rotX(-kPi * 0.5f)); // foot loft: y forwards, z up
         const Xform thigh = thighJoint.child({}, legSquash), shin = shinJoint.child({}, legSquash);
 
-        if (legs) {
+        if (legs || tint) {
             addLoft(mesh, thigh, kThigh, pantsColor, 12);
             addLoft(mesh, shin, kShin, pantsColor, 12);
-            if (legs->style == ItemStyle::kPlated) // kneecap
+            if (legs && legs->style == ItemStyle::kPlated) // kneecap
                 addEllipsoid(mesh, shin, {0, 0.0f, -0.05f}, {0.055f, 0.06f, 0.03f}, itemAccent(legs, kMetal), 12, 5);
         } else {
             addSplitLoft(mesh, thigh, kThigh, -0.1f, pantsColor, skin, 0.004f); // underpants
@@ -1054,7 +1076,8 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         }
 
         if (!feet) {
-            addLoft(mesh, foot, kFoot, skin, 10);
+            if (tint) addLoft(mesh, foot, grown(kFoot, 0.008f, 1.06f, 0.002f), paint(tint->shoes, kLeather), 12);
+            else addLoft(mesh, foot, kFoot, skin, 10);
             continue;
         }
         const Material shoeMaterial = materialOf(*feet);

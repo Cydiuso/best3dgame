@@ -56,7 +56,7 @@ constexpr std::string_view kBuiltinFunkstilleMapName = "Funkstille";
 constexpr AssetDef kAssets[] = {
     {"group", trKey("Group"), trKey("General"), AssetKind::Group},
     {"spawn", trKey("Spawn point"), trKey("General"), AssetKind::Spawn},
-    {"village", trKey("Enemy village"), trKey("General"), AssetKind::Village},
+    {"enemyspawn", trKey("Enemy spawn point"), trKey("General"), AssetKind::EnemySpawn},
     // Invisible box for the logic of the project ("player enters the volume")
     {"volume", trKey("Volume##box"), trKey("General"), AssetKind::Volume},
     // A box of mist: thick at the bottom (an abyss without end, a misty hollow), colour and density in the inspector
@@ -479,8 +479,8 @@ MapPlaces Scene::places(const Terrain& terrain) const {
         if (!def) continue;
         const WorldPlacement p = placement(e, terrain);
         if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw, p.position.y});
-        else if (def->kind == AssetKind::Village)
-            out.villages.push_back({p.position.x, groundAt(terrain, p.position.x, p.position.z), p.position.z});
+        else if (def->kind == AssetKind::EnemySpawn)
+            out.enemySpawns.push_back({p.position.x, groundAt(terrain, p.position.x, p.position.z), p.position.z});
     }
     return out;
 }
@@ -805,7 +805,7 @@ std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
         case AssetKind::Nexus:
         case AssetKind::Light:
         case AssetKind::Spawn:
-        case AssetKind::Village: {
+        case AssetKind::EnemySpawn: {
             const float r = kSpot * std::max(p.scale, 1.0f);
             out.push_back({p.position.x, p.position.z, r, r, p.yaw});
             break;

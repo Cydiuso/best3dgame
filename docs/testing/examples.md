@@ -294,8 +294,8 @@ Survival (seventh built-in example "Funkstille", assets/projects/funkstille + as
 by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in the valley from the seed (seed
 4711, few trees), houses of shapes (plaster, brick, wood; roofs of slanted boxes), infected that guard it and a radio
 tower on the ridge. Find three batteries (store, greenhouse, barn: usable objects), give the breaker box at the tower
-power, then the transmitter needs 90 s while waves come from the edge of the forest (the enemy village "Waldrand": the
-rules place it at the start, node "Place enemy village"); then "Gerettet" and after 40 s a new match. The pistol (worn,
+power, then the transmitter needs 90 s while waves come from the edge of the forest (the enemy spawn point "Waldrand": the
+rules choose it at the start, node "Place enemy spawn point"); then "Gerettet" and after 40 s a new match. The pistol (worn,
 with a lamp: item property `light`, it shines where one looks) shoots with the left click and R reloads - the rules
 GameMode count the bullets as values of the player (Magazin 9, Reserve 18; node "Item in the hand": only with the pistol
 in the hand), boxes of ammunition (rune Objects/Munition) give 12, back after 120 s. Its title screen is a picture
@@ -334,5 +334,5 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 3000 &   # then e.g.:
 # B3DAI 1 action 0 Schießen (three times: value 0 says Magazin 6; shoot lists the bullet), action 0 Nachladen
 # (Magazin 9, Reserve 15), object 7 use 0 (the breaker box: "es fehlen noch 3 Batterien"), object 2 use 0,
 # object 4 use 0, object 5 use 0 ("Batterien: 3 von 3"), object 7 use 0 (phase Funkspruch, "Wave: 8 Befallener appear
-# at the village at (-40, -150)"; after 25 s three Läufer and five more, monsters: order pursue), phase (Gerettet)
+# at the spawn point at (-40, -150)"; after 25 s three Läufer and five more, monsters: order pursue), phase (Gerettet)
 ```

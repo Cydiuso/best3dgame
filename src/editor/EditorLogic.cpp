@@ -1971,12 +1971,48 @@ void Editor::drawTemplatesWorkspace() {
         for (TemplateProperty& p : t.properties) {
             const PropertyDef* def = defOf(p);
             if (!def || !def->look) continue;
+            if (t.base == "enemy") { // only what the chosen look reads
+                const std::string_view key(def->key);
+                const bool brute = t.value("look", 0.0) > 0.5;
+                if (brute ? key == "stoop" || key == "skin_color" || key == "hair_color" || key == "glowing_eyes"
+                          : key == "antlers" || key == "growth_color")
+                    continue;
+            }
+            if (def->kind == PropertyKind::Flag) {
+                const float flagW = std::min(lookW, 330 * S);
+                if (ui_->checkbox(word(def->name), p.value != 0, lookX, ly, flagW, rowH)) {
+                    p.value = p.value != 0 ? 0 : 1;
+                    projectChanged();
+                }
+                if (in.mouseX() >= lookX && in.mouseX() < lookX + flagW && in.mouseY() >= ly && in.mouseY() < ly + rowH) {
+                    hint = def;
+                    hintX = lookX;
+                    hintY = ly + rowH + 2 * S;
+                }
+                ly += rowH + gap;
+                continue;
+            }
+            if (def->kind == PropertyKind::Text) {
+                std::string text = p.text;
+                ui_->textField(word(def->name), text, 120, lookX, ly, std::min(lookW, 330 * S), rowH, 110 * S);
+                if (text != p.text) {
+                    p.text = text;
+                    projectChanged();
+                }
+                if (in.mouseX() >= lookX && in.mouseX() < lookX + 110 * S && in.mouseY() >= ly && in.mouseY() < ly + rowH) {
+                    hint = def;
+                    hintX = lookX;
+                    hintY = ly + rowH + 2 * S;
+                }
+                ly += rowH + gap;
+                continue;
+            }
             if (def->kind == PropertyKind::Model) {
-                // Custom model: one of the .glb files in the project's "models" folder (empty = the forest creature)
+                // Custom model: one of the .glb files in the project's "models" folder (empty = the built-in look)
                 const std::filesystem::path dir = projectDirFor(project_.name) / "models";
                 findModelChoices();
                 // (without a file: the built-in model of the base type)
-                const std::string builtIn = t.base == "structure" ? tr("(built-in)") : tr("Forest creature");
+                const std::string builtIn = tr("(built-in)");
                 std::vector<DropItem> options{{.value = std::string(), .label = builtIn}};
                 for (const std::string& file : modelChoices_)
                     options.push_back({.value = file, .icon = kindIcon(AssetKind::ModelFile)});
@@ -2004,7 +2040,7 @@ void Editor::drawTemplatesWorkspace() {
                 } else if (!p.text.empty())
                     ly += wrappedText(*overlay_, lookX, ly, lookW,
                                       tr("The model moves as a whole (without a skeleton); width, antlers and colors only "
-                                         "apply to the forest creature."), th().textDim, S * 0.9f) + gap;
+                                         "apply to the built-in looks."), th().textDim, S * 0.9f) + gap;
                 continue;
             }
             if (def->kind == PropertyKind::Choice) {

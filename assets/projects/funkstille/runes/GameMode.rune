@@ -12,7 +12,7 @@ comment 5 20 1430 1620 170 2 "Batterie im Gewächshaus: genommen ist sie weg, da
 comment 6 20 1600 1620 170 2 "Batterie in der Scheune: genommen ist sie weg, dann wird gezählt"
 comment 7 20 1790 1620 300 2 "Batterie gefunden: zählen, und bei dreien zum Turm schicken"
 comment 8 20 2090 2700 430 2 "Sicherungskasten: mit drei Batterien läuft der Sender an - die Befallenen kommen"
-comment 9 20 2520 1620 300 2 "Solange der Sender läuft: alle 25 s mehr von ihnen, drei schnelle gleich am Dorf"
+comment 9 20 2520 1620 300 2 "Solange der Sender läuft: alle 25 s mehr von ihnen, drei schnelle gleich am Waldrand"
 comment 10 20 2690 1350 300 2 "Wer aus dem Wald kommt, sucht sich den nächsten Spieler"
 comment 11 20 2990 2160 300 2 "Gesendet: gewonnen - nach 40 s beginnt es von vorn"
 comment 12 20 3290 810 170 2 "Erwischt: nach 4 s wieder am Start"
@@ -21,7 +21,7 @@ node 2 flow.for_each_player 2470 40
 node 3 match.set_phase 310 40
 value 3 "phase" "Suche"
 node 4 enemy.reset_guards 580 40
-node 5 enemy.place_village 580 170
+node 5 enemy.place_spawn 580 170
 value 5 "index" 1
 node 6 world.set_time 850 40
 value 6 "hours" 17.5
@@ -294,7 +294,7 @@ data 84 "result" 85 "number"
 flow 76 "false" 85
 node 86 event.timer 40 2550
 value 86 "name" "Welle"
-node 87 enemy.place_village 310 2680
+node 87 enemy.place_spawn 310 2680
 value 87 "index" 1
 node 88 enemy.start_wave 310 2550
 value 88 "template" "Befallener"

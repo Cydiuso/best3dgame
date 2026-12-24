@@ -401,7 +401,7 @@ std::string Server::skipPhase(double now) {
     // As the clock would do it: the time of the phase is up (a phase without a limit: its rule for it, if it has one)
     fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     runLogic(now);
-    if (match_.phase == PhaseKind::Attack && kind != PhaseKind::Attack) nextSpawnAt_ = now; // tests: the first one right away
+    if (match_.phase == PhaseKind::Attack && kind != PhaseKind::Attack) for (Wave& w : waves_) w.nextAt = now; // tests: the first one right away
     return project_.mode.phases[(size_t)phaseIndex_].name;
 }
 
@@ -539,29 +539,39 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (in[4] > 0) wave_.damage = (int)std::min(in[4], 10000.0);
         if (in[5] > 0) wave_.structureDamage = (int)std::min(in[5], 1000.0);
         if (in[6] > 0) wave_.speed = (float)std::min(in[6], 2.0);
-        monstersToSpawn_ = (int)std::clamp(in[1], 0.0, 250.0);
-        nextSpawnAt_ = now + 1.0;
-        waveActive_ = monstersToSpawn_ > 0;
-        match_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
+        const int count = (int)std::clamp(in[1], 0.0, 250.0);
+        ++wavesStarted_;
+        if (count == 0) break;
+        // Where from: the named spawn point; 0 = the placed one, without one those of the map in turn
+        const int named = (int)std::clamp(in[7], 0.0, 1000.0);
+        const Vec3 place = named > 0 ? enemySpawnFor(world_, world_.seed(), named)
+                         : placedSpawn_ ? *placedSpawn_ : enemySpawnFor(world_, world_.seed(), wavesStarted_);
+        // (the mark on the minimap and the camp stay at the placed point; without one they follow the wave)
+        if (!placedSpawn_) {
+            match_.spawnX = place.x;
+            match_.spawnZ = place.z;
+        }
+        if (waves_.size() >= kMaxWaves) waves_.erase(waves_.begin());
+        waves_.push_back({.values = wave_, .toSpawn = count, .nextAt = now + 1.0, .x = place.x, .z = place.z});
+        waveActive_ = true;
+        match_.enemiesLeft = (uint8_t)std::min(enemiesToCome() + waveMonsters(), 255);
         matchDirty_ = true;
-        serverLog("Wave: {} {} appear at the village at ({:.0f}, {:.0f}) (health {}, damage {})", monstersToSpawn_,
-                  monsterDefs_[wave_.kind].name, match_.villageX, match_.villageZ, wave_.health, wave_.damage);
+        serverLog("Wave: {} {} appear at the spawn point at ({:.0f}, {:.0f}) (health {}, damage {})", count,
+                  monsterDefs_[wave_.kind].name, place.x, place.z, wave_.health, wave_.damage);
         break;
     }
-    case LogicFn::PlaceVillage: {
-        const Vec3 village = villageFor(world_, world_.seed(), (int)in[0]);
-        out[0] = match_.villageX = village.x;
-        out[1] = match_.villageZ = village.z;
+    case LogicFn::PlaceEnemySpawn: {
+        placedSpawn_ = enemySpawnFor(world_, world_.seed(), (int)in[0]);
+        out[0] = match_.spawnX = placedSpawn_->x;
+        out[1] = match_.spawnZ = placedSpawn_->z;
+        match_.camp = in[1] != 0;
         matchDirty_ = true;
         break;
     }
     case LogicFn::SpawnEnemy: {
         out[0] = -1;
         if ((int)monsters_.size() >= kMaxMonsters) break;
-        const WaveValues keep = wave_;
-        wave_ = templateWave((int)in[0]);
-        spawnMonsterAt((float)in[1], (float)in[2], now);
-        wave_ = keep;
+        spawnMonsterAt((float)in[1], (float)in[2], templateWave((int)in[0]), now);
         out[0] = monsters_.back().id;
         monsters_.back().orderPlace = monsters_.back().state.feet;
         matchDirty_ = true;
@@ -569,12 +579,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     }
     case LogicFn::RemoveAllEnemies: // the guards of the map stay
         std::erase_if(monsters_, [](const Monster& m) { return !m.guard; });
-        monstersToSpawn_ = 0;
+        waves_.clear();
         waveActive_ = false;
         match_.enemiesLeft = 0;
         matchDirty_ = true;
         break;
-    case LogicFn::EnemyCount: out[0] = waveMonsters() + monstersToSpawn_; break;
+    case LogicFn::EnemyCount: out[0] = waveMonsters() + enemiesToCome(); break;
     case LogicFn::GuardCount: out[0] = guardCount(); break;
     case LogicFn::ResetGuards:
         guardsDefeated_.clear();

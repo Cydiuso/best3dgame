@@ -55,7 +55,8 @@ flow 82 "out" 12
 # --- Phase attack: place the village, wave by round, difficulty and number of players ---
 node 14 event.phase_begin 40 520
 value 14 "phase" "Angriff"
-node 16 enemy.place_village 520 520
+node 16 enemy.place_spawn 520 520
+value 16 "camp" 1
 node 17 variable.get 40 660 "Runde"
 node 18 enemy.start_wave 1960 520
 value 18 "template" "Waldwesen"

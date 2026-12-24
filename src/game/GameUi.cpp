@@ -2798,7 +2798,7 @@ void Game::drawMatchHud(float s, const Camera& camera) {
             o.textCentered(W * 0.5f, H * 0.5f + 36 * s, trf("{}: lie down (recover)", bindings_.label(Command::Use)), UiColor::kAccent, s, true);
     }
 
-    // Health bars above the forest creatures (only in the game picture, not over menus)
+    // Health bars above the enemies (only in the game picture, not over menus)
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
         for (const MatchView::Shown& m : match_.shown()) {
@@ -2836,8 +2836,8 @@ void Game::drawMatchHud(float s, const Camera& camera) {
 }
 
 // Minimap at the top right: round, north up (setting "Minimap turns with you": view direction up), the own figure as an
-// arrow in the middle. Other players in their color (enemies red as a diamond), in a match also forest creatures,
-// structures, the own structure one starts at, village and the border of the player area. Structures, village and forest creatures out of range stay at
+// arrow in the middle. Other players in their color (enemies red as a diamond), in a match also enemies,
+// structures, the own structure one starts at, enemy spawn point and the border of the player area. Structures, spawn point and enemies out of range stay at
 // the edge (direction). Everything from rectangles of the overlay, a good 300 per frame – no separate texture needed.
 void Game::drawMinimap(float s) {
     constexpr float kRange = 140.0f; // m from the center to the edge
@@ -2922,10 +2922,10 @@ void Game::drawMinimap(float s) {
             if (toMap(std::cos(a) * area, std::sin(a) * area, sx, sy) < R - 2 * s)
                 o.rect(std::round(sx - line * 0.5f), std::round(sy - line * 0.5f), line, line, 0xE0705E90);
         }
-        // Village (during the attack), the own structure one starts at, the other structures that stand free
+        // Enemy spawn point (during the attack), the own structure one starts at, the other structures that stand free
         float sx, sy;
-        if (d.phase == PhaseKind::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
-            toMap(d.villageX, d.villageZ, sx, sy);
+        if (d.phase == PhaseKind::Attack && (d.spawnX != 0 || d.spawnZ != 0)) { // (0, 0: none placed)
+            toMap(d.spawnX, d.spawnZ, sx, sy);
             clampToRim(sx, sy, 6 * s);
             dot(sx, sy, 9 * s, 0x7A5A3AFF, 0xE0705EFF);
         }
@@ -2940,7 +2940,7 @@ void Game::drawMinimap(float s) {
             clampToRim(sx, sy, 7 * s);
             diamond(sx, sy, 12 * s, st.maxHealth == 0 || st.health * 100 > st.maxHealth * 35 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
         }
-        // Forest creatures (at the edge: smaller)
+        // Enemies (at the edge: smaller)
         for (const MatchView::Shown& m : match_.shown()) {
             if (!m.alive()) continue;
             toMap(m.feet.x, m.feet.z, sx, sy);

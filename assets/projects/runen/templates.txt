@@ -1,6 +1,9 @@
 # best3dgame templates of the example "Runen": one enemy whose behavior is the rune "Archer" – it keeps its distance,
 # shoots at the nearest player and runs away from who comes close.
 template "Bogenwicht" enemy
+property "look" brute
+property "body_radius" 0.45
+property "height" 2.1
 property "health" 70
 property "damage" 6
 property "structure_damage" 0

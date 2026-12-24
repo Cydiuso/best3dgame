@@ -28,7 +28,7 @@ constexpr float kRegenDelay = 8.0f;      // s without a hit until health heals
 constexpr float kRegenPerSecond = 3.0f;  // health points per second
 constexpr float kSpawnProtection = 5.0f; // s invulnerable after revival (against attacks in the camp)
 constexpr uint8_t kNoAttacker = 255;     // "hit by nobody" (instead of a player ID)
-constexpr uint8_t kMonsterAttacker = 254; // a match: hit by an enemy (forest creature)
+constexpr uint8_t kMonsterAttacker = 254; // a match: hit by an enemy
 
 // Life state of a figure at the authority (server or local game); the clients only see health, revivals and the last
 // attacker of it (snapshot)
@@ -65,7 +65,7 @@ int   attackDamage(const EquipmentIds& attacker);
 // Damage after subtracting the armor (at least 1)
 int   damageAfterArmor(int damage, int armor);
 
-// Knockback after a hit (only computer-controlled figures: forest creatures and NPC – the client predicts players):
+// Knockback after a hit (only computer-controlled figures: enemies and NPC – the client predicts players):
 // initial speed kKnockbackSpeed away from the attacker, decays by kKnockbackDecay per s – a good 0.5 m in total. The
 // movement afterwards (simulatePlayer) pushes out of walls and figures again
 constexpr float kKnockbackSpeed = 4.5f; // m/s

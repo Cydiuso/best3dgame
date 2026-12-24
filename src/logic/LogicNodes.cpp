@@ -468,14 +468,18 @@ std::vector<NodeDef> buildCatalog() {
         // ----------------------------------------------------------------------------------------------- Enemies
         action("enemy.start_wave", "Start wave", "Enemies", LogicFn::StartWave,
                {{"template", "Template", T::Template}, {"count", "Count", T::Number, 3}, {"spacing", "Spacing", T::Number, 1.5}, {"health", "Health", T::Number},
-                {"damage", "Damage", T::Number}, {"structure_damage", "Damage to structures", T::Number}, {"speed", "Speed", T::Number}},
+                {"damage", "Damage", T::Number}, {"structure_damage", "Damage to structures", T::Number}, {"speed", "Speed", T::Number},
+                {"spawn_point", "Spawn point", T::Number}},
                {},
-               "This many enemies appear one after the other (spacing in s) at the enemy village. What they do there "
-               "is up to their orders: give them one in \"Enemy appears\" (e.g. attack a structure). Health, damage and "
-               "speed: 0 = as in the template."),
-        action("enemy.place_village", "Place enemy village", "Enemies", LogicFn::PlaceVillage,
-               {{"index", "Index", T::Number, 1}}, {{"place", "Place", T::Place}},
-               "Puts the village behind the border of the player area; the direction follows from world and index."),
+               "This many enemies appear one after the other (spacing in s) at an enemy spawn point. Several waves can "
+               "run at once. What the enemies do is up to their orders: give them one in \"Enemy appears\" (e.g. attack a "
+               "structure). Health, damage and speed: 0 = as in the template. Spawn point: its number (1 = the first of "
+               "the map); 0 = the one placed with \"Place enemy spawn point\", without it those of the map in turn."),
+        action("enemy.place_spawn", "Place enemy spawn point", "Enemies", LogicFn::PlaceEnemySpawn,
+               {{"index", "Index", T::Number, 1}, {"camp", "Camp", T::Bool}}, {{"place", "Place", T::Place}},
+               "Chooses where the waves come from and marks it on the minimap: the spawn point of the map with this "
+               "number (in turn), on a map without one a spot behind the border of the player area whose direction "
+               "follows from world and number. Camp: huts around a totem stand there during the attack."),
         action("enemy.spawn", "Spawn enemy", "Enemies", LogicFn::SpawnEnemy,
                {{"template", "Template", T::Template}, {"place", "Place", T::Place}}, {{"enemy", "Enemy", T::Enemy}},
                "An enemy with the values of its template at this place."),

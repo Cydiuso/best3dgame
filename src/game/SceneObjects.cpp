@@ -438,8 +438,8 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
                 appendResourceNode(mesh, node, (int)e.id, 0);
             }
             break;
-        case AssetKind::Village: // only for viewing (editor, scene alone): in the match it only stands during the attack
-            if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
+        case AssetKind::EnemySpawn: // only for viewing (editor, scene alone): invisible in the match
+            if (!match) appendSpawnMarker(mesh, p.position);
             break;
         case AssetKind::Light:
             if (def->sub == 0) appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));

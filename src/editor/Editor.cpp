@@ -154,9 +154,9 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
     } else if (def && (def->kind == AssetKind::Nexus || def->kind == AssetKind::Structure)) {
         height = 4.0f * p.scale;
         radius = 2.0f * p.scale;
-    } else if (def && def->kind == AssetKind::Village) { // huts in a circle around the totem
-        height = 4.0f;
-        radius = 12.0f;
+    } else if (def && def->kind == AssetKind::EnemySpawn) { // its marker
+        height = 2.4f;
+        radius = 1.4f;
     } else if (def && def->kind == AssetKind::Block) {
         height = kBlockSize;
         radius = 1.3f;

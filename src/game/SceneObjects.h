@@ -54,7 +54,7 @@ void buildSurfaces(const Scene& scene, const Terrain& terrain, SurfaceBatch& bat
                    SceneParts* parts = nullptr);
 
 // Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
-// pieces, structures and enemy village then come from there (changing state) and are left out here
+// pieces, structures and the camp of the enemies then come from there (changing state) and are left out here
 // gatherDefs: the templates of the gathering spots of the project (their look); without them a placed spot is drawn
 // as branches, or as an older scene names it
 // surfaces: shapes covered with a material of the project are noted there instead (see SurfaceBatch)
@@ -101,13 +101,13 @@ void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity, fl
 
 // Placed enemies (AssetKind::Enemy) as standing figures – only for viewing (editor, scene alone): in a match the server
 // places them as guards, then they come from there like all enemies. defs: enemy kinds of the project (MonsterDef::name
-// = template; empty = the forest creature). eye: camera – every figure is its own mesh per frame, those farther away
+// = template; empty = a template without values). eye: camera – every figure is its own mesh per frame, those farther away
 // than kFigureRange are left out
 constexpr float kFigureRange = 250.0f; // m, like the models from files (ModelRenderer)
 void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<const MonsterDef> defs, float time,
                         const Vec3& eye, MeshData& mesh, std::vector<ModelInstance>& models,
                         SceneParts* parts = nullptr);
-// Enemy kind of a placed enemy: the template with its name, otherwise the first (without defs: the forest creature)
+// Enemy kind of a placed enemy: the template with its name, otherwise the first (without defs: one without values)
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
 
 // A structure (rules/Structure.h) with the look of its template: its model from the project, otherwise the built-in

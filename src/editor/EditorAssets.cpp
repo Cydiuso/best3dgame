@@ -1,7 +1,7 @@
 // Asset browser of the editor – see Editor.h and logic/Project.h (ProjectAsset).
 //
 // Three tabs in the strip at the top: "Geometry" (what the world is built of – trees, models, light,
-// blocks, shapes, roads ...) and "Gameplay" (what the match is played with – spawn points, volumes, enemy villages,
+// blocks, shapes, roads ...) and "Gameplay" (what the match is played with – spawn points, volumes, enemy spawn points,
 // enemies and structures of the templates, pickups) are the assets of the engine, the same in every project and sorted into
 // fixed categories (AssetDef::category). "Project" is what the project itself consists of, in its folders as in the
 // content browser of other engines: runes, templates, scenes, prefabs and model files – the user makes the folders.
@@ -52,7 +52,7 @@ const char* assetKindHelp(const AssetDef& def) {
     case AssetKind::Nexus: return trKey("A crystal above a stone base - only to look at");
     case AssetKind::Structure:
         return trKey("Structure of a template of the project - a thing with health, a wall, a bed: what its template says");
-    case AssetKind::Village: return trKey("Enemy village - the enemies of a wave come from here");
+    case AssetKind::EnemySpawn: return trKey("Enemy spawn point - the enemies of a wave come from here");
     case AssetKind::Enemy: return trKey("Enemy of a template of the project, guards its spot");
     case AssetKind::Block: return trKey("Block of 2 m on the grid, with collision");
     case AssetKind::Pickup: return trKey("Players pick it up by touching it");
@@ -87,7 +87,7 @@ Editor::AssetTab Editor::engineTabOf(const AssetDef& def) {
     switch (def.kind) {
     case AssetKind::Group:
     case AssetKind::Spawn:
-    case AssetKind::Village:
+    case AssetKind::EnemySpawn:
     case AssetKind::Volume:
     case AssetKind::Enemy:
     case AssetKind::Structure:

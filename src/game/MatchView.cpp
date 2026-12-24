@@ -201,15 +201,15 @@ void MatchView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, 
         if (m.flash > 0) modelkit::flashVertices(mesh, first);
     }
     if (state_.phase != PhaseKind::Attack) return;
-    // (no village placed yet – a game mode without waves, e.g. a race: villageFor never places one at the origin)
-    if (state_.villageX == 0 && state_.villageZ == 0) return;
-    if (state_.villageX != villageX_ || state_.villageZ != villageZ_) { // new village: build once
-        village_ = {};
-        villageX_ = state_.villageX;
-        villageZ_ = state_.villageZ;
-        // (another village at another place: the place varies its look)
-        appendVillage(village_, world.terrain(), {villageX_, 0, villageZ_},
-                      seed + (uint32_t)(int32_t)std::lround(villageX_ * 7.0f + villageZ_ * 13.0f));
+    // (no camp chosen or no spawn point yet: enemySpawnFor never places one at the origin)
+    if (!state_.camp || (state_.spawnX == 0 && state_.spawnZ == 0)) return;
+    if (state_.spawnX != campX_ || state_.spawnZ != campZ_) { // another place: build once
+        camp_ = {};
+        campX_ = state_.spawnX;
+        campZ_ = state_.spawnZ;
+        // (the place varies its look)
+        appendCamp(camp_, world.terrain(), {campX_, 0, campZ_},
+                      seed + (uint32_t)(int32_t)std::lround(campX_ * 7.0f + campZ_ * 13.0f));
     }
-    appendMeshCopy(mesh, village_);
+    appendMeshCopy(mesh, camp_);
 }

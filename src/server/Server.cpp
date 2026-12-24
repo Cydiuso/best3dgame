@@ -141,13 +141,13 @@ int Server::run() {
     serverLog("World: {} ({} players saved)", pathToUtf8(store_.dir()), store_.playerCount());
     if (scene_) {
         const MapPlaces& places = world_.places();
-        serverLog("Map: scene \"{}\" ({}), {} objects: {} trees, {} spawn points, {} enemy villages, {} structures",
+        serverLog("Map: scene \"{}\" ({}), {} objects: {} trees, {} spawn points, {} enemy spawn points, {} structures",
                   scene_->name,
                   scene_->terrainMode == Scene::TerrainMode::Custom
                       ? std::format("custom map ±{:.0f} m, area {:.0f} m", scene_->grid->halfSize,
                                     areaRadius(world_.settings()))
                       : std::string("valley from its seed"),
-                  scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
+                  scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.enemySpawns.size(),
                   scene_->structures(world_.terrain()).size());
     }
     loadForest(simulationSeconds());

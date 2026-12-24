@@ -188,7 +188,7 @@ object 199 0 enemy -20 0.0 -12 10 1.0 0.5 Befallener
 object 200 0 enemy 28 0.0 -150 90 1.0 0.5 Befallener
 object 201 0 enemy 16 0.0 -166 -30 1.0 0.5 Befallener
 object 202 0 enemy -6 0.0 -100 0 1.0 0.5 Läufer
-object 203 0 village -40 0.0 -150 0.0 1.0 0.5 Waldrand
+object 203 0 enemyspawn -40 0.0 -150 0.0 1.0 0.5 Waldrand
 box 3 8 0.55 6
 shape 3 1 8 1 1 1 1
 box 4 8 3.3 0.25

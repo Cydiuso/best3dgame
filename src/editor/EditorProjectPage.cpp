@@ -117,7 +117,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          ? tr("No map and no valley: the project has no world. Nothing of one is made or loaded - no "
                               "ground, no figures; the picture is what the screen rune draws.")
                          : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
-                              "placed; spawn points, structures and enemy villages (round 1 the first, then in turn) "
+                              "placed; spawn points, structures and enemy spawn points "
                               "set the places."),
                      th().textDim, S * 0.9f) + gap;
     // Player area: a fixed radius, or the setting of the worlds that says it

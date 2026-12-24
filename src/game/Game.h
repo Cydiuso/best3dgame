@@ -295,8 +295,10 @@ private:
     void startSwing();
     void onChopImpact();
     int  findEnemy() const; // player ID of the opponent in front of you within reach, -1 if none
-    int  findMonster() const; // a match: ID of the forest creature in front of you within reach, -1 if none
+    int  findMonster() const; // a match: ID of the enemy in front of you within reach, -1 if none
     void updateMatch(float dt); // a match: voting (V), enemies, effects
+    // What splinters off an enemy that is hit: blood from a figure, wood from a brute or a custom model
+    CombatEffects::Material hitMaterialOf(uint16_t enemy) const;
     void drawMatchHud(float s, const Camera& camera);
     int  restStructure() const; // a structure within reach one could lie down in (StructureDef::rest): its id, -1 = none
     void drawMinimap(float s);

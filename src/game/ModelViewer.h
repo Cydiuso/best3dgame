@@ -23,7 +23,7 @@ class World;
 // - Trees: the camera jumps to a real tree of the chosen species in the world (the TreeRenderer draws trees with wind
 // and detail levels, so you see them exactly as in the game)
 // - Camp banner
-// - A match: forest creature (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
+// - A match: enemy in both built-in looks (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
 // in the player color)
 // The camera circles around the model: dragging the mouse rotates, A/D rotate, W/S zoom; on request it rotates by
 // itself.
@@ -42,7 +42,7 @@ public:
     // Set up on the clearing of the world (ground height, collect the tree species of the world)
     void open(const World& world);
     // Command line: "human", "elf", "orc", "mossling", "sprout", tree species ("oak", "birch", "spruce", "pine"),
-    // "banner", "creature", "nexus" or "bed"
+    // "banner", "enemy", "nexus" or "bed"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
 

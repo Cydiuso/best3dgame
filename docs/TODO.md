@@ -161,10 +161,12 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   built-in "strike_stone", its empty click "ui_click"); the muzzle flash and the bullet out of the barrel come with the
   shot's message - the own shot flashes after the round trip to the server (no prediction), a gun of a model file of
   its own has a guessed muzzle (0.25 of its size ahead of the fist; no muzzle point in a model); the rifle is held in one hand like the pistol (no two-handed pose, no aiming down the sights);
-  no backpack or bedroll look for the figure; the infected are the forest creatures in pale colors (no look of a human
-  enemy); the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
-  the map cannot switch on and off by itself). Two waves cannot run at the same time ("Start wave" replaces the one
-  running: the example spawns its runners with "Spawn enemy").
+  no backpack or bedroll look for the figure; the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
+  the map cannot switch on and off by itself).
+- **Enemies**: the built-in looks are two (upright figure, brute); a figure has no worn items or weapon in its hand,
+  body radius and height of a template do not follow from its look, and the camp at an enemy spawn point is one
+  built-in picture (a project builds another one with structures at the place the node gives). Minimap and camp show
+  one spawn point also when waves come from several.
 - **Arena shooter (left from the user project "qmatch", a blockout)**: lights of a map are only torches (no colored or
   hidden light: the red glow of its abyss is paint); a shot has no sound of its own (see above), its impact is
   the same sparks on everything (no hole or mark that stays, no puff of blood on a player); no pickups of weapons, ammunition, health or armor that come back after a time (pickups of the map are taken

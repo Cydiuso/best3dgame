@@ -18,7 +18,7 @@ class World;
 // most kMaxDrops + kMaxSplats, i.e. under 13 000 vertices – comparable to a figure).
 class CombatEffects {
 public:
-    // What the splinters are made of: blood (figures), wood with moss (forest creatures, trees), stone (rocks, ore)
+    // What the splinters are made of: blood (figures), wood with moss (brute enemies, trees), stone (rocks, ore)
     enum class Material { Blood, Wood, Stone };
 
     struct Number {

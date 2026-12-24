@@ -95,14 +95,14 @@ def game_mode():
     r.variables += ['variable "Batterien" number 0 show=screen', 'variable "Nehmen" number 0']
     y = 40
 
-    # --- A new match: the phase, the guards, the village at the edge of the forest (where the waves come from),
+    # --- A new match: the phase, the guards, the spawn point at the edge of the forest (where the waves come from),
     # evening, rain and mist; every player gets a full magazine ---
     r.comment("Neue Partie: Phase, Wachen, Dorf am Waldrand, Abend im Regen, volle Magazine", 20, y - 30, 12 * COL,
               2 * ROW + 40)
     start = r.node("event.match_start", 40, y)
     each = r.node("flow.for_each_player", 40 + 9 * COL, y)
     r.chain(start, r.node("match.set_phase", 40 + COL, y, phase="Suche"), r.node("enemy.reset_guards", 40 + 2 * COL, y),
-            r.node("enemy.place_village", 40 + 2 * COL, y + ROW, index=1),
+            r.node("enemy.place_spawn", 40 + 2 * COL, y + ROW, index=1),
             r.node("world.set_time", 40 + 3 * COL, y, hours=17.5), r.node("world.set_clouds", 40 + 4 * COL, y, cover=0.95),
             r.node("world.set_rain", 40 + 5 * COL, y, amount=0.55), r.node("world.set_mist", 40 + 6 * COL, y, amount=0.3),
             r.node("match.announce", 40 + 7 * COL, y,
@@ -251,17 +251,16 @@ def game_mode():
     r.data(missing, "result", dead, "number")
     r.flow(power, dead, "false")
 
-    # --- Every 25 s while it sends: more of them, three fast ones right away at the village (a second wave would
-    # replace the first: one wave at a time) ---
+    # --- Every 25 s while it sends: more of them, three fast ones right away at the spawn point ---
     y += 3 * ROW + 40
-    r.comment("Solange der Sender läuft: alle 25 s mehr von ihnen, drei schnelle gleich am Dorf", 20, y - 30, 6 * COL,
+    r.comment("Solange der Sender läuft: alle 25 s mehr von ihnen, drei schnelle gleich am Waldrand", 20, y - 30, 6 * COL,
               2 * ROW + 40)
     wave = r.node("event.timer", 40, y, name="Welle")
-    village = r.node("enemy.place_village", 40 + COL, y + ROW, index=1)
-    steps = [wave, village, r.node("enemy.start_wave", 40 + COL, y, template="Befallener", count=5, spacing=2)]
+    point = r.node("enemy.place_spawn", 40 + COL, y + ROW, index=1)
+    steps = [wave, point, r.node("enemy.start_wave", 40 + COL, y, template="Befallener", count=5, spacing=2)]
     for i in range(3):
         runner = r.node("enemy.spawn", 40 + (2 + i) * COL, y, template="Läufer")
-        r.data(village, "place", runner, "place")
+        r.data(point, "place", runner, "place")
         steps.append(runner)
     r.chain(*steps)
 
@@ -415,13 +414,14 @@ def project_files():
         f.write("# best3dgame templates of the example \"Funkstille\" (tools/funkstille.py): the infected - pale, thin, slow\n"
                 "# but hard to stop, and a few fast ones - and what the players carry\n")
 
-        def enemy(name, health, damage, speed, attention, size, width, body, growth, eyes):
-            f.write(f'template "{name}" enemy\nproperty "health" {health}\nproperty "damage" {damage}\n'
+        def enemy(name, health, damage, speed, attention, size, width, stoop, clothes, skin, hair, eyes):
+            f.write(f'template "{name}" enemy\nproperty "look" figure\nproperty "health" {health}\nproperty "damage" {damage}\n'
                     f'property "structure_damage" 0\nproperty "speed" {speed}\nproperty "attention" {attention}\n'
-                    f'property "size" {size}\nproperty "width" {width}\nproperty "antlers" 0\n'
-                    f'property "body_color" {body}\nproperty "growth_color" {growth}\nproperty "eye_color" {eyes}\n')
-        enemy("Befallener", 70, 9, 0.42, 14, 1.0, 0.72, "#8C8478", "#5A3A32", "#E6DEC0")
-        enemy("Läufer", 40, 7, 0.85, 22, 0.92, 0.66, "#9A9284", "#6A3028", "#F0D890")
+                    f'property "size" {size}\nproperty "width" {width}\nproperty "stoop" {stoop}\n'
+                    f'property "body_color" {clothes}\nproperty "skin_color" {skin}\nproperty "hair_color" {hair}\n'
+                    f'property "eye_color" {eyes}\nproperty "glowing_eyes" 1\n')
+        enemy("Befallener", 70, 9, 0.42, 14, 1.0, 0.95, 0.7, "#6E6A5C", "#B9BBA0", "#3A332B", "#E6DEC0")
+        enemy("Läufer", 40, 7, 0.85, 22, 0.95, 0.85, 0.35, "#6E3C34", "#C6BEA8", "#2A221C", "#F0D890")
 
         def item(name, look, color, accent, surface, start, damage, light, description):
             f.write(f'template "{name}" item\nproperty "look" {look}\nproperty "color" {color}\n'
@@ -624,7 +624,7 @@ def scene():
                               (16, -166, -30, "Befallener"), (-6, -100, 0, "Läufer")):
         e = m.add("enemy", x, z, yaw=yaw, name=kind)
         m.extra.append(f"template {e} {kind}")
-    m.add("village", -40, -150, name="Waldrand")
+    m.add("enemyspawn", -40, -150, name="Waldrand")
     m.write(["scene 1", "name Funkstille", "terrain seed 4711 2 1 1 1 1 3", "time 17.5"])
 
 

@@ -35,9 +35,9 @@ void Editor::stageThumbnail(int asset) {
     } else if (def.kind == AssetKind::Banner) { // tall mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;
-    } else if (def.kind == AssetKind::Village) { // totem and huts filling the image
-        center = p.position + Vec3{0, 1.5f, 0};
-        radius = 9.5f;
+    } else if (def.kind == AssetKind::EnemySpawn) { // its marker
+        center = p.position + Vec3{0, 1.2f, 0};
+        radius = 1.7f;
     } else if (def.kind == AssetKind::Block) {
         center = p.position + Vec3{0, 1.0f, 0};
         radius = 2.6f;

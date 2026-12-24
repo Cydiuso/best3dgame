@@ -7,6 +7,7 @@
 #include "math/Noise.h"
 #include "math/Random.h"
 #include "models/ModelKit.h"
+#include "models/PlayerModel.h"
 #include "world/Terrain.h"
 
 namespace {
@@ -32,7 +33,7 @@ constexpr uint32_t kBark = 0x4A3626, kBarkDark = 0x2E2219, kBarkLight = 0x6A5038
 constexpr uint32_t kMoss = 0x4E6A2A, kMossDark = 0x34481C;
 
 // Colors of an enemy from its style: dark and light bark and dark moss are shades of the two base colors; the eye color
-// shifts somewhat in hue per individual (amber, greenish, orange for the forest creature)
+// shifts somewhat in hue per individual (amber, greenish, orange by default)
 struct Palette {
     uint32_t bark, barkDark, barkLight, moss, mossDark, eyes;
 };
@@ -120,9 +121,58 @@ void addBranchArm(MeshData& mesh, const Palette& c, const Xform& shoulder, float
     }
 }
 
+// The upright look: the figure of the players in plain clothes, moved by the same clock as the other looks
+void appendFigure(MeshData& mesh, const MonsterPose& pose) {
+    const MonsterStyle& style = pose.style;
+    const float scale = (0.95f + 0.1f * hashToUnit(pose.look, 1, 77)) * style.scale;
+    const FigureTint tint{.skin = style.skin, .hair = style.hair, .eyes = style.eyes,
+                          .pants = shadeOf(style.body, 0.55f), .shoes = shadeOf(style.body, 0.3f),
+                          .glowingEyes = style.glowingEyes};
+    // Death: falls forwards and then sinks into the ground
+    const float dying = pose.death >= 0 ? std::clamp(pose.death / 1.0f, 0.0f, 1.0f) : 0.0f;
+    const float fall = dying * dying;
+    const float sink = std::max(0.0f, pose.death - 1.2f) * 0.4f;
+
+    PlayerPose figure;
+    figure.feet = pose.feet + Vec3{0, 0.1f * fall * scale - sink, 0};
+    figure.yaw = pose.yaw;
+    figure.look = (uint8_t)pose.look;
+    figure.shirtColor = style.body;
+    figure.tint = &tint;
+    figure.stretch = Vec3{style.width, 1.0f, 0.5f + 0.5f * style.width} * scale;
+    figure.stoop = style.stoop;
+    figure.topple = 1.5f * fall;
+    figure.animation.phase = std::remainder(pose.walk, 2.0f * kPi);
+    figure.animation.move = pose.move;
+    figure.animation.time = pose.time + (float)pose.look;
+    if (pose.hurt >= 0 && pose.hurt < kHurtSeconds) figure.animation.hurt = pose.hurt;
+
+    // Blow: the arm goes up over the head and stays there (time to dodge), then strikes forwards; it is all the way in
+    // front exactly at kMonsterStrikeAt, as with the other looks
+    if (pose.attack >= 0 && pose.attack < kMonsterAttackSeconds) {
+        const float t = pose.attack;
+        constexpr float kDown = 0.2f, kRaised = 2.75f, kFront = 1.15f; // s, radians
+        const float downStart = kMonsterStrikeAt - kDown;
+        if (t < downStart) {
+            figure.strikeWeight = smoothstep(0.0f, downStart * 0.8f, t);
+            figure.strikeArm = kRaised;
+            figure.strikeLean = 0.2f;
+        } else {
+            const float k = std::min(1.0f, (t - downStart) / kDown);
+            figure.strikeWeight = 1.0f - smoothstep(kMonsterStrikeAt + 0.15f, kMonsterAttackSeconds, t);
+            figure.strikeArm = kRaised + (kFront - kRaised) * k * k;
+            figure.strikeLean = 0.2f - 0.65f * k * k;
+            if (pose.missed) // into empty air: the arm swings on down
+                figure.strikeArm -= 0.7f * smoothstep(kMonsterStrikeAt, kMonsterStrikeAt + 0.18f, t);
+        }
+    }
+    appendPlayerModel(mesh, figure);
+}
+
 } // namespace
 
 void appendMonsterModel(MeshData& mesh, const MonsterPose& pose) {
+    if (pose.style.look == EnemyLook::Figure) return appendFigure(mesh, pose);
     const MonsterStyle& style = pose.style;
     const float scale = (0.94f + 0.12f * hashToUnit(pose.look, 1, 77)) * style.scale;
     const Palette c = paletteOf(style, pose.look);
@@ -259,7 +309,7 @@ ModelInstance monsterModelInstance(const MonsterPose& pose) {
     const Vec3 forward{std::sin(pose.yaw), 0, -std::cos(pose.yaw)};
     float push = 0; // m forwards (at size 1)
     if (pose.attack >= 0 && pose.attack < kMonsterAttackSeconds) {
-        constexpr float kDown = 0.2f; // s for the thrust itself, like the strike of the forest creature
+        constexpr float kDown = 0.2f; // s for the thrust itself, like the strike of the built-in looks
         const float t = pose.attack, start = kMonsterStrikeAt - kDown;
         if (t < start) push = -0.35f * smoothstep(0.0f, start * 0.8f, t);
         else if (t < kMonsterStrikeAt) push = -0.35f + 1.0f * (t - start) / kDown;
@@ -356,7 +406,7 @@ void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket) {
     addEllipsoid(mesh, bed, {0, 0.42f, -0.7f}, {0.3f, 0.07f, 0.15f}, paint(0xE6DCC6, kCloth), 10, 4);
 }
 
-void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed) {
+void appendCamp(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed) {
     Random rng(((uint64_t)seed << 8) ^ 0xD0A7ull);
     auto ground = [&](float x, float z) { return Vec3{x, terrain.heightAt(x, z), z}; };
     // Totem in the middle: trunk with a face and glowing eyes
@@ -386,7 +436,7 @@ void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, u
         const Vec3 coneColors[] = {paint(kBarkDark, kCloth), paint(kBark, kCloth), paint(kBarkLight, kCloth, 0.9f),
                                    paint(kMoss, kCloth)};
         addLoft(mesh, hut, cone, coneColors, 9);
-        // Entrance towards the center of the village (+z in the frame of the hut points there, see rotY(a))
+        // Entrance towards the center of the camp (+z in the frame of the hut points there, see rotY(a))
         addEllipsoid(mesh, hut, {0, 0.25f, size * 0.86f}, {0.4f, 0.65f, 0.12f}, paint(0x120E0A, kCloth), 8, 4, 0.0f,
                      kPi * 0.5f);
         // poles stick out of the tip
@@ -397,4 +447,15 @@ void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, u
                       hut.point({std::cos(b) * 0.35f, 2.15f * size, std::sin(b) * 0.35f}), 0.05f, kBarkLight);
         }
     }
+}
+
+void appendSpawnMarker(MeshData& mesh, const Vec3& base) {
+    const Xform t{{}, base};
+    for (int k = 0; k < 6; ++k) {
+        const float a = (float)k * kPi / 3.0f;
+        addEllipsoid(mesh, t, {std::cos(a) * 0.9f, 0.08f, std::sin(a) * 0.9f}, {0.22f, 0.16f, 0.22f}, paint(0x6A665E, kStone), 7, 4);
+    }
+    const Ring post[] = {{-0.2f, 0.09f, 0.09f}, {1.7f, 0.06f, 0.06f}, {1.75f, 0.0f, 0.0f}};
+    addLoft(mesh, t, post, paint(kBarkDark, kCloth), 8);
+    addEllipsoid(mesh, t, {0, 2.05f, 0}, {0.2f, 0.28f, 0.2f}, glow(0xE0483A, 0.9f), 8, 5);
 }

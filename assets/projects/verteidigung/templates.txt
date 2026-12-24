@@ -2,6 +2,7 @@
 # The engine uses the properties of the base type; "Gold" is a custom one - only the logic reads it (runes/GameMode.rune)
 # Look: size (factor, also on body radius and height), width, antlers (0 = none) and colors as #RRGGBB
 template "Waldwesen" enemy
+property "look" brute
 property "health" 55
 property "damage" 7
 property "structure_damage" 3

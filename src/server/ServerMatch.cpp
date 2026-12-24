@@ -1,4 +1,4 @@
-// Building blocks of a match on the server (rules in rules/Match.h): enemies from the enemy village with AI and
+// Building blocks of a match on the server (rules in rules/Match.h): enemies from their spawn points with AI and
 // combat against players and the structures they are sent to attack or find in their way (rules/Structure.h,
 // ServerStructures.cpp), gathering spots and recipes of the templates of the project. Part of the class Server
 // (Server.h).
@@ -396,7 +396,11 @@ void Server::resetMatch(double now) {
     }
     pickupBackAt_.assign(pickups_.size(), 0.0); // all pickups lie there again
     match_.pickupsTaken = 0;
-    monstersToSpawn_ = 0;
+    waves_.clear();
+    wavesStarted_ = 0;
+    placedSpawn_.reset();
+    match_.spawnX = match_.spawnZ = 0;
+    match_.camp = false;
     waveActive_ = false;
     match_.enemiesLeft = 0;
     timers_.clear();
@@ -437,7 +441,7 @@ void Server::handleDebugMatch(Client& client, int what, double now) {
         serverLog("{} defeats all enemies (debug)", client.name);
         for (Monster& m : monsters_) // those of the wave; guards of the map stay
             if (m.life.alive() && !m.guard) defeatMonster(m, now);
-        monstersToSpawn_ = 0;
+        waves_.clear();
     } else if (what == 3) {
         serverLog("{} restarts the match (debug)", client.name);
         resetMatch(now);
@@ -454,25 +458,25 @@ void Server::handleDebugMatch(Client& client, int what, double now) {
     }
 }
 
-void Server::spawnMonster(double now) {
+void Server::spawnMonster(const Wave& wave, double now) {
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(0.0f, 7.0f);
-    spawnMonsterAt(match_.villageX + std::sin(angle) * radius, match_.villageZ - std::cos(angle) * radius, now);
+    spawnMonsterAt(wave.x + std::sin(angle) * radius, wave.z - std::cos(angle) * radius, wave.values, now);
 }
 
-void Server::spawnMonsterAt(float x, float z, double now) {
+void Server::spawnMonsterAt(float x, float z, const WaveValues& values, double now) {
     Vec3 p{x, 0, z};
     world_.resolveCollision(p, 0.6f);
     Monster m;
     m.id = nextMonsterId_++;
     if (nextMonsterId_ == 0) nextMonsterId_ = 1;
-    m.kind = (MonsterKind)wave_.kind;
+    m.kind = (MonsterKind)values.kind;
     const float toStart = std::atan2(start_.x - p.x, -(start_.z - p.z)); // (it looks to where the match is)
     m.state = spawnPlayerState(world_, p.x, p.z, toStart);
-    m.maxHealth = wave_.health;
-    m.life.health = wave_.health;
-    m.damage = wave_.damage;
-    m.structureDamage = wave_.structureDamage;
-    m.speed = wave_.speed;
+    m.maxHealth = values.health;
+    m.life.health = values.health;
+    m.damage = values.damage;
+    m.structureDamage = values.structureDamage;
+    m.speed = values.speed;
     m.brain.lastFeet = m.state.feet;
     m.thinkIn = rng_.range(0.0f, 0.5f); // not all in the same tick
     m.home = m.state.feet; // (the place it guards until it gets an order, updateMonsters)
@@ -1050,13 +1054,16 @@ Vec3 Server::spreadOut(const Monster& m, const Vec3& next, double now) const {
 }
 
 void Server::updateMonsters(double now) {
-    // Reinforcements from the village
-    const int alive = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); });
-    if (monstersToSpawn_ > 0 && now >= nextSpawnAt_ && alive < kMaxMonsters) {
-        spawnMonster(now);
-        --monstersToSpawn_;
-        nextSpawnAt_ = now + wave_.interval;
+    // Reinforcements of the waves
+    int alive = (int)std::ranges::count_if(monsters_, [](const Monster& m) { return m.life.alive(); });
+    for (Wave& wave : waves_) {
+        if (now < wave.nextAt || alive >= kMaxMonsters) continue;
+        spawnMonster(wave, now);
+        --wave.toSpawn;
+        wave.nextAt = now + wave.values.interval;
+        ++alive;
     }
+    std::erase_if(waves_, [](const Wave& w) { return w.toSpawn <= 0; });
 
     std::vector<Vec3> others, crowd;
     int busy = 0; // enemies that do something in this tick (all except resting guards)
@@ -1182,7 +1189,7 @@ void Server::updateMonsters(double now) {
                 action.command.yaw = std::atan2(cx - m.state.feet.x, -(cz - m.state.feet.z));
                 break;
             }
-        action.command.buttons &= (uint8_t)~kButtonSprint; // forest creatures only walk (you can run away from them)
+        action.command.buttons &= (uint8_t)~kButtonSprint; // these only walk (you can run away from them)
         if (m.strikeIn >= 0) { // stop during the blow, the direction is fixed (so you can dodge)
             action.command.buttons = 0;
             action.command.yaw = m.strikeYaw;
@@ -1252,7 +1259,7 @@ void Server::updateMonsters(double now) {
     std::erase_if(monsters_, [&](const Monster& m) { return !m.life.alive() && now >= m.removeAt; });
     // If all rest (only guards at their spot, nobody lies defeated), a rare state update is enough for the clients
     monstersQuiet_ = busy == 0 && std::ranges::all_of(monsters_, [](const Monster& m) { return m.life.alive(); });
-    const int left = waveMonsters() + monstersToSpawn_; // guards do not count towards the wave
+    const int left = waveMonsters() + enemiesToCome(); // guards do not count towards the wave
     if (left != match_.enemiesLeft) {
         match_.enemiesLeft = (uint8_t)std::min(left, 255);
         matchDirty_ = true;
@@ -1309,14 +1316,14 @@ void Server::updateMatch(double now) {
     updateObjects(now); // what the logic moves: before the players walk in this tick
     if (!projectiles_.empty()) updateProjectiles(now);
     // Enemies of a wave and ones summoned by the AI (chat "/ki") run in every phase
-    if (!monsters_.empty() || monstersToSpawn_ > 0) updateMonsters(now);
+    if (!monsters_.empty() || !waves_.empty()) updateMonsters(now);
     if (botCount() > 0) updateBots(now); // computer players: their step of this tick
     updatePowers(now);
     if (!pickups_.empty()) updatePickups(now);
     if (styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
     if (fallDepth_ > -1e8f) updateFalls(now);
-    if (waveActive_ && monstersToSpawn_ == 0 && match_.enemiesLeft == 0) {
+    if (waveActive_ && waves_.empty() && match_.enemiesLeft == 0) {
         waveActive_ = false;
         fireLogic(LogicEvent::WaveDefeated);
     }

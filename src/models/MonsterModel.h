@@ -9,11 +9,13 @@
 
 class Terrain;
 
-// Models of a match (visuals only, from state and time – the same on all clients): forest creature, the crystal on
-// its base (the built-in look of a structure, rules/Structure.h) and enemy village. Material encoded as in character.frag (red channel), eyes and crystal glow (material "glow").
+// Models of a match (visuals only, from state and time – the same on all clients): the built-in looks of an enemy
+// (EnemyLook, rules/Match.h), the crystal on its base (the built-in look of a structure, rules/Structure.h), the camp
+// at an enemy spawn point and the editor's marker of one. Material encoded as in character.frag (red channel), eyes
+// and crystal glow (material "glow").
 // Everything that determines the look of an enemy in one frame
 struct MonsterPose {
-    MonsterKind kind = MonsterKind::Treant;
+    MonsterKind kind = MonsterKind{};
     Vec3        feet;
     float       yaw = 0;
     float       walk = 0;    // step cycle (radians)
@@ -28,8 +30,11 @@ struct MonsterPose {
 };
 constexpr float kMonsterAttackSeconds = 1.45f; // duration of the blow animation (hit at kMonsterStrikeAt, rules/Match.h)
 
-// Forest creature: gnarled, stooped torso of bark, moss on shoulders and head, glowing eyes, long branch arms with root
-// claws, legs of root bundles. About 2.1 m tall. pose.style recolors and reshapes it per enemy kind
+// An enemy in the look of its style (pose.style.look), which also recolors and reshapes it:
+// - Figure: an upright, human-like figure in plain clothes (the body of the players, models/PlayerModel), about 1.8 m;
+//   its right arm leads the blow, defeated it falls forwards
+// - Brute: gnarled, stooped torso of bark, moss on shoulders and head, glowing eyes, long branch arms with root
+//   claws, legs of root bundles, about 2.1 m
 void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
 
 // Enemy with its own model from a file (pose.style.modelIndex >= 0): the model is rigid (without a skeleton), it is
@@ -48,5 +53,10 @@ void appendNexus(MeshData& mesh, const Vec3& base, float health, float time, uin
 // the head end lies in this direction
 void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket);
 
-// Enemy village behind the border: huts of roots and bark around a totem with glowing eyes
-void appendVillage(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed);
+// The camp at an enemy spawn point (node "Place enemy spawn point"): huts of roots and bark around a totem with
+// glowing eyes
+void appendCamp(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed);
+
+// Where an enemy spawn point of a map is, for the editor (the game shows nothing there): a ring of stones, a post and a
+// glowing red point above it
+void appendSpawnMarker(MeshData& mesh, const Vec3& base);

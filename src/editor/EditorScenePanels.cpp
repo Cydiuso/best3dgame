@@ -975,32 +975,39 @@ void Editor::drawInspector() {
     }
 }
 
-// Icon of an enemy template made of rectangles: torso, head, arms and legs in the body color, growth on head and
-// shoulders, two eyes, antlers by their size. Width and size of the template shape it too. A custom model (file) cannot
+// Icon of an enemy template made of rectangles: torso, head, arms and legs in the body color, two eyes; a brute with
+// growth on head and shoulders and antlers by their size, an upright figure with skin and hair. Width and size of the
+// template shape it too. A custom model (file) cannot
 // be shown this way – then a gray block
 void Editor::drawTemplateIcon(float x, float y, float size, const MonsterStyle& style) {
     auto rgba = [](uint32_t rgb) { return (rgb << 8) | 0xFFu; };
-    const bool file = !style.model.empty();
+    const bool file = !style.model.empty(), figure = !file && style.look == EnemyLook::Figure;
     const uint32_t body = rgba(file ? 0x5A5A60 : style.body), growth = rgba(file ? 0x6E6E76 : style.growth),
-                   eyes = rgba(file ? 0xC9C2B0 : style.eyes);
+                   eyes = rgba(file ? 0xC9C2B0 : figure && !style.glowingEyes ? 0x2A2420 : style.eyes);
+    const uint32_t skin = figure ? rgba(style.skin) : body;
     const float k = size * (0.70f + 0.15f * std::clamp(style.scale, 0.4f, 2.0f)); // height of the figure
     const float wide = file ? 1.2f : std::clamp(style.width, 0.6f, 1.8f);
     const float cx = x + size * 0.5f, foot = y + size * 0.97f;
     auto box = [&](float left, float top, float w, float h, uint32_t color) { // dimensions in shares of the figure height
         overlay_->rect(cx + left * k, foot - top * k, w * k, h * k, color);
     };
-    const float torso = 0.34f * wide, head = 0.24f;
+    const float torso = (figure ? 0.28f : 0.34f) * wide, head = figure ? 0.19f : 0.24f;
     box(-0.15f * wide, 0.16f, 0.11f * wide, 0.16f, body);          // legs
     box(0.04f * wide, 0.16f, 0.11f * wide, 0.16f, body);
     box(-torso * 0.5f, 0.58f, torso, 0.44f, body);                 // torso
-    box(-torso * 0.5f - 0.09f, 0.56f, 0.08f, 0.36f, body);         // arms
-    box(torso * 0.5f + 0.01f, 0.56f, 0.08f, 0.36f, body);
-    box(-head * 0.5f, 0.80f, head, 0.22f, body);                   // head
-    box(-torso * 0.5f - 0.10f, 0.62f, torso + 0.20f, 0.07f, growth); // growth: shoulders, crown
-    box(-head * 0.5f - 0.02f, 0.84f, head + 0.04f, 0.06f, growth);
+    box(-torso * 0.5f - 0.09f, 0.56f, 0.08f, 0.36f, skin);         // arms
+    box(torso * 0.5f + 0.01f, 0.56f, 0.08f, 0.36f, skin);
+    box(-head * 0.5f, 0.80f, head, 0.22f, skin);                   // head
+    if (figure) {
+        box(-torso * 0.5f - 0.09f, 0.57f, torso + 0.18f, 0.12f, body); // short sleeves
+        box(-head * 0.5f - 0.01f, 0.84f, head + 0.02f, 0.07f, rgba(style.hair));
+    } else {
+        box(-torso * 0.5f - 0.10f, 0.62f, torso + 0.20f, 0.07f, growth); // growth: shoulders, crown
+        box(-head * 0.5f - 0.02f, 0.84f, head + 0.04f, 0.06f, growth);
+    }
     box(-0.075f, 0.72f, 0.045f, 0.045f, eyes);
     box(0.03f, 0.72f, 0.045f, 0.045f, eyes);
-    if (!file && style.antlers > 0.05f) {
+    if (!file && !figure && style.antlers > 0.05f) {
         const float reach = 0.10f * std::clamp(style.antlers, 0.0f, 2.0f);
         box(-head * 0.5f - 0.01f, 0.84f + reach, 0.03f, reach, body);
         box(head * 0.5f - 0.02f, 0.84f + reach, 0.03f, reach, body);

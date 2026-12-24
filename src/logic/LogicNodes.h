@@ -201,7 +201,7 @@ enum class LogicFn : uint16_t {
     Announce, LogLine,
     Setting,
     PlayerCount, HealAllPlayers, AllPlayersToStart, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
-    StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
+    StartWave, PlaceEnemySpawn, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
     SendPlayerToStart, GivePower, TakePowers, HurtPlayer,
     TemplateProperty,
     // Structures (rules/Structure.h; server/ServerStructures.cpp): things with health, known by their name

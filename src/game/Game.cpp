@@ -380,7 +380,7 @@ bool Game::begin(const GameOptions& options) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
             logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, "
-                    "banner, creature, nexus, bed", *options.viewer);
+                    "banner, enemy, nexus, bed", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
         // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles
         if (options.yawDegrees != 0 || options.pitchDegrees != 0)
@@ -2753,7 +2753,7 @@ void Game::updatePlaying(float dt, double now) {
             }
         }
         player_.setVehicles(std::move(vehicles));
-        for (const MatchView::Shown& m : match_.shown()) // forest creatures (as on the server, see obstaclesFor)
+        for (const MatchView::Shown& m : match_.shown()) // enemies (as on the server, see obstaclesFor)
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
@@ -3031,6 +3031,14 @@ void Game::updateBuilding() {
     }
 }
 
+CombatEffects::Material Game::hitMaterialOf(uint16_t enemy) const {
+    const MatchView::Shown* m = match_.find(enemy);
+    if (!m) return CombatEffects::Material::Blood;
+    const MonsterStyle& style = monsterDefOf(m->kind).style;
+    return style.look == EnemyLook::Figure && style.model.empty() ? CombatEffects::Material::Blood
+                                                                  : CombatEffects::Material::Wood;
+}
+
 int Game::findMonster() const {
     std::vector<Vec3> positions;
     std::vector<uint16_t> ids;
@@ -3132,7 +3140,7 @@ void Game::updateMatch(float dt) {
                 sideView() && sideSwing_ < kSideSwingShown && ahead > -0.5f &&
                 ahead < ownCharacter().side.attackReach + 1.5f && std::abs(e.at.y - player_.state().feet.y) < 2.0f)
                 sideHitStop_ = FlatView::kHitStop;
-            // Own hit if the blow was just going at this creature (otherwise a teammate)
+            // Own hit if the blow was just going at this enemy (otherwise a teammate)
             const bool mine = swingVictim_ == 1000 + (int)e.id;
             const bool died = e.kind == MatchView::Event::Kind::Died;
             if (predictedVictim_ == 1000 + (int)e.id && time_ - predictedAt_ < 1.0f) {
@@ -3141,7 +3149,7 @@ void Game::updateMatch(float dt) {
             } else {
                 const Vec3 from = player_.state().feet;
                 combatFx_.hit(e.at, Vec3{e.at.x - from.x, 0, e.at.z - from.z}, e.damage, died, mine,
-                              CombatEffects::Material::Wood);
+                              hitMaterialOf(e.id));
                 audio_.hit(at, false);
             }
             if (e.kind == MatchView::Event::Kind::Died) audio_.death(e.at, false);
@@ -3566,7 +3574,7 @@ void Game::chooseSwingTarget() {
         if (mode_ != Mode::Local && actions_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
-    if (const int monster = findMonster(); monster >= 0) { // a match: forest creatures
+    if (const int monster = findMonster(); monster >= 0) { // a match: enemies
         if (actions_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
@@ -3633,8 +3641,9 @@ void Game::onChopImpact() {
         if (known) {
             const Vec3 from = player_.state().feet;
             const Vec3 dir{at.x - from.x, 0, at.z - from.z};
-            // Forest creatures are made of wood and moss: splinters instead of blood. Number later (from the server)
-            const auto material = swingVictim_ >= 1000 ? CombatEffects::Material::Wood : CombatEffects::Material::Blood;
+            // Number later (from the server)
+            const auto material = swingVictim_ >= 1000 ? hitMaterialOf((uint16_t)(swingVictim_ - 1000))
+                                                       : CombatEffects::Material::Blood;
             combatFx_.hit(at, dir, 6, false, false, material);
             combatFx_.impact(axeImpactPoint(length(dir) - 0.4f), dir, material, 0); // flash and sparks
             audio_.hit(at + Vec3{0, 1.2f, 0}, false);

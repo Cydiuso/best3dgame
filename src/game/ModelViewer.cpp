@@ -53,7 +53,7 @@ const char* ModelViewer::subjectName(Subject s) {
     case Subject::Sprout: return trKey("Sprout (anime)");
     case Subject::Tree: return trKey("Tree");
     case Subject::Banner: return trKey("Camp banner");
-    case Subject::Monster: return trKey("Forest creature");
+    case Subject::Monster: return trKey("Enemy##viewer");
     case Subject::Nexus: return trKey("Nexus");
     case Subject::Bed: return trKey("Bed");
     }
@@ -108,7 +108,7 @@ bool ModelViewer::select(std::string_view key) {
         subject = Subject::Banner;
         return true;
     }
-    if (sameKey(key, "creature")) {
+    if (sameKey(key, "enemy")) {
         subject = Subject::Monster;
         return true;
     }
@@ -232,7 +232,7 @@ ModelViewer::Orbit ModelViewer::orbit() const {
         }
         break;
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
-    case Subject::Monster: return {stage_ + Vec3{0, 1.15f, 0}, 4.2f};
+    case Subject::Monster: return {stage_ + Vec3{0, 1.1f, 0}, 5.2f};
     case Subject::Nexus: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
     case Subject::Bed: return {stage_ + Vec3{0, 0.45f, 0}, 4.2f};
     case Subject::Sprout: {
@@ -350,7 +350,11 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         }
         if (animation == Animation::Hurt) pose.hurt = std::fmod(t, 1.0f);
         if (animation == Animation::Death) pose.death = std::fmod(t, 3.5f);
-        appendMonsterModel(mesh, pose);
+        for (int i = 0; i < kEnemyLooks; ++i) { // the built-in looks side by side
+            pose.style.look = (EnemyLook)i;
+            pose.feet = stage_ + Vec3{i == 0 ? -0.9f : 0.9f, 0, 0};
+            appendMonsterModel(mesh, pose);
+        }
         break;
     }
     case Subject::Nexus:

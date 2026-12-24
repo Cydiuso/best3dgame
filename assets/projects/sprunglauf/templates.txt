@@ -2,6 +2,7 @@
 # edge or wall); whoever touches it loses "damage" health, whoever jumps on it from above defeats it.
 # speed is a factor on the run speed of the play style.
 template "Wurzelwicht" enemy
+property "look" brute
 property "health" 10
 property "damage" 34
 property "structure_damage" 0

@@ -284,7 +284,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
 src/logic/     Visual logic and projects – what is developed in the editor without C++ (shared, b3d_common). Project:
                templates (AssetTemplate: assets with properties; base type "enemy" with health, damage, speed, ... in
                baseTypes(), plus custom properties only the logic reads; look as properties with PropertyDef::look:
-               size (also body radius and height), width, antlers, colors (PropertyKind::Color, file "#RRGGBB") and
+               look (figure or brute), size (also body radius and height), width, antlers (brute), stoop (figure), colors (PropertyKind::Color, file "#RRGGBB") and
                model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
                MonsterDef, rules/Match.h; properties of the base type are stored by their key, PropertyDef::key,
                and displayed with their translated name), a game mode (GameMode: name and phases with kind =
@@ -717,7 +717,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                structureInFront, restingState – see src/logic),
                Match (building blocks of a match, rules/Match.h; the example: docs/CONCEPT.md – the flow itself (phases, rounds,
                waves, reward, victory/defeat) stands as a graph in the project, src/logic; kinds of the phases
-               Setup/Prepare/Attack/Won/Lost, enemy village behind the border, player area – clampToArea in
+               Setup/Prepare/Attack/Won/Lost, enemy spawn point behind the border, player area – clampToArea in
                simulatePlayer, enemies with MoveObstacles::roamFree/speedFactor, blow with wind-up: the hit only after
                kMonsterStrikeAt in the direction fixed at the wind-up (dodge); state MatchState -> MatchMsg,
                enemies MonsterView -> MonstersMsg; guards = enemies the map puts at a spot
@@ -907,13 +907,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
                floor/dirt exactly where grass is missing),
-               RemotePlayers (interpolation; vehicles moved on to the present), MatchView (a match: its state and forest creatures from the server,
+               RemotePlayers (interpolation; vehicles moved on to the present), MatchView (a match: its state and enemies from the server,
                interpolated, animation; drawMatchHud: what a structure to rest in offers, health bars of enemies and damaged
                structures – round, phase and the health of its nexus are drawn by the screen rune of the project), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route the resources of the match there; bottom right
                drawMaterials), action bar (drawActionBar, icons drawActionIcon: gathering, crafting, building while the
                project has gathering spots, recipes, templates players place), minimap (GameUi
-               drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, structures, the own start, village,
+               drawMinimap: north up, option "Minimap turns with you"; players, enemies, structures, the own start, enemy spawn point,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
                wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water;
@@ -1161,7 +1161,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                height as a number: a group off the ground has the shape it was built in, whatever the terrain). Asset
                catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
                (model.bed, model.banner, model.nexus = a crystal on a stone base, only to look at), torch (light.torch),
-               spawn point (spawn), enemy village (village), structure (AssetKind::Structure, key "structure": a thing
+               spawn point (spawn), enemy spawn point (enemyspawn: nothing in the game, a marker in the editor), structure (AssetKind::Structure, key "structure": a thing
                with health from a template of the project, rules/Structure.h – see src/logic),
                enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
                SceneEntity::templateName, line "template ID NAME" – values and look come from the project; editor and
@@ -1228,15 +1228,15 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
                trees; in the valley the trees of the seed give way to what the map places - Scene::treeClearings,
                World::clearTrees, the editor shows the same; settings of the match from world.txt, area at most as large as the map) and reads what it
-               prescribes for the match: spawn points, enemy villages (World::places = MapPlaces –
-               defaultStart/villageFor in rules/Match, round 1 the first village, then in turn; startSpawn), structures
+               prescribes for the match: spawn points, enemy spawn points (World::places = MapPlaces –
+               defaultStart/enemySpawnFor in rules/Match: number 1 the first, then in turn - the number is an input of the nodes "Place enemy spawn point" (mark on the minimap, optional camp) and "Start wave"; startSpawn), structures
                (Scene::structures -> Server::placeMapStructures), guards
                (Scene::enemies -> Server::placeGuards) and gathering spots (Scene::resources -> generateResources(world,
                placed); own map: only these). New world: time of day of the scene. The clients load the scene from the
                server when connecting (net/Content) and build the same world with the same code – therefore only fix
                the order of trees and gathering spots (numbers in the network) in Scene. In the picture the client
                then leaves out what is state of the match (appendSceneStatic/Dynamic with match: structures, gathering
-               spots, village and placed enemies come from the server); the unmoving of the scene and the structures
+               spots, enemy spawn point and placed enemies come from the server); the unmoving of the scene and the structures
                that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
 src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as the game (FlatView, between the panels,
@@ -1314,7 +1314,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                The strip has 64 cells: every icon small, and large only those the cards of the asset browser show
                (kLargeIcons in ui/EditorIcons.cpp; an icon without a large picture is drawn small there). What an
                object is shows an icon of its kind (Editor::kindIcon(AssetKind): tree, light, spawn point, volume,
-               group, gathering spot, building piece, road, pickup, structure, village, loose object ...) – in front of
+               group, gathering spot, building piece, road, pickup, structure, enemy spawn point, loose object ...) – in front of
                every row of the list of the objects and on the cards of assets without a thumbnail (group, volume).
                Bars are compact (ui/EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
@@ -1352,7 +1352,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Asset browser (EditorAssets.cpp): three tabs at the left of its strip (Editor::AssetTab, saved as
                "asset-tab"). "Geometry" and "Gameplay" are the assets of the engine – the same in every project, not
                stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,
-               volume, village, group, pickups, the enemies and the structures go to Gameplay, the rest to Geometry; the category
+               volume, enemy spawn point, group, pickups, the enemies and the structures go to Gameplay, the rest to Geometry; the category
                "Templates" there shows the templates of the project (a card places an enemy or a structure, by its base type); cards AssetEntry Engine, path "engine:KEY",
                Editor::engineEntries, in the order of the catalog). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
@@ -1598,8 +1598,8 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                leans by the ground under its four wheels (Game::standingAt at carWheelSpot: up a ramp, across a
                slope), out of a bend and with gas and brake, the front wheels turn into the bend and against a slide,
                all wheels roll, flames at the back with a boost, a ring of lights with a shield; computed per frame on
-               every client from the states it shows, nothing of it in the network), MonsterModel (forest creature with animation, the crystal on a stone base = the built-in look of a structure, enemy
-               village; eyes and crystal in the material "glow" 8 of character.frag; the building pieces among the built-in
+               every client from the states it shows, nothing of it in the network), MonsterModel (the built-in looks of an enemy, template property "look": an upright figure in plain clothes - the players' body from PlayerModel - and a stooped brute; the crystal on a stone base = the built-in look of a structure, the camp at an enemy spawn point
+               (MatchState::camp); eyes and crystal in the material "glow" 8 of character.frag; the building pieces among the built-in
                looks of structures are models/StructureModels: floor, walls, door, palisade, workbench on the terrain,
                darker when damaged; recolored and reshaped per enemy
                kind via MonsterPose::style = MonsterStyle of the template – bark/moss in shades of the two base colors,
