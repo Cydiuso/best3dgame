@@ -57,7 +57,7 @@ struct MapPlaces;
 // "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
 // server places it; one whose template stands in the grid snaps into it (older scenes had building pieces as assets
 // of the engine, "piece.*": they load as structures with the template "look:KEY" = the first of the project with that
-// look); Nexus: only a model now (a crystal above a stone base), what enemies attack is a structure;
+// look); Crystal: only a model (above a stone base), what enemies attack is a structure;
 // Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
 // side view play style (rules/SideScroller.h), sub = look; Pickup: collectible (sub = type), disappears on touch and
 // reports it to the logic
@@ -71,7 +71,7 @@ struct MapPlaces;
 // Fog: a box of mist (SceneEntity::size, fogColor, fogDensity), thick at its bottom and thinning upwards - an abyss
 // whose end nobody sees, a misty valley; only to look at (the renderer draws it, rules and collision ignore it)
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, EnemySpawn, Enemy, Block, Pickup, Volume, Shape, ModelFile,
+    Group, Tree, Model, Light, Spawn, Resource, Banner, Crystal, EnemySpawn, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)

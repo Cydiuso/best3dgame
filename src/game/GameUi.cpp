@@ -449,7 +449,7 @@ void Game::drawViewer() {
             v.look = (uint8_t)wrap(v.look % 3, d, 3);
         cy += row + 8 * s;
         break;
-    case ModelViewer::Subject::Nexus:
+    case ModelViewer::Subject::Crystal:
         if (int d = ui_.choice(tr("State"), std::format("{} %", 100 - (v.look % 4) * 25), x, cy, w, bh))
             v.look = (uint8_t)wrap(v.look % 4, d, 4);
         cy += row + 8 * s;
@@ -2741,7 +2741,7 @@ void Game::drawDamageNumbers(const Camera& camera) {
 }
 
 // What the engine draws of a match by itself: what a structure to rest in offers, health bars above the enemies nearby
-// and above damaged structures. Round, phase, clock and the health of the nexus are drawn by the screen rune of the
+// and above damaged structures. Round, phase, clock and what else a match counts are drawn by the screen rune of the
 // project (the example "Verteidigung": its rune "Hud")
 void Game::drawMatchHud(float s, const Camera& camera) {
     Overlay& o = overlay_;

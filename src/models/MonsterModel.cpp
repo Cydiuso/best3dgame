@@ -326,7 +326,7 @@ ModelInstance monsterModelInstance(const MonsterPose& pose) {
     return instance;
 }
 
-void appendNexus(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glowColor, float scale) {
+void appendCrystal(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glowColor, float scale) {
     health = std::clamp(health, 0.0f, 1.0f);
     const size_t firstVertex = mesh.vertices.size();
     const Xform root{{}, base};

@@ -11,26 +11,20 @@
 
 class World;
 
-// Game mode "defense" (docs/CONCEPT.md) – rules that server and game know the same way.
-//
-// A match consists of rounds. Before the first round (Setup) and between rounds (Prepare) the players gather and build;
-// the first preparation has no time limit, the others last the configured time. If all players vote "ready", the attack
-// begins immediately. In the attack (Attack) enemies march from a spawn point beyond the border of the player area
-// towards the nexus; the round ends when all are defeated or kAttackSeconds are over (the rest vanish). Afterwards
-// everyone is healed. Whoever survives all rounds wins (Won); if the nexus falls, the match is lost (Lost).
-// (That is the example "Verteidigung". Its nexus is a structure of the project, rules/Structure.h – the engine only
-// knows structures, and enemies that can be ordered to attack one.)
+// What a match is – the same for server and game. A match runs through the phases its project names (project.txt), each
+// of one of five kinds: setup (before everything, usually without a time limit), prepare, attack (enemies may be on their
+// way), won and lost. When a phase ends and which one follows decide the rules of the project (runes, scripts); the
+// engine only keeps the phase, its clock and the enemies. Rounds, a vote "ready" or something that must not fall are
+// rules too (the example "Verteidigung": docs/CONCEPT.md).
 //
 // The server decides everything (ServerMatch.cpp); it sends the state as MatchMsg and the enemies as MonstersMsg to
 // everyone. The single-player game runs in this mode through a server inside the game (like "host game").
 //
-// The flow itself (phases, rounds, waves, reward, victory and defeat) is no longer here in C++ but a graph in the
-// project (logic/Project.h, assets/projects/verteidigung) – what stays here are the building blocks the graph uses:
-// enemy spawn point, player area. PhaseKind is the kind of a phase of the project (ModePhase::kind).
+// What stays here are the building blocks its rules use: the enemy spawn point, the player area. PhaseKind is the kind of
+// a phase of the project (ModePhase::kind).
 
 enum class PhaseKind : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
-constexpr float kAttackSeconds = 600.0f;        // an attack lasts at most this long
 constexpr float kCorpseSeconds = 2.5f;           // a defeated enemy still lies there this long (death animation)
 constexpr float kMatchRespawnSeconds = 10.0f; // players come back after this many seconds
 constexpr float kSpawnBeyond = 45.0f;         // m: without one on the map the enemy spawn point lies this far behind the border

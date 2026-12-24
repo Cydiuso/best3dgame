@@ -42,11 +42,11 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
 // (kMonsterStrikeAt), flinches at hits and sinks into the ground at death
 ModelInstance monsterModelInstance(const MonsterPose& pose);
 
-// The built-in look of a structure (the nexus of the example "Verteidigung"): base of hewn stones, a glowing crystal
+// The built-in look of a structure: base of hewn stones, a glowing crystal
 // floats above it; health = 0..1 (the less, the more cracks and the
 // weaker the glow)
 // glow: color of the crystal while it is well (sRGB 0xRRGGBB), scale: factor on the whole model
-void appendNexus(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glow = 0x6FD3FF, float scale = 1.0f);
+void appendCrystal(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glow = 0x6FD3FF, float scale = 1.0f);
 
 // Bed of a player (spawn point) as a fallback model in case the bed from Blender (models/bed, ImportedModels.h) is
 // missing: wooden frame, straw mattress, blanket in the player color, pillow. yaw like the view direction when placing:

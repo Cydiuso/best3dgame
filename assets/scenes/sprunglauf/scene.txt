@@ -4,7 +4,7 @@ terrain custom 127.5 flat 0
 seed 4711
 time 15.5
 object 1 0 spawn -85 6 0 90 1 0.5 Start
-object 2 0 model.nexus 85 6 0 0 1 0.5 Zielkristall
+object 2 0 model.crystal 85 6 0 0 1 0.5 Zielkristall
 object 3 0 volume 85 6 0 0 1 0.5 Ziel
 object 4 0 enemy -39 6 0 -90 1 0.5 Wurzelwicht
 object 5 0 enemy 11 8 0 -90 1 0.5 Wurzelwicht

@@ -154,7 +154,7 @@ struct PlayerAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, /* 10: free (once a vote) */ HitMonster = 11, DebugMatch = 12,
-        /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
+        /* 13, 14: free */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
         Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27, DebugRain = 28, DebugMist = 29, SubmitText = 30

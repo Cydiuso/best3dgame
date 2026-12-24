@@ -1184,7 +1184,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
                height as a number: a group off the ground has the shape it was built in, whatever the terrain). Asset
                catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
-               (model.bed, model.banner, model.nexus = a crystal on a stone base, only to look at), torch (light.torch),
+               (model.bed, model.banner, model.crystal = a crystal on a stone base, only to look at), torch (light.torch),
                spawn point (spawn), enemy spawn point (enemyspawn: nothing in the game, a marker in the editor), structure (AssetKind::Structure, key "structure": a thing
                with health from a template of the project, rules/Structure.h – see src/logic),
                enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,

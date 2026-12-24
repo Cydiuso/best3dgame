@@ -23,6 +23,7 @@
 namespace {
 
 constexpr double kClientTimeout = 10.0; // s without a packet -> the connection counts as lost
+constexpr double kLoadingTimeout = 90.0; // ... before its first input: a large map takes a slow computer a while
 constexpr float  kMaxCredit = 12.0f;    // at most this many commands in stock (200 ms)
 // A world without a landscape and without a map (a game on the screen) has no figure anyone sees: its snapshots carry
 // the clock, the health and the acknowledgement of the commands, 4 times a second are enough (clients send as rarely:
@@ -236,6 +237,7 @@ void Server::receivePackets(double now) {
         client->localAddress = local;
 
         if (auto* input = std::get_if<InputMsg>(&*message)) {
+            client->playing = true;
             handleInput(*client, *input, now);
         } else if (auto* chat = std::get_if<ChatSendMsg>(&*message)) {
             handleChat(*client, *chat, now);
@@ -1371,7 +1373,7 @@ void Server::tick(double now) {
         // The budget for blows grows with the speed of the equipment (some slack for fluctuating packets)
         c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
         updateLife(c, now);
-        if (now - c.lastHeard > kClientTimeout) dropClient(c, trKey("Timeout"), true);
+        if (now - c.lastHeard > (c.playing ? kClientTimeout : kLoadingTimeout)) dropClient(c, trKey("Timeout"), true);
     }
     if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // regrowth
 

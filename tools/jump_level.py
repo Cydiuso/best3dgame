@@ -134,7 +134,7 @@ def sprunglauf(target):
     # Start, goal, enemies, jump spring
     add("spawn", x_of(-43), top(-43), yaw=90, name="Start")
     # The goal: a crystal to look at, and around it the volume the rules ask about ("Player enters a volume": Ziel)
-    add("model.nexus", x_of(42), top(42), name="Zielkristall")
+    add("model.crystal", x_of(42), top(42), name="Zielkristall")
     add("volume", x_of(42), top(42), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)  # m: width, height, depth of that volume
     for i in (-20, 5, 24):
@@ -187,7 +187,7 @@ def pixelsprung(target):
     dress(level)
 
     add("spawn", x_of(-34), top(-34), yaw=90, name="Start")
-    add("model.nexus", x_of(31), top(31), name="Zielkristall")
+    add("model.crystal", x_of(31), top(31), name="Zielkristall")
     add("volume", x_of(31), top(31), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)
     for i in (-16, 5, 25):
@@ -455,7 +455,7 @@ def pixelsprung_caves(target):
     level.templates["Schleimling"] = "Schleimling"
     add("enemy", 36, stand(36, below=cave(36)), yaw=-90, name="Schleimling")  # (in the large cave)
     add("pickup.spring", 3, stand(3), name="Sprungfeder")  # right in front of the step
-    add("model.nexus", 74, stand(74), name="Zielkristall")
+    add("model.crystal", 74, stand(74), name="Zielkristall")
     add("volume", 74, stand(74), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)
 

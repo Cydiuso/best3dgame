@@ -149,7 +149,7 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
         const size_t model = species >= 0 ? (size_t)plants_->modelOf(species, variant) : treeData_.models.size();
         if (model < treeData_.models.size()) height = treeData_.models[model].height * p.scale;
         radius = std::max(1.2f, height * 0.22f);
-    } else if (def && (def->kind == AssetKind::Nexus || def->kind == AssetKind::Structure)) {
+    } else if (def && (def->kind == AssetKind::Crystal || def->kind == AssetKind::Structure)) {
         height = 4.0f * p.scale;
         radius = 2.0f * p.scale;
     } else if (def && def->kind == AssetKind::EnemySpawn) { // its marker
@@ -527,7 +527,7 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
 }
 
 // Where an object lands under the mouse: the nearest of terrain and the surfaces of the objects of the scene (their
-// triangles as the frame draws them – boxes, shapes, building pieces, nexus, ...). On a wall or underside too: the
+// triangles as the frame draws them – boxes, shapes, building pieces, ...). On a wall or underside too: the
 // object then sticks in it at that height
 bool Editor::groundUnderCursor(Vec3& out, Vec3* normal, bool skipSelection) const {
     if (flatScene()) { // a map in 2D: the point of the plane (EditorFlat.cpp)

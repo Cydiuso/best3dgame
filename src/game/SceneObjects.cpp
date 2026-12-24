@@ -497,9 +497,9 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
         if (!def || e.hidden) continue;
         const PartNote note(parts, e.id, mesh, &models);
         switch (def->kind) {
-        case AssetKind::Nexus: { // (only a model; what enemies attack is a structure)
+        case AssetKind::Crystal: { // (only a model; what enemies attack is a structure)
             const WorldPlacement p = scene.placement(e, terrain);
-            appendNexus(mesh, p.position, 1.0f, (float)time, 0x6FD3FF, p.scale);
+            appendCrystal(mesh, p.position, 1.0f, (float)time, 0x6FD3FF, p.scale);
             break;
         }
         case AssetKind::Model:
@@ -586,7 +586,7 @@ void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const S
         else appendBed(mesh, s.position, s.yaw, draw.blanket);
         return;
     }
-    appendNexus(mesh, s.position, health, draw.time, def.glow, def.scale);
+    appendCrystal(mesh, s.position, health, draw.time, def.glow, def.scale);
 }
 
 const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs) {

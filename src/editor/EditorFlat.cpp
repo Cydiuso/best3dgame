@@ -63,7 +63,7 @@ bool Editor::flatBox(const SceneEntity& e, float box[4]) const {
                 return true;
             }
         return false;
-    case AssetKind::Nexus: around(1.0f, 4.0f); return true;
+    case AssetKind::Crystal: around(1.0f, 4.0f); return true;
     case AssetKind::Enemy:
     case AssetKind::Pickup: around(1.0f, 2.0f); return true;
     case AssetKind::Loose: around(0.4f, 0.8f); return true;
@@ -610,7 +610,7 @@ void Editor::drawFlatScene() {
             if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xA050D0FF, 2);
             break;
         case AssetKind::Block:
-        case AssetKind::Nexus:
+        case AssetKind::Crystal:
         case AssetKind::Light: // (a torch: the level drew it)
         case AssetKind::Group:
         case AssetKind::RoadPoint: break;

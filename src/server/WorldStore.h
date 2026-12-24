@@ -56,17 +56,6 @@ struct MatchRecord {
         bool        built = false; // a player placed it
     };
     std::vector<Structure> structures;
-    // A save state from before structures: the nexus was a part of the engine with health 0..100 at the start place.
-    // The server makes it a structure of the template "Nexus" if the project has one
-    bool         oldNexus = false;
-    int          oldNexusHealth = 100;
-    // A save state from before beds were structures: the server makes them structures of the first template of the
-    // project that looks like a bed
-    struct Bed {
-        std::string key; // player key of the owner
-        float       x = 0, z = 0, yaw = 0;
-    };
-    std::vector<Bed> beds;
     // Defeated guards (enemies the map places): numbers of their objects in the scene
     std::vector<uint32_t> guardsDefeated;
 };
@@ -94,8 +83,6 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <world folder>/sky.txt                 time of day and moon phase
 //   <world folder>/match.txt             match: phase, variables of the rules, start place, structures
 //   <world folder>/resources.txt           a match: taken gathering spots and when they grow back
-//   <world folder>/buildings.txt           (older save states: building pieces – they are structures in match.txt
-//                                          now; the file is read once and put aside, loadOldBuildings)
 //   <world folder>/players/<key>.txt       one player (name, race, faction, position, equipment, bag,
 //                                          play time)
 //   <world folder>/server.lock             exists while a server uses the world
@@ -145,14 +132,6 @@ public:
     // loadGround returns the chunks it set. Refining 8 to 16 pixels per metre preserves damage at the same extent.
     int  loadGround(PixelGround& ground) const;
     bool saveGround(const PixelGround& ground, std::string& error) const;
-
-    // A save state from before building pieces were structures (buildings.txt): what stood there. The server makes
-    // them structures of the templates of the project with that look; saving the match puts the file aside
-    struct OldPiece {
-        int kind = 0; // 0 floor, 1 wooden wall, 2 stone wall, 3 door, 4 palisade, 5 workbench
-        int i = 0, j = 0, dir = 0, health = 0;
-    };
-    std::vector<OldPiece> loadOldBuildings() const;
 
     // A match: state of the match (new world: preparation of the first round)
     MatchRecord loadMatch() const;

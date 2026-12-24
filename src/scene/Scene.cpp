@@ -71,7 +71,7 @@ constexpr AssetDef kAssets[] = {
     {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, ModelId::Bed},
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
     // (only a model: something with health that enemies attack is a structure of a template)
-    {"model.nexus", trKey("Crystal on a base"), trKey("Models"), AssetKind::Nexus},
+    {"model.crystal", trKey("Crystal on a base"), trKey("Models"), AssetKind::Crystal},
     {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, ModelId::Bed, 1},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, ModelId::Bed, 0},
@@ -113,6 +113,7 @@ void rotateYaw(float yaw, float& x, float& z) {
 std::span<const AssetDef> assetCatalog() { return kAssets; }
 
 const AssetDef* findAsset(std::string_view key) {
+    if (key == "model.nexus") key = "model.crystal"; // (its name in older maps)
     for (const AssetDef& a : kAssets)
         if (key == a.key) return &a;
     return nullptr;
@@ -791,7 +792,7 @@ std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
         case AssetKind::Structure:
         case AssetKind::Model:
         case AssetKind::Banner:
-        case AssetKind::Nexus:
+        case AssetKind::Crystal:
         case AssetKind::Light:
         case AssetKind::Spawn:
         case AssetKind::EnemySpawn: {

@@ -32,7 +32,7 @@ struct MonsterDef;
 // glides smoothly instead of jumping a picture pixel - 4 screen pixels - at a time); the tiles still meet exactly, as a
 // picture pixel is a whole number of screen pixels.
 //
-// What it draws of a scene: blocks (their tile), the crystal (model.nexus), pickups, enemies, crates, figures - each
+// What it draws of a scene: blocks (their tile), the crystal (model.crystal), pickups, enemies, crates, figures - each
 // with a built-in look of the engine (assets/pixel/looks.txt, "look:NAME" in the sprite atlas) or the image of the
 // project it names: an object of the map its SceneEntity::picture, an enemy the one of its template
 // (MonsterStyle::picture), a figure the one of its character (CharacterStyle::picture). Any other object of the map

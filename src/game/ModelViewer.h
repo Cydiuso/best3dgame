@@ -24,13 +24,13 @@ class World;
 // camera jumps to a real tree of the chosen species (the TreeRenderer draws trees with wind and detail levels, so you
 // see them exactly as in the game)
 // - Camp banner
-// - A match: enemy in both built-in looks (animations like the figures, plus "Sterben"), nexus and bed (model from Blender, blanket
+// - A match: enemy in both built-in looks (animations like the figures, plus "Sterben"), crystal and bed (model from Blender, blanket
 // in the player color)
 // The camera circles around the model: dragging the mouse rotates, A/D rotate, W/S zoom; on request it rotates by
 // itself.
 class ModelViewer {
 public:
-    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Nexus, Bed };
+    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Crystal, Bed };
     static constexpr int kSubjectCount = 7;
     // Colors of the camp banner to look at (a project's factions have their own: rules/Faction.h)
     static constexpr uint32_t kBannerColors[] = {0x4E8A46, 0x4F6F9A, 0xB5532E, 0x8A6A3C};
@@ -44,7 +44,7 @@ public:
     // Set up in the middle of the world (ground height, collect the tree species it has)
     void open(const World& world);
     // Command line: "human", "elf", "orc", "mossling", "sprout", name of a plant of the world,
-    // "banner", "enemy", "nexus" or "bed"
+    // "banner", "enemy", "crystal" or "bed"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
 

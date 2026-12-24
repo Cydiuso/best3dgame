@@ -608,7 +608,7 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         if (own)
             picture(e.picture, p.position, idleCell(e.picture, time + phaseOf(p.position)), std::sin(p.yaw) < 0,
                     0xFFFFFFFF, 0, 1, 1, cast);
-        else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
+        else if (def->kind == AssetKind::Crystal) picture("look:crystal", p.position, 0, false);
         glow(e, p.position, s ? (float)s->height / kPixelsPerMeter : 1.0f);
     }
 }

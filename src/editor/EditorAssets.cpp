@@ -49,7 +49,7 @@ const char* assetKindHelp(const AssetDef& def) {
     case AssetKind::Light: return def.sub == 1 ? trKey("Point light") : trKey("Point light with a flame");
     case AssetKind::Spawn: return trKey("Where players enter the match");
     case AssetKind::Resource: return trKey("Gathering spot of a template of the project - players get items there");
-    case AssetKind::Nexus: return trKey("A crystal above a stone base - only to look at");
+    case AssetKind::Crystal: return trKey("A crystal above a stone base - only to look at");
     case AssetKind::Structure:
         return trKey("Structure of a template of the project - a thing with health, a wall, a bed: what its template says");
     case AssetKind::EnemySpawn: return trKey("Enemy spawn point - the enemies of a wave come from here");

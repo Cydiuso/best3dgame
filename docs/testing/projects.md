@@ -201,9 +201,7 @@ map placed. Server API: `structures [TEMPLATE]` (those that stand free or have a
 template the first 40 of it: id, name, template, place, health, owner, built, attackers), `structure place TEMPLATE X
 Z [NAME] | build PLAYER_ID TEMPLATE | health NAME N | remove NAME|#ID | start X Z`, `order ENEMY_ID attack NAME`,
 `player ID` ("start", "structures", "lying"). The server names "Structure "Nexus" (Nexus) placed at ...", "NAME placed
-a Bett at ..." and at the start every named structure with its health and how many players built; a save state from
-before structures (match.txt with nexusX/nexusHealth and bedN lines, buildings.txt) becomes structures of the
-templates of the project: "Nexus", and the first with the look of each bed and building piece. Older scenes with
+a Bett at ..." and at the start every named structure with its health and how many players built. Older scenes with
 "piece.*" objects load as structures with the template "look:KEY" (the first template of the project with that look);
 an older project that named the features beds or building gets templates "Bed", "Wooden wall" ... Test (the example,
 on a server): `spawn 3 0 14` in the attack puts three enemies in front of player 0, `monsters` names the order

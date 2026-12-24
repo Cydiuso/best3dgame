@@ -201,53 +201,6 @@ void Server::loadMatch() {
         s.built = saved.built;
         s.ownerKey = saved.owner;
     }
-    // A save state from before beds and building pieces were structures: they become structures of the first
-    // templates of the project with their look (the example: "Bett", "Holzwand" ...)
-    static const char* const kOldPieceLooks[] = {"floor", "wood_wall", "stone_wall", "door", "palisade", "workbench"};
-    size_t migrated = 0;
-    for (const WorldStore::OldPiece& old : store_.loadOldBuildings()) {
-        const int kind = lookTemplate(kOldPieceLooks[old.kind]);
-        if (kind < 0 || structures_.size() >= (size_t)kMaxStructures) continue;
-        const StructureDef& def = structureDefs_[(size_t)kind];
-        StructureView spot;
-        spot.kind = (uint8_t)kind;
-        spot.i = (int16_t)old.i, spot.j = (int16_t)old.j;
-        spot.dir = (uint8_t)(def.grid == StructureGrid::Edge ? old.dir & 1 : old.dir & 3);
-        spot.position = gridCenter(def, spot.i, spot.j, spot.dir, world_.terrain());
-        spot.yaw = (float)spot.dir * kPi * 0.5f;
-        if (!def.inGrid()) continue; // (the template of that look is no building piece any more)
-        Structure& s = addStructure(spot, {});
-        if (def.health > 0) s.health = (uint16_t)std::clamp(old.health, 1, def.health);
-        s.built = true;
-        ++migrated;
-    }
-    for (const MatchRecord::Bed& bed : record.beds) {
-        const int kind = lookTemplate("bed");
-        if (kind < 0 || structures_.size() >= (size_t)kMaxStructures) continue;
-        StructureView spot;
-        spot.kind = (uint8_t)kind;
-        setStructureSpot(spot, structureDefs_[(size_t)kind], bed.x, bed.z, bed.yaw, world_.terrain());
-        Structure& s = addStructure(spot, {});
-        s.built = true;
-        s.ownerKey = bed.key;
-        ++migrated;
-    }
-    if (migrated > 0) {
-        serverLog("Match: {} beds and building pieces of the older save state are structures now", migrated);
-        matchSave_ = true;
-    }
-    if (record.oldNexus) { // a save state from before structures: the nexus stood at the start place
-        const int kind = project_.templateIndex("Nexus");
-        if (kind >= 0 && structureDefs_[(size_t)kind].structure && record.oldNexusHealth > 0) {
-            const int most = structureDefs_[(size_t)kind].health;
-            StructureView spot;
-            spot.kind = (uint8_t)kind;
-            setStructureSpot(spot, structureDefs_[(size_t)kind], start_.x, start_.z, 0, world_.terrain());
-            Structure& nexus = addStructure(spot, "Nexus");
-            if (most > 0) nexus.health = (uint16_t)std::clamp(record.oldNexusHealth * most / 100, 1, most);
-            serverLog("Match: the nexus of the older save state is now the structure \"Nexus\"");
-        }
-    }
     if (!record.exists) placeMapStructures();
     structuresChanged();
     // Guards: enemies the map puts at fixed spots – all except the ones already defeated
@@ -1131,9 +1084,9 @@ void Server::updateMonsters(double now) {
         // structure that blocks the next step is attacked; likewise by whoever is stuck too long
         NpcAction action;
         uint16_t pieceTarget = 0;
-        const Vec3 nexus = goal ? goal->position : m.state.feet; // (the structure it attacks)
-        const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-        const bool atNexus = goal && toNexus <= defOf(*goal).radius + def.reach + 0.9f;
+        const Vec3 target = goal ? goal->position : m.state.feet; // (the structure it attacks)
+        const float toTarget = length(Vec3{target.x - m.state.feet.x, 0, target.z - m.state.feet.z});
+        const bool atTarget = goal && toTarget <= defOf(*goal).radius + def.reach + 0.9f;
         const FlowField* flow = goal ? &flowTo(*goal) : nullptr;
         uint16_t blocker = 0;
         if (placeOrder && enemies.empty()) {
@@ -1161,8 +1114,8 @@ void Server::updateMonsters(double now) {
             }
             m.stuckFor = 0; // (an order to a place does not tear down buildings in the way)
             m.progressRef = 1e9f;
-        } else if (!enemies.empty() || atNexus) {
-            action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
+        } else if (!enemies.empty() || atTarget) {
+            action = thinkNpc(m.brain, m.state, target, enemies, def.swingSeconds, false);
         } else if (guard) { // nobody left: straight back to their spot
             float unused = 0;
             action = steerNpc(m.brain, m.state, m.home, unused);
@@ -1221,11 +1174,11 @@ void Server::updateMonsters(double now) {
             progress = 1e9f;
             for (const NpcTarget& e : enemies)
                 progress = std::min(progress, length(Vec3{e.feet.x - m.state.feet.x, 0, e.feet.z - m.state.feet.z}));
-            if (enemies.empty()) progress = guard ? toHome : toNexus;
+            if (enemies.empty()) progress = guard ? toHome : toTarget;
         }
         if (placeOrder) {
             m.stuckFor = 0;
-        } else if (atNexus || progress < m.progressRef - 0.5f) {
+        } else if (atTarget || progress < m.progressRef - 0.5f) {
             m.progressRef = progress;
             if (pieceTarget == 0) m.stuckFor = 0;
         } else {
@@ -1251,7 +1204,7 @@ void Server::updateMonsters(double now) {
             beginStrike(action.attackTarget, 0, 0);
         } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
             beginStrike(-1, pieceTarget, 0);
-        } else if (enemies.empty() && atNexus && goal->maxHealth > 0 && m.brain.swingCooldown <= 0) {
+        } else if (enemies.empty() && atTarget && goal->maxHealth > 0 && m.brain.swingCooldown <= 0) {
             beginStrike(-1, 0, goal->id); // (one that cannot be hurt: they only gather at it)
         }
     }

@@ -36,7 +36,7 @@ const unsigned char kBuiltinCamera[] = { // runes/ShakeCamera.rune: first person
 const unsigned char kBuiltinCharacter[] = { // runes/Verteidiger.rune: the standard character plus the key of the vote
 #include "verteidiger.rune.inc"
 };
-const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and its nexus at the top of the picture
+const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and what it defends at the top of the picture
 #include "verteidigung-hud.rune.inc"
 };
 // Second example (assets/projects/sprunglauf): jump-and-run in side view
@@ -374,7 +374,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                             }
                 }
                 if (parseNumberText(w[2], value)) {
-                    // (older files: the damage to structures was the damage to the nexus)
+                    // (its name in older files)
                     templates.back().set(w[1] == "nexus_damage" ? "structure_damage" : w[1], value);
                     return true;
                 }

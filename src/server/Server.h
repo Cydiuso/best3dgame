@@ -130,6 +130,7 @@ private:
         uint32_t    lastClientTimeMs = 0;
         double      lastClientTimeAt = 0;
         double      lastHeard = 0;      // time of the last packet
+        bool        playing = false;    // its first input has arrived: until then it makes the world and says nothing
         double      joinedAt = 0;
         Inventory   inventory;
         uint32_t    lastAction = 0;     // last processed action

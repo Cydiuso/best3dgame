@@ -383,7 +383,7 @@ bool Game::begin(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, banner, enemy, nexus, "
+            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, banner, enemy, crystal, "
                     "bed or the name of a plant of the project (--project)", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
         // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles

@@ -21,8 +21,7 @@ class World;
 // by the map (scene asset "structure", scene/Scene.h) or by a player (build mode of the game, or the node "Player
 // places a structure"). The rules know a structure by its name (those players build have none).
 // Nothing follows from a hit by itself: the rules hear "Structure is hit" and "Structure is destroyed" and decide.
-// The nexus, the walls and the beds of the example "Verteidigung" are structures; the buildings of a strategy game
-// would be too.
+// What enemies are to attack, walls, beds and the buildings of a strategy game are all structures.
 //
 // The server decides (ServerStructures.cpp) and sends all of them as StructuresMsg on every change; the clients draw
 // them from the template, which they have from the content of the server (net/Content.h). Collision (simulatePlayer)

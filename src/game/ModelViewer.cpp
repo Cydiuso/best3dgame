@@ -54,7 +54,7 @@ const char* ModelViewer::subjectName(Subject s) {
     case Subject::Tree: return trKey("Plant");
     case Subject::Banner: return trKey("Camp banner");
     case Subject::Monster: return trKey("Enemy##viewer");
-    case Subject::Nexus: return trKey("Nexus");
+    case Subject::Crystal: return trKey("Crystal");
     case Subject::Bed: return trKey("Bed");
     }
     return "";
@@ -118,8 +118,8 @@ bool ModelViewer::select(std::string_view key) {
         subject = Subject::Monster;
         return true;
     }
-    if (sameKey(key, "nexus")) {
-        subject = Subject::Nexus;
+    if (sameKey(key, "crystal")) {
+        subject = Subject::Crystal;
         return true;
     }
     if (sameKey(key, "bed")) {
@@ -236,7 +236,7 @@ ModelViewer::Orbit ModelViewer::orbit() const {
         break;
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
     case Subject::Monster: return {stage_ + Vec3{0, 1.1f, 0}, 5.2f};
-    case Subject::Nexus: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
+    case Subject::Crystal: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
     case Subject::Bed: return {stage_ + Vec3{0, 0.45f, 0}, 4.2f};
     case Subject::Sprout: {
         // When zooming in, the look-at point moves from the body center to the face
@@ -316,7 +316,7 @@ static void appendFloor(MeshData& mesh, const Vec3& center, float radius) {
 
 void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models) {
     if (background == Background::Dark && subject != Subject::Tree)
-        appendFloor(mesh, stage_, subject == Subject::Nexus ? 2.6f : 1.4f);
+        appendFloor(mesh, stage_, subject == Subject::Crystal ? 2.6f : 1.4f);
     switch (subject) {
     case Subject::Sprout:
         if (sproutMesh_.indices.empty() || length(sproutAt_ - stage_) > 1e-3f) {
@@ -373,8 +373,8 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         }
         break;
     }
-    case Subject::Nexus:
-        appendNexus(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // color variant = damage
+    case Subject::Crystal:
+        appendCrystal(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // color variant = damage
         break;
     case Subject::Bed: { // blanket in the player color, muted as in the game (MatchView)
         const uint32_t blanket = kPlayerColors[look % kPlayerColorCount];

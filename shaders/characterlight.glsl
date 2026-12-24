@@ -13,7 +13,7 @@ const int kGlossy = 4; // eyes, gems
 const int kHair = 5;
 const int kPlant = 6; // fern, reed: thin, light shines through
 const int kStone = 7; // stone, wood on the ground: rough; wet close to the water (darker, glossy)
-const int kGlow = 8;  // glows by itself (eyes of the forest creatures, crystal of the nexus): color unlit, only fog
+const int kGlow = 8;  // glows by itself (eyes of the creatures, a crystal): color unlit, only fog
 
 // Finished color (with fog and grading) of a point world with base color albedo (linear) and normal normal.
 // occlusion: baked occlusion 0..1 (darkens ambient light and torches, 1 = none); roughness: roughness 0..1 from a

@@ -653,20 +653,6 @@ bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const
     return writeFileAtomic(info_.dir / "ground.txt", out, error);
 }
 
-std::vector<WorldStore::OldPiece> WorldStore::loadOldBuildings() const {
-    std::vector<OldPiece> pieces;
-    KeyValues v;
-    if (!readKeyValues(info_.dir / "buildings.txt", v)) return pieces;
-    std::istringstream in(v["pieces"]); // "kind,i,j,direction,durability" per piece
-    for (std::string token; in >> token && pieces.size() < (size_t)kMaxStructures;) {
-        OldPiece p;
-        if (std::sscanf(token.c_str(), "%d,%d,%d,%d,%d", &p.kind, &p.i, &p.j, &p.dir, &p.health) != 5) continue;
-        if (p.kind < 0 || p.kind >= 6 || std::abs(p.i) > 1000 || std::abs(p.j) > 1000) continue;
-        pieces.push_back(p);
-    }
-    return pieces;
-}
-
 bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
     std::string list;
     for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);
@@ -715,14 +701,13 @@ WorldStore::KeptValues WorldStore::savedVariables(const fs::path& worldDir) {
 MatchRecord WorldStore::loadMatch() const {
     MatchRecord d;
     KeyValues v;
-    // (the file was called defense.txt when the defense was the only kind of match: read once, saving puts it aside)
-    if (!readKeyValues(info_.dir / "match.txt", v) && !readKeyValues(info_.dir / "defense.txt", v)) return d;
+    if (!readKeyValues(info_.dir / "match.txt", v)) return d;
     d.exists = true;
     d.phaseName = v["phaseName"];
     float seconds = 0;
     if (parseNumber(v["phaseSeconds"], seconds) && seconds < 100000.0f) d.phaseSeconds = seconds;
     d.variables = variablesOf(v);
-    unsigned phase = 0, health = 100;
+    unsigned phase = 0;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)PhaseKind::Lost) d.phase = (PhaseKind)phase;
     if (d.phase == PhaseKind::Attack) d.phase = PhaseKind::Prepare; // the attack starts anew (see MatchRecord)
     float x = 0, z = 0;
@@ -730,12 +715,6 @@ MatchRecord WorldStore::loadMatch() const {
         d.hasStart = true;
         d.startX = x;
         d.startZ = z;
-    } else if (parseNumber(v["nexusX"], x) && parseNumber(v["nexusZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
-        // (a save state from before structures: the match started around its nexus)
-        d.hasStart = d.oldNexus = true;
-        d.startX = x;
-        d.startZ = z;
-        if (parseNumber(v["nexusHealth"], health)) d.oldNexusHealth = (int)std::min<unsigned>(health, 100);
     }
     // Structures: structure0, structure1, ... = x,y,z,direction,health,object|template|name|owner|built (the last
     // two are missing in older files)
@@ -757,16 +736,6 @@ MatchRecord WorldStore::loadMatch() const {
         if (parts.size() > 3 && isValidPlayerKey(parts[3])) s.owner = parts[3];
         s.built = parts.size() > 4 && parts[4] == "1";
         if (std::abs(s.x) < 2000 && std::abs(s.z) < 2000 && std::isfinite(s.y)) d.structures.push_back(std::move(s));
-    }
-    // Beds of an older save state: bed0, bed1, ... = key,x,z,direction
-    for (int i = 0; i < 64; ++i) {
-        const std::string line = v[std::format("bed{}", i)];
-        if (line.empty()) break;
-        MatchRecord::Bed bed;
-        char key[40] = {};
-        if (std::sscanf(line.c_str(), "%32[0-9a-f],%f,%f,%f", key, &bed.x, &bed.z, &bed.yaw) != 4) continue;
-        bed.key = key;
-        if (isValidPlayerKey(bed.key) && std::abs(bed.x) < 2000 && std::abs(bed.z) < 2000) d.beds.push_back(bed);
     }
     // Defeated guards: guardsDefeated=3,17,21 (object numbers of the scene)
     std::istringstream guards(v["guardsDefeated"]);
@@ -796,12 +765,6 @@ bool WorldStore::saveMatch(const MatchRecord& d, std::string& error) const {
         structures += std::format("structure{}={:.2f},{:.2f},{:.2f},{:.3f},{},{}|{}|{}|{}|{}\n", i, s.x, s.y, s.z, s.yaw,
                                   s.health, s.entity, plain(s.templateName), plain(s.name), s.owner, s.built ? 1 : 0);
     }
-    // (an older save state: its building pieces are structures in match.txt from now on)
-    std::error_code ec;
-    if (fs::exists(info_.dir / "buildings.txt", ec))
-        fs::rename(info_.dir / "buildings.txt", info_.dir / "buildings-before-structures.txt", ec);
-    if (fs::exists(info_.dir / "defense.txt", ec)) // (its older name; what it held is in match.txt from now on)
-        fs::rename(info_.dir / "defense.txt", info_.dir / "defense-before-match.txt", ec);
     return writeFileAtomic(info_.dir / "match.txt",
                            std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
                                        "and its name in the project with duration (-1 without time limit), the "

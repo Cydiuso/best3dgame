@@ -33,7 +33,7 @@
 //   --bot                 the figure walks in a circle by itself and swaps equipment (network tests)
 //   --character           start with the character view open
 //   --viewer [MODEL]      model viewer: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,
-//                         enemy, nexus, bed
+//                         enemy, crystal, bed
 //   --anim NAME           animation in the model viewer: idle, walk, run, jump, strike, hit, die
 //   --studio              model viewer in front of a white background without control panels (only the model)
 //   --zoom F              model viewer: distance (factor, < 1 closer; the anime figure then shows the face);
