@@ -513,7 +513,7 @@ bool Editor::deleteTemplate(const std::string& name) {
 std::string Editor::templateKindName(std::string_view base) const {
     if (const TemplateType type = project_.findType(base)) return typeText(type->name);
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
-           : base == "plant"   ? tr("Plant template")
+           : base == "plant"   ? tr("Plant template") : base == "detail" ? tr("Detail template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
            : base == "material" ? tr("Material") : base == "landscape" ? tr("Landscape template")
@@ -526,7 +526,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
         name = type ? std::format("{} {}", typeText(type->name), n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
-               : base == "plant"   ? trf("Plant {}", n)
+               : base == "plant"   ? trf("Plant {}", n) : base == "detail" ? trf("Detail {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
                : base == "material" ? trf("Material {}", n) : base == "landscape" ? trf("Landscape {}", n)
@@ -1031,6 +1031,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Recipe template"), .run = [this] { newTemplate(assetFolder_, "recipe"); }});
     items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
     items.push_back({.label = tr("Plant template"), .run = [this] { newTemplate(assetFolder_, "plant"); }});
+    items.push_back({.label = tr("Detail template"), .run = [this] { newTemplate(assetFolder_, "detail"); }});
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
@@ -1366,7 +1367,7 @@ void Editor::drawAssets() {
                 iconCentered(Icon::Scene, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->type) { // (a type of the project: the engine has no picture of it)
                 iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
-            } else if (tmpl && tmpl->base == "gather") {
+            } else if (tmpl && (tmpl->base == "gather" || tmpl->base == "detail")) {
                 iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (const int plantCell = tmpl && tmpl->base == "plant" ? plantPictureCell(tmpl->name) : -1; plantCell >= 0) {
                 const int atlasRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;

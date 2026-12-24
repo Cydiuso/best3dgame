@@ -18,6 +18,7 @@
 #include "game/SceneObjects.h"
 #include "logic/LogicWatch.h"
 #include "logic/Project.h"
+#include "models/PropModels.h"
 #include "platform/Clock.h"
 #include "platform/Window.h"
 #include "renderer/Camera.h"
@@ -29,6 +30,7 @@
 #include "scene/Prefabs.h"
 #include "scene/Scene.h"
 #include "ui/Ui.h"
+#include "world/Details.h"
 #include "world/Wind.h"
 #include "world/World.h"
 
@@ -1401,6 +1403,14 @@ private:
     std::shared_ptr<const PlantCatalog> plants_;
     std::string   plantsGrowing_; // which of them grow in a landscape from the seed (Project::plantsText)
     bool          plantsChanged_ = false; // the scene still shows the old ones (built anew when it is drawn next)
+    // The details of the landscape of the open scene (world/Details.h) as the renderer has them: anew when their templates
+    // change, without building the world again
+    void        uploadDetails();
+    bool        detailsChanged(); // the templates say something else than what is shown
+    std::vector<DetailDef>  sceneDetails_;
+    uint64_t    detailsRevision_ = 0;  // projectRevision_ when detailsChanged() looked last
+    bool        detailModelsChanged_ = false; // a model file was read again
+    DetailSet   previewDetail_;        // the one of the preview, with its model file
     std::optional<PlantDef> previewPlant_; // the one the renderer holds instead of the scene's (preview of a template)
     float         previewTall_ = 1, previewWide_ = 1; // m, its height and half the width of its shapes in a row
     TreeData      treeData_;      // models once per seed, placements per change
