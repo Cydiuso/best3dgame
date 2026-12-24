@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 #include "core/Text.h"
 #include "ui/ItemIcons.h"
@@ -31,7 +32,25 @@ constexpr uint32_t kLoss = 0xFF8A80FF;
 // Equipment slots left and right of the figure, top to bottom
 constexpr int kLeftColumn[] = {kSlotHead, kSlotNecklace, kSlotChest, kSlotHands, kSlotTool};
 constexpr int kRightColumn[] = {kSlotLegs, kSlotFeet, kSlotRing1, kSlotRing2};
-constexpr int kColumnRows = (int)std::size(kLeftColumn);
+
+// What the items of the project need of this view
+struct Needs {
+    bool worn = false;  // something to wear on the body: all of its slots
+    bool tool = false;  // something for the hand
+    bool stats = false; // something that changes a value of the figure
+    bool bag = false;   // something that does not go into the pouch
+};
+Needs needsOf(const ItemCatalog& catalog) {
+    Needs needs;
+    for (const ItemDef& item : catalog.items) {
+        needs.tool |= item.kind == ItemKind::Tool;
+        needs.worn |= isEquipable(item.kind) && item.kind != ItemKind::Tool;
+        needs.stats |= item.stats.armor || item.stats.strength || item.stats.agility || item.stats.stamina;
+        needs.bag |= item.pouch < 0;
+    }
+    needs.stats |= needs.worn;
+    return needs;
+}
 
 uint32_t rgba(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
 
@@ -144,11 +163,13 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     const float gap = 6 * s, pad = 14 * s;
 
     // --- Layout: bag + stats on the right, the figure with its slots on the left ---
+    const Needs needs = needsOf(items());
     const float gridW = kBagColumns * S + (kBagColumns - 1) * gap;
-    const float bagH = pad + lh + 10 * s + kBagRows * S + (kBagRows - 1) * gap + pad;
-    const float statsH = pad + lh + 8 * s + (float)std::size(kStatLines) * (lh + 6 * s) + 8 * s + 30 * s + pad;
+    const float bagH = needs.bag ? pad + lh + 10 * s + kBagRows * S + (kBagRows - 1) * gap + pad : 0.0f;
+    const float statsH = pad + (needs.stats ? lh + 8 * s + (float)std::size(kStatLines) * (lh + 6 * s) + 8 * s : 0.0f) + 30 * s + pad;
+    const float statsTop = needs.bag ? bagH + 10 * s : 0.0f;
     panelW_ = gridW + 2 * pad;
-    panelH_ = bagH + 10 * s + statsH;
+    panelH_ = statsTop + statsH;
     panelX_ = W - panelW_ - 20 * s;
     panelY_ = std::max(16 * s, (H - panelH_) * 0.5f);
 
@@ -159,15 +180,19 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     float colOffset = std::clamp(cx - S - 24 * s, 60 * s, 150 * s);
     if (leftRoom > 0) colOffset = std::max(60 * s, std::min(colOffset, cx - S - leftRoom));
     const float rowStep = S + lh + 12 * s;
-    const float colTop = H * 0.5f - (kColumnRows * S + (kColumnRows - 1) * (lh + 12 * s)) * 0.5f + 10 * s;
 
     slots_.clear();
-    for (int i = 0; i < (int)std::size(kLeftColumn); ++i)
-        slots_.push_back({kLeftColumn[i], cx - colOffset - S, colTop + (float)i * rowStep, S});
-    for (int i = 0; i < (int)std::size(kRightColumn); ++i)
-        slots_.push_back({kRightColumn[i], cx + colOffset, colTop + (float)i * rowStep, S});
+    const auto needed = [&](int slot) { return slotKind(slot) == ItemKind::Tool ? needs.tool : needs.worn; };
+    const int rows = (int)std::ranges::count_if(kLeftColumn, needed); // (the left column is the longer one)
+    const float colTop = H * 0.5f - ((float)rows * S + (float)(rows - 1) * (lh + 12 * s)) * 0.5f + 10 * s;
+    float leftY = colTop, rightY = colTop;
+    for (const int slot : kLeftColumn)
+        if (needed(slot)) slots_.push_back({slot, cx - colOffset - S, std::exchange(leftY, leftY + rowStep), S});
+    for (const int slot : kRightColumn)
+        if (needed(slot)) slots_.push_back({slot, cx + colOffset, std::exchange(rightY, rightY + rowStep), S});
+    leftEdge_ = cx - colOffset - S;
     const float gridX = panelX_ + pad, gridY = panelY_ + pad + lh + 10 * s;
-    for (int i = 0; i < kBagSlotCount; ++i) {
+    for (int i = 0; needs.bag && i < kBagSlotCount; ++i) {
         int col = i % kBagColumns, row = i / kBagColumns;
         slots_.push_back({kFirstBagSlot + i, gridX + (float)col * (S + gap), gridY + (float)row * (S + gap), S});
     }
@@ -178,7 +203,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     const bool overPanel = mx >= panelX_ && mx < panelX_ + panelW_ && my >= panelY_ && my < panelY_ + panelH_;
     if (held_ >= 0 && inv.slots[(size_t)held_] == 0) cancelHold(); // e.g. corrected by the server
 
-    const float statsY = panelY_ + bagH + 10 * s;
+    const float statsY = panelY_ + statsTop;
     const float closeX = panelX_ + pad, closeY = statsY + statsH - pad - 30 * s, closeW = panelW_ - 2 * pad, closeH = 30 * s;
     const bool closeHot = mx >= closeX && mx < closeX + closeW && my >= closeY && my < closeY + closeH;
     const bool closeClicked = closeHot && held_ < 0 && input.wasMouseClicked();
@@ -236,13 +261,14 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
         o.textCentered(r.x + r.size * 0.5f, r.y + r.size + 3 * s, tr(slotName(r.slot)), UiColor::kTextDim, s);
     }
 
-    // Bag
-    panel(o, panelX_, panelY_, panelW_, bagH, s);
-    o.text(panelX_ + pad, panelY_ + pad, tr("Bag"), UiColor::kAccent, s);
-    int used = 0;
-    for (int i = kFirstBagSlot; i < kInventorySlotCount; ++i) used += shown.slots[(size_t)i] != 0;
-    std::string count = std::format("{}/{}", used, kBagSlotCount);
-    o.text(panelX_ + panelW_ - pad - Overlay::textWidth(count, s), panelY_ + pad, count, UiColor::kTextDim, s);
+    if (needs.bag) {
+        panel(o, panelX_, panelY_, panelW_, bagH, s);
+        o.text(panelX_ + pad, panelY_ + pad, tr("Bag"), UiColor::kAccent, s);
+        int used = 0;
+        for (int i = kFirstBagSlot; i < kInventorySlotCount; ++i) used += shown.slots[(size_t)i] != 0;
+        std::string count = std::format("{}/{}", used, kBagSlotCount);
+        o.text(panelX_ + panelW_ - pad - Overlay::textWidth(count, s), panelY_ + pad, count, UiColor::kTextDim, s);
+    }
     for (const SlotRect& r : slots_) {
         if (!isBagSlot(r.slot)) continue;
         drawSlot(o, r, shown, hover, s);
@@ -253,7 +279,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
 
     // Stats with a preview of the change
     panel(o, panelX_, statsY, panelW_, statsH, s);
-    drawStats(o, shown, hover, panelX_ + pad, statsY + pad, panelW_ - 2 * pad, s);
+    if (needs.stats) drawStats(o, shown, hover, panelX_ + pad, statsY + pad, panelW_ - 2 * pad, s);
     o.rect(closeX, closeY, closeW, closeH, closeHot ? UiColor::kButtonHot : UiColor::kButton);
     o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, tr("Close"), UiColor::kText, s);
 
@@ -271,9 +297,12 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
         hint(H - 68 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255));
     }
     // two lines with a margin to the bottom edge
-    hint(H - 46 * s, tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn"),
+    hint(H - 46 * s,
+         !needs.bag                  ? tr("Drag next to the figure: turn")
+         : needs.worn || needs.tool ? tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn")
+                                     : tr("Drag or click: move · drag next to the figure: turn"),
          UiColor::kTextDim);
-    hint(H - 46 * s + lh + 4 * s, tr("C or Esc: back to the game"), UiColor::kTextDim);
+    hint(H - 46 * s + lh + 4 * s, trf("{} or Esc: back to the game", info.closeKey), UiColor::kTextDim);
 
     // Held item at the mouse cursor, otherwise tooltip
     if (held_ >= 0) {

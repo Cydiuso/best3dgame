@@ -1216,7 +1216,8 @@ src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;
                focusNextText for renaming in place), TextEdit (the editing of one line itself: caret, selection,
                clipboard, mouse, scrolling, drawing – Ui::textField uses it, and so does a field that must read the
-               keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen, ItemIcons
+               keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen (shows what the items of the
+               project need: slots of the body, of the hand, the bag, the stats), ItemIcons
 src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
                "live ID", "usable ID", "hint ID TEXT" (what using it does, at the cross: GameUi aimTarget, Doing::Use),
                "logic ID PATH"; an object takes everything below it in the tree along. Shared:

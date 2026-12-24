@@ -1755,6 +1755,7 @@ void Game::drawCharacterScreen() {
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
         .subtitle = who.empty() ? where : mode_ == Mode::Online ? trf("{} · on {}", who, where) : std::format("{} · {}", who, where),
+        .closeKey = bindings_.label(Command::Character),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
