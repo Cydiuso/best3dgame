@@ -32,7 +32,7 @@ Vec3 defaultStart(const World& world) {
         const float z = places.spawns.empty() ? 0.0f : places.spawns.front().z;
         return {x, world.terrain().heightAt(x, z), z};
     }
-    return campSpot(world, 0, 70); // (the valley: a spot 70 m north of the middle)
+    return campSpot(world, 0, 70); // (a landscape from the seed: a spot 70 m north of the middle)
 }
 
 Vec3 villageFor(const World& world, uint32_t seed, int round) {

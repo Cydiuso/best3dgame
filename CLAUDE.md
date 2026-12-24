@@ -83,21 +83,24 @@ multilingual: the English text stands in the source and is the key, every furthe
    (rules/Race.h: the engine has only the four figure looks, what a race can do is the project's; rules/Faction.h:
    names, colors and camps of the sides are the project's). The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
    built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
-   project "Freies Spiel"; removed on 2026-12-11): a world without a project is the bare valley from the seed - no
-   items, no rules, no sides (Project::bareValley; older worlds and test runs) -, every new world plays a project, and
+   project "Freies Spiel"; removed on 2026-12-11): a world without a project is a flat bare ground - no
+   items, no rules, no sides (Project::none; test runs) -, every new world plays a project, and
    a new project starts empty. Factions, camps and computer opponents are properties any project may name ("sides
    factions", "opponents 1"); who fights whom beyond that is a rule (node "Set team of the player"). There is no
    list of systems a project switches on any more – what a project has follows from its templates and runes; never
    bring one back. The settings of a world that only the example read went the same way afterwards: rounds,
    difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and
    options with numbers; the menu "New world" shows those of the chosen project, the node "Setting of the world"
-   reads what was chosen) – the engine has no setting of a world that only one kind of game needs. The size of the
+   reads what was chosen) – the engine has no setting of a world that only one kind of game needs. The landscape
+   went the same way: mountains, lakes, rivers, plants, pond, grass, weather and the length of day and night are values
+   of a template "landscape" the project names (Project::landscape; a scene from a seed names one too), and a setting may
+   set a value of any template without a rune (project.txt: setting ... sets "TEMPLATE.field"). The size of the
    player area is said by the project too (Project::areaMeters, or one of its settings: areaSetting). What used to be
    named after the defense and means any match is named so: --match, --debug-match, MatchState, MatchView,
    rules/Match.h, ServerMatch.cpp, match.txt (the older names of the options, of the API command and of the save file
    still work). "Defense" now only names the example. The menu of a match (Esc) went the same way: it is always
    a screen rune (event "Draw the menu", nodes of the category "Menu"; game/ScreenGraph.h) – every project draws its
-   own with its options and its colors, a project without one and the bare valley get runes of the built-in package
+   own with its options and its colors, a project without one and a world without a project get runes of the built-in package
    "Standard" (assets/packages/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
    bag). A building block is made once: runes use and run other runes ("Run a rune" with the
    variables a rune marks as pins), packages hold runes for several projects (folder "packages" beside "projects",
@@ -125,9 +128,9 @@ Essential commands (`$B` = build/linux-Release; every flag and recipe is in docs
 
 ```sh
 B=build/linux-Release
-$B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
+$B/best3dgame --project Verteidigung --alone --frames 200 --screenshot /tmp/shot.bmp  # its landscape, local; exit 2 = validation errors
 $B/best3dgame --frames 60 --menu --page options --screenshot /tmp/menu.bmp
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --cam X Y Z YAW PITCH --screenshot /tmp/v.bmp
+$B/best3dgame --project Verteidigung --alone --frames 120 --novsync --stop-npcs --time 13 --cam X Y Z YAW PITCH --screenshot /tmp/v.bmp
 $B/best3dgame_server --world /tmp/testworld --port 27999 &  # network test
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction corrections and ping
 printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999        # server API directly (any command of adminCommands)
@@ -145,8 +148,8 @@ Rules for every test run:
   Online movement with `--realtime`, otherwise the client runs away from the server.
 - Test runs take over the user's saved graphics levels – for comparisons give `--shading`, `--shadows`,
   `--render-scale` explicitly. The output names ms per frame and the GPU time; use visible runs only for requested display measurements.
-- Targeted testing only reproducibly: build the scene in the test world (`--testworld`, `placeTestTrees` in
-  src/world/Trees.cpp) and look there with `--cam`; compare before/after with the same commands.
+- Targeted testing only reproducibly: build the scene in the test project (`--project
+  tools/testprojects/landscape --alone`, its scene Testland) and look there with `--cam`; compare before/after with the same commands.
 - Look at screenshots (BMP, convert to PNG) to check visuals. Check UI pages at 50 % and 130 % and with `--lang de`.
 - Test runs are English unless `--lang CODE`; menus by script with `--ui "click LABEL; next LABEL; ..."`.
 - Loops with option lists in `bash -c` (the Bash tool runs zsh, which does not split `$o`).

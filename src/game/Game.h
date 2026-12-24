@@ -342,7 +342,7 @@ private:
     // Health, death and revival from the snapshot (own figure and messages about defeated players)
     void onCombatSnapshot(const SnapshotMsg& snapshot);
     uint8_t ownId() const { return mode_ == Mode::Online ? net_.playerId() : kLocalSelfId; }
-    // Local game (the bare valley without a server): clock and snapshots of the own figure at a fixed rate (kTickRate)
+    // Local game (a landscape alone, without a server): clock and snapshots of the own figure at a fixed rate (kTickRate)
     void startLocalTicks();
     void updateLocalWorld(float dt);
     void tickLocalWorld();
@@ -610,7 +610,7 @@ private:
     std::map<uint8_t, FlatMotion>  flatPlayerMotions_;
     std::map<uint16_t, FlatMotion> flatEnemyMotions_;
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
-    // 2D) or there is none (a project without map and valley, WorldSettings::empty)
+    // 2D) or there is none (a project without map and landscape, WorldSettings::empty)
     bool                   screenView() const {
         return screen_ == Screen::Playing && (worldSettings_.empty || ownCamera().view == CameraView::Screen);
     }

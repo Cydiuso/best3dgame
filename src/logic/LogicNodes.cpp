@@ -632,7 +632,7 @@ std::vector<NodeDef> buildCatalog() {
               "owns it)."),
         value("match.start_place", "Start place", "Match", LogicFn::StartPlace, {}, {{"place", "Place", T::Place}},
               "Where players start who have no other place: at first the first spawn point of the map (a map without "
-              "one: its middle; the valley from the seed: a clearing near its middle)."),
+              "one: its middle; a landscape from the seed: a clearing near its middle)."),
         action("match.set_start", "Set start place", "Match", LogicFn::SetStartPlace, {{"place", "Place", T::Place}}, {},
                "From now on players start around this place. On a map with spawn points they start at those."),
 

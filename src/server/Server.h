@@ -631,8 +631,8 @@ private:
 
     ServerConfig        config_;
     WorldStore&         store_;
-    // Map of the world: the scene the project of the world names (Project::map, a match only); empty = the valley from
-    // seed and settings. Comes before world_, which is built from it
+    // Map of the world: the scene the project of the world names (Project::map, a match only); empty = the
+    // landscape of the project from the seed. Comes before world_, which is built from it
     std::optional<Scene> scene_;
     World               world_;
     UdpSocket           socket_;

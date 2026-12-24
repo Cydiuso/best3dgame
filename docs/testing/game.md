@@ -15,8 +15,11 @@ instead of the NVIDIA card (the log line "GPU: ..." says which one), so its fram
 
 ```sh
 B=build/linux-Release
+# The landscape the recipes below were written for: that of the example "Verteidigung" (seed 1337) without its lakes and
+# brooks, alone - no rules, no server, reproducible. Without a project there is only a flat bare ground
+L=(--project Verteidigung --alone --setting Seen=0 --setting Flüsse=0)
 $B/best3dgame --hidden --frames 60 --test-size 3840 2160 --screenshot /tmp/uhd.bmp  # request UHD, check the logged swapchain size
-$B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
+$B/best3dgame "${L[@]}" --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --screenshot-from 20 --screenshot /tmp/s.bmp  # every picture from 20 on: /tmp/s_0020.bmp ...
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 # Local pause regression. Only 90 frames of play should advance the saved clock (about 1.5 s).
@@ -35,12 +38,15 @@ $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # 
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
                                                            # debug = debug panel on the right)
-# There is no free play: a world without a project (a test run without --match, a server without --mode 1) is the
-# bare valley from the seed - no items, no rules, no sides, no NPC. A server logs 'No project: the bare valley' for it,
-# the API works as in any match (state says "mode":"none"). Alone (without --host/--connect) the game plays it
-# without a server (reproducible with --screenshot). What needs items (chopping, torches, combat) needs a world of
-# a project that has them: --world W --match --project Verteidigung, items with the server API "give".
-# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in the bare valley and for
+# There is no free play: a world without a project (a test run without --match, a server without --project) is a flat
+# bare ground - nothing from the seed, no items, no rules, no sides, no NPC; the API works as in any match (state says
+# "mode":"none"). --project NAME --alone shows the landscape or map of a project without its rules, locally and
+# without a server (reproducible with --screenshot): --seed N makes another landscape, --setting NAME=NUMBER chooses a
+# setting of the project, --setting "TEMPLATE.field=NUMBER" sets any value of a template (--setting Tal.pond=0).
+# NAME may be a path to a folder with a project.txt (also of server and editor). Without --alone --project shows
+# the title screen of the project. What needs items (chopping, torches, combat) needs a world of a project that has
+# them: --world W --match --project Verteidigung, items with the server API "give".
+# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), without a project and for
 # a project without one "Menu" of the built-in package "Standard" (the log names them when first shown). Its buttons and settings are widgets like those of every menu: --ui
 # clicks them by label, "next LABEL"/"prev LABEL" change a setting, "key down"/"key enter" choose with the keys,
 # "key esc" leads from a page back to the first; the log lists them ("UI: Volume = 70 %"):
@@ -52,19 +58,19 @@ $B/best3dgame --world /tmp/t --match --project Rennen --menu --page pause --fram
 # --rain R (0..1 fixed: drops around the camera, darker light, its sound; -1 = weather), --mist N (0..1: one sees about
 # 100 m at 1; -1 = only the morning fog); with --connect the server sets it for everyone (API rain, mist; node
 # "Set rain", "Set mist"). Under a roof (boxes, shapes, free structures over the figure) no rain falls
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --rain 1 --mist 0.5 --screenshot /tmp/rain.bmp
+$B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --rain 1 --mist 0.5 --screenshot /tmp/rain.bmp
 # Clean 3D reference captures: --skip hud omits the overlay during the 3D pass.
-$B/best3dgame --hidden --frames 45 --skip hud --cam 0 60 200 0 8 --screenshot /tmp/view.bmp
-# Mountains and far view: free camera above the valley, e.g. view across the forest to the mountains or at the foot
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
-$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp
+$B/best3dgame "${L[@]}" --hidden --frames 45 --skip hud --cam 0 60 200 0 8 --screenshot /tmp/view.bmp
+# Mountains and far view: free camera above the landscape, e.g. view across the forest to the mountains or at the foot
+$B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
+$B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp
 # Graphics levels for one run: --aa 1|2|4, --shadows 0|1|2|3 (off/ray tracing/shadow maps/shadow maps low),
 # --render-scale P (render resolution 40..100 %, 0 = automatic: scene ~0.75 MPixel, upscaled + sharpened),
 # --reflections 0|1|2 (water reflection off/simple/high), --cloud-quality 0|1|2 (clouds low/medium/high),
 # --shafts 0|1|2 (light shafts off/simple/high; in the morning --time 8 look against the sun)
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
 # one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
-$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
+$B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
 # --pos X Z Y: the feet start at height Y at least (a floor of a map of shapes; also online and with --match), e.g.
 # up a staircase: --pos 4.95 4.95 0.1 --view 135 0 --walk
 # Editing color tables: --grading-export FOLDER writes the built-in ones per mood as strips (1024x32:
@@ -81,13 +87,13 @@ $B/best3dgame --connect 127.0.0.1:27999 --faction 2 --pos 1.2 0 --view -90 0 --a
 # the output names per lying trunk the lower end, distance to the stump, tilt, and every billet with position and
 # height above the ground (8/9 = from the crown). Billets from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5
 # --chop, frame 700).
-# Trees fell trees (test world): --testworld --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
+# Trees fell trees (test project, see below): --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
 # "Tree 8 hits tree ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak); on the slope (tree 1916) the
 # rolling trunk knocks over tree 2057 ("Physics: rolling trunk ... fells tree ...").
 # Chopping needs an axe: a world of a project with one (--world W --match --project Verteidigung, then the server API
-# "give" - the bare valley has no items). Locally with --screenshot the game time also runs in fixed 1/60 s
+# "give" - a landscape alone has no items). Locally with --screenshot the game time also runs in fixed 1/60 s
 # (reproducible); online real time (--frames 5500 without --novsync or similar)
-$B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
+$B/best3dgame "${L[@]}" --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
   --cam 96 137 -1074 -30 -14 --screenshot /tmp/trunk.bmp
 # Collision: fell tree 501, a second player walks towards the trunk (gets stuck at the crown at z ≈ -6.3)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
@@ -127,10 +133,10 @@ $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated s
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
 # NPC: only in a project that names "opponents 1" (no built-in one does; the user project qmatch does); it goes for
 # the players at once - the debug switch F9 or --stop-npcs makes it stand, --run-npcs lets it walk again; it comes out of the enemy camp after ~20 s. The output at the end names its health
-# Test world with known positions (local only): trees fixed around the pond (table placeTestTrees in Trees.cpp),
-# pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
+# Test project with known positions, named by its path: plants at fixed spots around a pond (tools/testprojects/landscape,
+# its scene "Testland" - add what a check needs there, also with the editor: --project PATH --scene Testland); pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
-$B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
+$B/best3dgame --project tools/testprojects/landscape --alone --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
 # For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
 # View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, tree
@@ -142,16 +148,16 @@ $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15
 # or where it comes from (green SSR or planar, red probe/sky)
 # (also debug panel "Water"), e.g. --pos 4 -20.3 --view 0 -8 --water-view 1
 # Looking at the ground without grass (ground textures): --no-grass, e.g. forest floor and meadow at the camp
-$B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
+$B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
 # Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
 # turns them off (compare performance). Fog in the morning/at night (--time 6), fireflies at night (--time 23)
 # Torches and point lights: --equip N equips the item N of the bag (a world of a project with a torch: give it with
 # the server API "give", "items" lists them), --lights N places N test torches in a 7 m grid
 # around the start point (measure performance: 0/16/64/256); the output names "Point lights: N"
-$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --lights 16 --screenshot /tmp/f.bmp
+$B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --lights 16 --screenshot /tmp/f.bmp
 # Sound: test runs are silent; --audio-out records the mix as WAV (check without speakers),
 # --sound really outputs it. The output names length and peak level (< 1 = nothing clips)
-$B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav
+$B/best3dgame "${L[@]}" --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav
 # Test music selection, gain, loop length and lifetime without a graphics or audio device
 cmake --build "$B" --target test_screen_music && "$B/test_screen_music"
 # The language of the runes: values of custom events, mistakes the compiler reports, limits of a run
@@ -164,12 +170,12 @@ cmake --build "$B" --target test_screen_buttons && "$B/test_screen_buttons"
 # up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.
 # Pages: --page singleplayer | new-world; --world NAME plays a world alone (creates it with --seed if new)
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 400 --menu --ui "click Singleplayer; click New world ...; click Name; \
-  type Bergsee; next Mountains; next Lakes; click Create and play"
+  type Bergsee; next Berge; next Seen; click Create and play"
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --frames 60 --world Bergsee --key 0123456789abcdef0123456789abcdef
 # Waters: the output when loading names every lake and river with its position ("Lake at (454, -614), radius 214 m
-# ...") – use it to set --cam/--pos deliberately. Any world without a save state: --world-code CODE (at the top left in
-# the game as "Welt SEED-BTSFWW-DAY-NIGHT": seed, levels mountains/mountains in the valley/lakes/rivers/forest/weather,
-# minutes), e.g. --world-code 1337-223310-15-5. Without --screenshot frames run in real time (paths with --walk are
+# ...") – use it to set --cam/--pos deliberately. Any world without a save state: its project, seed and
+# settings, e.g. --project Verteidigung --alone --seed 1337 --setting "Berge im Tal=2" --setting Seen=3 --setting
+# Flüsse=3 (F3 in the game copies that command with the camera). Without --screenshot frames run in real time (paths with --walk are
 # shorter then) – always measure movement with --screenshot
 # Hosted game (server inside the game), world into a test folder instead of the user folder:
 XDG_DATA_HOME=/tmp/b3d $B/best3dgame --host --frames 1500 &
@@ -200,8 +206,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 - Do not pass option lists in loops as `$o` to the game: the Bash tool runs under zsh, which does not split at spaces
   there ("--ssao 0" would arrive as one unknown argument) – write such loops in `bash -c`.
 - **Targeted testing only reproducibly:** if something specific is to be checked (e.g. a graphics bug at one spot), do
-  not try random or guessed positions in the random forest. Build the needed scene in the test world (`--testworld`,
-  table `placeTestTrees` in src/world/Trees.cpp, extend it if needed) and look there deliberately with
+  not try random or guessed positions in the random forest. Build the needed scene in the test project (`--project
+  tools/testprojects/landscape --alone`, scene Testland, extend it if needed) and look there deliberately with
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
   Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of
   the model, treeTrunkShapes), lying trunks, building pieces, figures and the outlines of vehicles glowing into the
@@ -211,14 +217,14 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   touch (`--project Pixelsprung --match --bot --collision --frames 330 --screenshot F`: the slime is framed by its
   picture).
   In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – only what the world
-  has: sky, weather, water and floating in a valley in 3D, NPC, coordinates and collision also on a map in 2D, a game
+  has: sky, weather, water and floating in a world in 3D, NPC, coordinates and collision also on a map in 2D, a game
   on the screen none; put new debug tools of the engine there, those of one game on a page of its menu – Verteidigung:
   "Debug", buttons "debug" 1..4 that its rules hear, `--menu --page pause --ui "click Debug; click Next phase"` or
   the server API `button 0 debug 1`), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
   in simulatePlayer; test: `--fly`, with `--walk` in the view direction; off for a character with the line `no fly`:
   Rennen, Sprunglauf, Pixelsprung - `--project Pixelsprung --match --fly --walk` stays on the ground), **F3** shows the camera as a
-  `--world-code CODE --cam ...` command, copies it and writes it into the output – that way a user can pass on a spot
-  exactly.
+  `--project NAME --alone --seed N --setting ... --cam ...` command, copies it and writes it into the output (a test run
+  only writes it: `--ui "key f3"`) – that way a user can pass on a spot exactly.
 - Afterimages and unrest during movement (temporal effects like the clouds): `--cam ... --cam-turn DEG` turns the free
   camera evenly (degrees per second); compare the picture at the end with the still image at the final angle.
 - Look at screenshots (BMP) to check visuals (e.g. convert them to PNG with Python/PIL). Runs with `--screenshot`
@@ -230,7 +236,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   (arrows of a choice row) with the label as displayed (test runs are English, see below) – `click` also finds a text or
   button drawn by a screen rune (the menu of a project; a label that is not there is logged with those that are) –, `type TEXT` (appends at the end of the field; after a
   caret key – left, right, home, delete, backspace – at the caret), `clear`, `key left|right|up|down|enter|esc|tab|home|
-  end|delete|backspace|f8` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
+  end|delete|backspace|f2|f3|f8` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
   in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`
   (split a left click into separate steps for holds and drags), `wheel-at X Y N` (the pointer there and the

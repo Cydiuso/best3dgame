@@ -52,7 +52,7 @@ std::optional<Faction> factionFromKey(std::string_view key);
 // Who can damage whom: only players of different factions
 inline bool canDamage(Faction attacker, Faction target) { return attacker != target; }
 
-// A spot for a camp in the valley: in this direction (radians, 0 = -z, clockwise) at this distance from the center,
+// A spot for a camp in the land: in this direction (radians, 0 = -z, clockwise) at this distance from the center,
 // moved inwards onto dry ground away from the pond
 Vec3 campSpot(const World& world, float angle, float distance);
 // Center of the camp (banner) of a faction on the terrain: the spawn point of its name on the map, or direction and

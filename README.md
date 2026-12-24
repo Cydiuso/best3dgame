@@ -3,7 +3,7 @@
 An own game engine in C++20 with **Vulkan 1.3**: a game, an editor and a dedicated server for **Windows** and
 **Linux** (X11 and Wayland); the game also runs on [Android](android/README.md).
 
-![The editor: a scene in the valley from the seed, with inspector and asset browser](docs/editor.jpg)
+![The editor: a scene in a landscape from a seed, with inspector and asset browser](docs/editor.jpg)
 
 A game is a **project**: its rules, figures, cameras, HUD and menus are made in the editor from nodes ("runes") and
 templates, without C++. Every project plays alone and online – the server decides, the client predicts. Seven examples
@@ -19,8 +19,8 @@ are built in:
 | **TicTacToe**    | a game on the screen only, without a world                                                     |
 | **Funkstille**   | survival in the rain: find batteries in an abandoned village, power the radio tower, hold out against the infected |
 
-The landscape of a world comes from its seed (a forested valley of about 2 x 2 km between mountains, with lakes and
-rivers), with day and night, weather and wind that are the same for all players. Sun shadows come from ray tracing
+A project brings a map of its own or lets the seed of a world make its landscape (about 2 x 2 km between mountains, with
+lakes and rivers as its template says), with day and night, weather and wind that are the same for all players. Sun shadows come from ray tracing
 (if the GPU can do it) or shadow maps. The interface is English or German (Options → Display → Language).
 
 ## Building
@@ -61,10 +61,10 @@ The main menu: **Singleplayer** (your worlds, **New world ...**), **Multiplayer*
 **Host a game ...**), **Character** (name and figure: human, elf, orc or mossling), **Options** (graphics, display,
 sound, controls) and **Models** (a viewer for the built-in models).
 
-**New world** asks for a name, a seed (empty = random; the same seed and settings give the same world) and the
-**project** the world plays, with the settings that project defines – *Verteidigung*, for example, has rounds,
-difficulty, preparation time and the size of the area. A project that plays in the valley also lets you choose the
-landscape (mountains, mountains in the valley, lakes, rivers, forest), the weather and the length of day and night.
+**New world** asks for the **project** the world plays, a name, a seed if the project makes its landscape from it (empty =
+random; the same seed and settings give the same world), with the settings that project defines – *Verteidigung*, for example, has rounds,
+difficulty, preparation time, the size of the area, the landscape (mountains, lakes, rivers, forest), the weather and
+the length of day and night.
 A world is its own save state (the world, your figure, equipment and bag); it saves every minute and when you leave.
 
 ### Controls
@@ -91,8 +91,8 @@ moves the nexus; in *Runen* Q, F and R are dash, fireball and heal. What a key d
 and run steers with A/D and jumps with Space or W, a race drives with W/S, A/D and Space as the handbrake.
 **Options → Controls** changes every key (key, alternative key, gamepad button). A gamepad works without setup.
 
-The debug panel (F2) sets time of day, moon, clouds and wind – online for all players – and shows the **world code**
-(seed and settings): `best3dgame --world-code CODE` replays exactly this world, to report a bug at one spot.
+The debug panel (F2) sets time of day, moon, clouds and wind – online for all players –, F3 copies
+the command line that shows exactly this spot of this world again (project, seed, settings, camera), to report a bug.
 
 ### Files
 
@@ -116,7 +116,7 @@ example. Every document opens in a tab; **Save** (Ctrl+S) writes everything that
 with your changes – in the editor's window, in a window of its own, in full screen, or online with two players.
 Ctrl+Z and Ctrl+Y undo and redo everywhere.
 
-- **Project** – name, map (a scene, the valley from the seed, or no world at all), the default character, camera and
+- **Project** – name, map (a scene, a landscape from the seed, or no world at all), the default character, camera and
   screen, the phases of the game mode, the settings a player chooses for a new world, the runes every match runs, and
   the packages it uses.
 - **Scene** – a map in 3D (terrain, trees, models, blocks, roads, volumes, spawn points) or a map in 2D of pixel
@@ -166,8 +166,8 @@ Claude Code and Node.js: [tools/mcp/README.md](tools/mcp/README.md).
 ```
 
 - `--mode 1 --project NAME` makes a new world a match of that project, `--setting NAME=NUMBER` chooses one of its
-  settings. The landscape of a new world: `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`,
-  `--weather` (levels 0–3) and `--day`, `--night` (minutes). `--help` lists everything, `--list-worlds` the worlds.
+  settings - landscape, weather and length of the day are settings of the project too (`--setting Seen=3`) - or a
+  value of a template (`--setting "Tal.lakes=3"`). `--help` lists everything, `--list-worlds` the worlds.
 - Worlds lie under `worlds/NAME` next to the server (or at the path given to `--world`). For a project of your own
   the machine needs its folder `projects/NAME`.
 - Console: `status`, `save`, `kick <id|name>`, `restart`, `ai on|off`, `quit`; `api help` lists the commands of the
