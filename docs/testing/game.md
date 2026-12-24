@@ -146,7 +146,8 @@ $B/best3dgame --project tools/testprojects/landscape --alone --frames 30 --novsy
 # View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, the
 # plants of a project (--project Verteidigung --viewer Eiche: a free-standing one of its landscape), camp banner or bed (--viewer bed) – check new models there
 # The engine's main menu: no world behind it (log "World (seed ...): 0 trees"); it lists the worlds played last and the
-# projects as cards (--ui "click NAME"), each with preview.png/.jpg in its folder or the picture the editor took
+# projects as cards (--ui "click NAME"), each with preview.png/.jpg in its folder, the picture the editor took
+# or the cover of an example (python tools/cover_pictures.py takes them from the game itself: docs/testing/examples.md)
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
 # only the model in front of white (--studio), view angle --view YAW PITCH (0 0 = from the front), --zoom < 1 closer (face)
 $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15 -2 --zoom 0.22 --screenshot /tmp/g.bmp

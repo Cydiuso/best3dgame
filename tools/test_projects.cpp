@@ -208,7 +208,7 @@ void plants(const fs::path& dir) {
     // A list of plants that is too long loses whole entries, never a part of one
     std::string many;
     for (int i = 0; i < 40; ++i) many += "Fern 12, ";
-    project->templates.back().setText("plants", many);
+    std::ranges::find(project->templates, "Marsh", &AssetTemplate::name)->setText("plants", many);
     const std::string kept = project->worldSettings({}).plants;
     require(kept.size() <= WorldSettings::kMaxPlantsText && kept.size() > 180 && kept.ends_with("Fern 12,"), "whole entries");
 }

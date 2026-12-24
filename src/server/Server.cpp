@@ -997,7 +997,7 @@ void Server::setBots(int count, std::string_view character, double now, float st
         // A character with a figure choice: they choose too (one of the figures of the project at random)
         if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty()) {
             c.state.pick = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
-            c.state.figure = figureDef(c.state.figure).look;
+            c.state.figure = figureDef(c.state.pick).look;
         }
         applyStyle(c);
         newBotLife(c);

@@ -47,8 +47,6 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 
 ## The engine's main menu
 
-- No built-in example ships a picture: their cards are painted from the name until the editor has taken one
-  (or a `preview.png` lies in the project's folder).
 - A local game started from the command line makes its world after the start of window and GPU (before, beside it).
 - Not checked with a real mouse and gamepad.
 

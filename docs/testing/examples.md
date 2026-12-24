@@ -9,6 +9,13 @@ folder): it writes every example anew as a project "EXAMPLE (wird ersetzt)" into
 editor's "New project" with that start would, so the developer can open what the examples are now. The name says it:
 the next run replaces such a project, changes made to it are lost. It touches no other project and no world.
 
+The covers of the examples (assets/projects/FOLDER/cover.jpg, 640 x 360: main menu of the game, project selection of
+the editor) are pictures of the game itself: after a change to the look of an example, of the plants or of the light run
+`python tools/cover_pictures.py` (after the build; `--only Rennen Runen` for some, `--build DIR` for another build
+folder), look at them (`--sheet FILE.png` puts all side by side) and build again, which embeds them. Each is a scene in
+the table SCENES of the script: camera, time of day and lines of the server API that put everyone in place. When a tree
+has come to stand before the camera, move the camera there; `--raw FOLDER` keeps the uncropped pictures and the logs.
+
 ```sh
 B=build/linux-Release
 ```

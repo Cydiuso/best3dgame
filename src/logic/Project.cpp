@@ -275,6 +275,7 @@ const unsigned char kFunkstilleLogbook[] = {
 #include "funkstille-logbook.rune.inc"
 };
 #include "funkstille-images.inc" // kFunkstilleImages: its title picture (CMakeLists.txt)
+#include "covers.inc" // kCovers: assets/projects/FOLDER/cover.jpg under the name of the example (tools/cover_pictures.py)
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -3377,9 +3378,11 @@ fs::path autoProjectPicture(std::string_view name) {
     return userDataDir() / "editor" / "previews" / std::format("{:016x}.bmp", hash);
 }
 
-fs::path projectPicture(std::string_view name) {
-    if (fs::path own = ownProjectPicture(name); !own.empty()) return own;
-    std::error_code ec;
-    const fs::path taken = autoProjectPicture(name);
-    return fs::exists(taken, ec) ? taken : fs::path();
+std::vector<uint8_t> projectPicture(std::string_view name) {
+    const fs::path own = ownProjectPicture(name);
+    if (std::ifstream in(own.empty() ? autoProjectPicture(name) : own, std::ios::binary); in)
+        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    for (const EmbeddedImage& cover : kCovers)
+        if (cover.name == name) return std::vector<uint8_t>(cover.bytes, cover.bytes + cover.size - 1); // (without the null)
+    return {};
 }

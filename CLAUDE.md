@@ -212,7 +212,7 @@ src/server/    Server (60 Hz tick; ServerMatch, ServerStructures, ServerLogic, S
 shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded .inc files
 tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py,
                race_rules.py, jump_level.py, pixel_art.py, example_projects.py, defense_rules.py, tictactoe_rules.py, menu_rules.py,
-               funkstille.py, test_model.py)
+               funkstille.py, cover_pictures.py, test_model.py)
 assets/        lang, the built-in example projects and scenes (embedded), icons (SVG), models (glTF), terrain textures
 ```
 

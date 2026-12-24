@@ -558,7 +558,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (!c) return fail("This player does not exist.");
              x = std::clamp(x, -World::kPlayerLimit, World::kPlayerLimit);
              z = std::clamp(z, -World::kPlayerLimit, World::kPlayerLimit);
-             c->state = spawnPlayerState(s.world_, x, z, c->state.yaw);
+             const PlayerState before = c->state;
+             c->state = spawnPlayerState(s.world_, x, z, before.yaw);
+             c->state.powers = before.powers, c->state.figure = before.figure, c->state.pick = before.pick;
              if (float y = 0; number(args, y)) { // in the air above something: falls onto it
                  c->state.feet.y = std::max(c->state.feet.y, y);
                  c->state.onGround = false;

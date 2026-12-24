@@ -186,9 +186,7 @@ void LauncherArt::refresh(Renderer& renderer, std::vector<WorldInfo> worlds) {
     pictures_.clear();
     for (const std::string& name : projects_) {
         if ((int)pictures_.size() >= kPictures) break;
-        const std::filesystem::path file = projectPicture(name);
-        if (file.empty()) continue;
-        const ImageFile image = loadImageFile(file, 4);
+        const ImageFile image = decodeImageFile(projectPicture(name), 4);
         if (!image.valid()) continue;
         const int cell = (int)pictures_.size();
         const int softX = (cell % kSoftPerRow) * kSoftW, softY = kSoftTop + (cell / kSoftPerRow) * kSoftH;

@@ -424,6 +424,26 @@ endfunction()
 embed_project_images(pixelsprung PixelImages)
 embed_project_images(funkstille FunkstilleImages)
 
+# The covers of the examples (assets/projects/FOLDER/cover.jpg, tools/cover_pictures.py; the folder is the name in small
+# letters): covers.inc lists them for logic/Project.cpp as kCovers. No files of the projects: only the lists show them
+set(COVER_ARRAYS "")
+set(COVER_ROWS "")
+foreach(name Verteidigung Sprunglauf Runen Rennen TicTacToe Pixelsprung Funkstille)
+  string(TOLOWER ${name} folder)
+  set(src ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/cover.jpg)
+  set(out ${EMBED_OUT}/${folder}-cover.jpg.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    COMMENT "Embedding cover: ${name}")
+  list(APPEND EMBED_INCS ${out})
+  string(APPEND COVER_ARRAYS "const unsigned char kCover${name}[] = {\n#include \"${folder}-cover.jpg.inc\"\n};\n")
+  string(APPEND COVER_ROWS "    {\"${name}\", kCover${name}, sizeof(kCover${name})},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${EMBED_OUT}/covers.inc
+     CONTENT "${COVER_ARRAYS}constexpr EmbeddedImage kCovers[] = {\n${COVER_ROWS}};\n")
+
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
     options quit rune script scene template translation character camera screen chevron-right eye eye-off lock search prefab model
