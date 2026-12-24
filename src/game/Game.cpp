@@ -1274,6 +1274,11 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
     std::string note;
     const Project project = Project::forName(pack.project, note);
     if (!project.problem.empty()) {
+        std::error_code ec;
+        if (std::filesystem::exists(projectDirFor(pack.project) / "project.txt", ec)) { // (e.g. a package of it is missing)
+            logInfo("Content of the server: the own copy of the project \"{}\" is not complete: {}", pack.project, project.problem);
+            return trf("Your copy of the project {} is not complete: {}", pack.project, tr(project.problem));
+        }
         logInfo("Content of the server: the project \"{}\" is not here ({})", pack.project, note);
         return trf("This server plays the project {}. Every player needs it in their projects folder.", pack.project);
     }

@@ -1688,7 +1688,10 @@ bool Editor::drawPackageTemplate(const AssetTemplate& t, float x, float& y, floa
             y += 22 * S;
         }
         if (!def) row(p.name, numberText(p.value));
-        else if (propertyHasText(def->kind)) row(word(def->name), p.text.empty() ? "-" : p.text);
+        else if (propertyHasText(def->kind) && Overlay::textWidth(p.text, S) > w - labelW) { // (longer than a row: all of it)
+            overlay_->text(x, y, fitText(word(def->name), labelW - gap, S), th().textDim, S);
+            y += std::max(20 * S, wrappedText(*overlay_, x + labelW, y, w - labelW, p.text, th().text, S));
+        } else if (propertyHasText(def->kind)) row(word(def->name), p.text.empty() ? "-" : p.text);
         else if (def->kind == PropertyKind::Flag) row(word(def->name), p.value != 0 ? tr("Yes") : tr("No"));
         else if (def->kind == PropertyKind::Choice && !def->options.empty())
             row(word(def->name), word(def->options[std::min((size_t)std::max(p.value, 0.0), def->options.size() - 1)].name));
@@ -1769,7 +1772,8 @@ void Editor::drawTemplatesWorkspace() {
         else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
         const bool         theirs = project_.templates[i].ofPackage(); // (they stand behind those of the project)
         const BaseTypeDef* itemType = project_.templates[i].def();
-        const std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
+        std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
+        if (theirs) kind = project_.templates[i].name.substr(1, project_.templates[i].name.find('/') - 1) + " · " + kind;
         const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
         overlay_->text(kPad * S, y + 3 * S, fitText(std::string(shownName(project_.templates[i].name)), nameW, S), theirs ? th().textDim : th().text, S);
         overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
