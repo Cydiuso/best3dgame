@@ -1027,7 +1027,7 @@ std::vector<NodeDef> buildCatalog() {
               "Speed in m/s along the view of the figure, and how long it has been off the ground."),
         value("character.view", "View", "Character", LogicFn::CharView, {},
               {{"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}}, "In degrees: yaw 0 = north, 90 = east; pitch up positive."),
-        value("character.stamina", "Stamina", "Character", LogicFn::CharStamina, {}, {{"points", "Points", T::Number}}, "0..100."),
+        value("character.stamina", "Stamina", "Character", LogicFn::CharStamina, {}, {{"points", "Points", T::Number}}, "From 0 to the stamina of the character."),
         action("character.set_speed", "Speed in this step", "Character", LogicFn::CharSetSpeed, {{"factor", "Factor", T::Number, 1.5}}, {},
                "Factor on the walking speed for this step (set it every step while it should apply: a sprint, a slow field)."),
         action("character.set_jump", "Jump height in this step", "Character", LogicFn::CharSetJump, {{"factor", "Factor", T::Number, 1.5}}, {},
