@@ -346,11 +346,11 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const Vec3 below = blend({0.05f, 0.07f, 0.16f}, {0.34f, 0.27f, 0.22f}, day);
     put(block.skyColor, above, look.time);
     put(block.groundColor, below, std::clamp(look.wind, -1.0f, 1.0f));
-    put(block.rock, look.rock, 0);
+    put(block.rock, look.rock, look.brightness);
     put(block.rockLow, look.rockLow, 0);
     put(block.groove, look.groove, 0);
     put(block.wet, look.wet, 0);
-    put(block.cover, look.cover, 0);
+    put(block.cover, look.cover, look.saturation);
     put(block.coverDry, look.coverDry, 0);
     block.heights[0] = look.lowHeight;
     block.heights[1] = std::max(look.highHeight, look.lowHeight + 0.1f);

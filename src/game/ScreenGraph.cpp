@@ -1683,7 +1683,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
                                         // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
-                                        // color; models, their height; time, wind
+                                        // color; models, their height; time, wind, brightness, saturation
         FlatLayer* land = overlay_->groundFlat();
         if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief) break;
         // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
@@ -1715,6 +1715,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->eyeX = number(in[0], -65536, 65536), picture->eyeY = number(in[1], -65536, 65536);
         picture->distance = std::max(number(in[2], 8, 4096), 8.0f); // (number: 0 for what is none)
         picture->time = number(in[24], 0, 1e6), picture->wind = number(in[25], -1, 1);
+        picture->brightness = number(in[26], 0, 3), picture->saturation = number(in[27], 0, 2);
         picture->groundLeft = f.terrain->left, picture->groundTop = f.terrain->top();
         picture->groundWidth = f.terrain->right() - f.terrain->left;
         for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});

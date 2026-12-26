@@ -1300,7 +1300,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"overhang", "Overhang", T::Number, 0.5}, {"blades", "Blades", T::Number}, {"blade_height", "Blade height", T::Number, 0.4},
                 {"blade_color", "Blade color", T::Number, 0x6FA82E}, {"leaves", "Leaves", T::Number},
                 {"leaf_color", "Leaf color", T::Number, 0x4E8A2C}, {"models", "Models", T::Text},
-                {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}},
+                {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
+                {"saturation", "Saturation", T::Number, 1}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
@@ -1310,7 +1311,7 @@ std::vector<NodeDef> buildCatalog() {
                "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
-               "images. Wind -1 to 1. Changing the shape builds everything anew."),
+               "images. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. Changing the shape builds everything anew."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},

@@ -141,6 +141,7 @@ void main() {
     light += relief.sunColor.rgb * vec3(1.0, 1.05, 0.55) * (through * max(-facing, 0.0) * lit * 0.55);
     vec3 around = mix(relief.groundColor.rgb, relief.skyColor.rgb, 0.5 + 0.5 * n.y) + relief.skyColor.rgb * 0.25 * max(n.z, 0.0);
     light += around * (0.30 + 0.70 * sky);
+    light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
     for (int i = 0; i < int(relief.extent.z); ++i) {
         vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;
         float reach = length(to) / max(relief.lampPlace[i].z, 0.01);
@@ -157,6 +158,7 @@ void main() {
     // The air: what lies far behind the plane is a little paler
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
     color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);
+    color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, relief.cover.w), 0.0); // saturation
     // Bright places roll off instead of clipping
     color = color * (1.0 + color * 0.10) / (1.0 + color * 0.32);
     outColor = vec4(clamp(color, 0.0, 1.0), 1.0);

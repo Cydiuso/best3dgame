@@ -719,6 +719,7 @@ value 3 "eye_x" 40
 value 3 "distance" 48
 value 3 "depth" 99
 value 3 "blades" 12.341
+value 3 "saturation" 0.5
 flow 1 "out" 2
 flow 2 "out" 3
 )");
@@ -728,7 +729,8 @@ flow 2 "out" 3
     screen.draw(frame, overlay);
     check(overlay.flats().size() == 1 && overlay.flats()[0].relief, "the ground has a body");
     const ReliefPicture& shown = *overlay.flats()[0].relief;
-    check(shown.rock.x == 1 && shown.rock.y == 0 && shown.eyeX == 40 && shown.distance == 48 && shown.groundWidth == 80, "its look");
+    check(shown.rock.x == 1 && shown.rock.y == 0 && shown.eyeX == 40 && shown.distance == 48 && shown.groundWidth == 80 &&
+          shown.brightness == 1 && shown.saturation == 0.5f, "its look");
     check(wanted.depth == 12 && std::abs(wanted.blades - 12.34f) < 0.001f, "within limits, in steps");
     frame.groundBody = {};
     overlay.clear();
