@@ -186,16 +186,17 @@ vec2 rolledUp(vec2 p, float amount) {
     return moved;
 }
 
-// How much cloud there is, about 0.2 .. 0.8. The octaves are turned against each other and drift apart, so the banks
-// change their shape and never show the lattice
-float cloudMass(vec2 p, float t, int octaves) {
+// How much cloud there is, about 0.2 .. 0.8: x its two large octaves alone, y with the finer ones. They are turned against
+// each other and drift apart, so the banks change their shape and never show the lattice
+vec2 cloudMass(vec2 p, float t, int octaves) {
     vec2 shift = t * vec2(0.018, 0.012);
     float mass = 0.52 * lattice(vec2(0.95 * p.x + 0.31 * p.y, 0.95 * p.y - 0.31 * p.x)).x;
     mass += 0.27 * lattice(vec2(1.90 * p.x - 0.75 * p.y, 1.90 * p.y + 0.75 * p.x) + shift).y;
-    if (octaves == 2) return mass / 0.79;
+    float large = mass / 0.79;
+    if (octaves == 2) return vec2(large);
     mass += 0.14 * lattice(vec2(4.4 * p.x + 1.2 * p.y, 4.4 * p.y - 1.2 * p.x) - 1.5 * shift.yx).z;
-    if (octaves == 3) return mass / 0.93;
-    return mass + 0.07 * lattice(vec2(9.3 * p.x - 2.9 * p.y, 9.3 * p.y + 2.9 * p.x) + 2.3 * shift).w;
+    if (octaves == 3) return vec2(large, mass / 0.93);
+    return vec2(large, mass + 0.07 * lattice(vec2(9.3 * p.x - 2.9 * p.y, 9.3 * p.y + 2.9 * p.x) + 2.3 * shift).w);
 }
 
 // The light (linear) of the stars at p (units), t in seconds: two lots of them, many small ones and a few large with a
@@ -244,14 +245,15 @@ vec4 clouds(out vec3 starlight) {
     p.y += (lattice(p / vec2(310, 400) + vec2(3.1, 1.7)).w - 0.5) * mix(60.0, 125.0, swirl);
     if (swirl > 0.0) p = rolledUp(p, swirl);
     vec2 scale = vec2(330.0, mix(118.0, 62.0, swirl)), bank = p / scale + vec2(18.5, 6.7);
-    float mass = cloudMass(bank, t, kSimple ? 3 : 4);
+    vec2 bulk = cloudMass(bank, t, kSimple ? 3 : 4);
+    float mass = bulk.y;
     float edge = 0.575 - (cover - 0.42) * 0.55;
     float dense = smoothstep(edge - 0.05, edge + mix(0.11, 0.17, swirl), mass);
     float alpha = dense * mix(0.88, 0.66, max(swirl, 1.0 - day)) * low * smoothstep(0.0, 0.25, cover);
     if (alpha <= 0.0) return vec4(0);
     // Bright where the cloud thins towards the light: from below when it stands low, a silver rim around the moon
     vec2 key = toLight / sqrt(2500.0 + away * away);
-    float slope = cloudMass(bank + 16.0 * key / scale, t, kSimple ? 2 : 3) - cloudMass(bank, t, kSimple ? 2 : 3);
+    float slope = cloudMass(bank + 16.0 * key / scale, t, 2).x - bulk.x;
     float rim = clamp(0.50 - 5.0 * slope - 1.5 * (mass - edge - 0.12), 0.0, 1.0);
     rim += swirl * 0.5 * (lattice(vec2(p.x / 420.0 + 3.0, p.y / 13.0)).y - 0.5); // (strokes along the band)
     float glow = exp(-away * away / 90000.0) * (0.35 + 0.3 * evening);
@@ -273,11 +275,13 @@ const float kSeaTile[3] = float[3](89.0, 23.0, 5.3); // m, SeaWaves::kMeters
 const vec2  kSeaTurn[3] = vec2[3](vec2(1.0, 0.0), vec2(0.940, 0.342), vec2(0.921, -0.390)); // cos, sin: hides that they repeat
 const float kSeaFocal = 420.0; // units: how wide the view over the water is
 const float kSeaSoft = 2.6;    // pixels: waves of less are not drawn but make the surface rough
+const float kSeaWide = 0.62;  // waves are drawn out along the shore: long lying swells instead of slanting furrows
 const float kSeaCrest = 0.62;  // m, the highest crests
 const float kSeaLong = kSimple ? 3.0 : 8.0; // how much longer than wide the patch of water of a pixel may be when it is read
 
 float seaHeight(vec2 p, float perMetre) { // perMetre: the width (m) that is seen as one
     float h = 0.0;
+    p.x *= kSeaWide;
     for (int i = 0; i < 2; ++i) {
         vec2 turn = kSeaTurn[i], q = vec2(turn.x * p.x - turn.y * p.y, turn.y * p.x + turn.x * p.y) / kSeaTile[i];
         h += textureLod(seaWaves, vec3(q, i), max(log2(perMetre * 128.0 / kSeaTile[i]), 0.0)).x;
@@ -298,6 +302,7 @@ float seaLost(int i, float size) {
 vec4 seaSurface(vec2 p, float across, float along, int tiles, out float rough) {
     vec4 sum = vec4(0);
     rough = 0.0;
+    p.x *= kSeaWide;
     across = max(across, along / kSeaLong);
     for (int i = 0; i < tiles; ++i) {
         float c = kSeaTurn[i].x, s = kSeaTurn[i].y, tile = kSeaTile[i];
@@ -306,6 +311,7 @@ vec4 seaSurface(vec2 p, float across, float along, int tiles, out float rough) {
         sum += vec4(w.x, c * w.y + s * w.z, c * w.z - s * w.y, w.w);
         rough += seaLost(i, max(across, along));
     }
+    sum.y *= kSeaWide;
     return sum;
 }
 
@@ -341,7 +347,7 @@ float lightPath(vec2 at, vec2 place, float across, float along) {
         lost += w * w * seaLost(i, max(across, along));
     }
     float needed = mix(2.2, 0.0, near) + 0.25 * smoothstep(80.0, 420.0, at.y);
-    return smoothstep(-1.0, 1.0, (facet * sqrt(2.0 / all) - needed) / (0.55 + 1.1 * sqrt(clamp(lost / all, 0.0, 1.0)))) * sqrt(near);
+    return smoothstep(-1.0, 1.0, (facet * sqrt(2.0 / all) - needed) / (0.70 + 1.1 * sqrt(clamp(lost / all, 0.0, 1.0)))) * sqrt(near);
 }
 
 // Light that quiet water throws on the rock near it, 0..1: soft patches that swell and fade where they are (a net of
@@ -421,6 +427,18 @@ vec3 mirroredSky(float up, vec3 haze, float day, float sunset) {
     return mix(haze, zenith, smoothstep(0.0, 1.0, up));
 }
 
+// Heaps of foam side by side along the shore, their round tops as one outline: height (m) at x (m). size: of one heap (m)
+float heaps(float x, float size, int row, float t) {
+    float q = x / size, high = 0.0;
+    int first = int(floor(q - 0.5));
+    for (int k = 0; k < 2; ++k) {
+        vec4 lot = latticeAt(ivec2(first + k, row));
+        float d = q - (float(first + k) + 0.5 + 0.35 * (lot.x - 0.5)), wide = 0.62 + 0.25 * lot.y;
+        high = max(high, sqrt(max(1.0 - d * d / (wide * wide), 0.0)) * (0.35 + 0.65 * lot.z) * (0.75 + 0.25 * sin(0.9 * t + 6.28 * lot.w)));
+    }
+    return high * size * (0.70 + 0.60 * lattice(vec2(x * 3.1 / size, float(row) + 0.2 * t)).x); // (none is quite round)
+}
+
 // Drops that fly up where a wave hits the rock, now and then: each stretch of the shore has its turn. at: metres along the
 // shore and above the water; pixel: its size (m). Returns how much of the pixel is white
 float spray(vec2 at, float t, float wind, float pixel) {
@@ -435,11 +453,11 @@ float spray(vec2 at, float t, float wind, float pixel) {
         if (now > kLast || burst.x > abs(wind)) continue;
         float strong = 0.55 + 0.45 * burst.y, fade = 1.0 - now / kLast;
         vec2 foot = vec2((float(stretch) + 0.25 + 0.5 * burst.z) * kStretch, 0.0);
-        for (int i = 0; i < 9; ++i) {
-            vec4 drop = latticeAt(ivec2(stretch * 9 + i, int(floor(turn))) + ivec2(51, 77));
-            vec2 fly = vec2((drop.x - 0.5) * 3.0 + 1.6 * wind, (2.6 + 3.2 * drop.y) * strong);
+        for (int i = 0; i < 11; ++i) {
+            vec4 drop = latticeAt(ivec2(stretch * 11 + i, int(floor(turn))) + ivec2(51, 77));
+            vec2 fly = vec2((drop.x - 0.5) * 3.0 + 1.6 * wind, (3.0 + 3.8 * drop.y) * strong);
             vec2 d = at - foot - vec2((drop.z - 0.5) * 1.1, 0.0) - vec2(fly.x * now, fly.y * now - 4.2 * now * now);
-            float size = max(0.030 + 0.045 * drop.w, 0.8 * pixel);
+            float size = max(0.055 + 0.085 * drop.w * drop.w, 0.8 * pixel) * (1.0 - 0.4 * now / kLast);
             white += exp(-dot(d, d) / (size * size)) * fade;
         }
         // (a breath of fine mist around them)
@@ -496,19 +514,27 @@ vec4 ocean(out vec3 glow) {
     }
 
     // Where the water meets the rock small waves run up it, each stretch at its own time, and wash around its corners
-    float land = 0.0, wide = 0.0, start = -feather, edge = shore; // edge: units below the upper rim of the wash
+    float land = 0.0, wide = 0.0, corner = 0.0, start = -feather, edge = shore, heaped = shore; // edge: units below the upper rim of the wash
     float surf = front ? layer.look.y : 0.0;
     if (coast && surf > 0.0 && shore > -4.0 * ppm && shore < 6.0 * ppm) {
         land = smoothstep(0.25, 0.85, islandAt(line - 0.30 * down, 0.30 * metre).a);
         wide = smoothstep(0.05, 0.70, islandAt(line - 0.30 * down, 1.9 * metre).a);
         vec4 slow = lattice(vec2(x * 0.16, t * 0.10)), quick = lattice(vec2(x * 0.62 + 5.0, t * 0.16));
+        // (a corner of the rock, a pillar: there it breaks highest)
+        corner = clamp(1.4 * abs(islandAt(line + vec2(1.3 * down.y * layer.island.y / layer.island.x, 0) - 0.4 * down, metre).a
+                               - islandAt(line - vec2(1.3 * down.y * layer.island.y / layer.island.x, 0) - 0.4 * down, metre).a), 0.0, 1.0);
         float lap = 0.5 + 0.5 * sin(t * 1.25 + 9.0 * slow.x + x * 0.35);
-        float run = (0.06 + (0.42 + 0.60 * blow) * lap * quick.y * (0.4 + 1.2 * slow.y) + 0.14 * quick.z) * min(surf, 1.5);
+        float run = (0.06 + (0.42 + 0.60 * blow) * lap * quick.y * (0.4 + 1.2 * slow.y) + 0.14 * quick.z
+                     + corner * (0.16 + 0.42 * lap)) * min(surf, 1.5);
+        // Foam gathers into heaps at some stretches and at the corners, one row behind the other
+        float pile = min(surf, 1.0) * wide * (0.12 + 0.88 * smoothstep(0.35, 0.85, lattice(vec2(x * 0.21 + 0.02 * t, 0.06 * t + 40.0)).x + 0.4 * corner) + 0.5 * blow);
+        run += 0.55 * pile * heaps(x + 0.10 * sin(0.5 * t), 0.62, 101, t);
         edge += run * wide * ppm * mix(0.45, 1.0, land);
+        heaped = shore + (run * 0.55 * wide + 0.62 * pile * heaps(x - 0.12 * sin(0.4 * t), 1.05, 87, t)) * ppm * mix(0.45, 1.0, land);
         start -= 0.05 * ppm * wide;
     }
     float coverage = max(smoothstep(0.0, 1.6, vUv.y), min(mist, 1.0));
-    if (front) coverage *= smoothstep(start, feather, edge);
+    if (front) coverage *= smoothstep(start, feather, max(edge, heaped));
     // The water throws light upwards: soft patches on the rock close above it, a breath of haze over the rest
     float above = max(-shore, 0.0) / ppm;
     if (front && coverage < 1.0 && above < 5.0) {
@@ -519,9 +545,17 @@ vec4 ocean(out vec3 glow) {
             glow = thrown * thrown * (layer.waves.w * (1.0 - coverage) * rock * dapples(vec2(x, above), t) * fade * (0.12 + 0.17 * day));
         }
         if (wide > 0.0 && blow > 0.12 && above < 3.4)
-            glow += linearOf(mix(vec3(0.62, 0.72, 0.95), vec3(0.96, 0.99, 1.0), day)) * (spray(vec2(x, above), t, layer.waves.y, 1.0 / metre) * wide * (1.0 - coverage) * (0.40 + 0.45 * day));
+            glow += linearOf(mix(vec3(0.62, 0.72, 0.95), vec3(0.96, 0.99, 1.0), day)) * (spray(vec2(x, above), t, layer.waves.y, 1.0 / metre) * wide * (1.0 - coverage) * (0.55 + 0.45 * day));
     }
-    if (front ? edge <= start : shore >= feather) return vec4(0);
+    if (front && max(edge, heaped) <= start) {
+        // The rock just above is wet: darker, with a shine that trickles down
+        float bare = -max(edge, heaped) / ppm, damp = land * (1.0 - smoothstep(0.15, 1.1, bare + 0.5 * lattice(vec2(x * 0.8, 3.0)).x));
+        if (damp <= 0.0) return vec4(0);
+        vec4 trickle = lattice(vec2(x * 2.6, above * 0.7 + 0.12 * t) + 90.0);
+        glow += linearOf(haze) * (0.10 * damp * smoothstep(0.55, 0.9, trickle.x));
+        return vec4(mix(vec3(0.05, 0.06, 0.13), vec3(0.10, 0.13, 0.16), day), 0.42 * damp);
+    }
+    if (!front && shore >= feather) return vec4(0);
 
     // Where the look through this pixel meets the waves: from the nearest crest it could touch on, step by step
     float y = max(vUv.y, 0.7);
@@ -543,7 +577,7 @@ vec4 ocean(out vec3 glow) {
     }
     vec2 place = vec2(middle + vUv.x * away / kSeaFocal, away);
     // (seen as wide as two to three pixels: ripples hardly larger than one would weave a pattern of tiny boxes)
-    float pixel = kSeaSoft * (front ? 1.0 : 1.7) * away / (kSeaFocal * pixelsPerUnit), rough; // (behind the island calmer still)
+    float pixel = kSeaSoft * (front ? 1.0 : 2.1) * away / (kSeaFocal * pixelsPerUnit), rough; // (behind the island calmer still)
     vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, 3, rough) * strength;
     rough = rough * strength * strength + 0.0012;
     vec2 slope = wave.yz;
@@ -579,25 +613,28 @@ vec4 ocean(out vec3 glow) {
         // Below a roof of rock - an arch, a cave - the water glows from within, stronger where a wave lifts it
         if (layer.cave.w > 0.0) {
             vec2 from = front ? line : here;
-            float inside = smoothstep(0.30, 0.80, max(islandAt(from - 2.4 * down, 3.0 * metre).a, islandAt(from - 3.5 * down, 9.0 * metre).a));
-            inside *= front ? exp(-low / (2.6 * ppm)) * (1.0 - 0.6 * land) : smoothstep(13.0, 1.0, (height - vUv.y) / ppm);
-            cave = linearOf(layer.cave.rgb) * (layer.cave.w * inside * (0.25 + 0.75 * thin + 0.6 * max(slope.y, 0.0)));
+            float inside = max(smoothstep(0.25, 0.80, islandAt(from - 2.4 * down, 3.0 * metre).a),
+                               smoothstep(0.30, 0.72, islandAt(from - 6.0 * down, 9.0 * metre).a));
+            inside *= front ? exp(-low / (2.6 * ppm)) * (1.0 - 0.6 * land * exp(-low / ppm)) : smoothstep(13.0, 1.0, (height - vUv.y) / ppm);
+            cave = linearOf(layer.cave.rgb) * (layer.cave.w * inside * (0.45 + 0.75 * thin + 0.6 * max(slope.y, 0.0)));
         }
-        if (front && low < 14.0 * ppm) {
+        float mirrors = 1.0 - smoothstep(9.0, 19.0, low / ppm); // (far below only the sky is left)
+        if (front && mirrors > 0.0) {
             float metres = max(shore, 0.0) / ppm, gone = max(shoreAway - away, 0.0) * ppm;
             // The foot of the rock shows through the water: red is swallowed first, then green and blue
             vec3 left = exp(-metres * vec3(1.9, 0.85, 0.70));
             vec2 bend = vec2(-slope.x, 0.4 * slope.y) * min(12.0, 5.0 + low) * pixelsPerUnit / layer.island.xy;
-            vec4 foot = islandAt(here + bend, 6.0 + 0.4 * low * pixelsPerUnit);
+            vec4 foot = mirrors * islandAt(here + bend, 6.0 + 0.4 * low * pixelsPerUnit);
+            foot.rgb = mix(foot.rgb, vec3(dot(foot.rgb, vec3(0.3, 0.6, 0.1))), 0.5); // (its colours fade in the water)
             // (light falls through the water in front of it, right up to the bright bottom of the shallows)
-            body += through * (0.34 * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
+            body += through * (0.34 * mirrors * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
             body = body * (1.0 - foot.a * left) + foot.rgb * mix(vec3(0.45, 0.65, 1.1), vec3(0.75, 1.05, 1.0), day) * left;
             // ... and the island stands on its head in it, broken by the waves
             // (the ripples blur it, only the larger waves bend it: broken into specks it would flicker)
             vec2 shift = clamp(-0.9 * slope * gone, vec2(-60), vec2(60));
             vec2 image = here + vec2(shift.x, -2.0 * low - 1.0 + min(shift.y, low)) * pixelsPerUnit / layer.island.xy;
             vec4 stone = islandAt(image, (5.0 + 0.34 * low + gone * spread) * pixelsPerUnit);
-            sky = sky * (1.0 - 0.9 * stone.a) + 0.9 * stone.rgb;
+            sky = sky * (1.0 - 0.9 * mirrors * stone.a) + 0.9 * mirrors * stone.rgb;
         }
     }
     vec3 water = mix(body, sky, clamp(mirrored, 0.0, 1.0)) + cave * (1.0 - 0.5 * clamp(mirrored, 0.0, 1.0));
@@ -607,7 +644,10 @@ vec4 ocean(out vec3 glow) {
         float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, pixel * kSeaFocal / y) * high;
         // (the rim of a stroke in the colour of the light, its middle nearly white)
         vec3 hot = linearOf(mix(vec3(0.90, 0.95, 1.0), mix(vec3(1.0, 0.97, 0.82), vec3(1.0, 0.90, 0.62), sunset), max(day, sunset)));
-        water = mix(water, mix(beam, 1.15 * hot, smoothstep(0.25, 0.85, lane)), 0.94 * smoothstep(0.0, 0.75, lane));
+        water = mix(water, mix(beam, 1.25 * hot, smoothstep(0.20, 0.70, lane)), 0.96 * smoothstep(0.0, 0.70, lane));
+        // (between the strokes the water is lit as well)
+        float broad = (vUv.x - layer.sky.x) / (1.1 * max(layer.look.x, 24.0) + 0.34 * y);
+        water += beam * (0.13 * high * exp(-broad * broad));
     }
     if (front) {
         for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
@@ -628,29 +668,36 @@ vec4 ocean(out vec3 glow) {
     float lee = smoothstep(0.02, 0.22, -slope.x * sign(layer.waves.y)) * smoothstep(-0.05, 0.25, wave.x);
     float broken = smoothstep(0.45, 1.0, blow) * lee * smoothstep(0.10, 0.55, wave.w + 0.5 * (torn - 0.5) + 0.25 * gust);
     white = max(white, 0.6 * broken * smoothstep(0.38, 0.62, torn));
+    float under = 0.0;
     if (wide > 0.0) {
         // Below the rim of the wash: a crest of white, thick and thin by stretches, then lace with holes, long threads that
         // drift off, and now and then a low wave that runs in and breaks as it comes near
         float d = edge / ppm; // m
-        vec2 swim = vec2(x + 0.25 * sin(t * 0.31 + d), d);
+        // (the lace lies on the water, not along the rim: under a high wave it would show as lines side by side)
+        float level = mix(d, (vUv.y - height) / ppm, 0.7);
+        vec2 swim = vec2(x + 0.25 * sin(t * 0.31 + level), level);
         vec2 bent = swim + (lattice(swim * vec2(0.9, 1.6) + vec2(0.0, -t * 0.07)).xy - 0.5) * vec2(0.8, 0.35);
         float lace = 0.55 * lattice(vec2(1.15 * bent.x + 1.5 * bent.y, 2.7 * bent.y - 0.35 * bent.x)).x
                    + 0.45 * lattice(vec2(2.6 * bent.x - 2.4 * bent.y, 5.6 * bent.y + 0.8 * bent.x) + 11.0).y;
         vec4 stretch = lattice(vec2(x * 0.21 + 0.02 * t, 0.06 * t + 40.0));
-        float thick = (0.03 + 0.42 * smoothstep(0.30, 0.90, stretch.x)) * (0.55 + 0.9 * lace);
+        float thick = (0.05 + 0.46 * smoothstep(0.25, 0.85, stretch.x) + 0.35 * corner) * (0.35 + 1.3 * lace);
         float rim = (1.0 - smoothstep(0.30 * thick, thick + 0.04, d)) * (0.45 + 0.55 * smoothstep(0.20, 0.55, stretch.x));
-        float net = smoothstep(0.44, 0.70, lace) * (1.0 - smoothstep(0.10, 0.5 + 1.3 * stretch.x + 0.6 * blow, d));
-        float threads = smoothstep(0.58, 0.86, lattice(vec2(x * 0.42 + t * 0.03, d * 3.4 - 0.10 * t) + 23.0).z) * (1.0 - smoothstep(0.6, 3.4, d)) * 0.35;
+        float net = smoothstep(0.44, 0.70, lace) * (1.0 - smoothstep(0.10, 0.5 + 1.3 * stretch.x + 0.6 * blow + 0.8 * corner, d));
+        float threads = smoothstep(0.58, 0.86, lattice(vec2(x * 0.42 + t * 0.03, level * 3.4 - 0.10 * t) + 23.0).z) * (1.0 - smoothstep(0.6, 3.4, d)) * 0.35;
         vec4 later = lattice(vec2(x * 0.055 + 9.0, 71.5)); // (long stretches of the shore share a wave)
         float beat = t * 0.085 + 1.7 * later.x, turn = fract(beat), outside = 2.7 * (1.0 - turn) + 0.25 * (stretch.z - 0.5);
         float runs = smoothstep(0.40, 0.70, lattice(vec2(x * 0.16, floor(beat) * 7.0 + 3.5)).w) * smoothstep(0.0, 0.35, turn) * smoothstep(1.0, 0.8, turn);
         float roll = d - outside;
         float breaker = runs * smoothstep(-0.07 - 0.10 * lace, 0.0, roll) * (1.0 - smoothstep(0.0, 0.10 + 0.55 * turn * lace, roll)) * (0.35 + 0.5 * turn);
-        white = max(white, min(surf, 1.0) * wide * mix(0.5, 1.0, land) * max(max(0.95 * rim, 0.66 * net), max(threads, breaker)));
+        // (the row behind: only its tops look over the one in front, a little darker)
+        float behind = 1.0 - smoothstep(start, feather, edge);
+        white = max(white, min(surf, 1.0) * wide * mix(0.5, 1.0, land) * max(max(max(0.95 * rim, 0.95 * behind), 0.66 * net), max(threads, breaker)));
+        under = mix(rim * smoothstep(0.02, 0.30, d - 0.30 * thick * lace), 0.45 + 0.55 * smoothstep(0.03, 0.30, heaped / ppm), behind); // (the lower side of the crest lies in the shade)
         // (light in the thin water behind the rim and in the face of the wave)
         water += through * wide * (0.55 * exp(-2.2 * max(d, 0.0)) * (1.0 - rim) + 0.5 * runs * smoothstep(0.0, 0.1, roll) * exp(-3.5 * max(roll, 0.0)));
     }
     vec3 foamed = mix(mix(vec3(0.60, 0.70, 0.94), vec3(0.96, 0.99, 0.98), day), vec3(1.0, 0.86, 0.80), 0.7 * sunset);
+    foamed *= mix(vec3(1), vec3(0.70, 0.84, 0.93), under);
     water = mix(water, linearOf(mix(foamed, haze, 0.18)), white);
 
     // The air before the horizon

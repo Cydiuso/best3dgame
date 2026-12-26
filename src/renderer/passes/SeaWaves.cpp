@@ -18,6 +18,8 @@ constexpr float  kCalm = 0.22f; // how much less of it the short waves get: ripp
 constexpr float  kPace = 0.8f;  // the time of the sea against that of the clock: slower waves read as larger ones
 constexpr float  kSharpen = 0.85f; // 0: round waves, 1: as pointed as they get before they break
 constexpr float  kPi = std::numbers::pi_v<float>;
+constexpr float  kFinest = 0.62f; // up to this share of the finest wave a tile could hold it takes them: rounder ones only
+constexpr int    kUsed = (int)(kFinest * (float)(kN / 2)) + 1; // columns of either sign with waves in them
 
 constexpr float  kSideways = 0.57f; // rad, how far the two trains turn from straight sideways towards the viewer
 constexpr float  kFollow = 0.47f;   // share of the waves that a strong wind takes from the train against it (0.5: all)
@@ -36,6 +38,39 @@ Shares spread(float kx, float kz, float k) {
     // integral of cos^n(a / 2) over the circle, close enough for n = 2 .. 14
     const float whole = 2 * std::sqrt(2 * kPi / (narrow + 0.65f));
     return {train(-kSideways, narrow) / whole, train(kSideways - kPi, narrow) / whole};
+}
+
+// Cosine and sine of a full turn times x (0..1), off by less than 0.0002: far cheaper than the exact ones, and thousands
+// of waves ask for them in every picture
+struct Turned { float c, s; };
+Turned turned(float x) {
+    // The sine of the nearest half turn as a polynomial; the cosine is the sine a quarter later
+    auto sine = [](float t) { // t: turns, -0.25 .. 1.25
+        t -= t > 0.5f ? 1.0f : 0.0f;              // -0.5 .. 0.75 -> about -0.5 .. 0.5
+        const float half = t > 0.25f ? 0.5f - t : (t < -0.25f ? -0.5f - t : t); // the same sine within a quarter turn
+        const float a = half * 2 * kPi, b = a * a;
+        return a * (1.0f + b * (-0.1666666f + b * (0.0083330f - b * 0.0001950f)));
+    };
+    return {sine(x + 0.25f), sine(x)};
+}
+
+// Numbers as halfFloat, many at a time and without a branch
+void halfFloats(const float* from, uint16_t* to, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t bits = std::bit_cast<uint32_t>(from[i]);
+        int32_t size = (int32_t)((bits & 0x7FFFFFFFu) >> 13) - (112 << 10);
+        size &= ~((size - 1024) >> 31); // (0 below the smallest number)
+        size = std::min(size, 0x7BFF);
+        to[i] = (uint16_t)(((bits >> 16) & 0x8000u) | (uint32_t)size);
+    }
+}
+
+// The next mipmap of n x n texels of four numbers: the mean of two by two
+void halve(const float* from, float* to, int n) {
+    const int line = 4 * n;
+    for (int y = 0; y < n / 2; ++y, from += line)
+        for (int x = 0; x < n / 2; ++x, from += 8, to += 4)
+            for (int c = 0; c < 4; ++c) to[c] = 0.25f * (from[c] + from[c + 4] + from[c + line] + from[c + line + 4]);
 }
 
 } // namespace
@@ -78,7 +113,7 @@ SeaWaves::SeaWaves() {
     float from = 0;
     for (int tile = 0; tile < kTiles; ++tile) {
         // Each tile takes the waves it can still draw round, the next one goes on where it ends
-        const float step = 2 * kPi / kMeters[tile], to = 0.62f * step * (float)(kN / 2);
+        const float step = 2 * kPi / kMeters[tile], to = kFinest * step * (float)(kN / 2);
         std::vector<float> re((size_t)kN * kN), im(re.size());
         std::vector<Shares> shares(re.size());
         for (int row = 0; row < kN; ++row)
@@ -117,48 +152,55 @@ SeaWaves::SeaWaves() {
             double sum = 0;
             for (int i = 0; i < n * n; ++i) sum += level_[(size_t)i * 4 + 1] * level_[(size_t)i * 4 + 1] + level_[(size_t)i * 4 + 2] * level_[(size_t)i * 4 + 2];
             kept[(size_t)l] = (float)(sum / (n * n));
-            for (int y = 0; y < n / 2; ++y)
-                for (int x = 0; x < n / 2; ++x)
-                    for (int c = 0; c < 4; ++c) {
-                        const size_t at = (size_t)(2 * y * n + 2 * x) * 4 + (size_t)c, below = at + (size_t)n * 4;
-                        next_[(size_t)(y * (n / 2) + x) * 4 + (size_t)c] = 0.25f * (level_[at] + level_[at + 4] + level_[below] + level_[below + 4]);
-                    }
+            halve(level_.data(), next_.data(), n);
             std::swap(level_, next_);
         }
         for (int l = 0; l < kLevels; ++l) lost_[(size_t)tile][(size_t)l] = std::max(kept[0] - kept[(size_t)l], 0.0f);
     }
 }
 
-// The inverse transform of a square field, not divided by its size: columns, turned over, columns again. (Whole rows are
-// added at a time: the compiler makes wide instructions of it.) The result lies turned over twice, the right way round
+// The inverse transform of a square field, not divided by its size: columns, turned over, columns again. The result lies
+// turned over twice, the right way round. A few columns are worked on side by side: the compiler makes wide instructions of
+// it, and they stay in the fastest memory of the processor
 void SeaWaves::transform(Field& f) {
+    constexpr int kBeside = 16;
+    alignas(64) float re[kN][kBeside], im[kN][kBeside];
     for (int pass = 0; pass < 2; ++pass) {
-        for (int row = 0; row < kN; ++row) {
-            const size_t from = (size_t)swapped_[(size_t)row] * kN, to = (size_t)row * kN;
-            std::copy_n(f.re.data() + from, kN, scratch_.re.data() + to);
-            std::copy_n(f.im.data() + from, kN, scratch_.im.data() + to);
-        }
-        for (int span = 1; span < kN; span *= 2)
-            for (int start = 0; start < kN; start += 2 * span)
-                for (int j = 0; j < span; ++j) {
-                    const float c = turnRe_[(size_t)(j * (kN / 2 / span))], s = turnIm_[(size_t)(j * (kN / 2 / span))];
-                    float* ar = scratch_.re.data() + (size_t)(start + j) * kN;
-                    float* ai = scratch_.im.data() + (size_t)(start + j) * kN;
-                    float* br = ar + (size_t)span * kN;
-                    float* bi = ai + (size_t)span * kN;
-                    for (int x = 0; x < kN; ++x) {
-                        const float re = br[x] * c - bi[x] * s, im = br[x] * s + bi[x] * c;
-                        br[x] = ar[x] - re;
-                        bi[x] = ai[x] - im;
-                        ar[x] += re;
-                        ai[x] += im;
-                    }
-                }
-        for (int row = 0; row < kN; ++row)
-            for (int col = 0; col < kN; ++col) {
-                f.re[(size_t)col * kN + (size_t)row] = scratch_.re[(size_t)row * kN + (size_t)col];
-                f.im[(size_t)col * kN + (size_t)row] = scratch_.im[(size_t)row * kN + (size_t)col];
+        for (int left = 0; left < kN; left += kBeside) {
+            float* outRe = scratch_.re.data() + (size_t)left * kN;
+            float* outIm = scratch_.im.data() + (size_t)left * kN;
+            // (at first the columns between the longest waves to the right and to the left are empty)
+            if (pass == 0 && left >= kUsed && left + kBeside <= kN - kUsed) {
+                std::fill_n(outRe, kN * kBeside, 0.0f);
+                std::fill_n(outIm, kN * kBeside, 0.0f);
+                continue;
             }
+            for (int row = 0; row < kN; ++row) {
+                const size_t from = (size_t)swapped_[(size_t)row] * kN + (size_t)left;
+                std::copy_n(f.re.data() + from, kBeside, re[row]);
+                std::copy_n(f.im.data() + from, kBeside, im[row]);
+            }
+            for (int span = 1; span < kN; span *= 2)
+                for (int start = 0; start < kN; start += 2 * span)
+                    for (int j = 0; j < span; ++j) {
+                        const float c = turnRe_[(size_t)(j * (kN / 2 / span))], s = turnIm_[(size_t)(j * (kN / 2 / span))];
+                        float *ar = re[start + j], *ai = im[start + j], *br = re[start + j + span], *bi = im[start + j + span];
+                        for (int x = 0; x < kBeside; ++x) {
+                            const float r = br[x] * c - bi[x] * s, i = br[x] * s + bi[x] * c;
+                            br[x] = ar[x] - r;
+                            bi[x] = ai[x] - i;
+                            ar[x] += r;
+                            ai[x] += i;
+                        }
+                    }
+            for (int x = 0; x < kBeside; ++x)
+                for (int row = 0; row < kN; ++row) {
+                    outRe[(size_t)x * kN + (size_t)row] = re[row][x];
+                    outIm[(size_t)x * kN + (size_t)row] = im[row][x];
+                }
+        }
+        std::swap(f.re, scratch_.re);
+        std::swap(f.im, scratch_.im);
     }
 }
 
@@ -181,6 +223,8 @@ void SeaWaves::blow(float wind) {
 void SeaWaves::fill(int tile, double time) {
     // Two real fields travel in one transform, as its real and its imaginary part: the height with how much the crests
     // are squeezed, and the shift along x with that along z
+    // (the ripples of the finest tile stay round: too small to see it)
+    const bool pointed = tile + 1 < kTiles;
     for (Field* f : {&heights_, &shifts_}) {
         std::ranges::fill(f->re, 0.0f);
         std::ranges::fill(f->im, 0.0f);
@@ -190,25 +234,31 @@ void SeaWaves::fill(int tile, double time) {
         f.im[i] = aIm + bRe;
     };
     for (const Wave& w : waves_[(size_t)tile]) {
-        const float phase = (float)std::fmod((double)w.omega * kPace * time, 2 * std::numbers::pi);
-        const float c = std::cos(phase), s = std::sin(phase);
+        const double turns = (double)w.omega * (kPace / (2 * std::numbers::pi)) * time;
+        const auto [c, s] = turned((float)(turns - std::floor(turns)));
         // h(k) = h0(k) e^(-iwt) + conj(h0(-k)) e^(iwt): both run the way of their k. h(-k) is its mirror image
         const float re = w.re * c + w.im * s + w.mirrorRe * c + w.mirrorIm * s;
         const float im = w.im * c - w.re * s + w.mirrorRe * s - w.mirrorIm * c;
         put(heights_, w.index, re, im, re * w.k, im * w.k);
         put(heights_, w.mirror, re, -im, re * w.k, -im * w.k);
+        if (!pointed) continue;
         // the shift that makes crests pointed and troughs wide: -i k/|k| h
         const float x = kSharpen * w.kx / w.k, z = kSharpen * w.kz / w.k;
         put(shifts_, w.index, im * x, -re * x, im * z, -re * z);
         put(shifts_, w.mirror, im * x, re * x, im * z, re * z);
     }
     transform(heights_);
-    transform(shifts_);
+    if (pointed) transform(shifts_);
 
     const float texel = kMeters[tile] / (float)kN;
     for (int row = 0; row < kN; ++row)
         for (int col = 0; col < kN; ++col) {
             const size_t i = (size_t)row * kN + (size_t)col;
+            if (!pointed) {
+                sharp_[i] = heights_.re[i];
+                level_[i * 4 + 3] = heights_.im[i];
+                continue;
+            }
             const float x = (float)col + shifts_.re[i] / texel + (float)(4 * kN), z = (float)row + shifts_.im[i] / texel + (float)(4 * kN);
             const int x0 = (int)x, z0 = (int)z;
             const float fx = x - (float)x0, fz = z - (float)z0;
@@ -240,14 +290,9 @@ std::span<const std::byte> SeaWaves::at(double time, float wind) {
             uint16_t* out = texels_.data() + offset(tile, 0) / sizeof(uint16_t);
             for (int l = 0; l < kLevels; ++l) {
                 const int n = kN >> l;
-                for (int i = 0; i < n * n * 4; ++i) out[i] = halfFloat(level_[(size_t)i]);
+                halfFloats(level_.data(), out, (size_t)(n * n * 4));
                 out += n * n * 4;
-                for (int y = 0; y < n / 2; ++y)
-                    for (int x = 0; x < n / 2; ++x)
-                        for (int c = 0; c < 4; ++c) {
-                            const size_t from = (size_t)(2 * y * n + 2 * x) * 4 + (size_t)c, below = from + (size_t)n * 4;
-                            next_[(size_t)(y * (n / 2) + x) * 4 + (size_t)c] = 0.25f * (level_[from] + level_[from + 4] + level_[below] + level_[below + 4]);
-                        }
+                halve(level_.data(), next_.data(), n);
                 std::swap(level_, next_);
             }
         }
