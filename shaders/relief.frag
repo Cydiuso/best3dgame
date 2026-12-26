@@ -119,6 +119,9 @@ void main() {
     if (vKind == kFoliage) through = 0.45;
     if (vKind == kGlow) own += 1.0;
     // Edges of pictures and fading are laid over what was drawn before: models come in the order of the script
+    // What stands far out has its foot in the haze over the water
+    float out1 = smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
+    shown *= mix(1.0, smoothstep(0.0, 2.6, vWorld.y - relief.heights.z), out1);
     if (shown < 0.02) discard;
 #else
     if (vKind == kRock) {

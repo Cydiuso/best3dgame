@@ -543,6 +543,7 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown
     std::unordered_map<std::string, ReliefModel> models_;    // by file name, as "Draw model in depth" asked for them
     std::unordered_map<std::string, TextureRef>  pictures_;  // images on them

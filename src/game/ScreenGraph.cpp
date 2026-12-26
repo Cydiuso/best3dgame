@@ -1649,6 +1649,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         tone(in[water ? 15 : 10], layer.toneA);
         tone(in[water ? 16 : 11], layer.toneB);
         if (water) rgb(in[20], layer.cave, number(in[19], 0, 2));
+        if (water) std::copy(std::begin(layer.toneA), std::end(layer.toneA), air_);
         const uint32_t haze = color(in[water ? 10 : 6]);
         for (int i = 0; i < 3; ++i) layer.light.hazeTint[i] = (float)((haze >> (16 - 8 * i)) & 255) / 255;
         const float time = number(in[water ? 4 : 0], -1e7, 1e7);
@@ -1756,12 +1757,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         shape.leaves = step(in[20], 0, 100), shape.leafColor = tone(in[21]);
         if (in[22] >= 0 && in[22] < (double)texts.size()) shape.models = texts[(size_t)in[22]];
         shape.modelHeight = step(in[23], 0, 64);
+        const auto curve = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
         const auto linear = [&](double value) {
             const uint32_t rgb = tone(value);
-            const auto channel = [&](int shift) {
-                const float c = (float)(rgb >> shift & 255) / 255.0f;
-                return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-            };
+            const auto channel = [&](int shift) { return curve((float)(rgb >> shift & 255) / 255.0f); };
             return Vec3{channel(16), channel(8), channel(0)};
         };
         auto picture = std::make_shared<ReliefPicture>();
@@ -1776,6 +1775,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->distance = std::max(number(in[2], 8, 4096), 8.0f); // (number: 0 for what is none)
         picture->time = number(in[24], 0, 1e6), picture->wind = number(in[25], -1, 1);
         picture->brightness = number(in[26], 0, 3), picture->saturation = number(in[27], 0, 2);
+        if (air_[3] > 0) picture->air = {curve(air_[0]), curve(air_[1]), curve(air_[2])};
         picture->groundLeft = f.terrain->left, picture->groundTop = f.terrain->top();
         picture->groundWidth = f.terrain->right() - f.terrain->left;
         for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});

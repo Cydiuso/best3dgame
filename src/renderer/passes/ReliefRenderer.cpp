@@ -415,7 +415,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     block.heights[1] = std::max(look.highHeight, look.lowHeight + 0.1f);
     block.heights[2] = look.waterline;
     block.heights[3] = std::max(look.plates, 0.2f);
-    put(block.haze, blend(blend({0.08f, 0.11f, 0.25f}, {0.62f, 0.74f, 0.82f}, day), {0.62f, 0.42f, 0.36f}, low * 0.5f), 0.30f);
+    const Vec3 blue = blend({0.08f, 0.11f, 0.25f}, {0.62f, 0.74f, 0.82f}, day);
+    put(block.haze, look.air.x < 0 ? blue : look.air, 0.30f);
 
     // The part of the plane in the picture (m), and a little around it for what stands in front
     const float left = -originX / ppm, right = ((float)screen.width - originX) / ppm;

@@ -91,6 +91,7 @@ struct ReliefPicture {
     float depth = 5;                      // m: how far it reaches back
     float groundLeft = 0, groundTop = 0, groundWidth = 0; // m: where the ground lies in the plane (the first quad of its layer)
     float time = 0, wind = 0;             // s; -1..1
+    Vec3  air{-1, -1, -1};               // linear: what far things fade into (that of the water behind the ground); < 0: a blue haze
     float brightness = 1, saturation = 1; // of the light of sun and sky; of all its colors (0 = grey)
     struct Scorch { float x, y, radius, strength; };
     std::vector<Scorch> scorched;         // m
