@@ -1313,11 +1313,14 @@ std::vector<NodeDef> buildCatalog() {
                 {"blade_color", "Blade color", T::Number, 0x6FA82E}, {"leaves", "Leaves", T::Number},
                 {"leaf_color", "Leaf color", T::Number, 0x4E8A2C}, {"models", "Models", T::Text},
                 {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
-                {"saturation", "Saturation", T::Number, 1}},
+                {"saturation", "Saturation", T::Number, 1},
+                {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
-               "Bulge (in front of it), Stone width, Overhang and Blade height are metres. Roughness 0 to 1. Colors are numbers (0xRRGGBB), "
+               "Bulge (in front of it), Stone width, Overhang and Blade height are metres. Roughness 0 to 1: how far the stones stand "
+               "out of each other. Slant of the stones: degrees their long side rises. Rock layers 0 to 1: bands of the two rock "
+               "colors through all stones. Pale edges 0 to 2. Colors are numbers (0xRRGGBB), "
                "as the color fields of a template give them. "
                "The rock goes from its lower color at Low height to Rock color at High height and is wet around the Waterline. "
                "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "

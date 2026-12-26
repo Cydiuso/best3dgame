@@ -1,0 +1,55 @@
+#pragma once
+
+// The rock of a ground in depth and what grows on it: one tile of it at a time, on any thread (game/GroundRelief hands
+// the tiles out and keeps them).
+//
+// The body is a union of big angular boulders - convex blocks of a few flat faces, long along one or two diagonals, on a
+// jittered lattice that covers the plane and runs on behind it - over a core that closes the gaps between them, cut by
+// the solid pixels of the mask. Its surface is found in a lattice of cells (dual contouring): every edge of the lattice
+// that passes the surface knows which flat face it met, so faces stay flat, their edges sharp, and a corner of a face
+// knows how far it is to the next edge or gap. The shader needs no more than that to paint them.
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "game/GroundRelief.h"
+
+namespace relief {
+
+constexpr int kTile = 2 * PixelGround::kChunk; // pixels per side of a tile
+
+// --- Random numbers ---
+
+uint32_t mix(uint32_t h);
+uint32_t hashOf(int x, int y, int z);
+inline float unit(uint32_t h) { return (float)(h & 0xFFFFu) / 65535.0f; }
+
+// A window of the ground as the builders read it, made on their thread from a copy of the ground
+struct Mask {
+    int   c0 = 0, r0 = 0, width = 0, height = 0; // pixels
+    float pixel = 0.0625f, left = 0, top = 0;    // m, of the whole ground
+    std::vector<uint8_t> rock;                   // per pixel: 1 = rock (not what the model of a picture stands for)
+    std::vector<uint8_t> solid;                  // per pixel: 1 = solid at all
+    std::vector<uint8_t> broken;                 // per pixel: 1 = was solid when the island was first seen; empty: none
+
+    Mask(const PixelGround& g, const GroundRelief::Covers& covers, const GroundRelief::Whole* whole, int col, int row, int w, int h);
+    bool isRock(int c, int r) const { return at(rock, c, r); }
+    bool isSolid(int c, int r) const { return at(solid, c, r); }
+
+private:
+    bool at(const std::vector<uint8_t>& of, int c, int r) const {
+        c -= c0, r -= r0;
+        return c >= 0 && r >= 0 && c < width && r < height && of[(size_t)r * (size_t)width + (size_t)c];
+    }
+};
+
+ReliefVertex vertexOf(const Vec3& p, const Vec3& n, float sway, uint32_t rgb, ReliefVertex::Kind kind, float light, float along, float random);
+uint8_t      unorm(float v); // 0..1 as 0..255
+void         finish(ReliefMesh& mesh); // its box and its number
+
+// How far around a tile its builder looks (pixels)
+int reachOf(float pixel);
+std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::Look& look, int tileCol, int tileRow);
+
+} // namespace relief

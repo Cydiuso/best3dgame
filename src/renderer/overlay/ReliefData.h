@@ -22,9 +22,9 @@ struct ReliefVertex {
     enum Kind : uint8_t { Rock = 0, Plant = 1, Model = 2, Foliage = 3, Gloss = 4, Metal = 5, Glow = 6, Image = 7 };
     Vec3    position;  // m
     int8_t  normal[4]; // -127..127; w: how far the wind moves it (0..127)
-    uint8_t color[4];  // plants and models: sRGB; rock: r = how much grows over it, g = damp shade under ledges;
+    uint8_t color[4];  // plants and models: sRGB; rock: see shaders/reliefrock.glsl;
                        // Image: the place in the picture, u and v with 16 bits each (its light is in extra[2])
-    uint8_t extra[4];  // Kind, light of the sky that reaches it (0..255), height along a blade, a random number
+    uint8_t extra[4];  // Kind, light of the sky that reaches it (0..255), height along a blade (rock: angle of its stone), a random number
 };
 static_assert(sizeof(ReliefVertex) == 24, "ReliefVertex is uploaded as it is (ReliefRenderer, relief.vert)");
 
@@ -86,7 +86,9 @@ struct ReliefPicture {
     Vec3  rock, rockLow, groove, wet, cover, coverDry;
     float lowHeight = 0, highHeight = 20; // m: between them the color of the rock goes over
     float waterline = -1e6f;              // m: below and a little above it the rock is wet
-    float plates = 1.6f;                  // m: width of a stone plate (the same as when the meshes were built)
+    float plates = 1.6f;                  // m: width of a stone (the same as when the meshes were built)
+    float strata = 0;                     // 0..1: how strongly layers of other colors run through the rock
+    float edges = 1;                      // 0..2: how pale the worn edges of the stones are
     float eyeX = 0, eyeY = 0, distance = 60; // m
     float depth = 5;                      // m: how far it reaches back
     float groundLeft = 0, groundTop = 0, groundWidth = 0; // m: where the ground lies in the plane (the first quad of its layer)
