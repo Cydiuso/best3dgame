@@ -1222,19 +1222,31 @@ std::vector<NodeDef> buildCatalog() {
                 {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
                 {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"},
                 {"wave_drift", "Wave drift", T::Number}, {"wind", "Wind", T::Number},
-                {"shimmer", "Shimmer", T::Number}, {"mist", "Mist", T::Number}}, {},
+                {"shimmer", "Shimmer", T::Number}, {"mist", "Mist", T::Number},
+                {"air_color", "Color of the air", T::Text}, {"sky_color", "Color of the sky", T::Text},
+                {"light_size", "Size of the light", T::Number, 90}, {"surf", "Foam at the shore", T::Number, 1},
+                {"cave_glow", "Glow in caves", T::Number}, {"cave_color", "Color of that glow", T::Text, 0, "35cfc4"}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
                "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes. Shimmer (0 to 2) is "
                "the light the foreground throws up on the ground close above it. It also mirrors the lights of \"Light the "
                "ground\". Mist (0 to 1) lies over the horizon of the distant water, so that no line shows where it meets "
-               "the background."),
+               "the background. Color of the air is what the water fades into towards the horizon, color of the sky "
+               "what it mirrors from overhead, as your backdrop shows them: one color, or three with spaces between for night, "
+               "dusk and day (\"5a4f86 f2a06c bfdde6\"), blended by the daylight (empty: built in, from daylight and haze tint). Size of the light is the width of the sun or moon in screen units, its path on the water "
+               "gets as wide. Foam at the shore (0 to 2) laps at the ground, with spray in a strong wind. Glow in caves (0 to "
+               "2) lights the water below arches and overhangs of the pixel ground."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},
-                {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
+                {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"},
+                {"swirl", "Curls", T::Number}, {"stars", "Stars", T::Number}, {"light_size", "Size of the light", T::Number},
+                {"lit_color", "Color in the light", T::Text}, {"shade_color", "Color in the shade", T::Text}}, {},
                "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
-               "from the centre, daylight and cloud cover from 0 to 1."),
+               "from the centre, daylight and cloud cover from 0 to 1. Curls (0 to 1) turn the banks into long bands that "
+               "roll up at their ends. Stars (0 to 1) twinkle behind the clouds, none in front of a moon as wide as Size of "
+               "the light (screen units). Colors: one, or three for night, dusk and day as for the water (empty: built in, from "
+               "daylight and haze tint)."),
         action("screen.scorch", "Scorch the ground", "Screen", LogicFn::ScreenScorch,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 2},
                 {"strength", "Strength", T::Number, 1}}, {},

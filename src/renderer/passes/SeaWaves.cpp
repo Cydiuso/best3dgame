@@ -38,14 +38,6 @@ Shares spread(float kx, float kz, float k) {
     return {train(-kSideways, narrow) / whole, train(kSideways - kPi, narrow) / whole};
 }
 
-uint16_t half(float v) {
-    const uint32_t bits = std::bit_cast<uint32_t>(v), sign = (bits >> 16) & 0x8000u;
-    const int32_t  exponent = (int32_t)((bits >> 23) & 0xFF) - 112;
-    if (exponent <= 0) return (uint16_t)sign; // (below 0.00006: flat)
-    if (exponent >= 31) return (uint16_t)(sign | 0x7BFFu);
-    return (uint16_t)(sign | ((uint32_t)exponent << 10) | ((bits >> 13) & 0x3FFu));
-}
-
 } // namespace
 
 size_t SeaWaves::offset(int tile, int level) {
@@ -248,7 +240,7 @@ std::span<const std::byte> SeaWaves::at(double time, float wind) {
             uint16_t* out = texels_.data() + offset(tile, 0) / sizeof(uint16_t);
             for (int l = 0; l < kLevels; ++l) {
                 const int n = kN >> l;
-                for (int i = 0; i < n * n * 4; ++i) out[i] = half(level_[(size_t)i]);
+                for (int i = 0; i < n * n * 4; ++i) out[i] = halfFloat(level_[(size_t)i]);
                 out += n * n * 4;
                 for (int y = 0; y < n / 2; ++y)
                     for (int x = 0; x < n / 2; ++x)

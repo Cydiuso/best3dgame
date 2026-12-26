@@ -3,6 +3,7 @@
 #include "game/FlatView.h" // flatLooks
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -485,6 +486,33 @@ void ScreenGraph::applyValues(const ScreenMsg& msg) {
         for (size_t e = 0; e < list.entries.size() && list.first + e < it->entries.size(); ++e)
             it->entries[list.first + e] = list.entries[e];
     }
+}
+
+// A colour of the hour: "RRGGBB", or three of them for night, dusk and day that go over into each other with the daylight
+// (0..1, dusk at 0.5). to: sRGB 0..1, the last number 1; left alone where the text has no such colour
+static void hourTone(std::string_view text, float daylight, float (&to)[4]) {
+    float  tones[3][3] = {};
+    size_t count = 0;
+    for (size_t at = 0; at < text.size() && count < 3;) {
+        if (text[at] == ' ' || text[at] == '#') {
+            ++at;
+            continue;
+        }
+        uint32_t value = 0;
+        const std::string_view hex = text.substr(at, 6);
+        const auto [end, wrong] = std::from_chars(hex.data(), hex.data() + hex.size(), value, 16);
+        if (hex.size() != 6 || wrong != std::errc{} || end != hex.data() + 6) return;
+        for (int i = 0; i < 3; ++i) tones[count][i] = (float)((value >> (16 - 8 * i)) & 255) / 255;
+        ++count;
+        at += 6;
+    }
+    if (count != 1 && count != 3) return;
+    const float dusk = 1 - std::abs(2 * daylight - 1);
+    for (int i = 0; i < 3; ++i) {
+        const float still = tones[0][i] + (tones[2][i] - tones[0][i]) * daylight;
+        to[i] = count == 1 ? tones[0][i] : still + (tones[1][i] - still) * dusk;
+    }
+    to[3] = 1;
 }
 
 void ScreenGraph::findValueNames(std::span<const std::string> texts) {
@@ -1565,9 +1593,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float horizon = water ? number(in[0], -16384, 16384) * scale : -halfH;
         const float line = water ? std::max(horizon + 1, number(in[1], -16384, 16384) * scale) : halfH;
         // Allow for the highest crests and lowest troughs of a strong wind (flat.frag kSeaCrest: up to 1.4 m) and the antialiased wash.
-        // The shimmer reaches five metres up.
+        // The shimmer reaches five metres up, foam and spray three and a half.
         const float metre = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : 0;
-        const float above = std::max(18.0f, (front && number(in[13], 0, 2) > 0 ? 5.0f : 1.8f) * metre);
+        const float above = std::max(18.0f, (front && number(in[13], 0, 2) > 0 ? 5.0f : front && number(in[18], 0, 2) > 0 ? 3.5f : 1.8f) * metre);
         // Mist rises from the horizon by up to that share of the height of the water (flat.frag kMistHeight)
         const float mist = water && !front ? number(in[14], 0, 2) : 0;
         const float top = std::clamp(front ? line - above : horizon - 0.95f * mist * (line - horizon), -halfH, halfH);
@@ -1593,9 +1621,25 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             layer.mist = mist;
             if (front) {
                 layer.shimmer = number(in[13], 0, 2);
+                layer.surf = number(in[18], 0, 2);
                 if (const FlatLayer* land = layer.shoreLayersBack ? overlay_->groundFlat() : nullptr) layer.lights = land->lights;
             }
+        } else {
+            layer.swirl = number(in[7], 0, 1);
+            layer.stars = number(in[8], 0, 1);
         }
+        layer.lightSize = number(in[water ? 17 : 9], 0, 4000) * scale;
+        auto rgb = [&](double text, float (&to)[4], float last) {
+            const uint32_t c = color(text);
+            for (int i = 0; i < 3; ++i) to[i] = (float)((c >> (16 - 8 * i)) & 255) / 255;
+            to[3] = last;
+        };
+        auto tone = [&](double text, float (&to)[4]) {
+            if (text >= 0 && (size_t)text < texts.size()) hourTone(texts[(size_t)text], number(in[key + 2], 0, 1), to);
+        };
+        tone(in[water ? 15 : 10], layer.toneA);
+        tone(in[water ? 16 : 11], layer.toneB);
+        if (water) rgb(in[20], layer.cave, number(in[19], 0, 2));
         const uint32_t haze = color(in[water ? 10 : 6]);
         for (int i = 0; i < 3; ++i) layer.light.hazeTint[i] = (float)((haze >> (16 - 8 * i)) & 255) / 255;
         const float time = number(in[water ? 4 : 0], -1e7, 1e7);

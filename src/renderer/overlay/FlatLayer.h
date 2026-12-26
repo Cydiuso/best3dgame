@@ -99,6 +99,13 @@ struct FlatLayer {
     float waveDrift = 0, wind = 0; // water displacement in metres and signed wind strength
     float shimmer = 0;             // strength of the light the near water throws on what stands above it
     float mist = 0;                // 0..1, how thick mist hides the line where far water meets the sky
+    // Colours the project gives (sRGB, the last number 1; else those of flat.frag). Water: the air over the horizon and
+    // the sky overhead. Clouds: their lit side and their shade
+    float toneA[4] = {0, 0, 0, 0}, toneB[4] = {0, 0, 0, 0};
+    float cave[4] = {0, 0, 0, 0};  // water under a roof of rock glows: colour (sRGB) and strength
+    float lightSize = 0;           // units across the sun or the moon: how wide its path on the water is, no star in it
+    float surf = 0;                // foam where water meets the ground, 1 = as built in
+    float swirl = 0, stars = 0;    // clouds: 0 banks .. 1 bands with curls; brightness of the stars behind them
     std::vector<FlatLight> lights; // at most kMaxLights
     // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
     // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands
@@ -123,6 +130,8 @@ struct FlatLayer {
         shoreLayersBack = 0;
         sky = {};
         waveDrift = wind = shimmer = mist = 0;
+        for (float* f : {toneA, toneB, cave}) std::fill(f, f + 4, 0.0f);
+        lightSize = surf = swirl = stars = 0;
         col0 = row0 = cols = rows = 0;
         lit = true;
     }

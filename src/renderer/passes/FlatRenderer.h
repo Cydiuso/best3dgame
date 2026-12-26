@@ -24,6 +24,9 @@ class VulkanContext;
 // light that solid ground uses up) once per picture pixel of the view into a small light image (flatlight.frag,
 // before the pass of the screen: prepare) - the same work at every resolution of the screen; and per pixel of the
 // screen only the angle of the surface and the steps of the light (flat.frag).
+// The sea (kind Water) reads the island it stands around from a small image of it with mipmaps (Island, made in prepare
+// from the picture of the ReliefRenderer, or from the painted ground); sky and far water are not worked out where the
+// picture of a ground in depth hides them. Shader detail "simple" (TargetFormat::simpleShading) saves in water and clouds.
 // The ground of pixels of a layer (FlatLayer::ground) is an image of its own per target and layer, copied up inside
 // the frame (prepare) when its version changes - never with the device waiting.
 class FlatRenderer {
@@ -63,14 +66,16 @@ public:
         float   fillParams[4];   // plane origin in texels, fill scale and relief
         float   sky[4];          // light direction or position, daylight, cloud cover
         float   waves[4];        // wave displacement in metres, signed wind strength, blend shore tiles, shimmer
-        float   shoreRect[4];    // ground rectangle in target pixels for the near water
+        float   island[4];       // size of the target (pixels), hidden by a ground in depth, the small image is there
+        float   toneA[4], toneB[4], cave[4]; // FlatLayer
+        float   look[4];         // size of the light, surf, swirl, stars
         float   seaLost[SeaWaves::kTiles * SeaWaves::kLevels]; // SeaWaves::lostSlope
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 832, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 896, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on
@@ -123,7 +128,28 @@ private:
     };
     void updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time, float wind);
 
+    // The island as the sea sees it: a quarter of the target wide and high, colours (linear) multiplied by the coverage in
+    // alpha, with mipmaps for soft mirror images and wide questions ("is there rock around here?")
+    struct Island {
+        VkImage         image = VK_NULL_HANDLE;
+        VkDeviceMemory  memory = VK_NULL_HANDLE;
+        VkImageView     view = VK_NULL_HANDLE, whole = VK_NULL_HANDLE; // the first level (drawn into), all levels
+        VkExtent2D      extent{};
+        VkDescriptorSet source[DynamicBuffer::kMaxSlots] = {}; // the picture it is made from
+    };
+    static constexpr uint32_t kIslandLevels = 7;
+    void ensureIsland(const VulkanContext& ctx, Island& island, VkExtent2D screen);
+    void dropIsland(VkDevice device, Island& island);
+    // Fills it from layer `ground` of what prepare took
+    void shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen);
+
     ReliefRenderer            relief_; // the ground in depth
+    Island                    islands_[kMaxTargets];
+    VkSampler                 islandSampler_ = VK_NULL_HANDLE; // (edge repeated, all levels)
+    VkDescriptorSetLayout     islandSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout          islandLayout_ = VK_NULL_HANDLE;
+    VkPipeline                islandPipeline_ = VK_NULL_HANDLE;  // from the picture of a ground in depth
+    VkPipeline                paintedPipeline_ = VK_NULL_HANDLE; // flat.frag: from a painted ground
     std::unique_ptr<SeaWaves> waves_;
     SeaImage                  seas_[kMaxTargets];
     VkSampler                 seaSampler_ = VK_NULL_HANDLE; // (repeats, all levels)
