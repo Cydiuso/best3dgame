@@ -1099,7 +1099,18 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                lamps, burnt places and the shimmer of the water. The eye looks at the plane of the map at a right angle:
                what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
                shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
-               shots know the mask only. It costs 4 to 7 ms at 1920 x 1080 on an integrated GPU, a painted ground 0.1.
+               shots know the mask only.
+               `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
+               draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are
+               fine and thousands belong into the body. relief.frag is compiled a second time with MODELS for them (lacquer,
+               metal, light of its own, a picture of the project cut out by the samples of a pixel). A picture on a model is a
+               texture of its own with smaller sizes (ScreenGraph::pictureFor, up to 64). The names of the files must stand in the
+               script or node as whole texts: screenModelNames sends them to the players with those of the templates.
+               `screen.ground_camera` turns the eye about a point of the plane, only then what lies in the plane leaves
+               its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
+               `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep
+               the material of the place they came from, and the triangles of models in clusters.
+               The body costs 4 to 7 ms at 1920 x 1080 on an integrated GPU, a painted ground 0.1.
                On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
                of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
                Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along

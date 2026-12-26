@@ -1312,6 +1312,29 @@ std::vector<NodeDef> buildCatalog() {
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
                "images. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. Changing the shape builds everything anew."),
+        action("screen.model", "Draw model in depth", "Screen", LogicFn::ScreenModel,
+               {{"model", "Model", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number},
+                {"size", "Size", T::Number, 1}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}, {"roll", "Roll", T::Number},
+                {"mirror", "Mirror", T::Bool}, {"squash", "Squash", T::Number}, {"squash_direction", "Squash direction", T::Number},
+                {"stretch", "Stretch", T::Number, 1}, {"image", "Image", T::Text}, {"columns", "Columns", T::Number, 1},
+                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
+                {"glow", "Glow", T::Number}, {"opacity", "Opacity", T::Number, 1}},
+               {}, "A model file of the project (folder \"models\") in the scene of \"Show the ground in depth\", after that node: lit, with "
+               "shadows, hidden by the rock in front of it. x, y and z are metres of the map, z towards the viewer. Size 1 = the metres of "
+               "the file. Stretch lengthens it along its own x, then it is turned by Pitch (about x), Yaw (about y) and Roll (clockwise "
+               "on the screen), all in degrees. Squash as in \"Draw image\". The colors are those of its corners. The name of a material "
+               "says how a part is lit: \"gloss\", \"metal\", \"glow\", \"leaf\" (moves in the wind), anything else is matt; a part whose material "
+               "begins with \"image\" shows the image, one picture of its sheet by Columns, Rows and Frame. Color tints it, Glow is light of its own."),
+        action("screen.ground_camera", "Turn the eye of the ground in depth", "Screen", LogicFn::ScreenGroundCamera,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}},
+               {}, "After \"Show the ground in depth\": the eye goes around the point x, y of the map to the right (Yaw) and up (Pitch), in "
+               "degrees up to 60. That point keeps its place on the screen; what is drawn in 2D finds its place with \"Place in depth\"."),
+        value("screen.depth_point", "Place in depth", "Screen", LogicFn::ScreenDepthPoint,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}},
+              {{"screen_x", "Screen x", T::Number}, {"screen_y", "Screen y", T::Number}, {"scale", "Scale", T::Number}},
+              "Where a point of the scene (metres of the map, z towards the viewer) is on the screen, from its middle in units of the "
+              "interface, and how much larger things are there than in the plane of the map. Scale 0: it is not to be seen or no ground "
+              "is shown in depth."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},

@@ -434,6 +434,18 @@ static bool isPicture(std::string_view name) {
     return name.size() > 4 && (name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".pix") || name.ends_with(".jpeg"));
 }
 
+std::vector<std::string> screenModelNames(const ScreenStyle& style) {
+    std::vector<std::string> names;
+    auto add = [&](const std::string& name) {
+        if (name.size() > 4 && name.find('#') == std::string::npos && (name.ends_with(".glb") || name.ends_with(".gltf")) && std::ranges::find(names, name) == names.end())
+            names.push_back(name);
+    };
+    for (const std::string& text : style.scriptTexts) add(text);
+    for (const LogicNode& node : style.graph.nodes)
+        if (node.type == "screen.model" && !node.values.empty()) add(node.values[0].text);
+    return names;
+}
+
 std::vector<std::string> screenImageNames(const ScreenStyle& style) {
     const LogicGraph&        graph = style.graph;
     std::vector<std::string> names;

@@ -11,7 +11,17 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 heights;      // m: the low color, the high color, the waterline, width of a plate
     vec4 extent;       // x: depth behind the plane (m), y: scorched places, z: lamps, w: nearest point drawn (m in front)
     vec4 haze;         // rgb what lies far behind fades into, w how much
+    vec4 turnX, turnY, turnZ; // rows: the scene turned before the eye; w: x, y of the point it turns about, 1 = it is turned
+    vec4 eyePlace;     // xyz: where the eye is in the scene (m)
     vec4 scorched[48]; // x, y, radius (m), strength
     vec4 lampPlace[16]; // x, y (m), reach (m), strength
     vec4 lampColor[16];
 } relief;
+
+// A model or a loose piece (the ground itself: unmoved)
+layout(push_constant) uniform Piece {
+    vec4 rowX, rowY, rowZ; // model -> scene
+    vec4 tint;             // rgb linear, a opacity
+    vec4 cell;             // section of its picture: corner, size
+    vec4 more;             // x: light of its own, y: 1 = it is moved, zw: half a texel of its picture
+} piece;

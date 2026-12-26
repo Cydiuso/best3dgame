@@ -69,6 +69,8 @@ set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag too
   grass.frag tree.vert particle.vert lightshafts.frag)
 # Vertex shaders for the shadow maps (without wind, -DSHADOW_CASTER, *.vert.caster.inc)
 set(CASTER_SHADERS tree.vert props.vert relief.vert)
+# Fragment shaders for models a screen rune places (-DMODELS, <name>.model.inc)
+set(MODEL_SHADERS relief.frag)
 # Files pulled in via #include (change -> rebuild all shaders)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
@@ -126,6 +128,16 @@ foreach(shader ${CASTER_SHADERS})
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DSHADOW_CASTER ${src} -o ${out}
     DEPENDS ${src} ${SHADER_INCLUDES}
     COMMENT "glslc ${shader} (Schattenwerfer)")
+  list(APPEND SHADER_INCS ${out})
+endforeach()
+foreach(shader ${MODEL_SHADERS})
+  set(src ${CMAKE_SOURCE_DIR}/shaders/${shader})
+  set(out ${SHADER_OUT}/${shader}.model.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DMODELS ${src} -o ${out}
+    DEPENDS ${src} ${SHADER_INCLUDES}
+    COMMENT "glslc ${shader} (models)")
   list(APPEND SHADER_INCS ${out})
 endforeach()
 
@@ -674,6 +686,7 @@ set(SOURCES
   src/game/ScreenGraph.cpp
   src/game/GroundDebris.cpp
   src/game/GroundRelief.cpp
+  src/game/ReliefModels.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp
   src/game/FlatView.h

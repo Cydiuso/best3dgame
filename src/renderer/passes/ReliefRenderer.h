@@ -8,6 +8,7 @@
 
 #include "renderer/overlay/FlatLayer.h"
 #include "renderer/overlay/ReliefData.h"
+#include "renderer/passes/ModelRenderer.h"
 #include "renderer/vulkan/AttachmentImage.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/DynamicBuffer.h"
@@ -18,6 +19,7 @@ class VulkanContext;
 // Draws the ground of pixels of a layer in depth (FlatLayer::relief, renderer/overlay/ReliefData.h) in the place of its
 // painted picture: a depth image of the sun, then the picture as large as the screen with a depth buffer of its own and
 // four samples per pixel (prepare, before the pass of the screen), laid over the layers behind it in its turn (draw).
+// Models and loose pieces (ReliefPicture::instances) are drawn into the same picture, one draw each.
 // FlatRenderer owns it and calls both. One ground in depth per target. Everything is made by the first layer that has one: other
 // games pay nothing for it.
 class ReliefRenderer {
@@ -44,7 +46,15 @@ private:
         VkDescriptorSet copy = VK_NULL_HANDLE;
         bool            drawn = false;
     };
+    struct GpuPicture { // a picture on models, with a descriptor set of its own
+        ModelRenderer::GpuTexture texture;
+        VkDescriptorSet           set = VK_NULL_HANDLE;
+        float                     halfTexel[2] = {0, 0};
+        uint64_t                  used = 0;
+    };
+    static constexpr uint32_t kMaxPictures = 64; // more of them at once: those show the first one
     void init(const VulkanContext& ctx);
+    const GpuPicture& pictureOf(const VulkanContext& ctx, const TextureRef& image); // null: a white pixel
     void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
     const GpuMesh& meshOf(const VulkanContext& ctx, const ReliefMesh& mesh);
 
@@ -60,14 +70,15 @@ private:
     VkImageView           noiseView_ = VK_NULL_HANDLE;
     GpuBuffer             noiseStaging_;
     bool                  noiseReady_ = false;
-    VkSampler             shadowSampler_ = VK_NULL_HANDLE, copySampler_ = VK_NULL_HANDLE, noiseSampler_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE, copySetLayout_ = VK_NULL_HANDLE;
+    VkSampler             shadowSampler_ = VK_NULL_HANDLE, copySampler_ = VK_NULL_HANDLE, noiseSampler_ = VK_NULL_HANDLE, pictureSampler_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE, copySetLayout_ = VK_NULL_HANDLE, pictureSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       sets_[kMaxTargets][DynamicBuffer::kMaxSlots] = {};
     VkPipelineLayout      layout_ = VK_NULL_HANDLE, copyLayout_ = VK_NULL_HANDLE;
-    VkPipeline            pipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE;
+    VkPipeline            pipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE, modelPipeline_ = VK_NULL_HANDLE;
     Target                targets_[kMaxTargets];
     std::vector<DynamicBuffer> blocks_; // one per target
     std::unordered_map<uint64_t, GpuMesh> meshes_;
+    std::unordered_map<uint64_t, GpuPicture> images_; // by ModelTexture::id
     uint64_t              pictures_ = 0;
 };

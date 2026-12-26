@@ -521,6 +521,8 @@ void Server::buildContent() {
         for (const std::string& file : scene_->modelFiles())
             if (isModelFileName(file) && std::find(modelFiles.begin(), modelFiles.end(), file) == modelFiles.end())
                 modelFiles.push_back(file);
+    for (const std::string& file : screenModelNames(styles_.screen)) // (and those the screen rune places)
+        if (isModelFileName(file) && std::ranges::find(modelFiles, file) == modelFiles.end()) modelFiles.push_back(file);
     size_t models = 0;
     // (what the materials of the files are called: one named like a material of the project shows that one, so its
     // images travel too - below, with those of the shapes)

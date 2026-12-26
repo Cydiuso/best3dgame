@@ -738,6 +738,143 @@ flow 2 "out" 3
     check(overlay.flats().size() == 1 && !overlay.flats()[0].relief, "without a builder the painted ground stays");
 }
 
+// Models placed in the scene of a ground in depth, the turned eye and what a blast tears out
+void modelsInDepth() {
+    ModelData data;
+    data.vertices.resize(6);
+    for (int i = 0; i < 6; ++i) data.vertices[(size_t)i].position = {i % 3 == 1 ? 1.0f : 0.0f, i % 3 == 2 ? 1.0f : 0.0f, 0}, data.vertices[(size_t)i].normal = {0, 0, 1};
+    data.vertices[4].u = 1, data.vertices[5].v = 0.5f;
+    data.indices = {0, 1, 2, 3, 4, 5};
+    data.parts.resize(2);
+    data.parts[0].indexCount = 3, data.parts[0].material = "metal brass";
+    data.parts[1].firstIndex = 3, data.parts[1].indexCount = 3, data.parts[1].material = "image-skin";
+    const ReliefModel model = reliefModelOf(data);
+    check(model.body && model.picture && model.body->indices.size() == 3 && model.body->vertices[0].extra[0] == ReliefVertex::Metal, "colors and picture apart");
+    check(model.picture->vertices[1].color[0] == 255 && model.picture->vertices[1].color[1] == 255 && model.picture->vertices[2].color[2] == 128, "places in the picture");
+    check(!reliefModelOf({}).body && !reliefModelOf({}).picture, "no model, no mesh");
+
+    auto placed = [](const ReliefPose& pose, const Vec3& p) {
+        ReliefInstance i;
+        placeRelief(i, pose);
+        auto row = [&](int r) { return i.place[r][0] * p.x + i.place[r][1] * p.y + i.place[r][2] * p.z + i.place[r][3]; };
+        return Vec3{row(0), row(1), row(2)};
+    };
+    auto near = [](const Vec3& a, const Vec3& b) { return std::abs(a.x - b.x) + std::abs(a.y - b.y) + std::abs(a.z - b.z) < 1e-4f; };
+    const float quarter = 1.5707963f;
+    check(near(placed({.position = {5, 6, 7}, .size = 2, .stretch = 3}, {1, 1, 1}), {11, 8, 9}), "size and stretch");
+    check(near(placed({.roll = quarter}, {1, 0, 0}), {0, -1, 0}), "roll is clockwise on the screen");
+    check(near(placed({.yaw = quarter}, {0, 0, 1}), {1, 0, 0}), "yaw turns the front to the right");
+    check(near(placed({.pitch = quarter}, {0, 1, 0}), {0, 0, 1}), "pitch tips the top to the viewer");
+    check(near(placed({.yaw = quarter, .mirror = true}, {1, 0, 0}), {0, 0, 1}), "mirrored before turning");
+    const Vec3 pressed = placed({.squash = 0.75f, .squashDirection = quarter}, {1, 1, 1});
+    check(near(pressed, {2, 0.25f, 2}), "pressed flat, the volume stays");
+
+    ReliefPicture look;
+    look.eyeX = 40, look.eyeY = 8, look.distance = 50, look.groundWidth = 80, look.groundTop = 16;
+    const ReliefView straight(look, 0, 0, 800);
+    check(near(straight.screen({30, 10, 0}), {300, 60, 1}), "a place in the plane");
+    check(straight.screen({30, 10, 10}).z > 1.2f && straight.screen({30, 10, 10}).x < 300 && straight.screen({30, 10, -10}).x > 300, "nearer is larger and further out");
+    look.pivotX = 30, look.pivotY = 10, look.yaw = 0.4f, look.pitch = 0.2f;
+    const ReliefView turned(look, 0, 0, 800);
+    check(near(turned.screen({30, 10, 0}), {300, 60, 1}), "what the eye goes around keeps its place");
+    check(turned.screen({30, 10, 3}).x < 300 && turned.screen({30, 10, 3}).y > 60, "the eye goes right and up: what stands in front moves left and down");
+    check(turned.eye().x > 40 && turned.eye().y > 10, "and it is there in the scene");
+
+    // Through the nodes: a model, the eye, pieces of the rock and of a model printed in it
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(640, 128);
+    for (int c = 80; c < 560; ++c)
+        for (int r = 48; r < 112; ++r) ground.setMaterial(c, r, 1); // y 2 to 10 m
+    auto body = std::make_shared<ReliefMesh>();
+    for (int i = 0; i < 90; ++i)
+        body->vertices.push_back({{39.0f + 0.02f * (float)i, 9.5f + (float)(i % 3) * 0.05f, 0}, {}, {}, {ReliefVertex::Model, 255, 255, 0}}), body->indices.push_back((uint32_t)i);
+    body->lo = {39, 9.5f, 0}, body->hi = {41, 9.6f, 0}, body->number = nextReliefNumber();
+    const std::vector<std::shared_ptr<const ReliefMesh>> bodies{body};
+    const std::vector<uint8_t> pixel{15, 30, 60, 255};
+    FlatGroundImage image{&pixel, 1, 1, 8};
+    ScreenGraph::Frame frame;
+    frame.terrain = &ground;
+    frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return image; };
+    frame.groundBody = [&](const GroundRelief::Look&) -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return bodies; };
+    int loaded = 0;
+    frame.model = [&](const std::string& file) { return ++loaded, file == "Thing.glb" ? data : ModelData{}; };
+    ScreenGraph screen;
+    Overlay overlay;
+    auto draw = [&](double elapsed) {
+        ScreenStyle style;
+        style.graph = graph(std::string(R"(node 1 screen.frame 0 0
+node 2 screen.ground 0 0
+value 2 "width" 80
+value 2 "height" 16
+node 3 screen.ground_relief 0 0
+node 4 screen.ground_camera 0 0
+value 4 "x" 40
+value 4 "yaw" 90
+node 5 screen.model 0 0
+value 5 "model" "Thing.glb"
+value 5 "x" 40
+value 5 "opacity" 0.5
+value 5 "columns" 4
+value 5 "rows" 2
+value 5 "frame" 6
+node 6 screen.model 0 0
+value 6 "model" "None.glb"
+node 7 screen.ground_debris 0 0
+value 7 "event" 1
+value 7 "x" 40
+value 7 "y" 9.6
+value 7 "radius" 2
+value 7 "elapsed" )") + std::to_string(elapsed) + R"(
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
+flow 6 "out" 7
+)");
+        if (elapsed < 0) screen.load(style);
+        overlay.clear();
+        screen.draw(frame, overlay);
+        return overlay.flats()[0].relief;
+    };
+    const auto before = draw(-1);
+    check(before && before->instances.size() == 2 && loaded == 2, "a model of two parts, a missing one is left out");
+    check(before->instances[1].tint[3] == 0.5f && before->instances[1].cell[0] == 0.25f && before->instances[1].cell[1] == 0.5f, "a cell of its picture");
+    check(std::abs(before->yaw - 60 * 0.017453293f) < 1e-5f && before->pivotX == 40, "the eye turns within limits");
+
+    ReliefDebris pieces;
+    ReliefPicture scene;
+    scene.meshes = bodies, scene.depth = 5;
+    GroundDebris::Impact hit{1, -1, 40, 9.6f, 2, 20, 24, 10, 1.25f};
+    auto thrown = [&](float elapsed) {
+        scene.instances.clear();
+        hit.elapsed = elapsed;
+        pieces.throwInto(scene, ground, hit);
+        return scene.instances;
+    };
+    check(thrown(-1).empty() && thrown(0).empty(), "nothing before the cut arrives");
+    ground.carve(40, 9.6f, 2);
+    const auto burst = thrown(0.05f), later = thrown(0.25f);
+    size_t rock = 0;
+    for (const ReliefInstance& i : burst) {
+        rock += i.rock;
+        check(i.mesh && i.count % 3 == 0 && i.first + i.count <= i.mesh->indices.size() && i.mesh->casters == i.mesh->indices.size(), "whole pieces");
+    }
+    check(rock > 5 && rock <= 20 && burst.size() > rock, "lumps of the rock and shards of the model");
+    check(later.size() == burst.size() && later[0].place[1][3] != burst[0].place[1][3], "they fly");
+    check(thrown(1.3f).empty(), "and are gone");
+    for (uint32_t i = 0; const ReliefInstance& piece : burst) { // every lump is closed: its faces look away from its middle
+        if (!piece.rock || i++ > 3) continue;
+        Vec3 middle{};
+        for (uint32_t k = 0; k < piece.count; ++k) middle = middle + piece.mesh->vertices[piece.mesh->indices[piece.first + k]].position * (1.0f / (float)piece.count);
+        for (uint32_t k = 0; k < piece.count; ++k) {
+            const ReliefVertex& v = piece.mesh->vertices[piece.mesh->indices[piece.first + k]];
+            check(dot(v.position - middle, Vec3{(float)v.normal[0], (float)v.normal[1], (float)v.normal[2]}) > 0, "outward");
+        }
+    }
+}
+
 // Fires, their light on the ground and in the water. 20 pixels are a metre, the ground lies at y 280 to 440, x from 560
 void firesAndLight() {
     PixelGround ground;
@@ -1422,6 +1559,7 @@ int main() {
     runes();
     scorchedGround();
     bodyInDepth();
+    modelsInDepth();
     firesAndLight();
     groundFragments();
     probeScreenGround();

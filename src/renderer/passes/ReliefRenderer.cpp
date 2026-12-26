@@ -22,6 +22,9 @@ const uint32_t kCasterSpv[] = {
 const uint32_t kFragSpv[] = {
 #include "relief.frag.inc"
 };
+const uint32_t kModelFragSpv[] = {
+#include "relief.frag.model.inc"
+};
 const uint32_t kCopyVertSpv[] = {
 #include "post.vert.inc"
 };
@@ -40,11 +43,20 @@ struct ReliefBlock {
     float place[4], eye[4], sunDirection[4], sunColor[4], skyColor[4], groundColor[4];
     float rock[4], rockLow[4], groove[4], wet[4], cover[4], coverDry[4];
     float heights[4], extent[4], haze[4];
+    float turn[3][4], eyePlace[4];
     float scorched[kMaxScorched][4];
     float lampPlace[FlatLayer::kMaxLights][4];
     float lampColor[FlatLayer::kMaxLights][4];
 };
-static_assert(sizeof(ReliefBlock) == 64 + 15 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights) * 16);
+static_assert(sizeof(ReliefBlock) == 64 + 19 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights) * 16);
+
+// must match the push constants Piece of relief.glsl
+struct PieceConstants {
+    float rows[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+    float tint[4] = {1, 1, 1, 1}, cell[4] = {0, 0, 1, 1}, more[4] = {0, 0, 0, 0};
+};
+static_assert(sizeof(PieceConstants) == 96);
+constexpr VkShaderStageFlags kBothStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
 void put(float (&to)[4], const Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; }
 
@@ -111,6 +123,11 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     samplerInfo.addressModeU = samplerInfo.addressModeV = samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &noiseSampler_));
 
+    samplerInfo.addressModeU = samplerInfo.addressModeV = samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    samplerInfo.maxLod = 5; // (smaller ones would mix the cells of a sheet)
+    VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &pictureSampler_));
+
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
@@ -130,14 +147,16 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     layoutInfo.bindingCount = 1;
     layoutInfo.pBindings = &picture;
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &copySetLayout_));
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &pictureSetLayout_));
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots;
     const VkDescriptorPoolSize sizes[] = {
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kSets},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSets + kMaxTargets},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSets + kMaxTargets + kMaxPictures},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = kSets + kMaxTargets,
+        .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
+        .maxSets = kSets + kMaxTargets + kMaxPictures,
         .poolSizeCount = (uint32_t)std::size(sizes),
         .pPoolSizes = sizes,
     };
@@ -154,13 +173,23 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     for (auto& ofTarget : sets_)
         for (VkDescriptorSet& set : ofTarget) allocate(setLayout_, set);
     for (Target& t : targets_) allocate(copySetLayout_, t.copy);
-    layout_ = createPipelineLayout(device, 0, setLayout_);
+    const VkDescriptorSetLayout setLayouts[] = {setLayout_, pictureSetLayout_};
+    layout_ = createPipelineLayout(device, sizeof(PieceConstants), setLayouts);
     copyLayout_ = createPipelineLayout(device, sizeof(float), copySetLayout_);
     blocks_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT});
 
     pipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
+        .layout = layout_,
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
+        .vertexInput = {kBindings, kAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+    });
+    modelPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kVertSpv,
+        .fragmentSpirv = kModelFragSpv,
         .layout = layout_,
         .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
         .vertexInput = {kBindings, kAttributes},
@@ -249,6 +278,8 @@ void ReliefRenderer::destroy(VkDevice device) {
     if (!ready_) return;
     for (auto& [number, mesh] : meshes_) destroyBuffer(device, mesh.buffer);
     meshes_.clear();
+    for (auto& [id, picture] : images_) ModelRenderer::destroyTexture(device, picture.texture);
+    images_.clear();
     for (DynamicBuffer& b : blocks_) b.destroy(device);
     blocks_.clear();
     for (Target& t : targets_) {
@@ -264,12 +295,12 @@ void ReliefRenderer::destroy(VkDevice device) {
     destroyBuffer(device, noiseStaging_);
     noise_ = VK_NULL_HANDLE, noiseView_ = VK_NULL_HANDLE, noiseMemory_ = VK_NULL_HANDLE;
     noiseReady_ = false;
-    for (VkPipeline p : {pipeline_, shadowPipeline_, copyPipeline_}) vkDestroyPipeline(device, p, nullptr);
-    pipeline_ = shadowPipeline_ = copyPipeline_ = VK_NULL_HANDLE;
+    for (VkPipeline p : {pipeline_, shadowPipeline_, copyPipeline_, modelPipeline_}) vkDestroyPipeline(device, p, nullptr);
+    pipeline_ = shadowPipeline_ = copyPipeline_ = modelPipeline_ = VK_NULL_HANDLE;
     for (VkPipelineLayout l : {layout_, copyLayout_}) vkDestroyPipelineLayout(device, l, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
-    for (VkDescriptorSetLayout l : {setLayout_, copySetLayout_}) vkDestroyDescriptorSetLayout(device, l, nullptr);
-    for (VkSampler s : {shadowSampler_, copySampler_, noiseSampler_}) vkDestroySampler(device, s, nullptr);
+    for (VkDescriptorSetLayout l : {setLayout_, copySetLayout_, pictureSetLayout_}) vkDestroyDescriptorSetLayout(device, l, nullptr);
+    for (VkSampler s : {shadowSampler_, copySampler_, noiseSampler_, pictureSampler_}) vkDestroySampler(device, s, nullptr);
     ready_ = false;
 }
 
@@ -313,6 +344,30 @@ const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, 
     return gpu;
 }
 
+const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext& ctx, const TextureRef& image) {
+    const uint64_t id = image ? image->id : 0;
+    if (const auto known = images_.find(id); known != images_.end()) {
+        known->second.used = pictures_;
+        return known->second;
+    }
+    if (images_.size() >= kMaxPictures) return pictureOf(ctx, nullptr); // (the white pixel is made first)
+    constexpr uint8_t kWhite[] = {255, 255, 255, 255};
+    GpuPicture& made = images_[id];
+    made.used = pictures_;
+    // (waits for the GPU once: the first time a picture is shown)
+    made.texture = image ? ModelRenderer::createTexture(ctx, image->width, image->height, image->pixels, kPictureFormat)
+                         : ModelRenderer::createTexture(ctx, 1, 1, kWhite, kPictureFormat);
+    if (image) made.halfTexel[0] = 0.5f / (float)image->width, made.halfTexel[1] = 0.5f / (float)image->height;
+    const VkDescriptorSetAllocateInfo info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = pool_,
+                                           .descriptorSetCount = 1, .pSetLayouts = &pictureSetLayout_};
+    VK_CHECK(vkAllocateDescriptorSets(ctx.device(), &info, &made.set));
+    const VkDescriptorImageInfo shown{pictureSampler_, made.texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = made.set, .dstBinding = 0, .descriptorCount = 1,
+                                     .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &shown};
+    vkUpdateDescriptorSets(ctx.device(), 1, &write, 0, nullptr);
+    return made;
+}
+
 bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer,
                              VkExtent2D screen) {
     Target& t = targets_[target];
@@ -324,8 +379,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     ++pictures_;
     const ReliefPicture& look = *layer.relief;
     const FlatQuad&      quad = layer.quads.front();
-    const float ppm = quad.w / look.groundWidth;
-    const float originX = quad.x - look.groundLeft * ppm, originY = quad.y + look.groundTop * ppm;
+    const ReliefView view(look, quad.x, quad.y, quad.w);
+    const float ppm = view.ppm, originX = view.originX, originY = view.originY;
+    const bool  turned = look.yaw != 0 || look.pitch != 0;
+    pictureOf(ctx, nullptr);
 
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);
@@ -371,14 +428,22 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         put(block.lampPlace[i], {(lamp.x - originX) / ppm, (originY - lamp.y) / ppm, lamp.radius / ppm}, lamp.strength);
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, 0);
     }
-    put(block.extent, {look.depth, (float)scorched, (float)lamps}, kFront);
+    // (turned, a side of the scene comes towards the eye)
+    put(block.extent, {look.depth, (float)scorched, (float)lamps}, turned ? std::max(kFront, look.distance * 0.8f) : kFront);
+    put(block.turn[0], view.rows[0], look.pivotX);
+    put(block.turn[1], view.rows[1], look.pivotY);
+    put(block.turn[2], view.rows[2], turned ? 1.0f : 0.0f);
+    put(block.eyePlace, view.eye(), 0);
 
     // The depth image of the sun covers what can be seen; its size goes in steps and its place in whole pixels, so
     // shadows do not crawl while the view moves
     const float back = look.depth + 1.5f;
     const Vec3  sideways = normalize(cross({0, 1, 0}, sun)), upwards = cross(sun, sideways);
     const Vec3  middle{(left + right) / 2, (top + bottom) / 2, (kFront - back) / 2};
-    const Vec3  half{(right - left) / 2 * (1 + back / look.distance) + 1, (top - bottom) / 2 * (1 + back / look.distance) + 1, (kFront + back) / 2};
+    // (turned, one looks past the edges at what lies deeper)
+    const float aside = back * std::tan(std::min(std::abs(look.yaw), 1.2f)) + (right - left) * 0.5f * (1 / std::max(std::cos(look.yaw), 0.3f) - 1);
+    const float above2 = back * std::tan(std::min(std::abs(look.pitch), 1.2f)) + (top - bottom) * 0.5f * (1 / std::max(std::cos(look.pitch), 0.3f) - 1);
+    const Vec3  half{(right - left) / 2 * (1 + back / look.distance) + 1 + aside, (top - bottom) / 2 * (1 + back / look.distance) + 1 + above2, (kFront + back) / 2};
     auto reach = [&](const Vec3& axis) { return std::abs(axis.x) * half.x + std::abs(axis.y) * half.y + std::abs(axis.z) * half.z; };
     auto stepped = [](float r) { return std::exp2(std::ceil(std::log2(std::max(r, 1.0f)) * 8) / 8); };
     const float wide = stepped(reach(sideways)), high = stepped(reach(upwards)), deep = reach(sun) + 40.0f;
@@ -412,21 +477,66 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     };
     vkUpdateDescriptorSets(ctx.device(), (uint32_t)std::size(writes), writes, 0, nullptr);
 
+    // Whether a box of the scene can be in the picture - or, for shadows, lies on the way to the sun
+    auto counts = [&](const Vec3& center, const Vec3& size, bool shadows) {
+        if (!shadows) return std::abs(center.x - middle.x) < half.x + size.x && std::abs(center.y - middle.y) < half.y + size.y;
+        const float x = std::abs(dot(center, sideways) - cx) - (std::abs(sideways.x) * size.x + std::abs(sideways.y) * size.y + std::abs(sideways.z) * size.z);
+        const float y = std::abs(dot(center, upwards) - cy) - (std::abs(upwards.x) * size.x + std::abs(upwards.y) * size.y + std::abs(upwards.z) * size.z);
+        return x <= wide && y <= high;
+    };
     auto drawMeshes = [&](bool shadows) {
+        const PieceConstants unmoved;
+        vkCmdPushConstants(cmd, layout_, kBothStages, 0, sizeof unmoved, &unmoved);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
         for (const std::shared_ptr<const ReliefMesh>& mesh : look.meshes) {
             const Vec3 center = (mesh->lo + mesh->hi) * 0.5f, size = (mesh->hi - mesh->lo) * 0.5f;
-            if (shadows) { // what lies on the way to the sun throws its shadow into the picture too
-                const float x = std::abs(dot(center, sideways) - cx) - (std::abs(sideways.x) * size.x + std::abs(sideways.y) * size.y + std::abs(sideways.z) * size.z);
-                const float y = std::abs(dot(center, upwards) - cy) - (std::abs(upwards.x) * size.x + std::abs(upwards.y) * size.y + std::abs(upwards.z) * size.z);
-                if (x > wide || y > high) continue;
-            } else if (mesh->hi.x < middle.x - half.x || mesh->lo.x > middle.x + half.x || mesh->hi.y < middle.y - half.y || mesh->lo.y > middle.y + half.y)
-                continue;
+            if (!counts(center, size, shadows)) continue;
             const GpuMesh& gpu = meshOf(ctx, *mesh);
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
             vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
             if (const uint32_t count = shadows ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+        }
+    };
+    // Models and pieces, one draw each. rock: only the pieces of the rock (they are drawn like the ground), else the others
+    auto drawInstances = [&](bool shadows, bool rock) {
+        const ReliefMesh* bound = nullptr;
+        const GpuPicture* shown = nullptr;
+        for (const ReliefInstance& one : look.instances) {
+            if (!one.mesh || (!shadows && one.rock != rock) || one.tint[3] <= (shadows ? 0.5f : 0.0f)) continue;
+            const ReliefMesh& mesh = *one.mesh;
+            const uint32_t all = shadows ? mesh.casters : (uint32_t)mesh.indices.size();
+            if (one.first >= all) continue;
+            const uint32_t count = one.count ? std::min(one.count, all - one.first) : all - one.first;
+            const Vec3 at = (mesh.lo + mesh.hi) * 0.5f, size = (mesh.hi - mesh.lo) * 0.5f;
+            Vec3 center, reach;
+            float* const c[3] = {&center.x, &center.y, &center.z};
+            float* const r[3] = {&reach.x, &reach.y, &reach.z};
+            for (int k = 0; k < 3; ++k) {
+                *c[k] = one.place[k][0] * at.x + one.place[k][1] * at.y + one.place[k][2] * at.z + one.place[k][3];
+                *r[k] = std::abs(one.place[k][0]) * size.x + std::abs(one.place[k][1]) * size.y + std::abs(one.place[k][2]) * size.z;
+            }
+            if (!counts(center, reach, shadows)) continue;
+            PieceConstants pc;
+            std::memcpy(pc.rows, one.place, sizeof pc.rows);
+            std::copy(std::begin(one.tint), std::end(one.tint), pc.tint);
+            std::copy(std::begin(one.cell), std::end(one.cell), pc.cell);
+            pc.more[0] = one.glow, pc.more[1] = 1;
+            if (!shadows && !rock) {
+                const GpuPicture& picture = pictureOf(ctx, one.image);
+                pc.more[2] = picture.halfTexel[0], pc.more[3] = picture.halfTexel[1];
+                if (&picture != shown) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &picture.set, 0, nullptr);
+                shown = &picture;
+            }
+            vkCmdPushConstants(cmd, layout_, kBothStages, 0, sizeof pc, &pc);
+            if (&mesh != bound) {
+                const GpuMesh& gpu = meshOf(ctx, mesh);
+                const VkDeviceSize offset = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
+                vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
+                bound = &mesh;
+            }
+            vkCmdDrawIndexed(cmd, count, 1, one.first, 0, 0);
         }
     };
     auto area = [&](VkExtent2D extent) {
@@ -455,7 +565,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdBeginRendering(cmd, &shadowPass);
     area({kShadowSize, kShadowSize});
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-    if (rises > 0) drawMeshes(true);
+    if (rises > 0) drawMeshes(true), drawInstances(true, false);
     vkCmdEndRendering(cmd);
     barrier(cmd, shadow_.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -498,6 +608,11 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     area(screen);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     drawMeshes(false);
+    if (!look.instances.empty()) {
+        drawInstances(false, true);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, modelPipeline_);
+        drawInstances(false, false);
+    }
     vkCmdEndRendering(cmd);
     barrier(cmd, t.picture.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -509,6 +624,12 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         const bool shown = std::ranges::any_of(look.meshes, [&](const auto& m) { return m->number == entry.first; });
         if (shown) return false; // (only out of the view: it stays)
         destroyBuffer(ctx.device(), entry.second.buffer);
+        return true;
+    });
+    std::erase_if(images_, [&](auto& entry) { // (a picture stays longer: loading it waits for the GPU)
+        if (!entry.first || entry.second.used + 3000 >= pictures_) return false;
+        ModelRenderer::destroyTexture(ctx.device(), entry.second.texture);
+        vkFreeDescriptorSets(ctx.device(), pool_, 1, &entry.second.set);
         return true;
     });
     return true;

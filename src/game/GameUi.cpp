@@ -2339,6 +2339,7 @@ void Game::drawHud(const Camera& camera) {
             frame.ground = [this](int material, bool mapped, bool coverBases, std::span<const GroundScorch> scorched) -> const FlatGroundImage& {
                 return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched);
             };
+            frame.model = [this](const std::string& file) { return groundModel(file); };
             frame.groundBody = [this](const GroundRelief::Look& look) -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
                 // (pictures of test runs show all of it: the same command gives the same picture)
                 const bool wait = options_.maxFrames > 0 && !options_.screenshotPath.empty();

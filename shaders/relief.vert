@@ -15,6 +15,7 @@ layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec3 vExtra;     // light of the sky, height along a blade, random
 layout(location = 4) flat out int vKind;
+layout(location = 5) out vec3 vRest;      // where it lies in its body: the pattern of the rock sticks to a piece of it
 #endif
 
 void main() {
@@ -26,14 +27,31 @@ void main() {
         p.x += inNormal.w * (wind * (0.06 + 0.12 * gust) + 0.035 * tremble);
         p.y -= inNormal.w * abs(wind) * 0.03 * gust;
     }
+    vec3 n = inNormal.xyz;
+#ifndef SHADOW_CASTER
+    vRest = p;
+#endif
+    if (piece.more.y > 0.0) {
+        // (the normal by the cross products of the axes: also right for what is pressed flat or mirrored)
+        vec3 ax = vec3(piece.rowX.x, piece.rowY.x, piece.rowZ.x), ay = vec3(piece.rowX.y, piece.rowY.y, piece.rowZ.y);
+        vec3 az = vec3(piece.rowX.z, piece.rowY.z, piece.rowZ.z);
+        vec3 across = cross(ay, az);
+        n = (across * n.x + cross(az, ax) * n.y + cross(ax, ay) * n.z) * sign(dot(ax, across));
+        n = n / max(length(n), 1e-9);
+        p = vec3(dot(piece.rowX, vec4(p, 1.0)), dot(piece.rowY, vec4(p, 1.0)), dot(piece.rowZ, vec4(p, 1.0)));
+    }
 #ifdef SHADOW_CASTER
     gl_Position = relief.shadow * vec4(p, 1.0);
 #else
     vWorld = p;
-    vNormal = inNormal.xyz;
+    vNormal = n;
     vColor = inColor;
     vExtra = inExtra.yzw;
     vKind = int(inExtra.x * 255.0 + 0.5);
+    if (relief.turnZ.w > 0.0) { // the eye goes around a point of the plane
+        vec3 pivot = vec3(relief.turnX.w, relief.turnY.w, 0.0), d = p - pivot;
+        p = pivot + vec3(dot(relief.turnX.xyz, d), dot(relief.turnY.xyz, d), dot(relief.turnZ.xyz, d));
+    }
     // The plane z = 0 keeps its place on the screen; what lies behind draws together around the point the eye looks at
     float away = (relief.place.w - p.z) / relief.place.w;
     vec2 pixel = relief.place.xy + vec2(relief.eye.x, -relief.eye.y) * relief.place.z; // of the point the eye looks at

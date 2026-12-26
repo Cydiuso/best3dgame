@@ -3,6 +3,7 @@
 #include "game/FlatView.h" // flatLooks
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -21,6 +22,7 @@
 #include "world/PixelGround.h"
 
 namespace {
+constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize; // pixels per edge of the images of a screen rune
 // Texts, bars and boxes per frame: a loop that draws without end stops here (the HUD of the package "Standard"
 // alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines; a game in 2D whose screen
 // rune draws 64 figures in layers with their names more than 600)
@@ -380,6 +382,10 @@ void ScreenGraph::clear() {
     shownLanguage_ = "?";
     buttonOfText_.clear();
     imageOfText_.clear();
+    models_.clear();
+    pictures_.clear();
+    reliefDebris_.clear();
+    scene_.reset();
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
@@ -562,6 +568,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
 
 void ScreenGraph::beginAreas(const Frame& frame, bool goesOn) {
     screen_ = &frame;
+    scene_.reset();
     work_ = frame;
     frame_ = &work_;
     uiScale_ = menu_ ? menu_->scale() : 1.0f;
@@ -1642,14 +1649,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
     case LogicFn::ScreenGroundDebris: {
         FlatLayer* land = overlay_->lastFlat();
-        if (drewDebris_ || !land || !land->ground.rgba || land->quads.empty() || !f.terrain ||
-            f.terrain->empty() || ++drawn_ > kMaxDraws) break;
-        drewDebris_ = true;
-        debris_.draw(*land, *f.terrain, sprites_, {
+        const GroundDebris::Impact hit{
             number(in[0], -16777216, 16777216), number(in[1], -1, 60),
             number(in[2], -65536, 65536), number(in[3], -65536, 65536), number(in[4], 0, 64),
             (int)number(in[5], 0, 48), number(in[6], 0, 200), number(in[7], 0, 80), number(in[8], 0, 5),
-            number(in[9], .05, 8), number(in[10], .05, 8)});
+            number(in[9], .05, 8), number(in[10], .05, 8)};
+        if (scene_ && !drewDebris_ && f.terrain) { // (in depth: real pieces)
+            drewDebris_ = true;
+            reliefDebris_.throwInto(*scene_, *f.terrain, hit);
+            break;
+        }
+        if (drewDebris_ || !land || !land->ground.rgba || land->quads.empty() || !f.terrain ||
+            f.terrain->empty() || ++drawn_ > kMaxDraws) break;
+        drewDebris_ = true;
+        debris_.draw(*land, *f.terrain, sprites_, hit);
         break;
     }
     case LogicFn::ScreenGround: {
@@ -1719,7 +1732,23 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->groundLeft = f.terrain->left, picture->groundTop = f.terrain->top();
         picture->groundWidth = f.terrain->right() - f.terrain->left;
         for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});
+        scene_ = picture; // (models, pieces and the turn of the eye come after it)
         land->relief = std::move(picture);
+        break;
+    }
+    case LogicFn::ScreenModel: drawModel(f, in, texts); break;
+    case LogicFn::ScreenGroundCamera: { // x, y, yaw, pitch
+        if (!scene_) break;
+        scene_->pivotX = number(in[0], -65536, 65536), scene_->pivotY = number(in[1], -65536, 65536);
+        scene_->yaw = number(in[2], -60, 60) * 0.017453293f, scene_->pitch = number(in[3], -60, 60) * 0.017453293f;
+        break;
+    }
+    case LogicFn::ScreenDepthPoint: { // x, y, z -> x, y, scale
+        out[0] = out[1] = out[2] = 0;
+        if (!scene_) break;
+        const Vec3 at = reliefView().screen({number(in[0], -65536, 65536), number(in[1], -65536, 65536), number(in[2], -4096, 4096)});
+        if (at.z <= 0) break;
+        out[0] = (at.x - f.left - f.width * 0.5f) / f.scale, out[1] = (at.y - f.top - f.height * 0.5f) / f.scale, out[2] = at.z;
         break;
     }
     case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
@@ -1778,11 +1807,85 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
 }
 
+ReliefView ScreenGraph::reliefView() const {
+    const FlatLayer* land = overlay_->groundFlat();
+    if (!scene_ || !land) return {};
+    const FlatQuad& q = land->quads.front();
+    return {*scene_, q.x, q.y, q.w};
+}
+
+// An image of the atlas as a texture of its own: with smaller sizes of it, and nothing of its neighbours
+TextureRef ScreenGraph::pictureFor(const std::string& name) {
+    if (const auto known = pictures_.find(name); known != pictures_.end()) return known->second;
+    TextureRef& made = pictures_[name];
+    const ScreenSprites::Sprite* sprite = sprites_ ? sprites_->find(name) : nullptr;
+    if (!sprite || sprite->width <= 0 || sprites_->pixels().empty()) return made;
+    ModelTexture texture{.width = sprite->width, .height = sprite->height};
+    texture.pixels.resize((size_t)texture.width * (size_t)texture.height * 4);
+    const int left = (int)std::lround(sprite->u0 * kAtlas), top = (int)std::lround(sprite->v0 * (float)sprites_->height());
+    // Colors times alpha in linear light: the smaller sizes then have no dark seam around what is cut out
+    std::array<float, 256> light;
+    for (int i = 0; i < 256; ++i) {
+        const float c = (float)i / 255.0f;
+        light[(size_t)i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+    const auto stored = [](float c) { return (uint8_t)std::lround(255 * (c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f)); };
+    for (int y = 0; y < texture.height; ++y)
+        for (int x = 0; x < texture.width; ++x) {
+            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)kAtlas + (size_t)(left + x)];
+            uint8_t* to = &texture.pixels[((size_t)y * (size_t)texture.width + (size_t)x) * 4];
+            for (int c = 0; c < 3; ++c) to[c] = from[3] == 255 ? from[c] : stored(light[from[c]] * (float)from[3] / 255.0f);
+            to[3] = from[3];
+        }
+    return made = shareTexture(std::move(texture));
+}
+
+void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const std::string> texts) {
+    // model, x, y, z, size, yaw, pitch, roll, mirror, squash, squash direction, stretch, image, columns, rows, frame, color, glow, opacity
+    if (!scene_ || !f.model || !(in[0] >= 0 && in[0] < (double)texts.size()) || ++drawn_ > kMaxDraws) return;
+    const std::string& file = texts[(size_t)in[0]];
+    auto known = models_.find(file);
+    if (known == models_.end()) {
+        const ModelData data = f.model(file);
+        if (data.indices.empty()) logInfo("Screen rune: the model \"{}\" is missing", file);
+        known = models_.emplace(file, reliefModelOf(data)).first;
+    }
+    const ReliefModel& model = known->second;
+    constexpr float kDegree = 0.017453293f;
+    const auto angle = [&](double degrees) { return std::isfinite(degrees) ? (float)std::remainder(degrees, 360.0) * kDegree : 0.0f; };
+    ReliefPose pose;
+    pose.position = {number(in[1], -65536, 65536), number(in[2], -65536, 65536), number(in[3], -4096, 4096)};
+    pose.size = number(in[4], 0, 1000), pose.stretch = number(in[11], 0, 1000);
+    pose.yaw = angle(in[5]), pose.pitch = angle(in[6]), pose.roll = angle(in[7]), pose.mirror = in[8] != 0;
+    pose.squash = number(in[9], -0.9, 0.9), pose.squashDirection = angle(in[10]);
+    ReliefInstance shown;
+    shown.tint[3] = number(in[18], 0, 1);
+    if (pose.size <= 0 || pose.stretch <= 0 || shown.tint[3] <= 0) return;
+    placeRelief(shown, pose);
+    const uint32_t rgb = in[16] >= 0 && in[16] < (double)colors_.size() ? colors_[(size_t)in[16]] : 0xFFFFFFu;
+    for (int i = 0; i < 3; ++i) {
+        const float c = (float)(rgb >> (16 - 8 * i) & 255) / 255.0f;
+        shown.tint[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+    shown.glow = number(in[17], 0, 8);
+    if (model.body) {
+        shown.mesh = model.body;
+        scene_->instances.push_back(shown);
+    }
+    if (!model.picture) return;
+    shown.mesh = model.picture;
+    shown.image = in[12] >= 0 && in[12] < (double)texts.size() ? pictureFor(texts[(size_t)in[12]]) : nullptr;
+    const int columns = (int)number(in[13], 1, 64), rows = (int)number(in[14], 1, 64);
+    const int frame = std::clamp((int)number(in[15], 1, 4096), 1, columns * rows) - 1;
+    shown.cell[2] = 1.0f / (float)columns, shown.cell[3] = 1.0f / (float)rows;
+    shown.cell[0] = (float)(frame % columns) * shown.cell[2], shown.cell[1] = (float)(frame / columns) * shown.cell[3];
+    scene_->instances.push_back(std::move(shown));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // ScreenSprites: the images of a screen rune in one atlas
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize;
 constexpr int kMaxAtlasHeight = 12288; // 192 MiB
 
 // Half the size (mean of 2 x 2)

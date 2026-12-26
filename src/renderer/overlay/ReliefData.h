@@ -8,20 +8,35 @@
 // its place on the screen exactly, so figures, shots and buttons drawn in 2D fit it, and only what lies in front or
 // behind moves with the view.
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include "math/Math.h"
+#include "renderer/ModelData.h"
 
 struct ReliefVertex {
-    enum Kind : uint8_t { Rock = 0, Plant = 1, Model = 2, Foliage = 3 };
+    // Gloss: lacquer, Metal: polished, Glow: shines by itself, Image: lacquer with a picture
+    enum Kind : uint8_t { Rock = 0, Plant = 1, Model = 2, Foliage = 3, Gloss = 4, Metal = 5, Glow = 6, Image = 7 };
     Vec3    position;  // m
     int8_t  normal[4]; // -127..127; w: how far the wind moves it (0..127)
-    uint8_t color[4];  // plants and models: sRGB; rock: r = how much grows over it, g = damp shade under ledges
+    uint8_t color[4];  // plants and models: sRGB; rock: r = how much grows over it, g = damp shade under ledges;
+                       // Image: the place in the picture, u and v with 16 bits each (its light is in extra[2])
     uint8_t extra[4];  // Kind, light of the sky that reaches it (0..255), height along a blade, a random number
 };
 static_assert(sizeof(ReliefVertex) == 24, "ReliefVertex is uploaded as it is (ReliefRenderer, relief.vert)");
+
+// How a part of a model is lit, from the name of its material in the file
+inline ReliefVertex::Kind reliefKindOf(std::string_view material) {
+    if (material.starts_with("leaf")) return ReliefVertex::Foliage;
+    if (material.starts_with("gloss")) return ReliefVertex::Gloss;
+    if (material.starts_with("metal")) return ReliefVertex::Metal;
+    if (material.starts_with("glow")) return ReliefVertex::Glow;
+    if (material.starts_with("image")) return ReliefVertex::Image;
+    return ReliefVertex::Model;
+}
 
 // A piece of the body: never changed once built, another one takes its place
 struct ReliefMesh {
@@ -30,6 +45,22 @@ struct ReliefMesh {
     uint32_t                  casters = 0; // so many of them, from the first, throw shadows (blades and leaves do not)
     Vec3                      lo, hi;     // box around it (m)
     uint64_t                  number = 0; // no other mesh of the program has the same
+};
+inline uint64_t nextReliefNumber() {
+    static std::atomic<uint64_t> next{1};
+    return next++;
+}
+
+// A model or a loose piece in the scene, drawn anew every picture
+struct ReliefInstance {
+    std::shared_ptr<const ReliefMesh> mesh;
+    uint32_t   first = 0, count = 0;  // which of its indices (count 0: all)
+    float      place[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}; // rows: model -> scene (m)
+    float      tint[4] = {1, 1, 1, 1};  // linear, multiplies its colors; opacity
+    float      cell[4] = {0, 0, 1, 1};  // Image: the section of the picture, corner and size (0..1)
+    float      glow = 0;                // light of its own, as a share of its color
+    TextureRef image;                   // Image: the picture, its colors multiplied by their alpha (linear)
+    bool       rock = false;            // a piece of the rock: its material stays that of the place it came from
 };
 
 // The random values between which the noise of the rock runs, repeating after kReliefNoise steps in every direction: four
@@ -63,4 +94,39 @@ struct ReliefPicture {
     float brightness = 1, saturation = 1; // of the light of sun and sky; of all its colors (0 = grey)
     struct Scorch { float x, y, radius, strength; };
     std::vector<Scorch> scorched;         // m
+    std::vector<ReliefInstance> instances;
+    // The eye turned about a point of the plane (m; radians, yaw: it goes to the right, pitch: up). The point keeps its
+    // place on the screen, what stands before or behind it moves
+    float pivotX = 0, pivotY = 0, yaw = 0, pitch = 0;
+};
+
+// How the scene is seen: places in the play plane and in front of or behind it on the screen (relief.vert does the same)
+struct ReliefView {
+    float originX = 0, originY = 0, ppm = 1; // screen pixels of the point 0, 0 of the plane; pixels per m
+    float eyeX = 0, eyeY = 0, distance = 60; // m
+    Vec3  pivot, rows[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; // the scene turned about the pivot
+
+    ReliefView() = default;
+    // quadX, quadY, quadW: the rectangle of the ground on the screen (the first quad of its layer)
+    ReliefView(const ReliefPicture& look, float quadX, float quadY, float quadW)
+        : ppm(quadW / look.groundWidth), eyeX(look.eyeX), eyeY(look.eyeY), distance(look.distance), pivot{look.pivotX, look.pivotY, 0} {
+        originX = quadX - look.groundLeft * ppm, originY = quadY + look.groundTop * ppm;
+        const float cy = std::cos(look.yaw), sy = std::sin(look.yaw), cp = std::cos(look.pitch), sp = std::sin(look.pitch);
+        rows[0] = {cy, 0, -sy}, rows[1] = {-sp * sy, cp, -sp * cy}, rows[2] = {cp * sy, sp, cp * cy};
+    }
+    Vec3 turned(const Vec3& p) const {
+        const Vec3 d = p - pivot;
+        return pivot + Vec3{dot(rows[0], d), dot(rows[1], d), dot(rows[2], d)};
+    }
+    Vec3 eye() const { // in the scene
+        const Vec3 d = Vec3{eyeX, eyeY, distance} - pivot;
+        return pivot + rows[0] * d.x + rows[1] * d.y + rows[2] * d.z;
+    }
+    // Screen pixels; z: how much larger things are there than in the plane (0: behind the eye)
+    Vec3 screen(const Vec3& p) const {
+        const Vec3  q = turned(p);
+        const float away = (distance - q.z) / distance;
+        if (away <= 0.02f) return {0, 0, 0};
+        return {originX + (eyeX + (q.x - eyeX) / away) * ppm, originY - (eyeY + (q.y - eyeY) / away) * ppm, 1 / away};
+    }
 };

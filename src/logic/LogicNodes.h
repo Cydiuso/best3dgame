@@ -371,6 +371,9 @@ enum class LogicFn : uint16_t {
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane
     ScreenGroundRelief,       // eye, shape, colors, plants, models of the pixel ground in depth
+    ScreenModel,              // a model of the project in the scene of the ground in depth
+    ScreenGroundCamera,       // the eye turned about a point of the play plane
+    ScreenDepthPoint,         // a point of that scene -> its place on the screen, how large things are there
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground
     ScreenFire,               // a burning fire that follows the pixel ground below it
     ScreenScorch,             // a burnt place on the pixel ground

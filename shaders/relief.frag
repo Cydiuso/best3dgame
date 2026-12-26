@@ -3,19 +3,25 @@
 #include "relief.glsl"
 
 // A ground of pixels in depth: rock of rounded plates with grooves, what grows over it, blades, leaves and models, in
-// the light of the sun, the sky and the lamps. Linear light; the picture is laid over the layers behind it (reliefcopy)
+// the light of the sun, the sky and the lamps. Linear light; the picture is laid over the layers behind it (reliefcopy).
+// With MODELS for models placed by a screen rune: gloss, metal, pictures and see-through ones, but no rock
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec4 vColor;
 layout(location = 3) in vec3 vExtra;
 layout(location = 4) flat in int vKind;
+layout(location = 5) in vec3 vRest;
 
 layout(set = 0, binding = 1) uniform sampler2DShadow uShadow;
 layout(set = 0, binding = 2) uniform sampler3D uNoise; // reliefNoise of ReliefData.h, repeating
 
+#ifdef MODELS
+layout(set = 1, binding = 0) uniform sampler2D uImage; // colors multiplied by their alpha
+#endif
+
 layout(location = 0) out vec4 outColor;
 
-const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3;
+const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3, kGloss = 4, kMetal = 5, kGlow = 6, kImage = 7;
 
 // --- The same random numbers and plates as game/GroundRelief.cpp ---
 uint mixed(uint h) {
@@ -76,29 +82,56 @@ float sunlight(vec3 p, vec3 n) {
     return lit / 12.0;
 }
 
+// What a polished surface shows in this direction: the sky, a pale horizon, the dark ground
+vec3 mirrored(vec3 r) {
+    vec3 over = mix(relief.haze.rgb * 0.9 + relief.sunColor.rgb * 0.10, relief.skyColor.rgb * 0.9, smoothstep(0.05, 0.75, r.y));
+    return mix(relief.groundColor.rgb * 0.45, over, smoothstep(-0.22, 0.10, r.y));
+}
+
 vec3 linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 
 void main() {
     vec3 n = normalize(vNormal);
-    vec3 view = normalize(vec3(relief.eye.xy, relief.place.w) - vWorld);
-    if (vKind != kRock && vKind != kModel && dot(n, view) < 0.0) n = normalize(n - 1.6 * dot(n, view) * view);
+    vec3 view = normalize(relief.eyePlace.xyz - vWorld);
+    if ((vKind == kPlant || vKind == kFoliage) && dot(n, view) < 0.0) n = normalize(n - 1.6 * dot(n, view) * view);
     float sky = clamp(vExtra.x, 0.0, 1.0), through = 0.0, wax = 0.0;
     vec3 albedo;
 
     float burnt = 0.0;
+#ifndef MODELS
     for (int i = 0; i < int(relief.extent.y); ++i) {
         vec4 s = relief.scorched[i];
         burnt = max(burnt, s.w * (1.0 - smoothstep(0.45, 1.1, length(vWorld.xy - s.xy) / max(s.z, 0.01))));
     }
+#endif
 
+#ifdef MODELS
+    float gloss = vKind == kGloss || vKind == kImage ? 1.0 : 0.0, metal = vKind == kMetal ? 1.0 : 0.0, own = piece.more.x;
+    float shown = piece.tint.a;
+    if (vKind == kImage) {
+        vec2 at = (vec2(vColor.r * 65280.0 + vColor.g * 255.0, vColor.b * 65280.0 + vColor.a * 255.0) / 65535.0) * piece.cell.zw;
+        at = clamp(at, piece.more.zw, max(piece.cell.zw - piece.more.zw, piece.more.zw)); // (nothing of the cell beside it)
+        vec4 c = texture(uImage, piece.cell.xy + at);
+        albedo = c.rgb / max(c.a, 1e-3) * linear(vec3(vExtra.y));
+        shown *= c.a;
+    } else albedo = linear(vColor.rgb);
+    albedo *= piece.tint.rgb;
+    if (vKind == kFoliage) through = 0.45;
+    if (vKind == kGlow) own += 1.0;
+    // Edges and fading: so many of the four samples, the rest by a pattern that changes from pixel to pixel
+    float pattern = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    int part = int(floor(clamp(shown, 0.0, 1.0) * 4.0 + (shown > 0.98 ? 0.0 : pattern)));
+    if (part <= 0) discard;
+    gl_SampleMask[0] = part >= 4 ? 15 : (1 << part) - 1;
+#else
     if (vKind == kRock) {
-        float span = length(fwidth(vWorld)); // m per pixel: what is finer than that is left out
+        float span = length(fwidth(vRest)); // m per pixel: what is finer than that is left out
         vec3 across;
-        vec3 plate = plateAt(wandered(vWorld, relief.heights.w), relief.heights.w, across);
+        vec3 plate = plateAt(wandered(vRest, relief.heights.w), relief.heights.w, across);
         // Broad stains and a fine grain
-        float stain = noise3(vWorld * vec3(0.7, 1.1, 0.7)), grain = noise3(vWorld * vec3(4.0, 7.0, 4.0));
-        float fine = mix(noise3(vWorld * 17.0), 0.5, smoothstep(0.03, 0.10, span));
-        float up = smoothstep(relief.heights.x, relief.heights.y, vWorld.y + (stain - 0.5) * 5.0);
+        float stain = noise3(vRest * vec3(0.7, 1.1, 0.7)), grain = noise3(vRest * vec3(4.0, 7.0, 4.0));
+        float fine = mix(noise3(vRest * 17.0), 0.5, smoothstep(0.03, 0.10, span));
+        float up = smoothstep(relief.heights.x, relief.heights.y, vRest.y + (stain - 0.5) * 5.0);
         albedo = mix(relief.rockLow.rgb, relief.rock.rgb, up);
         albedo *= 0.80 + 0.28 * plate.y + 0.22 * (stain - 0.5) + 0.20 * (grain - 0.5) + 0.12 * (fine - 0.5);
         // Where a slab stands out over the next one its edge is worn and pale, the lower one lies in the shade of it. Only
@@ -108,18 +141,18 @@ void main() {
         float worn = seam * smoothstep(0.05, 0.45, plate.z), under = (1.0 - smoothstep(0.0, 0.20, plate.x)) * smoothstep(0.05, 0.5, -plate.z) * soft;
         float crack = (1.0 - smoothstep(0.0, 0.028 + span * 0.4, plate.x)) * smoothstep(0.52, 0.66, stain);
         vec3 bend = across - n * dot(across, n);
-        n = normalize(n + bend * worn * 0.55 + (noises(vWorld * 3.1).yzw - 0.5) * 0.35);
+        n = normalize(n + bend * worn * 0.55 + (noises(vRest * 3.1).yzw - 0.5) * 0.35);
         albedo *= 1.0 + 0.38 * worn;
         albedo = mix(albedo, relief.groove.rgb, max(under * 0.45, crack * 0.85));
         sky *= 1.0 - 0.45 * max(under, crack);
         // Moss and soil: over what lies open, thinning out at its rim in flecks
-        float fleck = 0.55 * grain + 0.45 * noise3(vWorld * 2.3);
+        float fleck = 0.55 * grain + 0.45 * noise3(vRest * 2.3);
         float grown = smoothstep(0.32, 0.62, vColor.r * 1.15 + (fleck - 0.5) * 0.55) * (1.0 - burnt);
         float moss = smoothstep(0.62, 0.78, stain + 0.35 * n.y - 0.1) * 0.5 * (1.0 - vColor.g) * (1.0 - burnt);
         vec3 green = mix(relief.coverDry.rgb, relief.cover.rgb, smoothstep(0.25, 0.7, fleck + 0.25 * vColor.b));
         albedo = mix(albedo, green, max(grown, moss));
         // Wet at the waterline
-        float damp = 1.0 - smoothstep(0.2, 1.5 + 0.9 * stain, vWorld.y - relief.heights.z);
+        float damp = 1.0 - smoothstep(0.2, 1.5 + 0.9 * stain, vRest.y - relief.heights.z);
         albedo = mix(albedo, albedo * relief.wet.rgb, damp);
         wax = damp * 0.5;
     } else {
@@ -130,7 +163,9 @@ void main() {
             through = 0.55;
         } else if (vKind == kFoliage) through = 0.45;
     }
+    float gloss = vKind == kGloss ? 1.0 : 0.0, metal = vKind == kMetal ? 1.0 : 0.0, own = vKind == kGlow ? 1.0 : 0.0;
     albedo *= 1.0 - 0.82 * burnt;
+#endif
 
     vec3 l = relief.sunDirection.xyz;
     float facing = dot(n, l);
@@ -150,6 +185,15 @@ void main() {
         light += relief.lampColor[i].rgb * (relief.lampPlace[i].w * fall * 1.6 * (0.25 + 0.75 * max(dot(n, normalize(to)), 0.0)));
     }
     vec3 color = albedo * light;
+    if (gloss + metal > 0.0) { // lacquer and polished metal: the sky in it, a clear highlight, a rim that stands out
+        vec3 r = reflect(-view, n), half1 = normalize(l + view);
+        float edge = pow(clamp(1.0 - max(dot(n, view), 0.0), 0.0, 1.0), 4.0);
+        vec3 seen = mirrored(r) * (0.35 + 0.65 * sky);
+        float spot = smoothstep(0.955, 0.985, dot(n, half1)) * lit * step(0.0, facing);
+        color = mix(color, albedo * (light * 0.35 + seen * 1.7), metal);
+        color += seen * gloss * (0.045 + 0.55 * edge) + mix(vec3(1.0), albedo, metal) * relief.sunColor.rgb * spot * (0.30 + 0.35 * metal);
+    }
+    color += albedo * own * 1.6;
     // Gloss of wet rock, and a rim of sky light on what turns away
     vec3 h = normalize(l + view);
     color += relief.sunColor.rgb * lit * wax * pow(max(dot(n, h), 0.0), 40.0) * 0.5;

@@ -1370,18 +1370,19 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
         for (const std::string& file : map->modelFiles())
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
     projectModelFiles_.clear();
-    if (files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
+    if (pack.files.empty() && files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
     const std::filesystem::path dir = contentModelsDir();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    for (const std::string& name : files)
-        for (const ContentPack::File& file : pack.files)
-            if (file.name == name) {
-                const std::filesystem::path place = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
-                std::filesystem::create_directories(place.parent_path(), ec); // (of a package: "@PACKAGE/FILE")
-                std::ofstream out(place, std::ios::binary | std::ios::trunc);
-                out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
-            }
+    contentModelNames_.clear();
+    for (const ContentPack::File& file : pack.files) // (also those only the screen rune places: groundModel reads them later)
+        if (const std::string& name = file.name; isModelFileName(name)) {
+            contentModelNames_.push_back(name);
+            const std::filesystem::path place = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+            std::filesystem::create_directories(place.parent_path(), ec); // (of a package: "@PACKAGE/FILE")
+            std::ofstream out(place, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
+        }
     auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
     projectModelFiles_ = modelSpecs(files, map, models);
     appendGridModels(models, projectModelFiles_);
@@ -1439,10 +1440,10 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
 }
 
 ModelData Game::groundModel(const std::string& file) const {
-    // Only files a template names: those came with the content of the match (loadProjectModels) or are installed
+    // Only files that came with the content of the match (loadProjectModels: those a template or the screen rune names)
     // - or, without a server, lie in the project itself
     const bool alone = !sceneMatch_ && !options_.project.empty();
-    if (!isModelFileName(file) || (!alone && std::ranges::find(templateModelFiles_, file) == templateModelFiles_.end())) return {};
+    if (!isModelFileName(file) || (!alone && std::ranges::find(contentModelNames_, file) == contentModelNames_.end())) return {};
     auto models = ::loadProjectModels(alone ? projectDirFor(options_.project) / "models" : contentModelsDir(), std::span(&file, 1), nullptr, &materials_);
     return models.empty() ? ModelData{} : std::move(models.front());
 }

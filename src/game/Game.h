@@ -1097,6 +1097,7 @@ private:
     // Project for new worlds (logic/Project.h; --project or the choice under "Neue Welt"), empty = the example
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
+    std::vector<std::string> contentModelNames_;  // model files that came with the content of the match
     std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
     struct ProjectGround {
         std::string map;             // its map (scene), empty = none

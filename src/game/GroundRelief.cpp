@@ -2,7 +2,6 @@
 #include "game/GroundRelief.h"
 
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -230,8 +229,7 @@ uint32_t varied(uint32_t rgb, float light, float warm) {
 }
 
 void finish(ReliefMesh& mesh) {
-    static std::atomic<uint64_t> next{1};
-    mesh.number = next++;
+    mesh.number = nextReliefNumber();
     mesh.lo = {1e9f, 1e9f, 1e9f}, mesh.hi = {-1e9f, -1e9f, -1e9f};
     for (const ReliefVertex& v : mesh.vertices) {
         mesh.lo = {std::min(mesh.lo.x, v.position.x), std::min(mesh.lo.y, v.position.y), std::min(mesh.lo.z, v.position.z)};
@@ -472,7 +470,8 @@ std::shared_ptr<const ReliefMesh> buildPrint(const Mask& m, const GroundStamp& p
     };
     std::vector<uint32_t> moved(model.vertices.size(), UINT32_MAX);
     for (const ModelPart& part : model.parts) {
-        const bool leaf = part.material.starts_with("leaf");
+        const ReliefVertex::Kind kind = reliefKindOf(part.material);
+        const bool leaf = kind == ReliefVertex::Foliage;
         for (uint32_t t = part.firstIndex; t + 2 < part.firstIndex + part.indexCount; t += 3) {
             Vec3 middle{};
             for (int q = 0; q < 3; ++q) middle = middle + model.vertices[model.indices[t + (uint32_t)q]].position * (1.0f / 3);
@@ -487,7 +486,7 @@ std::shared_ptr<const ReliefMesh> buildPrint(const Mask& m, const GroundStamp& p
                     const Vec3  at = foot + Vec3{v.position.x * flip, v.position.y, v.position.z} * scale;
                     moved[from] = (uint32_t)mesh->vertices.size();
                     mesh->vertices.push_back(vertexOf(at, {v.normal.x * flip, v.normal.y, v.normal.z}, leaf ? 0.5f : 0.0f,
-                        (uint32_t)srgb(red) << 16 | (uint32_t)srgb(v.color.y) << 8 | srgb(v.color.z), leaf ? ReliefVertex::Foliage : ReliefVertex::Model,
+                        (uint32_t)srgb(red) << 16 | (uint32_t)srgb(v.color.y) << 8 | srgb(v.color.z), kind == ReliefVertex::Image ? ReliefVertex::Gloss : kind,
                         1, 1, unit(hashOf((int)(at.x * 2), (int)(at.y * 2), (int)(at.z * 2)))));
                 }
                 mesh->indices.push_back(moved[from]);

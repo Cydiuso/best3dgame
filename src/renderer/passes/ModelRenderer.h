@@ -71,7 +71,6 @@ public:
                         std::span<const OutlineData::Range> surfaceRanges = {});
     void recordOutline(VkCommandBuffer cmd) const;
 
-private:
     struct GpuTexture {
         VkImage        image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -79,6 +78,11 @@ private:
         VkDeviceSize   bytes = 0; // of video memory
         uint32_t       users = 0; // materials that show it
     };
+    // Texture with all mipmaps (also for ReliefRenderer)
+    static GpuTexture createTexture(const VulkanContext& ctx, int width, int height, std::span<const uint8_t> pixels, VkFormat format);
+    static void       destroyTexture(VkDevice device, GpuTexture& texture);
+
+private:
     static constexpr int kTextures = 3; // base color, normal map, ORM (bindings 0, 1, 2 in model.frag)
     // The three images of a part or material (ModelTexture::id, 0 = none: the standard pixel) and its descriptor set,
     // shared by all that show the same three
@@ -107,10 +111,6 @@ private:
         uint32_t             firstInstance = 0, visibleCount = 0, instanceCount = 0, skyCount = 0;
     };
 
-    // Texture with all mipmaps
-    GpuTexture createTexture(const VulkanContext& ctx, int width, int height, std::span<const uint8_t> pixels,
-                             VkFormat format);
-    void destroyTexture(VkDevice device, GpuTexture& texture);
     // The set of these three images: the one that is there, otherwise made (images not in video memory yet are
     // loaded). release: one user less - what nobody shows any more is freed
     MaterialUse acquire(const VulkanContext& ctx, const TextureRef& baseColor, const TextureRef& normal,
