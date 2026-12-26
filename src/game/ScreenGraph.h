@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "game/GroundDebris.h"
+#include "game/GroundRelief.h"
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "logic/ScreenLayout.h"
@@ -315,6 +316,8 @@ public:
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
         std::function<const FlatGroundImage&(int, bool, bool, std::span<const GroundScorch>)> ground;
+        // The body of the ground in depth, as far as it is built
+        std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {

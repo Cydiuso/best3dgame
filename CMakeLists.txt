@@ -54,6 +54,7 @@ set(SHADERS
   grass.vert   grass.frag
   hud.vert     hud.frag
   flat.vert    flat.frag    flatlight.frag
+  relief.vert  relief.frag  reliefcopy.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag  fogvolume.vert  fogvolume.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
@@ -67,11 +68,12 @@ set(SHADERS
 set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag toon.frag model.frag bark.frag leaves.frag grass.vert
   grass.frag tree.vert particle.vert lightshafts.frag)
 # Vertex shaders for the shadow maps (without wind, -DSHADOW_CASTER, *.vert.caster.inc)
-set(CASTER_SHADERS tree.vert props.vert)
+set(CASTER_SHADERS tree.vert props.vert relief.vert)
 # Files pulled in via #include (change -> rebuild all shaders)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/flat.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl
@@ -557,6 +559,7 @@ set(SOURCES
   src/renderer/overlay/Font.cpp
   src/renderer/passes/HudRenderer.cpp
   src/renderer/passes/FlatRenderer.cpp
+  src/renderer/passes/ReliefRenderer.cpp
   src/renderer/passes/SeaWaves.cpp
   src/renderer/passes/PostProcess.cpp
   src/renderer/passes/PostProcess.h
@@ -570,6 +573,7 @@ set(SOURCES
   src/renderer/ColorGrading.h
   src/renderer/passes/HudRenderer.h
   src/renderer/passes/FlatRenderer.h
+  src/renderer/passes/ReliefRenderer.h
   src/renderer/passes/SeaWaves.h
   src/renderer/vulkan/Mesh.cpp
   src/renderer/vulkan/Mesh.h
@@ -669,6 +673,7 @@ set(SOURCES
   src/game/CameraGraph.h
   src/game/ScreenGraph.cpp
   src/game/GroundDebris.cpp
+  src/game/GroundRelief.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp
   src/game/FlatView.h

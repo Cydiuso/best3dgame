@@ -370,6 +370,7 @@ enum class LogicFn : uint16_t {
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane
+    ScreenGroundRelief,       // eye, shape, colors, plants, models of the pixel ground in depth
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground
     ScreenFire,               // a burning fire that follows the pixel ground below it
     ScreenScorch,             // a burnt place on the pixel ground

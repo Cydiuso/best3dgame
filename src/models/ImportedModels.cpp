@@ -247,6 +247,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         ModelPart part;
         part.firstIndex = (uint32_t)model.indices.size();
         part.blendOpacity = mat.blendOpacity;
+        part.material = mat.name;
         Decoding& d = decoding[(size_t)(material + 1)];
         const int project = ofProject(material);
         const MaterialLook* look = project >= 0 ? &materials->looks[(size_t)project] : nullptr;

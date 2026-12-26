@@ -1289,6 +1289,28 @@ std::vector<NodeDef> buildCatalog() {
                "Cover picture bases draws the surface strip across the foot of supported pictures. "
                "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
+        action("screen.ground_relief", "Show the ground in depth", "Screen", LogicFn::ScreenGroundRelief,
+               {{"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number}, {"distance", "Distance", T::Number, 60},
+                {"depth", "Depth", T::Number, 5}, {"bulge", "Bulge", T::Number, 1.2}, {"plates", "Stone width", T::Number, 1.6},
+                {"roughness", "Roughness", T::Number, 0.6}, {"rock", "Rock color", T::Number, 0xA88A63},
+                {"rock_low", "Lower rock color", T::Number, 0x6E5648}, {"groove", "Groove color", T::Number, 0x4A3630},
+                {"wet", "Wet color", T::Number, 0x3A2C2C}, {"cover", "Cover color", T::Number, 0x6FA03A},
+                {"cover_dry", "Dry cover color", T::Number, 0xA5A04A}, {"low", "Low height", T::Number},
+                {"high", "High height", T::Number, 20}, {"waterline", "Waterline", T::Number, -10000},
+                {"overhang", "Overhang", T::Number, 0.5}, {"blades", "Blades", T::Number}, {"blade_height", "Blade height", T::Number, 0.4},
+                {"blade_color", "Blade color", T::Number, 0x6FA82E}, {"leaves", "Leaves", T::Number},
+                {"leaf_color", "Leaf color", T::Number, 0x4E8A2C}, {"models", "Models", T::Text},
+                {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}},
+               {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
+               "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
+               "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
+               "Bulge (in front of it), Stone width, Overhang and Blade height are metres. Roughness 0 to 1. Colors are numbers (0xRRGGBB), "
+               "as the color fields of a template give them. "
+               "The rock goes from its lower color at Low height to Rock color at High height and is wet around the Waterline. "
+               "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "
+               "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
+               "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
+               "images. Wind -1 to 1. Changing the shape builds everything anew."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},

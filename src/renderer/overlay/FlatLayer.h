@@ -8,7 +8,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
+
+struct ReliefPicture; // renderer/overlay/ReliefData.h
 
 // One rectangle of the picture. Colors are sRGB as 0xRRGGBBAA
 struct FlatQuad {
@@ -104,6 +107,8 @@ struct FlatLayer {
     std::vector<uint32_t>  solid, shade;
     std::vector<FlatQuad>  quads;
     FlatGroundImage        ground; // the ground of pixels its quads of kind Ground show (at most one per layer)
+    // The same ground in depth: drawn in the place of the first quad, which must be that of the ground. Null: painted
+    std::shared_ptr<const ReliefPicture> relief;
     // Relative distance to the ground layer whose mask clips shore foam.
     // Relative indexing survives appending the game view to the editor.
     int shoreLayersBack = 0;
@@ -113,6 +118,7 @@ struct FlatLayer {
         lights.clear();
         quads.clear();
         ground = {};
+        relief.reset();
         film = {};
         shoreLayersBack = 0;
         sky = {};

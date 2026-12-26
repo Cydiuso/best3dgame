@@ -830,6 +830,8 @@ private:
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of gridBoxes_)
     // The ground of pixels of a map in 2D as the server has it (what was carved comes with GroundMsg)
     PixelGround              ground_;
+    GroundRelief             groundRelief_; // its body in depth, when the screen of the project shows it so
+    ModelData groundModel(const std::string& file) const; // a model of the project that stands in for a printed picture
     FlatGroundLook           groundLook_; // its colours (game/FlatView.h)
     std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
     std::vector<RoadSegment>   sceneRoads_;  // roads of the scene (driving off them is slower; as on the server)

@@ -1200,6 +1200,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     sceneStatic_ = {};
     sceneBlocks_.clear();
     ground_ = {};
+    groundRelief_.clear();
     groundGoal_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
@@ -1239,6 +1240,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     if (pack) loadProjectModels(*pack, &*scene_);
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
+    groundRelief_.clear();
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)
     player_.setGround(ground_.empty() ? nullptr : &ground_);
@@ -1434,6 +1436,15 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
         items_ = std::move(own);
         useItems(items_);
     }
+}
+
+ModelData Game::groundModel(const std::string& file) const {
+    // Only files a template names: those came with the content of the match (loadProjectModels) or are installed
+    // - or, without a server, lie in the project itself
+    const bool alone = !sceneMatch_ && !options_.project.empty();
+    if (!isModelFileName(file) || (!alone && std::ranges::find(templateModelFiles_, file) == templateModelFiles_.end())) return {};
+    auto models = ::loadProjectModels(alone ? projectDirFor(options_.project) / "models" : contentModelsDir(), std::span(&file, 1), nullptr, &materials_);
+    return models.empty() ? ModelData{} : std::move(models.front());
 }
 
 void Game::loadSceneModels() {

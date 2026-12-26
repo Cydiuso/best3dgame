@@ -173,6 +173,7 @@ void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) 
         .alphaBlend = true,
         .premultipliedAlpha = true, // (a flame and the shimmer over water also add light)
     });
+    relief_.setTarget(device, target, srgbTarget_);
 }
 
 void FlatRenderer::destroyPipelines(VkDevice device) {
@@ -181,6 +182,7 @@ void FlatRenderer::destroyPipelines(VkDevice device) {
 }
 
 void FlatRenderer::destroy(VkDevice device) {
+    relief_.destroy(device);
     for (DynamicBuffer& b : quadBuffers_) b.destroy(device);
     for (DynamicBuffer& b : dataBuffers_) b.destroy(device);
     for (DynamicBuffer& b : groundStaging_) b.destroy(device);
@@ -415,7 +417,7 @@ void FlatRenderer::updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 }
 
 bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
-                           int target, VkImageView sprites, VkSampler sampler) {
+                           int target, VkExtent2D screen, VkImageView sprites, VkSampler sampler) {
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     Target& shown = targets_[t];
     const std::span<const FlatLayer> layers = overlay.flats();
@@ -425,11 +427,14 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
 
     // The quads of all layers in one buffer, each layer a run of it
     quads_.clear();
+    bool deep = false;
     for (int i = 0; i < shown.count; ++i) {
         const FlatLayer& layer = layers[(size_t)i];
         Shown& s = shown.layers[i];
         s.first = (uint32_t)quads_.size();
         s.count = (uint32_t)layer.quads.size();
+        s.relief = !deep && layer.relief && relief_.prepare(ctx, cmd, frameSlot, t, layer, screen);
+        deep |= s.relief;
         for (FlatQuad q : layer.quads) {
             // 0xRRGGBBAA -> bytes R, G, B, A in memory
             q.color = ((q.color >> 24) & 0xFF) | ((q.color >> 8) & 0xFF00) | ((q.color << 8) & 0xFF0000) |
@@ -642,13 +647,15 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
         .screen = {(float)screen.width, (float)screen.height},
         .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,
     };
+    vkCmdSetScissor(cmd, 0, 1, &clip);
+    if (s.relief) relief_.draw(cmd, std::clamp(target, 0, kMaxTargets - 1));
+    const uint32_t skipped = s.relief ? 1 : 0; // (the painted ground)
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &s.set, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-    vkCmdSetScissor(cmd, 0, 1, &clip);
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &shown.quads, &offset);
-    vkCmdDraw(cmd, 6, s.count, 0, s.first);
+    if (s.count > skipped) vkCmdDraw(cmd, 6, s.count - skipped, 0, s.first + skipped);
     const VkRect2D whole{.extent = screen};
     vkCmdSetScissor(cmd, 0, 1, &whole);
 }

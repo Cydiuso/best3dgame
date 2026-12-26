@@ -1,0 +1,73 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+
+#include "renderer/overlay/FlatLayer.h"
+#include "renderer/overlay/ReliefData.h"
+#include "renderer/vulkan/AttachmentImage.h"
+#include "renderer/vulkan/Buffer.h"
+#include "renderer/vulkan/DynamicBuffer.h"
+#include "renderer/vulkan/Pipeline.h"
+
+class VulkanContext;
+
+// Draws the ground of pixels of a layer in depth (FlatLayer::relief, renderer/overlay/ReliefData.h) in the place of its
+// painted picture: a depth image of the sun, then the picture as large as the screen with a depth buffer of its own and
+// four samples per pixel (prepare, before the pass of the screen), laid over the layers behind it in its turn (draw).
+// FlatRenderer owns it and calls both. One ground in depth per target. Everything is made by the first layer that has one: other
+// games pay nothing for it.
+class ReliefRenderer {
+public:
+    static constexpr int      kMaxTargets = 5;    // as FlatRenderer
+    static constexpr uint32_t kShadowSize = 2048; // pixels per edge of the depth image of the sun
+
+    void destroy(VkDevice device);
+    // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
+    void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
+    // Returns whether draw() has a picture to show
+    bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer, VkExtent2D screen);
+    void draw(VkCommandBuffer cmd, int target); // (the scissor is set)
+
+private:
+    struct GpuMesh {
+        GpuBuffer buffer; // vertices, behind them the indices
+        uint32_t  vertexBytes = 0, indexCount = 0;
+        uint64_t  used = 0; // the last picture it was in
+    };
+    struct Target {
+        AttachmentImage samples, depth, picture;
+        VkExtent2D      extent{};
+        VkDescriptorSet copy = VK_NULL_HANDLE;
+        bool            drawn = false;
+    };
+    void init(const VulkanContext& ctx);
+    void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
+    const GpuMesh& meshOf(const VulkanContext& ctx, const ReliefMesh& mesh);
+
+    bool                  ready_ = false;
+    VkSampleCountFlagBits sampleCount_ = VK_SAMPLE_COUNT_1_BIT;
+    VkFormat              depthFormat_ = VK_FORMAT_UNDEFINED;
+    TargetFormat          screenTarget_;
+    bool                  srgb_ = true;
+    AttachmentImage       shadow_;
+    void uploadNoise(const VulkanContext& ctx, VkCommandBuffer cmd); // the first time
+    VkImage               noise_ = VK_NULL_HANDLE; // reliefNoise
+    VkDeviceMemory        noiseMemory_ = VK_NULL_HANDLE;
+    VkImageView           noiseView_ = VK_NULL_HANDLE;
+    GpuBuffer             noiseStaging_;
+    bool                  noiseReady_ = false;
+    VkSampler             shadowSampler_ = VK_NULL_HANDLE, copySampler_ = VK_NULL_HANDLE, noiseSampler_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE, copySetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool      pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet       sets_[kMaxTargets][DynamicBuffer::kMaxSlots] = {};
+    VkPipelineLayout      layout_ = VK_NULL_HANDLE, copyLayout_ = VK_NULL_HANDLE;
+    VkPipeline            pipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE;
+    Target                targets_[kMaxTargets];
+    std::vector<DynamicBuffer> blocks_; // one per target
+    std::unordered_map<uint64_t, GpuMesh> meshes_;
+    uint64_t              pictures_ = 0;
+};

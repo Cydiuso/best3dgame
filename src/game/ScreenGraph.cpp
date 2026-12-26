@@ -1681,6 +1681,46 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
+    case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
+                                        // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
+                                        // color; models, their height; time, wind
+        FlatLayer* land = overlay_->groundFlat();
+        if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief) break;
+        // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
+        const auto step = [&](double v, double lo, double hi) { return std::round(std::max(number(v, lo, hi), (float)lo) * 100.0f) / 100.0f; };
+        const auto tone = [](double v) { return std::isfinite(v) ? (uint32_t)std::clamp(v, 0.0, 16777215.0) : 0u; }; // 0xRRGGBB
+        GroundRelief::Look shape;
+        shape.depth = step(in[3], 0.5, 12), shape.bulge = step(in[4], 0, 1.8), shape.plates = step(in[5], 0.4, 8);
+        shape.roughness = step(in[6], 0, 1), shape.overhang = step(in[16], 0, 2);
+        shape.blades = step(in[17], 0, 200), shape.bladeHeight = step(in[18], 0.05, 2), shape.bladeColor = tone(in[19]);
+        shape.leaves = step(in[20], 0, 100), shape.leafColor = tone(in[21]);
+        if (in[22] >= 0 && in[22] < (double)texts.size()) shape.models = texts[(size_t)in[22]];
+        shape.modelHeight = step(in[23], 0, 64);
+        const auto linear = [&](double value) {
+            const uint32_t rgb = tone(value);
+            const auto channel = [&](int shift) {
+                const float c = (float)(rgb >> shift & 255) / 255.0f;
+                return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+            };
+            return Vec3{channel(16), channel(8), channel(0)};
+        };
+        auto picture = std::make_shared<ReliefPicture>();
+        picture->meshes = f.groundBody(shape);
+        if (picture->meshes.empty()) break; // (the painted ground stays)
+        picture->rock = linear(in[7]), picture->rockLow = linear(in[8]), picture->groove = linear(in[9]);
+        picture->wet = linear(in[10]), picture->cover = linear(in[11]), picture->coverDry = linear(in[12]);
+        picture->lowHeight = number(in[13], -65536, 65536), picture->highHeight = number(in[14], -65536, 65536);
+        picture->waterline = number(in[15], -65536, 65536);
+        picture->plates = shape.plates, picture->depth = shape.depth;
+        picture->eyeX = number(in[0], -65536, 65536), picture->eyeY = number(in[1], -65536, 65536);
+        picture->distance = std::max(number(in[2], 8, 4096), 8.0f); // (number: 0 for what is none)
+        picture->time = number(in[24], 0, 1e6), picture->wind = number(in[25], -1, 1);
+        picture->groundLeft = f.terrain->left, picture->groundTop = f.terrain->top();
+        picture->groundWidth = f.terrain->right() - f.terrain->left;
+        for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});
+        land->relief = std::move(picture);
+        break;
+    }
     case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
                                  // squash, squash direction, crop start, crop width, horizontal fade, crop top,
                                  // crop height, corner radius

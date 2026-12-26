@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "models/ModelGrid.h"
@@ -58,6 +59,7 @@ struct ModelPart {
     TextureRef normal;    // linear, tangent space (0..255 -> -1..1); alpha = height for the relief (white = surface)
     TextureRef orm;       // linear: R occlusion, G roughness, B metal (material factors already included)
     std::optional<float> blendOpacity; // absent: opaque, otherwise multiply by the base color texture's alpha
+    std::string material; // its name in the file
 };
 
 // A material of a project as the renderer has it (Renderer::uploadMaterials; models/Materials.h loads them): the three

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "renderer/overlay/FlatLayer.h"
+#include "renderer/passes/ReliefRenderer.h"
 #include "renderer/passes/SeaWaves.h"
 #include "renderer/vulkan/DynamicBuffer.h"
 #include "renderer/vulkan/Pipeline.h"
@@ -40,9 +41,9 @@ public:
 
     // The layers of the overlay into the buffers of the target and their light images: once per frame and target,
     // outside of any pass, before the pass that draws them. sprites: the sprite atlas as it is now
-    // (HudRenderer::spritesView). Returns whether there was a layer
+    // (HudRenderer::spritesView). screen: size of the picture it will lie on. Returns whether there was a layer
     bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay, int target,
-                 VkImageView sprites, VkSampler sampler);
+                 VkExtent2D screen, VkImageView sprites, VkSampler sampler);
     // Draws layer `index` of what prepare took, clipped to its rectangle; the scissor is the whole screen afterwards
     void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t index);
 
@@ -79,6 +80,7 @@ public:
 private:
     struct Shown { // a layer of this frame
         uint32_t        first = 0, count = 0; // its quads in the buffer of the target
+        bool            relief = false;       // its first quad is drawn in depth (ReliefRenderer)
         VkRect2D        clip{};
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
@@ -121,6 +123,7 @@ private:
     };
     void updateSea(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int frameSlot, double time, float wind);
 
+    ReliefRenderer            relief_; // the ground in depth
     std::unique_ptr<SeaWaves> waves_;
     SeaImage                  seas_[kMaxTargets];
     VkSampler                 seaSampler_ = VK_NULL_HANDLE; // (repeats, all levels)

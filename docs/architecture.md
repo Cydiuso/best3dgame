@@ -1088,6 +1088,18 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                material coordinates or brush print, and simulates up to 48 pieces at 120 Hz against
                the surviving terrain. They share the ground layer and have no gameplay collisions.
                Joining after the cut skips the local burst because the intact mask is unavailable.
+               `screen.ground_relief` right after `screen.ground` shows that ground as a solid body instead of its
+               painting. game/GroundRelief builds it on other threads from the mask of the rules in tiles of 8 x 8 m
+               (surface nets over the distance to the edge, so the outline in the plane is that of the pixels; stone
+               plates and grooves from a noise table; blades and leaves on open edges; a model of the project in place of
+               each printed picture, cut where the picture is carved). A crater builds only the tiles around it, the old
+               ones stay until then. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
+               passes/ReliefRenderer: a depth and color target of its own with 4x MSAA and a sun shadow map of 2048
+               (blades and leaves receive shadows and cast none), then copied in place of the ground quad with its
+               lamps, burnt places and the shimmer of the water. The eye looks at the plane of the map at a right angle:
+               what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
+               shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
+               shots know the mask only. It costs 4 to 7 ms at 1920 x 1080 on an integrated GPU, a painted ground 0.1.
                On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
                of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
                Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along

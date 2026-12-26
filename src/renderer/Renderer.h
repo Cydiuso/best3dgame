@@ -420,7 +420,7 @@ private:
     // An overlay into the pass that is open: the interface (HudRenderer) and, where they lie between its quads, the
     // maps in 2D (FlatRenderer). target: 0 = the main window, 1.. = a further window. prepareOverlay before that
     // pass begins, outside of any pass (it uploads and draws the light images of the maps)
-    void prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int target);
+    void prepareOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target);
     // captureInto: the pass that is open, if the picture without the interface is to be grabbed on the way (the pass
     // ends for the copy and goes on)
     void recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target,

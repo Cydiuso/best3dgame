@@ -1,4 +1,5 @@
 #include "game/FlatView.h"
+#include "game/GroundRelief.h"
 #include "net/Content.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
@@ -7,8 +8,10 @@
 #include "world/PixelGround.h"
 #include "server/WorldStore.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -586,6 +589,151 @@ flow 6 "out" 7
     scene.clear();
     screen.draw(frame, scene);
     check(scene.flats().size() == 3 && !scene.flats().back().shoreLayersBack, "open water has no foam mask");
+}
+
+// The body in depth: it follows the mask of the rules, a crater builds only what is around it anew
+void bodyInDepth() {
+    PixelGround ground;
+    ground.detail = 2; // 8 pixels are a metre
+    ground.resize(640, 128);
+    for (int c = 80; c < 560; ++c)
+        for (int r = 48; r < 112; ++r) ground.setMaterial(c, r, 1); // x 10 to 70 m, y 2 to 10 m
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief, second;
+    const GroundRelief::Look look;
+    const auto before = relief.update(ground, look, none, true);
+    check(!before.empty(), "a body");
+    float left = 1e9f, right = -1e9f, top = -1e9f, front = -1e9f, back = 1e9f;
+    for (const auto& mesh : before) {
+        check(!mesh->indices.empty() && mesh->indices.size() % 3 == 0 && mesh->casters <= mesh->indices.size(), "whole triangles");
+        for (const uint32_t i : mesh->indices) check(i < mesh->vertices.size(), "corners that exist");
+        for (const ReliefVertex& v : mesh->vertices) {
+            check(std::isfinite(v.position.x) && std::isfinite(v.position.y) && std::isfinite(v.position.z), "finite places");
+            check(v.position.x >= mesh->lo.x && v.position.y <= mesh->hi.y && v.position.z >= mesh->lo.z, "inside its box");
+            if (v.extra[0] != ReliefVertex::Rock || std::abs(v.position.z) > 0.2f) continue;
+            left = std::min(left, v.position.x), right = std::max(right, v.position.x), top = std::max(top, v.position.y);
+        }
+        front = std::max(front, mesh->hi.z), back = std::min(back, mesh->lo.z);
+    }
+    check(std::abs(left - 10) < 0.3f && std::abs(right - 70) < 0.3f && std::abs(top - 10) < 0.3f, "in the plane its edge is that of the pixels");
+    check(front > 0.5f && back < -2, "it bulges to the front and reaches back");
+    const auto& again = second.update(ground, look, none, true);
+    check(again.size() == before.size(), "the same on every client");
+    for (size_t i = 0; i < before.size(); ++i)
+        check(again[i]->indices == before[i]->indices && again[i]->vertices.size() == before[i]->vertices.size() &&
+              !std::memcmp(again[i]->vertices.data(), before[i]->vertices.data(), before[i]->vertices.size() * sizeof(ReliefVertex)),
+              "to the last corner");
+    check(relief.update(ground, look, none, true) == before, "nothing changed: nothing built");
+    ground.carve(60, 10, 1.5f);
+    const auto& after = relief.update(ground, look, none, true);
+    size_t kept = 0;
+    for (const auto& mesh : before) kept += std::count(after.begin(), after.end(), mesh);
+    check(kept > 0 && kept < before.size(), "a crater leaves the far pieces alone");
+    for (const auto& mesh : after)
+        for (const ReliefVertex& v : mesh->vertices)
+            if (v.extra[0] == ReliefVertex::Rock && std::abs(v.position.z) < 0.2f)
+                check(std::hypot(v.position.x - 60, v.position.y - 10) > 1.2f, "and is open");
+
+    // A printed picture becomes its model; one without a model stays rock
+    PixelGround printed;
+    for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{{"ground", "0 0 128 128 2 16"},
+             {"groundfill", "1"}, {"material", "plain"}, {"groundbrush", "2 1 2 2 sample.pix"}, {"brushrow", "a"}, {"brushrow", "f"}}) {
+        std::istringstream data(value);
+        check(printed.readLine(key, data), "ground with a brush");
+    }
+    check(printed.print(4, 2, 4, 4, 1, false) > 0, "a picture in the ground");
+    GroundRelief::Look named = look;
+    named.models = "Thing#.glb";
+    std::vector<std::string> asked;
+    auto count = [&](bool found, uint8_t kind) {
+        GroundRelief body;
+        size_t n = 0;
+        asked.clear();
+        const auto& meshes = body.update(printed, named, [&](const std::string& file) {
+            asked.push_back(file);
+            ModelData model;
+            if (!found) return model;
+            model.vertices.resize(3);
+            model.vertices[0].position = {-0.4f, 0.2f, 0}, model.vertices[1].position = {0.4f, 0.2f, 0}, model.vertices[2].position = {0, 1, 0};
+            model.indices = {0, 1, 2};
+            model.parts.emplace_back();
+            model.parts.back().indexCount = 3;
+            return model;
+        }, true);
+        for (const auto& mesh : meshes)
+            for (const ReliefVertex& v : mesh->vertices) n += v.extra[0] == kind;
+        return n;
+    };
+    check(count(true, ReliefVertex::Model) == 3 && asked == std::vector<std::string>{"Thing1.glb"}, "the model of its frame, read once");
+    const size_t under = count(true, ReliefVertex::Rock), instead = count(false, ReliefVertex::Rock);
+    check(instead > 100 && under < instead / 2, "no model: rock instead of nothing"); // (with one only its foot is rock)
+
+    // Rock that was there before the picture stays rock, also after a crater has taken the top off it
+    PixelGround hill;
+    for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{{"ground", "0 0 128 128 2 16"},
+             {"groundfill", "1"}, {"material", "plain"}, {"groundbrush", "2 1 2 2 sample.pix"}, {"brushrow", "a"}, {"brushrow", "f"}}) {
+        std::istringstream data(value);
+        check(hill.readLine(key, data), "ground with a brush");
+    }
+    for (int c = 0; c < 48; ++c)
+        for (int r = 24; r < 128; ++r) hill.setMaterial(c, r, 1); // x 0 to 3 m, up to y 6.5 m: over the left of the picture
+    check(hill.print(4, 2, 4, 4, 1, false) > 0, "a picture against a hill");
+    GroundRelief slope;
+    auto rockIn = [&](float x0, float y0, float x1, float y1) {
+        size_t n = 0;
+        for (const auto& mesh : slope.update(hill, named, [&](const std::string&) {
+                 ModelData model;
+                 model.vertices.resize(3);
+                 model.indices = {0, 1, 2};
+                 model.parts.emplace_back();
+                 model.parts.back().indexCount = 3;
+                 return model;
+             }, true))
+            for (const ReliefVertex& v : mesh->vertices)
+                n += v.extra[0] == ReliefVertex::Rock && v.position.z > 0 && v.position.x > x0 && v.position.x < x1 && v.position.y > y0 && v.position.y < y1;
+        return n;
+    };
+    check(rockIn(2.2f, 3.2f, 2.8f, 4.8f) > 10 && rockIn(3.5f, 3.2f, 5.5f, 5.5f) == 0, "the hill beside the picture is whole");
+    hill.carve(2.5f, 6.5f, 0.7f);
+    check(rockIn(2.2f, 3.2f, 2.8f, 4.8f) > 10, "and stays so under a crater");
+
+    // The node: only on the ground drawn before it, colors as numbers
+    const std::vector<uint8_t> pixel{15, 30, 60, 255};
+    FlatGroundImage image{&pixel, 1, 1, 8};
+    ScreenGraph::Frame frame;
+    frame.terrain = &ground;
+    frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return image; };
+    GroundRelief::Look wanted;
+    frame.groundBody = [&](const GroundRelief::Look& l) -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
+        wanted = l;
+        return relief.update(ground, look, none, true);
+    };
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground 300 0
+value 2 "width" 80
+value 2 "height" 16
+node 3 screen.ground_relief 600 0
+value 3 "rock" 16711680
+value 3 "eye_x" 40
+value 3 "distance" 48
+value 3 "depth" 99
+value 3 "blades" 12.341
+flow 1 "out" 2
+flow 2 "out" 3
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    screen.draw(frame, overlay);
+    check(overlay.flats().size() == 1 && overlay.flats()[0].relief, "the ground has a body");
+    const ReliefPicture& shown = *overlay.flats()[0].relief;
+    check(shown.rock.x == 1 && shown.rock.y == 0 && shown.eyeX == 40 && shown.distance == 48 && shown.groundWidth == 80, "its look");
+    check(wanted.depth == 12 && std::abs(wanted.blades - 12.34f) < 0.001f, "within limits, in steps");
+    frame.groundBody = {};
+    overlay.clear();
+    screen.draw(frame, overlay);
+    check(overlay.flats().size() == 1 && !overlay.flats()[0].relief, "without a builder the painted ground stays");
 }
 
 // Fires, their light on the ground and in the water. 20 pixels are a metre, the ground lies at y 280 to 440, x from 560
@@ -1271,6 +1419,7 @@ int main() {
     mappedGround();
     runes();
     scorchedGround();
+    bodyInDepth();
     firesAndLight();
     groundFragments();
     probeScreenGround();
