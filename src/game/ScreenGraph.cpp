@@ -1683,7 +1683,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
                                         // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
-                                        // color; models, their height; time, wind, brightness, saturation
+                                        // color; models, their height; time, wind, brightness, saturation; lean,
+                                        // strata, edges
         FlatLayer* land = overlay_->groundFlat();
         if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief) break;
         // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
@@ -1696,6 +1697,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         shape.leaves = step(in[20], 0, 100), shape.leafColor = tone(in[21]);
         if (in[22] >= 0 && in[22] < (double)texts.size()) shape.models = texts[(size_t)in[22]];
         shape.modelHeight = step(in[23], 0, 64);
+        shape.lean = step(in[28], -80, 80);
         const auto linear = [&](double value) {
             const uint32_t rgb = tone(value);
             const auto channel = [&](int shift) {
@@ -1716,6 +1718,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->distance = std::max(number(in[2], 8, 4096), 8.0f); // (number: 0 for what is none)
         picture->time = number(in[24], 0, 1e6), picture->wind = number(in[25], -1, 1);
         picture->brightness = number(in[26], 0, 3), picture->saturation = number(in[27], 0, 2);
+        picture->strata = number(in[29], 0, 1), picture->edges = number(in[30], 0, 2);
         picture->groundLeft = f.terrain->left, picture->groundTop = f.terrain->top();
         picture->groundWidth = f.terrain->right() - f.terrain->left;
         for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});

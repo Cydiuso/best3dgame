@@ -11,6 +11,8 @@
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
 
+#include <cstdlib>
+static int dbgFlags() { static const int f = std::getenv("B3D_R") ? std::atoi(std::getenv("B3D_R")) : 0; return f; }
 namespace {
 
 const uint32_t kVertSpv[] = {
@@ -90,6 +92,8 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     vkGetPhysicalDeviceProperties(ctx.physicalDevice(), &gpu);
     const VkSampleCountFlags both = gpu.limits.framebufferColorSampleCounts & gpu.limits.framebufferDepthSampleCounts;
     sampleCount_ = both & VK_SAMPLE_COUNT_4_BIT ? VK_SAMPLE_COUNT_4_BIT : both & VK_SAMPLE_COUNT_2_BIT ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
+    if (dbgFlags() & 2) sampleCount_ = VK_SAMPLE_COUNT_2_BIT;
+    if (dbgFlags() & 32) sampleCount_ = VK_SAMPLE_COUNT_1_BIT;
     depthFormat_ = AttachmentImage::chooseDepthFormat(ctx.physicalDevice());
     shadow_.create(ctx, depthFormat_, {kShadowSize, kShadowSize}, VK_SAMPLE_COUNT_1_BIT,
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
@@ -166,6 +170,7 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
+        .shaderVariant = 1, // (kDetail of reliefrock.glsl)
     });
     shadowPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kCasterSpv,
@@ -347,8 +352,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     put(block.skyColor, above, look.time);
     put(block.groundColor, below, std::clamp(look.wind, -1.0f, 1.0f));
     put(block.rock, look.rock, look.brightness);
-    put(block.rockLow, look.rockLow, 0);
-    put(block.groove, look.groove, 0);
+    put(block.rockLow, look.rockLow, look.strata);
+    put(block.groove, look.groove, look.edges);
     put(block.wet, look.wet, 0);
     put(block.cover, look.cover, look.saturation);
     put(block.coverDry, look.coverDry, 0);
@@ -426,7 +431,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
             vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
-            if (const uint32_t count = shadows ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+            if (const uint32_t count = shadows ? mesh->casters : (dbgFlags() & 4) ? mesh->casters : (dbgFlags() & 8) ? 0 : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
         }
     };
     auto area = [&](VkExtent2D extent) {
@@ -455,7 +460,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdBeginRendering(cmd, &shadowPass);
     area({kShadowSize, kShadowSize});
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-    if (rises > 0) drawMeshes(true);
+    if (rises > 0 && !(dbgFlags() & 1)) drawMeshes(true);
     vkCmdEndRendering(cmd);
     barrier(cmd, shadow_.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
