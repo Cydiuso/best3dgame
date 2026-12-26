@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 
 #include <filesystem>
+#include <future>
 #include <deque>
 #include <map>
 #include <memory>
@@ -1098,6 +1100,17 @@ private:
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
     std::vector<std::string> contentModelNames_;  // model files that came with the content of the match
+    // Models a screen rune may place, read on other threads while the loading screen is up: the first picture of the match
+    // would stand still for them (groundModel takes them)
+    struct ModelsAhead {
+        std::map<std::string, std::future<ModelData>> files;
+        std::shared_ptr<std::atomic<bool>>            stop;
+        std::vector<std::future<void>>                readers; // (their end waits for the file at hand)
+        ~ModelsAhead() { if (stop) *stop = true; }
+    };
+    mutable std::unique_ptr<ModelsAhead> modelsAhead_;
+    void                                 readModelsAhead();
+    bool                                 groundBodyShown_ = false; // since the ground came: the first time it is shown whole
     std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
     struct ProjectGround {
         std::string map;             // its map (scene), empty = none

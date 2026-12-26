@@ -2341,8 +2341,10 @@ void Game::drawHud(const Camera& camera) {
             };
             frame.model = [this](const std::string& file) { return groundModel(file); };
             frame.groundBody = [this](const GroundRelief::Look& look) -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
-                // (pictures of test runs show all of it: the same command gives the same picture)
-                const bool wait = options_.maxFrames > 0 && !options_.screenshotPath.empty();
+                // The first picture of a ground waits for all of it, behind the loading screen; later its parts follow
+                // (pictures of test runs always show all of it: the same command gives the same picture)
+                const bool wait = !groundBodyShown_ || (options_.maxFrames > 0 && !options_.screenshotPath.empty());
+                groundBodyShown_ = true;
                 return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait);
             };
         }

@@ -1201,6 +1201,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     sceneBlocks_.clear();
     ground_ = {};
     groundRelief_.clear();
+    groundBodyShown_ = false;
     groundGoal_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
@@ -1241,6 +1242,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     groundRelief_.clear();
+    groundBodyShown_ = false;
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)
     player_.setGround(ground_.empty() ? nullptr : &ground_);
@@ -1383,6 +1385,8 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
             std::ofstream out(place, std::ios::binary | std::ios::trunc);
             out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
         }
+    if (map && map->flat) readModelsAhead();
+    else modelsAhead_.reset();
     auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
     projectModelFiles_ = modelSpecs(files, map, models);
     appendGridModels(models, projectModelFiles_);
@@ -1439,7 +1443,40 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     }
 }
 
+void Game::readModelsAhead() {
+    modelsAhead_.reset();
+    if (contentModelNames_.empty()) return;
+    modelsAhead_ = std::make_unique<ModelsAhead>();
+    struct Work {
+        std::vector<std::string>             names;
+        std::vector<std::promise<ModelData>> done;
+        std::atomic<size_t>                  next = 0;
+        MaterialSet                          materials; // (a copy: those of the game may change meanwhile)
+        std::filesystem::path                dir;
+    };
+    auto work = std::make_shared<Work>();
+    work->names = contentModelNames_, work->materials = materials_, work->dir = contentModelsDir();
+    work->done.resize(work->names.size());
+    for (size_t i = 0; i < work->names.size(); ++i) modelsAhead_->files.emplace(work->names[i], work->done[i].get_future());
+    modelsAhead_->stop = std::make_shared<std::atomic<bool>>(false);
+    const int readers = std::clamp((int)std::thread::hardware_concurrency() / 3, 1, 6);
+    for (int k = 0; k < readers; ++k)
+        modelsAhead_->readers.push_back(std::async(std::launch::async, [work, stop = modelsAhead_->stop] {
+            for (size_t i; (i = work->next++) < work->names.size();) {
+                std::vector<ModelData> read;
+                if (!*stop) read = ::loadProjectModels(work->dir, std::span(&work->names[i], 1), nullptr, &work->materials);
+                work->done[i].set_value(read.empty() ? ModelData{} : std::move(read.front()));
+            }
+        }));
+}
+
 ModelData Game::groundModel(const std::string& file) const {
+    if (modelsAhead_)
+        if (const auto ahead = modelsAhead_->files.find(file); ahead != modelsAhead_->files.end()) {
+            ModelData model = ahead->second.get();
+            modelsAhead_->files.erase(ahead); // (asked for once more it is read again)
+            return model;
+        }
     // Only files that came with the content of the match (loadProjectModels: those a template or the screen rune names)
     // - or, without a server, lie in the project itself
     const bool alone = !sceneMatch_ && !options_.project.empty();
