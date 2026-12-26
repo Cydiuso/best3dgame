@@ -8,10 +8,20 @@
 // Everything follows from time and wind: the same give the same sea, for every player and every test picture.
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
+
+// A number as the GPU stores it in 16 bits (flat below 0.00006, at most 65504)
+inline uint16_t halfFloat(float v) {
+    const uint32_t bits = std::bit_cast<uint32_t>(v), sign = (bits >> 16) & 0x8000u;
+    const int32_t  exponent = (int32_t)((bits >> 23) & 0xFF) - 112;
+    if (exponent <= 0) return (uint16_t)sign;
+    if (exponent >= 31) return (uint16_t)(sign | 0x7BFFu);
+    return (uint16_t)(sign | ((uint32_t)exponent << 10) | ((bits >> 13) & 0x3FFu));
+}
 
 class SeaWaves {
 public:

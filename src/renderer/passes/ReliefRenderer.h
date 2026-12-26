@@ -33,6 +33,9 @@ public:
     // Returns whether draw() has a picture to show
     bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer, VkExtent2D screen);
     void draw(VkCommandBuffer cmd, int target); // (the scissor is set)
+    // What prepare() made for this target, to be read by fragment shaders: as large as the screen, colours multiplied by
+    // their coverage
+    VkImageView pictureView(int target) const { return targets_[target].picture.view(); }
 
 private:
     struct GpuMesh {

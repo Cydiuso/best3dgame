@@ -53,7 +53,7 @@ set(SHADERS
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
-  flat.vert    flat.frag    flatlight.frag
+  flat.vert    flat.frag    flatlight.frag  flatisland.frag
   relief.vert  relief.frag  reliefcopy.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag  fogvolume.vert  fogvolume.frag
