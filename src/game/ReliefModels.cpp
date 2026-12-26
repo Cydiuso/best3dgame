@@ -217,12 +217,18 @@ void addChunk(ReliefMesh& mesh, const Vec3& at, const Vec3& half, bool grown, Ra
                 for (int i = 0; i < kPoints && hull; ++i)
                     hull = i == a || i == b || i == c || dot(n, points[i]) <= d + 1e-5f;
                 if (!hull) continue;
-                for (const int i : {a, b, c}) {
-                    mesh.indices.push_back((uint32_t)mesh.vertices.size());
-                    mesh.vertices.push_back({at + points[i], {snorm(n.x), snorm(n.y), snorm(n.z), 0},
-                                             {(uint8_t)(grown && n.y > 0.35f ? 220 : 0), 0, 128, 255},
-                                             {ReliefVertex::Rock, 255, 255, random}});
-                }
+                // Three triangles about the middle of the face, which alone lies away from its edges (reliefrock.glsl)
+                const Vec3  middle = (points[a] + points[b] + points[c]) * (1.0f / 3);
+                const float around = length(points[b] - points[a]) + length(points[c] - points[b]) + length(points[a] - points[c]);
+                const auto  first = (uint32_t)mesh.vertices.size();
+                const auto  corner = [&](const Vec3& p, float edge) {
+                    mesh.vertices.push_back({at + p, {snorm(n.x), snorm(n.y), snorm(n.z), 0},
+                                             {(uint8_t)(grown && n.y > 0.35f ? 235 : 50), unorm(edge / 0.5f), 255, unorm(0.5f + p.y / half.y * 0.5f)},
+                                             {ReliefVertex::Rock, 255, random, random}});
+                };
+                for (const int i : {a, b, c}) corner(points[i], 0);
+                corner(middle, size / around); // (twice the area over the sides: the radius of the circle inside)
+                for (const uint32_t i : {0u, 1u, 3u, 1u, 2u, 3u, 2u, 0u, 3u}) mesh.indices.push_back(first + i);
             }
 }
 

@@ -378,7 +378,10 @@ struct ScriptApi {
         s.calling_ = L;
         // Building a large map takes a slow computer longer than an event may run. It counts as little as for runes
         // (runFlows): only the steps do
-        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround;
+        // The first picture of a scene in depth loads its models and builds its rock
+        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
+                            fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
+                            fn == LogicFn::ScreenModel;
         const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
         LogicSteps* steps = s.running_.steps;

@@ -1951,7 +1951,7 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
 // ScreenSprites: the images of a screen rune in one atlas
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int kMaxAtlasHeight = 12288; // 192 MiB
+constexpr int kMaxAtlasHeight = 16384; // 256 MiB
 
 // Half the size (mean of 2 x 2)
 ImageFile halved(ImageFile image) {

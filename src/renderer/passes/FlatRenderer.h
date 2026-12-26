@@ -87,6 +87,7 @@ private:
         uint32_t        first = 0, count = 0; // its quads in the buffer of the target
         bool            relief = false;       // its first quad is drawn in depth (ReliefRenderer)
         VkRect2D        clip{};
+        VkRect2D        reliefClip{}; // of the scene in depth
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
     struct Target {

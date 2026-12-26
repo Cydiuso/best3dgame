@@ -540,6 +540,12 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         }
         s.clip = {{(int32_t)x0, (int32_t)y0},
                   {(uint32_t)std::max(x1 - x0, 0.0f), (uint32_t)std::max(y1 - y0, 0.0f)}};
+        // The scene in depth is larger than the pixels of its ground: a shell flies above it, rocks stand out at sea
+        s.reliefClip = {.extent = screen};
+        if (layer.cut) {
+            const float left = std::max(layer.cutX, 0.0f), top = std::max(layer.cutY, 0.0f);
+            s.reliefClip = {{(int32_t)left, (int32_t)top}, {(uint32_t)std::max(layer.cutX + layer.cutW - left, 0.0f), (uint32_t)std::max(layer.cutY + layer.cutH - top, 0.0f)}};
+        }
     }
     shown.quads = quadBuffers_[(size_t)t].upload(ctx, frameSlot, std::as_bytes(std::span(quads_)));
 
@@ -868,19 +874,27 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
     const Target& shown = targets_[std::clamp(target, 0, kMaxTargets - 1)];
     if (index >= (size_t)shown.count || shown.quads == VK_NULL_HANDLE) return;
     const Shown& s = shown.layers[index];
-    // (its rectangle inside the screen)
-    VkRect2D clip = s.clip;
-    clip.offset.x = std::min(clip.offset.x, (int32_t)screen.width);
-    clip.offset.y = std::min(clip.offset.y, (int32_t)screen.height);
-    clip.extent.width = std::min(clip.extent.width, screen.width - (uint32_t)clip.offset.x);
-    clip.extent.height = std::min(clip.extent.height, screen.height - (uint32_t)clip.offset.y);
+    auto inside = [&](VkRect2D clip) { // (of the screen)
+        clip.offset.x = std::min(clip.offset.x, (int32_t)screen.width);
+        clip.offset.y = std::min(clip.offset.y, (int32_t)screen.height);
+        clip.extent.width = std::min(clip.extent.width, screen.width - (uint32_t)clip.offset.x);
+        clip.extent.height = std::min(clip.extent.height, screen.height - (uint32_t)clip.offset.y);
+        return clip;
+    };
+    if (s.relief) {
+        const VkRect2D all = inside(s.reliefClip);
+        vkCmdSetScissor(cmd, 0, 1, &all);
+        if (all.extent.width > 0 && all.extent.height > 0) relief_.draw(cmd, std::clamp(target, 0, kMaxTargets - 1));
+        const VkRect2D whole{.extent = screen};
+        vkCmdSetScissor(cmd, 0, 1, &whole);
+    }
+    const VkRect2D clip = inside(s.clip);
     if (s.count == 0 || clip.extent.width == 0 || clip.extent.height == 0) return;
     const PushConstants pc{
         .screen = {(float)screen.width, (float)screen.height},
         .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,
     };
     vkCmdSetScissor(cmd, 0, 1, &clip);
-    if (s.relief) relief_.draw(cmd, std::clamp(target, 0, kMaxTargets - 1));
     const uint32_t skipped = s.relief ? 1 : 0; // (the painted ground)
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &s.set, 0, nullptr);
