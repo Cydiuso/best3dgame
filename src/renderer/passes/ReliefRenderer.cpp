@@ -195,6 +195,8 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
     });
     shadowPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kCasterSpv,

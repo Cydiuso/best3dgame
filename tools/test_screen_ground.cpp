@@ -780,6 +780,36 @@ void modelsInDepth() {
     check(turned.screen({30, 10, 3}).x < 300 && turned.screen({30, 10, 3}).y > 60, "the eye goes right and up: what stands in front moves left and down");
     check(turned.eye().x > 40 && turned.eye().y > 10, "and it is there in the scene");
 
+    // Strewn over a slab of rock 8 m wide and 3 m deep, whose top lies at 10 m and whose underside at 9 m
+    {
+        auto slab = std::make_shared<ReliefMesh>();
+        for (const float y : {10.0f, 9.0f})
+            for (int i = 0; i < 4; ++i)
+                slab->vertices.push_back({{i % 2 ? 48.0f : 40.0f, y, i / 2 ? 0.0f : -3.0f}, {0, (int8_t)(y > 9.5f ? 127 : -127), 0, 0}, {}, {ReliefVertex::Rock, 255, 0, 0}});
+        slab->indices = {0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6}, slab->number = nextReliefNumber();
+        ReliefPicture scene;
+        scene.meshes = {slab};
+        ReliefStrewer strewer;
+        auto strew = [&] {
+            scene.meshes.resize(1);
+            strewer.add({.mesh = model.body, .place = ReliefStrewer::Top, .density = 1, .smallest = 0.5f, .largest = 0.5f});
+            strewer.add({.mesh = model.body, .place = ReliefStrewer::Hanging, .density = 1, .smallest = 2, .largest = 2, .seed = 3});
+            strewer.add({.mesh = model.body, .place = ReliefStrewer::Waterline, .density = 100});
+            strewer.strewOver(scene);
+            return scene.meshes.size() > 1 ? scene.meshes[1] : nullptr;
+        };
+        const auto grown = strew();
+        check(grown && grown->indices.size() >= 3 * 48 && grown->indices.size() <= 3 * 52, "as many as the density says, none where no such place is");
+        check(grown && grown->lo.x > 38 && grown->hi.x < 50 && grown->hi.y > 10.2f && grown->lo.y > 6.8f, "on top and below");
+        check(strew() == grown, "built once");
+        slab->number = nextReliefNumber();
+        const auto again = strew();
+        check(again && again != grown && again->vertices.size() == grown->vertices.size() && again->vertices.back().position.x == grown->vertices.back().position.x,
+              "the same rock always carries the same");
+        strewer.strewOver(scene);
+        check(scene.meshes.size() == 2, "nothing added, nothing strewn");
+    }
+
     // Through the nodes: a model, the eye, pieces of the rock and of a model printed in it
     PixelGround ground;
     ground.detail = 2;

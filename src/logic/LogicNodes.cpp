@@ -1329,6 +1329,14 @@ std::vector<NodeDef> buildCatalog() {
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}},
                {}, "After \"Show the ground in depth\": the eye goes around the point x, y of the map to the right (Yaw) and up (Pitch), in "
                "degrees up to 60. That point keeps its place on the screen; what is drawn in 2D finds its place with \"Place in depth\"."),
+        action("screen.ground_scatter", "Strew models over the ground in depth", "Screen", LogicFn::ScreenGroundScatter,
+               {{"model", "Model", T::Text}, {"place", "Place", T::Number, 1}, {"density", "Density", T::Number, 0.2},
+                {"smallest", "Smallest size", T::Number, 0.8}, {"largest", "Largest size", T::Number, 1.2}, {"seed", "Seed", T::Number}},
+               {}, "Every picture after \"Show the ground in depth\", before \"Draw ground fragments\": copies of a model stand all over the "
+               "rock (up to 32 such nodes). Place: 1 on top, 2 hanging from below, 3 in the shade of caves and ledges, 4 at the waterline, "
+               "5 on the front. Density is their number per square metre of such places, Size 1 = the metres of the file, whose foot (or "
+               "where it hangs from) is its origin. They are built once with the ground and go away with a crater. What is taller than "
+               "0.75 m stands behind the figures."),
         value("screen.depth_point", "Place in depth", "Screen", LogicFn::ScreenDepthPoint,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}},
               {{"screen_x", "Screen x", T::Number}, {"screen_y", "Screen y", T::Number}, {"scale", "Scale", T::Number}},

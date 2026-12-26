@@ -542,11 +542,13 @@ private:
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
+    ReliefStrewer              strewer_;
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown
     std::unordered_map<std::string, ReliefModel> models_;    // by file name, as "Draw model in depth" asked for them
     std::unordered_map<std::string, TextureRef>  pictures_;  // images on them
     ReliefView reliefView() const;                           // of scene_
     TextureRef pictureFor(const std::string& name);
+    const ReliefModel* modelOf(const Frame& f, double text, std::span<const std::string> texts); // null: there is none
     void       drawModel(const Frame& f, const double* in, std::span<const std::string> texts);
     bool                       drewDebris_ = false;
     std::vector<GroundScorch>  scorched_; // burnt places for the pixel ground of this picture

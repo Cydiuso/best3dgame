@@ -5,6 +5,7 @@
 // fragments" while the ground is shown in depth). Purely visual.
 
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "game/GroundDebris.h"
@@ -30,6 +31,31 @@ struct ReliefPose {
     bool  mirror = false;                   // left and right swapped
 };
 void placeRelief(ReliefInstance& instance, const ReliefPose& pose);
+
+// Models strewn over the rock of a ground in depth: small plants, stones, icicles. Each piece of the body gets one more
+// mesh with everything that stands on it, built once with that piece, so hundreds of plants cost one draw call - and go
+// away with the rock a crater takes. Where one stands follows from the shape alone: the same for all players
+class ReliefStrewer {
+public:
+    enum Place { Top = 1, Hanging = 2, Shade = 3, Waterline = 4, Front = 5 };
+    struct Kind {
+        std::shared_ptr<const ReliefMesh> mesh;
+        Place place = Top;
+        float density = 0;               // per m2 of rock that is such a place
+        float smallest = 1, largest = 1; // sizes (1 = the metres of the model)
+        int   seed = 0;
+    };
+    void add(Kind kind) { if (kind.mesh && kinds_.size() < 32) kinds_.push_back(std::move(kind)); }
+    // Puts what was added since the last time into the scene
+    void strewOver(ReliefPicture& scene);
+
+private:
+    std::shared_ptr<const ReliefMesh> strewn(const ReliefMesh& rock, float waterline) const;
+
+    struct Built { uint64_t kinds = 0; int unused = 0; std::shared_ptr<const ReliefMesh> mesh; };
+    std::vector<Kind> kinds_;                  // of this picture
+    std::unordered_map<uint64_t, Built> built_; // by the number of the piece of rock
+};
 
 // The pieces of one blast in three dimensions: angular chunks cut from the rock that keep its material, and the triangles
 // of printed models in clusters. The clock is that of the graph (GroundDebris::Impact)

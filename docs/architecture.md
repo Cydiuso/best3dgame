@@ -1103,9 +1103,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
                draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are
                fine and thousands belong into the body. relief.frag is compiled a second time with MODELS for them (lacquer,
-               metal, light of its own, a picture of the project cut out by the samples of a pixel). A picture on a model is a
+               metal, light of its own, a picture of the project laid over what was drawn before). A picture on a model is a
                texture of its own with smaller sizes (ScreenGraph::pictureFor, up to 64). The names of the files must stand in the
                script or node as whole texts: screenModelNames sends them to the players with those of the templates.
+               `screen.ground_scatter` strews small models over the rock (ReliefStrewer): the triangles of each piece of the
+               body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it. The
+               random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
                `screen.ground_camera` turns the eye about a point of the plane, only then what lies in the plane leaves
                its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep

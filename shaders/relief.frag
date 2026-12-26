@@ -118,11 +118,8 @@ void main() {
     albedo *= piece.tint.rgb;
     if (vKind == kFoliage) through = 0.45;
     if (vKind == kGlow) own += 1.0;
-    // Edges and fading: so many of the four samples, the rest by a pattern that changes from pixel to pixel
-    float pattern = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    int part = int(floor(clamp(shown, 0.0, 1.0) * 4.0 + (shown > 0.98 ? 0.0 : pattern)));
-    if (part <= 0) discard;
-    gl_SampleMask[0] = part >= 4 ? 15 : (1 << part) - 1;
+    // Edges of pictures and fading are laid over what was drawn before: models come in the order of the script
+    if (shown < 0.02) discard;
 #else
     if (vKind == kRock) {
         float span = length(fwidth(vRest)); // m per pixel: what is finer than that is left out
@@ -205,5 +202,10 @@ void main() {
     color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, relief.cover.w), 0.0); // saturation
     // Bright places roll off instead of clipping
     color = color * (1.0 + color * 0.10) / (1.0 + color * 0.32);
+#ifdef MODELS
+    shown = clamp(shown, 0.0, 1.0);
+    outColor = vec4(clamp(color, 0.0, 1.0) * shown, shown);
+#else
     outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+#endif
 }

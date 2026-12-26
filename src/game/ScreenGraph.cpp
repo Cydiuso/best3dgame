@@ -385,6 +385,7 @@ void ScreenGraph::clear() {
     models_.clear();
     pictures_.clear();
     reliefDebris_.clear();
+    strewer_ = {};
     scene_.reset();
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
@@ -558,6 +559,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     endAreas();
+    if (scene_) strewer_.strewOver(*scene_);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
     moveKeyFocus(frame);
@@ -1656,6 +1658,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             number(in[9], .05, 8), number(in[10], .05, 8)};
         if (scene_ && !drewDebris_ && f.terrain) { // (in depth: real pieces)
             drewDebris_ = true;
+            strewer_.strewOver(*scene_); // (what grows there is thrown with it)
             reliefDebris_.throwInto(*scene_, *f.terrain, hit);
             break;
         }
@@ -1737,6 +1740,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenModel: drawModel(f, in, texts); break;
+    case LogicFn::ScreenGroundScatter: { // model, place, density, smallest, largest, seed
+        const ReliefModel* model = scene_ ? modelOf(f, in[0], texts) : nullptr;
+        if (!model || !model->body) break;
+        ReliefStrewer::Kind kind{.mesh = model->body, .place = (ReliefStrewer::Place)(int)number(in[1], 1, 5)};
+        kind.density = number(in[2], 0, 20), kind.smallest = number(in[3], 0.05, 20), kind.largest = std::max(number(in[4], 0.05, 20), kind.smallest);
+        kind.seed = (int)number(in[5], 0, 16777216);
+        strewer_.add(std::move(kind));
+        break;
+    }
     case LogicFn::ScreenGroundCamera: { // x, y, yaw, pitch
         if (!scene_) break;
         scene_->pivotX = number(in[0], -65536, 65536), scene_->pivotY = number(in[1], -65536, 65536);
@@ -1840,17 +1852,23 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     return made = shareTexture(std::move(texture));
 }
 
-void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const std::string> texts) {
-    // model, x, y, z, size, yaw, pitch, roll, mirror, squash, squash direction, stretch, image, columns, rows, frame, color, glow, opacity
-    if (!scene_ || !f.model || !(in[0] >= 0 && in[0] < (double)texts.size()) || ++drawn_ > kMaxDraws) return;
-    const std::string& file = texts[(size_t)in[0]];
+const ReliefModel* ScreenGraph::modelOf(const Frame& f, double text, std::span<const std::string> texts) {
+    if (!f.model || !(text >= 0 && text < (double)texts.size())) return nullptr;
+    const std::string& file = texts[(size_t)text];
     auto known = models_.find(file);
     if (known == models_.end()) {
         const ModelData data = f.model(file);
         if (data.indices.empty()) logInfo("Screen rune: the model \"{}\" is missing", file);
         known = models_.emplace(file, reliefModelOf(data)).first;
     }
-    const ReliefModel& model = known->second;
+    return &known->second;
+}
+
+void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const std::string> texts) {
+    // model, x, y, z, size, yaw, pitch, roll, mirror, squash, squash direction, stretch, image, columns, rows, frame, color, glow, opacity
+    const ReliefModel* found = scene_ && ++drawn_ <= kMaxDraws ? modelOf(f, in[0], texts) : nullptr;
+    if (!found) return;
+    const ReliefModel& model = *found;
     constexpr float kDegree = 0.017453293f;
     const auto angle = [&](double degrees) { return std::isfinite(degrees) ? (float)std::remainder(degrees, 360.0) * kDegree : 0.0f; };
     ReliefPose pose;

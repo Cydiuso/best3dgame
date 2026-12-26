@@ -81,6 +81,113 @@ void placeRelief(ReliefInstance& instance, const ReliefPose& pose) {
     for (int r = 0; r < 3; ++r) std::copy(std::begin(rows[r]), std::end(rows[r]), instance.place[r]);
 }
 
+// --- What is strewn over the rock ---
+
+void ReliefStrewer::strewOver(ReliefPicture& scene) {
+    if (kinds_.empty()) return;
+    uint64_t all = (uint64_t)(int64_t)std::lround(scene.waterline * 100);
+    const auto mix = [&](uint64_t value) { all = Random(all ^ value * 0x9E3779B97F4A7C15ull).next(); };
+    for (const Kind& k : kinds_) {
+        mix(k.mesh->number), mix((uint64_t)k.place), mix((uint64_t)(k.density * 1000)), mix((uint64_t)k.seed);
+        mix((uint64_t)(k.smallest * 1000)), mix((uint64_t)(k.largest * 1000));
+    }
+    for (auto& [number, of] : built_) ++of.unused;
+    const size_t pieces = scene.meshes.size();
+    for (size_t i = 0; i < pieces; ++i) {
+        Built& of = built_[scene.meshes[i]->number];
+        if (of.kinds != all) of.kinds = all, of.mesh = strewn(*scene.meshes[i], scene.waterline);
+        of.unused = 0;
+        if (of.mesh) scene.meshes.push_back(of.mesh);
+    }
+    std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4; });
+    kinds_.clear();
+}
+
+std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, float waterline) const {
+    constexpr size_t kMost = 400;     // plants on one piece of rock
+    constexpr float  kTall = 0.75f;   // m: what is higher does not hide the figures in the plane ...
+    constexpr float  kBehind = -1.1f; // ... it stands behind this z
+    constexpr float  kCasts = 0.8f;   // m: what is smaller throws no shadow
+    auto out = std::make_shared<ReliefMesh>();
+    std::vector<uint32_t> still; // the triangles that throw none come last
+    size_t count = 0;
+    for (size_t t = 0; t + 2 < rock.indices.size() && count < kMost; t += 3) {
+        const ReliefVertex* v[3];
+        for (size_t q = 0; q < 3; ++q) v[q] = &rock.vertices[rock.indices[t + q]];
+        if (v[0]->extra[0] != ReliefVertex::Rock) continue;
+        const Vec3 a = v[0]->position, ab = v[1]->position - a, ac = v[2]->position - a;
+        const Vec3 up = cross(ab, ac);
+        const float twice = std::sqrt(dot(up, up));
+        if (twice < 1e-6f) continue;
+        const Vec3 middle = a + (ab + ac) * (1.0f / 3);
+        const float light = (float)(v[0]->extra[1] + v[1]->extra[1] + v[2]->extra[1]) / 765.0f;
+        // The normals of its corners say which way is out, whatever the order of the triangle
+        const Vec3 corners{(float)(v[0]->normal[0] + v[1]->normal[0] + v[2]->normal[0]), (float)(v[0]->normal[1] + v[1]->normal[1] + v[2]->normal[1]),
+                           (float)(v[0]->normal[2] + v[1]->normal[2] + v[2]->normal[2])};
+        const Vec3 n = up * ((dot(up, corners) < 0 ? -1.0f : 1.0f) / twice);
+        for (size_t k = 0; k < kinds_.size() && count < kMost; ++k) {
+            const Kind& kind = kinds_[k];
+            bool fits = false;
+            switch (kind.place) {
+            case Top: fits = n.y > 0.72f && light > 0.35f; break;
+            case Hanging: fits = n.y < -0.35f && middle.z > -2.6f; break;
+            case Shade: fits = light < 0.5f && n.y > 0.25f; break;
+            case Waterline: fits = std::abs(middle.y - waterline - 0.1f) < 0.7f && n.z > 0.2f; break;
+            case Front: fits = n.z > 0.6f && middle.z > -0.6f && std::abs(n.y) < 0.6f && light > 0.3f; break;
+            }
+            if (!fits || middle.y < waterline - 0.8f) continue;
+            // The same triangle gets the same plants, whatever became of the others
+            const auto cell = [](float m) { return (uint64_t)(int64_t)std::lround(m * 256); };
+            Random rng(cell(middle.x) * 73856093u ^ cell(middle.y) * 19349663u ^ cell(middle.z) * 83492791u ^ (uint64_t)(kind.seed * 977 + (int)k) << 40);
+            rng.next();
+            int times = (int)(twice * 0.5f * kind.density + rng.uniform());
+            for (; times > 0 && count < kMost; --times) {
+                float s = rng.uniform(), w = rng.uniform();
+                if (s + w > 1) s = 1 - s, w = 1 - w;
+                const Vec3 at = a + ab * s + ac * w;
+                const float size = rng.range(kind.smallest, kind.largest);
+                if (kind.place == Top && kind.mesh->hi.y * size > kTall && at.z > kBehind) continue;
+                // Upright on top, leaning a little with the slope; hanging straight down; standing off the wall elsewhere
+                const float along = kind.place == Hanging ? 0.0f : kind.place == Top ? 0.3f : kind.place == Shade ? 0.6f : 1.0f;
+                Vec3 y = normalize(Vec3{0, 1, 0} * (1 - along) + n * along);
+                const float turn = rng.range(-3.1416f, 3.1416f);
+                Vec3 x = Vec3{std::cos(turn), 0, std::sin(turn)};
+                if (kind.place == Front) { // (its y is up the wall, its z looks out)
+                    x = normalize(cross(Vec3{0, 1, 0}, n));
+                    y = normalize(cross(n, x));
+                    const float tilt = rng.range(-0.35f, 0.35f);
+                    x = x * std::cos(tilt) + y * std::sin(tilt), y = normalize(cross(n, x));
+                } else if (kind.place == Waterline) x = std::abs(y.y) < 0.9f ? normalize(cross(y, Vec3{std::sin(turn), std::cos(turn), 0.2f})) : x;
+                x = normalize(x - y * dot(x, y));
+                const Vec3 z = cross(x, y);
+                const auto base = (uint32_t)out->vertices.size();
+                const float tone = rng.range(0.86f, 1.08f), high = std::max(std::abs(kind.mesh->lo.y), kind.mesh->hi.y) + 1e-3f;
+                for (ReliefVertex c : kind.mesh->vertices) {
+                    const Vec3 p = c.position, m{(float)c.normal[0], (float)c.normal[1], (float)c.normal[2]};
+                    c.position = at - y * 0.04f + (x * p.x + y * p.y + z * p.z) * size;
+                    const Vec3 to = x * m.x + y * m.y + z * m.z;
+                    c.normal[0] = (int8_t)std::clamp(to.x, -127.0f, 127.0f), c.normal[1] = (int8_t)std::clamp(to.y, -127.0f, 127.0f);
+                    c.normal[2] = (int8_t)std::clamp(to.z, -127.0f, 127.0f);
+                    // Darker at the foot, as if it grew there
+                    const float open = kind.place == Hanging ? 1.0f : 0.62f + 0.38f * std::min(1.0f, std::abs(p.y) / high * 2.5f);
+                    c.extra[1] = unorm((float)c.extra[1] / 255.0f * std::max(light, 0.15f) * open);
+                    if (c.extra[0] != ReliefVertex::Glow)
+                        for (int i = 0; i < 3; ++i) c.color[i] = (uint8_t)std::min((float)c.color[i] * tone, 255.0f);
+                    out->vertices.push_back(c);
+                }
+                const bool casts = high * size > kCasts;
+                for (const uint32_t i : kind.mesh->indices) (casts ? out->indices : still).push_back(base + i);
+                ++count;
+            }
+        }
+    }
+    if (!count) return nullptr;
+    out->casters = (uint32_t)out->indices.size();
+    out->indices.insert(out->indices.end(), still.begin(), still.end());
+    finish(*out);
+    return out;
+}
+
 // --- What a blast tears out ---
 
 namespace {
