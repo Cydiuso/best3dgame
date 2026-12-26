@@ -129,6 +129,9 @@ void main() {
     color += relief.sunColor.rgb * lit * wax * pow(max(dot(n, h), 0.0), 40.0) * 0.5;
     float graze = pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 3.0);
     color += relief.skyColor.rgb * graze * (0.05 + 0.12 * wax) * sky;
+    // A low sun draws a bright seam around what stands against it
+    float low = 1.0 - abs(2.0 * relief.sunDirection.w - 1.0);
+    color += relief.sunColor.rgb * graze * low * 0.16 * lit * smoothstep(-0.35, 0.35, facing) * sky;
     // The air: what lies far behind the plane is a little paler
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
     color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);

@@ -399,14 +399,15 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const float day = layer.sky.daylight < 0 ? 1.0f : std::clamp(layer.sky.daylight, 0.0f, 1.0f);
     const float low = 1.0f - std::abs(2.0f * day - 1.0f); // dawn and dusk
     const float up = layer.sky.daylight < 0 ? 0.8f : std::max(layer.sky.y, 0.0f);
-    const Vec3  sun = normalize(Vec3{(layer.sky.daylight < 0 ? -0.5f : layer.sky.x) * 0.80f - 0.38f, 0.22f + 0.75f * up, 0.60f});
+    const float rises = smoothstep(0.0f, 0.09f, up);
+    // (sun and moon change places at the horizon: there the light comes from the middle, so no shadow jumps)
+    const Vec3  sun = normalize(Vec3{(layer.sky.daylight < 0 ? -0.5f : layer.sky.x * rises) * 0.80f - 0.38f, 0.22f + 0.75f * up, 0.60f});
     auto blend = [](const Vec3& a, const Vec3& b, float k) { return a * (1 - k) + b * k; };
-    const float rises = smoothstep(0.0f, 0.22f, up);
     put(block.sunDirection, sun, day);
     Vec3 beam = blend({0.20f, 0.36f, 0.62f}, {2.55f, 2.22f, 1.68f}, day);
-    beam = blend(beam, {1.75f, 0.86f, 0.36f}, low * 0.8f) * rises;
+    beam = blend(beam, {2.75f, 1.12f, 0.40f}, low * 0.85f) * (rises + (1 - rises) * 0.45f * low); // (a low sun paints whole faces orange, its glow stays a while ...
     Vec3 above = blend({0.10f, 0.15f, 0.34f}, {0.50f, 0.66f, 0.86f}, day);
-    above = blend(above, {0.50f, 0.42f, 0.55f}, low * 0.6f);
+    above = blend(above, {0.40f, 0.36f, 0.62f}, low * 0.7f); // ... and leaves the others in violet shade)
     const Vec3 below = blend({0.05f, 0.07f, 0.16f}, {0.34f, 0.27f, 0.22f}, day);
     put(block.skyColor, above, look.time);
     put(block.groundColor, below, std::clamp(look.wind, -1.0f, 1.0f));
@@ -576,7 +577,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdBeginRendering(cmd, &shadowPass);
     area({kShadowSize, kShadowSize});
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-    if (rises > 0) drawMeshes(true), drawInstances(true, false);
+    drawMeshes(true), drawInstances(true, false);
     vkCmdEndRendering(cmd);
     barrier(cmd, shadow_.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
