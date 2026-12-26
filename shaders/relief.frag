@@ -199,6 +199,8 @@ void main() {
     // The air: what lies far behind the plane is a little paler
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
     color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);
+    // ... and what stands far out, a ship or a rock in the sea, fades into the distance
+    color = mix(color, relief.haze.rgb, 0.88 * (1.0 - exp(-max(-vWorld.z - relief.extent.x - 4.0, 0.0) / 90.0)));
     color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, relief.cover.w), 0.0); // saturation
     // Bright places roll off instead of clipping
     color = color * (1.0 + color * 0.10) / (1.0 + color * 0.32);

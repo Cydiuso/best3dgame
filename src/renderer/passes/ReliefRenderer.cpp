@@ -415,7 +415,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     block.heights[1] = std::max(look.highHeight, look.lowHeight + 0.1f);
     block.heights[2] = look.waterline;
     block.heights[3] = std::max(look.plates, 0.2f);
-    put(block.haze, blend({0.08f, 0.11f, 0.25f}, {0.62f, 0.74f, 0.82f}, day), 0.30f);
+    put(block.haze, blend(blend({0.08f, 0.11f, 0.25f}, {0.62f, 0.74f, 0.82f}, day), {0.62f, 0.42f, 0.36f}, low * 0.5f), 0.30f);
 
     // The part of the plane in the picture (m), and a little around it for what stands in front
     const float left = -originX / ppm, right = ((float)screen.width - originX) / ppm;
@@ -481,7 +481,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 
     // Whether a box of the scene can be in the picture - or, for shadows, lies on the way to the sun
     auto counts = [&](const Vec3& center, const Vec3& size, bool shadows) {
-        if (!shadows) return std::abs(center.x - middle.x) < half.x + size.x && std::abs(center.y - middle.y) < half.y + size.y;
+        if (!shadows) { // (the farther out, the more is in the picture)
+            const float wider = 1 + std::max(size.z - center.z - back, 0.0f) / look.distance;
+            return std::abs(center.x - middle.x) < half.x * wider + size.x && std::abs(center.y - middle.y) < half.y * wider + size.y;
+        }
         const float x = std::abs(dot(center, sideways) - cx) - (std::abs(sideways.x) * size.x + std::abs(sideways.y) * size.y + std::abs(sideways.z) * size.z);
         const float y = std::abs(dot(center, upwards) - cy) - (std::abs(upwards.x) * size.x + std::abs(upwards.y) * size.y + std::abs(upwards.z) * size.z);
         return x <= wide && y <= high;
