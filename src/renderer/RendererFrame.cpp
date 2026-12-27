@@ -151,6 +151,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
     if (sceneReady_) terrain_.recordUpdates(ctx_.device(), cmd); // rows of the terrain the editor has changed (before anything reads them)
     hud_.uploadFont(ctx_, cmd, frameIndex_); // only what was newly rasterized (rare)
+    hud_.recordImageRows(ctx_, cmd, frameIndex_); // thumbnails of the editor that have been made
     gpuMarkCount_[frameIndex_] = 0;
     if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
     gpuMark(cmd, "start");

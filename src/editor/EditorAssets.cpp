@@ -38,6 +38,9 @@ constexpr size_t kRecentAssets = 24;  // cards the list "Recently used" keeps
 constexpr uint32_t kStarColor = 0xE8BE6AFF; // star of a favorite (reads on dark and light cards)
 
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
+// The two folders of the files of a project (Editor::kImagesFolder, kSoundsFolder) and what lies in them: ':' is in no
+// name of a user
+bool isMedia(std::string_view path) { return path.starts_with(':'); }
 
 // What an asset of the engine is for, in one line (explanation of its card)
 const char* assetKindHelp(const AssetDef& def) {
@@ -229,6 +232,8 @@ std::vector<Editor::AssetEntry> Editor::favoriteEntries() const {
 }
 
 std::string Editor::entryName(const AssetEntry& entry) const {
+    if (entry.path == kImagesFolder) return tr("Images");
+    if (entry.path == kSoundsFolder) return tr("Sounds");
     return entry.kind == EntryKind::Engine ? tr(assetCatalog()[entry.index].name) : pathName(entry.path);
 }
 
@@ -247,6 +252,7 @@ std::vector<std::string> Editor::packageFoldersIn(const std::string& folder) con
 }
 
 bool Editor::assetFolderThere(const std::string& folder) const {
+    if (folder == kImagesFolder || folder == kSoundsFolder) return hasMedia(folder == kSoundsFolder);
     if (folder.empty() || std::ranges::find(project_.runeFolders, folder) != project_.runeFolders.end()) return true;
     if (!folder.starts_with(kPackageMark)) return false;
     const std::string package = folder.substr(1, folder.find('/') - 1);
@@ -270,6 +276,15 @@ std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder)
         entries.insert(entries.end(), rest.begin(), rest.end());
         return entries;
     }
+    if (isMedia(folder)) { // the files of "images" or "sounds"
+        const bool sound = folder == kSoundsFolder;
+        for (const MediaFile& file : mediaList_)
+            if (file.sound == sound) entries.push_back({sound ? EntryKind::Sound : EntryKind::Image, mediaPath(file), kNoIndex});
+        return entries;
+    }
+    if (folder.empty()) // their folders at the top, if the project has any
+        for (const std::string_view media : {kImagesFolder, kSoundsFolder})
+            if (hasMedia(media == kSoundsFolder)) entries.push_back({EntryKind::Folder, std::string(media), 0});
     for (const std::string& f : project_.runeFolders)
         if (pathFolder(f) == folder) entries.push_back({EntryKind::Folder, f, 0});
     for (size_t i = 0; i < project_.runes.size(); ++i)
@@ -288,7 +303,8 @@ std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder)
 
 const char* Editor::assetFilterName(AssetFilter filter) {
     static const char* const kNames[(int)AssetFilter::Count] = {trKey("All"),       trKey("Scenes"),  trKey("Runes"),
-                                                                trKey("Templates"), trKey("Prefabs"), trKey("Model files")};
+                                                                trKey("Templates"), trKey("Prefabs"), trKey("Model files"),
+                                                                trKey("Images"),    trKey("Sounds")};
     return kNames[(int)filter];
 }
 
@@ -301,6 +317,8 @@ bool Editor::entryPasses(const AssetEntry& entry, AssetFilter filter) const {
     case AssetFilter::Templates: return entry.kind == EntryKind::Template;
     case AssetFilter::Prefabs: return key == kPrefabKey;
     case AssetFilter::Models: return key == kModelFileKey;
+    case AssetFilter::Images: return entry.kind == EntryKind::Image;
+    case AssetFilter::Sounds: return entry.kind == EntryKind::Sound;
     case AssetFilter::Count: break;
     }
     return true;
@@ -323,6 +341,8 @@ void Editor::sortEntries(std::vector<AssetEntry>& entries) const {
     auto rank = [&](const AssetEntry& e) {
         if (e.kind == EntryKind::Folder) return 0;
         if (assetSort_ != AssetSort::Kind) return 1;
+        if (e.kind == EntryKind::Image) return 7;
+        if (e.kind == EntryKind::Sound) return 8;
         if (e.kind == EntryKind::Scene) return 1;
         if (e.kind == EntryKind::Rune) return 2;
         if (e.kind == EntryKind::Template) return 3;
@@ -374,6 +394,8 @@ std::vector<Editor::AssetEntry> Editor::searchEntries() const {
     std::vector<std::string> folders{std::string()};
     folders.insert(folders.end(), project_.runeFolders.begin(), project_.runeFolders.end());
     for (const std::string& package : project_.packages) folders.push_back(kPackageMark + package);
+    folders.emplace_back(kImagesFolder);
+    folders.emplace_back(kSoundsFolder);
     for (const std::string& folder : folders)
         for (const AssetEntry& entry : folderEntries(folder)) {
             if (entry.kind == EntryKind::Folder && assetFilter_ != AssetFilter::All) continue;
@@ -391,6 +413,12 @@ bool Editor::findEntry(std::string_view path, AssetEntry& entry) const {
         const AssetDef* def = findAsset(path.substr(kEnginePrefix.size()));
         if (!def || !inEngineTabs(*def) || def->kind == AssetKind::Enemy) return false;
         return entry = {EntryKind::Engine, std::string(path), (size_t)(def - assetCatalog().data())}, true;
+    }
+    if (isMedia(path)) {
+        if (path == kImagesFolder || path == kSoundsFolder)
+            return hasMedia(path == kSoundsFolder) && (entry = {EntryKind::Folder, std::string(path), 0}, true);
+        const MediaFile* file = findMedia(path);
+        return file && (entry = {file->sound ? EntryKind::Sound : EntryKind::Image, std::string(path), kNoIndex}, true);
     }
     for (const std::string& f : project_.runeFolders)
         if (f == path) return entry = {EntryKind::Folder, f, 0}, true;
@@ -641,6 +669,8 @@ void Editor::newTemplate(const std::string& folder, std::string_view base) {
 }
 
 bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
+    if (entry.kind == EntryKind::Image || entry.kind == EntryKind::Sound) return renameMedia(std::string(entry.path), name);
+    if (isMedia(entry.path)) return false; // (the folders "images" and "sounds")
     const AssetEntry before = entry; // (the lists change while renaming)
     if (!renameEntryNow(before, name)) return false;
     const std::string slash = before.kind == EntryKind::Folder ? "/" : "";
@@ -677,6 +707,8 @@ bool Editor::renameEntryNow(const AssetEntry& entry, const std::string& name) {
         projectChanged();
         return true;
     case EntryKind::Scene: break; // (above)
+    case EntryKind::Image:
+    case EntryKind::Sound: break; // (renameEntry)
     case EntryKind::Engine: break; // (the same in every project: it keeps its name)
     }
     return false;
@@ -692,6 +724,10 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
 
 bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
     if (entry.kind == EntryKind::Engine) return false; // (it lies in its category)
+    if (isMedia(entry.path) || isMedia(folder)) {
+        say(tr("Images and sounds lie in their folders \"images\" and \"sounds\""));
+        return false;
+    }
     if (entry.path.starts_with(kPackageMark) || folder.starts_with(kPackageMark)) {
         say(tr("What is in a package stays in it: \"Make it my own\" on the project page copies one"));
         return false;
@@ -713,6 +749,8 @@ bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
     case EntryKind::Template: project_.templates[entry.index].folder = folder; break;
     case EntryKind::Asset: project_.assets[entry.index].path = renamed; break;
     case EntryKind::Scene: project_.setSceneFolder(name, folder); break;
+    case EntryKind::Image:
+    case EntryKind::Sound:
     case EntryKind::Engine: break;
     }
     if (cardChosen_ == entry.path) cardChosen_.clear(); // it is no longer in the folder shown
@@ -724,6 +762,11 @@ bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
 
 void Editor::deleteEntry(const AssetEntry& entry) {
     if (entry.kind == EntryKind::Engine) return; // (it belongs to the engine, not to the project)
+    if (entry.kind == EntryKind::Image || entry.kind == EntryKind::Sound) { // the file (a second time confirms)
+        deleteMedia(std::string(entry.path));
+        return;
+    }
+    if (isMedia(entry.path)) return;
     if (entry.path.starts_with(kPackageMark)) { // (a package is switched off on the project page, not deleted here)
         say(tr("A package is switched off on the project page; nothing in it is deleted here"));
         return;
@@ -759,6 +802,8 @@ void Editor::deleteEntry(const AssetEntry& entry) {
     case EntryKind::Scene:
         deleteScene(name); // (its files, after a second click – not undone with Ctrl+Z)
         return;
+    case EntryKind::Image:
+    case EntryKind::Sound:
     case EntryKind::Engine: return;
     }
     cardChosen_.clear();
@@ -788,6 +833,11 @@ void Editor::openEntry(const AssetEntry& entry) {
         break;
     case EntryKind::Asset:
     case EntryKind::Engine: armEntry(entry); break;
+    case EntryKind::Image:
+    case EntryKind::Sound:
+        noteAssetUsed(entry.path);
+        openMediaView(entry.path);
+        break;
     case EntryKind::Scene:
         noteAssetUsed(entry.path);
         openSceneEntry(sceneList_[entry.index]);
@@ -888,9 +938,8 @@ bool Editor::importImageFile(const std::filesystem::path& file) {
         say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxImageFileBytes >> 20), 8);
     else
         say(trf("{} is now an image of the project: a material or the node \"Draw image\" of a screen rune names it", name), 8);
-    screenKey_.clear(); // (the page Screen reads the images anew)
-    projectImagesAt_ = -1; // (... and the lists of images to choose from)
-    reloadMaterials(true); // (a material may name it)
+    mediaChanged(true);    // (... the lists of images to choose from, the materials that name it)
+    showMediaFile(std::string(kImagesFolder) + "/" + name);
     return true;
 }
 
@@ -947,6 +996,8 @@ void Editor::entryTip(const AssetEntry& entry) {
     std::vector<TipLine> lines;
     auto add = [&](std::string text, uint32_t color = 0) { lines.push_back({std::move(text), color}); };
     switch (entry.kind) {
+    case EntryKind::Image:
+    case EntryKind::Sound: mediaTip(entry.path, lines); break;
     case EntryKind::Folder: {
         add(tr("Folder"));
         // What lies in it (not in the folders below it), one line per kind
@@ -1052,6 +1103,13 @@ void Editor::entryMenu(const AssetEntry& entry) {
     std::vector<PopupItem> items;
     if (entry.kind != EntryKind::Asset && entry.kind != EntryKind::Engine)
         items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
+    if (isMedia(path)) {
+        items.push_back({.label = isFavorite(entryKey(entry)) ? tr("Remove from the favorites") : tr("Add to the favorites"),
+                         .run = [this, key = entryKey(entry)] { toggleFavorite(key); }});
+        if (entry.kind != EntryKind::Folder) mediaMenu(path, items);
+        openPopup(std::move(items));
+        return;
+    }
     if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template || entry.kind == EntryKind::Engine)
         items.push_back({.label = tr("Place in the scene"), .run = with(&Editor::armEntry)});
     if (entry.kind == EntryKind::Template && path.starts_with(kPackageMark))
@@ -1100,6 +1158,15 @@ void Editor::entryMenu(const AssetEntry& entry) {
 }
 
 void Editor::newEntryMenu() {
+    if (isMedia(assetFolder_)) { // (nothing is made there: files come in by dropping them onto the window)
+        std::vector<PopupItem> items;
+        items.push_back({.label = assetFolder_ == kImagesFolder ? tr("Images") : tr("Sounds")});
+        items.push_back({.label = tr("Show the folder"), .run = [this, sound = assetFolder_ == kSoundsFolder] {
+                             showFolder(projectDirFor(project_.name) / (sound ? "sounds" : "images"));
+                         }});
+        openPopup(std::move(items));
+        return;
+    }
     if (assetFolder_.starts_with(kPackageMark)) assetFolder_.clear(); // (nothing new goes into a package: the top level)
     std::vector<PopupItem> items;
     items.push_back({.label = tr("New in this folder")});
@@ -1224,7 +1291,7 @@ void Editor::drawAssets() {
     auto dropTarget = [&](const std::string& folder, float x, float y, float w, float h) {
         if (!inProject || !cardDragging_ || in.mouseX() < x || in.mouseX() >= x + w || in.mouseY() < y || in.mouseY() >= y + h)
             return;
-        if (dragPath.starts_with(kEnginePrefix)) return;
+        if (dragPath.starts_with(kEnginePrefix) || isMedia(dragPath) || isMedia(folder)) return;
         if (folder == dragPath || folder == pathFolder(dragPath) || folder.starts_with(dragPath + "/")) return;
         dropFolder = folder;
         dropHere = true;
@@ -1322,7 +1389,9 @@ void Editor::drawAssets() {
     std::vector<Crumb> crumbs;
     if (inProject) {
         crumbs.push_back({project_.name, {}});
-        for (size_t start = 0; start < assetFolder_.size();) {
+        if (isMedia(assetFolder_))
+            crumbs.push_back({assetFolder_ == kImagesFolder ? tr("Images") : tr("Sounds"), assetFolder_});
+        for (size_t start = 0; !isMedia(assetFolder_) && start < assetFolder_.size();) {
             const size_t slash = assetFolder_.find('/', start);
             const size_t end = slash == std::string::npos ? assetFolder_.size() : slash;
             crumbs.push_back({assetFolder_.substr(start, end - start), assetFolder_.substr(0, end)});
@@ -1421,7 +1490,19 @@ void Editor::drawAssets() {
             const float starX = cx + cardW - iconSize() - 4 * S, starY = cy + 3 * S, starW = iconSize() + 2 * S;
             const bool  favorite = isFavorite(key);
             const bool  overStar = hot && !cardDragging_ && in.mouseX() >= starX - 2 * S && in.mouseY() < starY + starW;
-            const bool clicked = ui_->card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path)) && !overStar;
+            // The play button on the card of a sound: it does not choose or open the card
+            bool overPlay = false;
+            if (entry.kind == EntryKind::Sound && hot && !cardDragging_) {
+                float px, py, size;
+                cardPlayRect(cx, cy, cardW, cardH, px, py, size);
+                overPlay = in.mouseX() >= px && in.mouseX() < px + size && in.mouseY() >= py && in.mouseY() < py + size;
+            }
+            const bool clicked =
+                ui_->card(cx, cy, cardW, cardH, selected || armed) && !renaming(renameKeyOf(entry.path)) && !overStar && !overPlay;
+            if (overPlay && in.wasMouseClicked()) {
+                const std::string file = pathName(entry.path);
+                toggleSound(file.substr(0, file.rfind('.')));
+            }
             if (overStar && in.wasMouseClicked()) {
                 toggleFavorite(key);
                 if (inFavorites) return; // (the list shown has changed)
@@ -1451,7 +1532,9 @@ void Editor::drawAssets() {
             }
             // Picture: thumbnail of an asset, the drawn figure of a template, otherwise the icon of its kind
             const float pic = std::min(cardW - 8 * S, cardH - 24 * S);
-            if (tmpl && tmpl->base == "structure") { // (a structure: the icon of its kind, as the assets without a picture)
+            if (entry.kind == EntryKind::Image || entry.kind == EntryKind::Sound) {
+                drawMediaCard(entry.path, cx, cy, cardW, cardH, hot);
+            } else if (tmpl && tmpl->base == "structure") { // (a structure: the icon of its kind, as the assets without a picture)
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "landscape") {
                 iconCentered(Icon::Scene, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
@@ -1471,7 +1554,10 @@ void Editor::drawAssets() {
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
                                ((uint32_t)tmpl->value("color", 0x8A8A8A) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
-            } else if (tmpl && tmpl->base == "material") { // (a material: its tint, and the picture it names)
+            } else if (tmpl && tmpl->base == "material" && !tmpl->text("color_map").empty() &&
+                       drawImageThumb(tmpl->text("color_map"), cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic)) {
+                // (a material with a picture of the project: that picture)
+            } else if (tmpl && tmpl->base == "material") { // (else: its tint, and the picture it names)
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
                                ((uint32_t)tmpl->value("tint", 0xFFFFFF) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
@@ -1515,7 +1601,9 @@ void Editor::drawAssets() {
                                            project_.cameraRune == rune->path || project_.screenRune == rune->path);
                 // A scene: the map of the project in the accent color; the open one says so
                 const bool map = sceneCard && project_.map == name, open = sceneCard && scene_ && scene_->name == name;
-                const Icon picture = entry.kind == EntryKind::Folder               ? Icon::Folder
+                const Icon picture = entry.path == kImagesFolder                   ? Icon::Image
+                                     : entry.path == kSoundsFolder                 ? Icon::Sound
+                                     : entry.kind == EntryKind::Folder             ? Icon::Folder
                                      : rune                                        ? runeIcon(*rune)
                                      : sceneCard                                   ? Icon::Scene
                                      : prefab                                      ? Icon::Prefab
@@ -1532,7 +1620,7 @@ void Editor::drawAssets() {
             }
             // A result of the search: the folder (category) it lies in, small at the top of the card
             const std::string where = entry.kind == EntryKind::Engine ? (def ? tr(def->category) : std::string()) : pathFolder(entry.path);
-            if (searching && !where.empty() && cardH >= 96 * S && !tmpl)
+            if (searching && !where.empty() && cardH >= 96 * S && !tmpl && !isMedia(where))
                 overlay_->textCentered(cx + cardW * 0.5f, cy + 3 * S, fitPath(where, cardW - 8 * S, S * 0.8f), th().textDim,
                                       S * 0.8f, false);
             // Name – or the field to type a new one
@@ -1551,7 +1639,7 @@ void Editor::drawAssets() {
                 overlay_->rect(starX - 1 * S, starY - 1 * S, starW, starW, (th().panel & 0xFFFFFF00u) | 0xB0);
                 icon(Icon::Star, starX, starY, favorite ? kStarColor : overStar ? th().text : th().textDim);
             }
-            if (hot && !cardDragging_ && !overStar) entryTip(entry); // its whole name and what it is, once the mouse rests on it
+            if (hot && !cardDragging_ && !overStar && !overPlay) entryTip(entry); // its whole name and what it is, once the mouse rests on it
             if (overStar) panelHint_ = favorite ? tr("Click: remove it from the favorites") : tr("Click: add it to the favorites");
             if (armed) overlay_->outline(cx, cy, cardW, cardH, std::max(2.0f, 2 * S), th().accent);
             if (entry.kind == EntryKind::Folder) dropTarget(entry.path, cx, cy, cardW, cardH);
@@ -1652,6 +1740,10 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         // (runeFolders is sorted by path: the folders in one folder come in the order of their names)
         auto childrenOf = [&](const std::string& folder) {
             std::vector<std::string> list;
+            if (folder.empty())
+                for (const std::string_view media : {kImagesFolder, kSoundsFolder})
+                    if (hasMedia(media == kSoundsFolder)) list.emplace_back(media);
+            if (isMedia(folder)) return list;
             for (const std::string& f : project_.runeFolders)
                 if (pathFolder(f) == folder) list.push_back(f);
             for (std::string& f : packageFoldersIn(folder)) list.push_back(std::move(f)); // (after the project's)
@@ -1660,7 +1752,10 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         std::function<void(const std::string&, int)> add = [&](const std::string& folder, int depth) {
             for (const std::string& child : childrenOf(folder)) {
                 const bool inside = !childrenOf(child).empty();
-                rows.push_back({child, pathName(child), depth, inside});
+                const std::string label = child == kImagesFolder   ? tr("Images")
+                                          : child == kSoundsFolder ? tr("Sounds")
+                                                                   : pathName(child);
+                rows.push_back({child, label, depth, inside});
                 if (inside && !assetTreeFolded_.contains(child)) add(child, depth + 1);
             }
         };
@@ -1694,7 +1789,11 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         if (r.children)
             iconCentered(assetTreeFolded_.contains(r.folder) ? Icon::ChevronRight : Icon::ChevronDown, gutterX + iconW * 0.5f,
                          ry + rowH * 0.5f, overArrow ? th().text : th().textDim);
-        iconCentered(r.depth == 0 && inProject ? Icon::Project : inFavorites && r.folder.empty() ? Icon::Star : Icon::Folder,
+        iconCentered(r.depth == 0 && inProject ? Icon::Project
+                     : inFavorites && r.folder.empty() ? Icon::Star
+                     : r.folder == kImagesFolder ? Icon::Image
+                     : r.folder == kSoundsFolder ? Icon::Sound
+                                                 : Icon::Folder,
                      iconX + iconW * 0.5f, ry + rowH * 0.5f,
                      sel ? th().accent : th().textDim);
         const FontStyle style = r.depth == 0 ? FontStyle::Bold : FontStyle::Regular;
@@ -1741,6 +1840,19 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
     AssetEntry entry;
     const std::string path = cardChosen_.ends_with('/') ? cardChosen_.substr(0, cardChosen_.size() - 1) : cardChosen_;
     if (!findEntry(path, entry) || (entry.kind == EntryKind::Folder) != cardChosen_.ends_with('/')) return false;
+    if (entry.kind == EntryKind::Image || entry.kind == EntryKind::Sound) {
+        drawMediaInspector(path, x, y, w);
+        return true;
+    }
+    if (isMedia(path)) {
+        const bool sound = path == kSoundsFolder;
+        overlay_->text(x, y, sound ? tr("Sounds") : tr("Images"), th().accent, S, true, FontStyle::Bold);
+        y += 22 * S;
+        y += wrappedText(*overlay_, x, y, w, tr("Drop files onto the window to add them to the project."), th().textDim, S) + gap;
+        if (ui_->button(tr("Show the folder"), x, y, w, rowH)) showFolder(projectDirFor(project_.name) / (sound ? "sounds" : "images"));
+        y += rowH + gap;
+        return true;
+    }
     if (entry.kind == EntryKind::Folder || entry.kind == EntryKind::Rune) {
         drawRuneInspector(x, y, w);
         return true;
@@ -1881,6 +1993,7 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
 // of a card as under the resting mouse, at the top left), asset-back, asset-forward (the folder shown before / after),
 // asset-sort name|name-down|kind
 bool Editor::runAssetScript(const std::vector<std::string>& w) {
+    if (w[0].starts_with("asset-")) refreshMedia();
     // (an asset of the engine also by its key alone: tree.oak)
     auto engineKey = [&](const std::string& path) {
         AssetEntry found;
@@ -1898,7 +2011,11 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         openTab(Workspace::Scene);
         // (as named, or as it is called in the language of the user): a folder of the project, a category of the
         // engine, a tab
-        const auto known = [&](const std::string& f) { return std::ranges::find(project_.runeFolders, f) != project_.runeFolders.end(); };
+        refreshMedia();
+        if (folder == "images" || folder == "sounds") folder = ":" + folder;
+        const auto known = [&](const std::string& f) {
+            return (isMedia(f) && assetFolderThere(f)) || std::ranges::find(project_.runeFolders, f) != project_.runeFolders.end();
+        };
         const auto categoryIn = [&](AssetTab tab) {
             for (const std::string& c : engineCategories(tab))
                 if (folder == c || folder == categoryName(c)) {
@@ -1954,7 +2071,8 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         for (size_t i = 1; i < w.size(); ++i) assetSearch_ += (i > 1 ? " " : "") + w[i];
         assetScroll_ = 0;
     } else if (w[0] == "asset-filter" && w.size() > 1) { // asset-filter all|scenes|runes|templates|prefabs|models
-        static const char* const kKeys[(int)AssetFilter::Count] = {"all", "scenes", "runes", "templates", "prefabs", "models"};
+        static const char* const kKeys[(int)AssetFilter::Count] = {"all",     "scenes", "runes",  "templates",
+                                                                  "prefabs", "models", "images", "sounds"};
         for (int i = 0; i < (int)AssetFilter::Count; ++i)
             if (w[1] == kKeys[i]) assetFilter_ = (AssetFilter)i;
         assetScroll_ = 0;
@@ -1964,7 +2082,7 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         importModelFolder();
     } else if (w[0] == "asset-import" && w.size() > 1) { // asset-import FILE.glb | FILE.png (as dropping it onto the window)
         const std::filesystem::path file(std::u8string(w[1].begin(), w[1].end()));
-        if (!importImageFile(file)) importModelFile(file);
+        if (!importImageFile(file) && !importSoundFile(file)) importModelFile(file);
     } else if (w[0] == "asset-place" && w.size() > 3) { // asset-place PATH X Z: as clicking the card, then into the scene
         if (entryAt(w[1], entry) && world_) {
             const float px = std::strtof(w[2].c_str(), nullptr), pz = std::strtof(w[3].c_str(), nullptr);
@@ -1978,6 +2096,12 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
     } else if (w[0] == "asset-sort" && w.size() > 1) { // asset-sort name|name-down|kind
         for (int i = 0; i < (int)AssetSort::Count; ++i)
             if (w[1] == assetSortKey((AssetSort)i)) assetSort_ = (AssetSort)i;
+    } else if (w[0] == "asset-open" && w.size() > 1) { // asset-open PATH: as a double click on its card
+        if (entryAt(w[1], entry)) openEntry(entry);
+    } else if (w[0] == "asset-close") { // ... and the large view of an image or sound closes again
+        closeMediaView();
+    } else if (w[0] == "asset-uses" && w.size() > 1) { // asset-uses PATH: the menu "Used by" of a file
+        usesMenu(w[1]);
     } else if (w[0] == "asset-back" || w[0] == "asset-forward") { // as the side buttons of the mouse over the area
         assetGo(w[0] == "asset-back" ? -1 : 1);
     } else if (w[0] == "asset-tip") { // asset-tip [PATH]: the explanation of a card as under the resting mouse

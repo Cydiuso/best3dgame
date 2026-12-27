@@ -52,7 +52,8 @@ Editor::DropLayout Editor::dropLayout(const std::vector<size_t>& shown) const {
     for (const DropItem& item : dropItems_) {
         l.values += !item.action && !item.recent ? 1 : 0;
         const float detail = item.detail.empty() ? 0 : Overlay::textWidth(item.detail, S * 0.9f) + 16 * S;
-        widest = std::max(widest, Overlay::textWidth(item.label.empty() ? item.value : item.label, S) + detail);
+        const float play = item.sound ? iconSize() + 10 * S : 0;
+        widest = std::max(widest, Overlay::textWidth(item.label.empty() ? item.value : item.label, S) + detail + play);
     }
     for (size_t i : shown) {
         l.actions += dropItems_[i].action ? 1 : 0;
@@ -279,8 +280,12 @@ void Editor::updateDropList() {
     const bool close = in.wasKeyPressed(VK_ESCAPE) || in.wasKeyPressed(VK_TAB) || in.wasRightClicked() || (clicked && !inside);
     const bool enter = in.wasKeyPressed(VK_RETURN) && dropIndex_ >= 0 && dropIndex_ < count &&
                        dropItems_[shown[(size_t)dropIndex_]].enabled;
+    // The play button at the right of a sound: heard without choosing it, the list stays open
+    const bool play = clicked && hovered >= 0 && dropItems_[shown[(size_t)hovered]].sound &&
+                      mx >= l.x + l.w - iconSize() - 14 * S;
     in.swallowFrame();
     if (close) dropId_.clear();
+    else if (play) toggleSound(dropItems_[shown[(size_t)hovered]].value);
     else if ((clicked && hovered >= 0) || enter) chooseDropItem(dropItems_[shown[(size_t)(clicked ? hovered : dropIndex_)]]);
 }
 
@@ -315,11 +320,19 @@ void Editor::drawDropList() {
             iconCentered(icon, iconX, top + rowH * 0.5f, !item.enabled ? th().textDim : current || item.action ? th().accent : th().text);
         const float ty = top + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float detailW = item.detail.empty() ? 0 : std::min(Overlay::textWidth(item.detail, S * 0.9f), w * 0.45f);
+        const float playW = item.sound ? iconSize() + 10 * S : 0;
         const FontStyle style = current ? FontStyle::Bold : FontStyle::Regular;
-        overlay_->text(textX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - textX - detailW - 14 * S, S, style),
+        overlay_->text(textX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - textX - detailW - playW - 14 * S, S, style),
                        item.enabled ? th().text : th().textDim, S, false, style);
         if (detailW > 0)
-            overlay_->text(x + w - 8 * S - detailW, ty + S, fitText(item.detail, detailW, S * 0.9f), th().textDim, S * 0.9f, false);
+            overlay_->text(x + w - 8 * S - playW - detailW, ty + S, fitText(item.detail, detailW, S * 0.9f), th().textDim, S * 0.9f, false);
+        if (item.sound) { // (lit while the mouse is on it)
+            const float mx = window_->input().mouseX(), my = window_->input().mouseY();
+            const bool over = mx >= x + w - playW - 4 * S && mx < x + w && my >= top && my < top + rowH;
+            const bool playing = soundPlaying(item.value);
+            iconCentered(playing ? Icon::Stop : Icon::Play, x + w - 8 * S - iconSize() * 0.5f, top + rowH * 0.5f,
+                         playing || over ? th().accent : th().textDim);
+        }
     };
     // The part that stands still: actions, then the recently used under their heading
     for (int k = 0; k < l.top; ++k) row(k, l.rowY(k, rowH, kDropHeadingH * S));

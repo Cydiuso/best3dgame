@@ -1567,6 +1567,17 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                notices a change of assetFolder_ itself): the side buttons "back"/"forward" of the mouse over the area
                or Alt + left/right go through it (Editor::assetGo); "back" leaves a search. The side buttons arrive
                as the keys VK_XBUTTON1/VK_XBUTTON2 (platform/Window*, Input::wasKeyPressed).
+               The files of the folders "images" and "sounds" of the project are cards as well (EditorMedia.cpp; virtual
+               folders ":images"/":sounds", paths like ":images/NAME.png", AssetEntry Image/Sound): thumbnail and size or
+               waveform, length and play button. A worker thread reads and scales them (the file is read in one go under a
+               lock that renaming and deleting take too); 128 px thumbnails lie in an LRU cache in the lower half of the
+               image atlas, the large view of a double click there as well. Rows that changed go up with the next picture
+               (HudRenderer::queueImageRows), nothing waits for the GPU. Editor::mediaUses is the one walk over templates,
+               runes, scripts, scenes and pixel pictures behind "Used by", the question before deleting and renaming.
+               Renaming and deleting work on the file at once and are not undone: renaming saves what it changed and
+               starts the history anew. A name a script puts together at run time is not found. Files a built-in example
+               brings can only be looked at. The same thumbnails stand beside every image field of a template (a click opens
+               the large view), in the image cells of the table of a type and on the card of a material.
                Assets of the project itself (ProjectAsset::key/data): a prefab (kPrefabKey; "Save as a prefab" in the menu
                of a row or "+ New": the selected objects with everything below them as the text of a small scene,
                file runes/PATH.prefab; placing puts copies into the scene – they are not linked) and a model file
@@ -1589,6 +1600,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons; Editor::dropRow is the same as a framed row with its label like Ui::choice – every choice among names (runes, templates, objects, model files, the options of a property, figures; Editor::pickName) is one, the arrows of Ui::choice stay for a few fixed levels (brush, movement, view, kind of a phase, options of the editor). The pin "Volume" of the
                logic uses it (EditorRunes.cpp) with the action "Pick in the scene" (opens the map, the volume under
                the mouse glows, a click sets the pin and the rune tab comes back).
+               Sounds are heard in the editor (EditorMedia.cpp, Editor::toggleSound): a play/stop button beside every row
+               where a sound is chosen (template fields of the kind sound, the node pin "Sound", cells of the table of a
+               type) and in the drop-down list of sounds (DropItem::sound). It uses audio/Mixer, SoundBank and
+               AudioDevice as the game does; the device is opened with the first sound, a machine without one only logs
+               it; the volume is that of the game's settings.
                Context menus and renaming in place (ui/EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name

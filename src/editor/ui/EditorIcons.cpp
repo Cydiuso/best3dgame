@@ -135,6 +135,15 @@ const char kHouse[] = {
 const char kCone[] = {
 #include "icon-cone.svg.inc"
 };
+const char kStop[] = {
+#include "icon-stop.svg.inc"
+};
+const char kSound[] = {
+#include "icon-sound.svg.inc"
+};
+const char kImage[] = {
+#include "icon-image.svg.inc"
+};
 
 struct Source {
     const char* name; // for the log
@@ -183,6 +192,9 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"crystal", kCrystal},
     {"house", kHouse},
     {"cone", kCone},
+    {"stop", kStop},
+    {"sound", kSound},
+    {"image", kImage},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,
@@ -192,7 +204,7 @@ constexpr int  kIconCell = 64;
 constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
 constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Script, Icon::Scene, Icon::Template, Icon::Character,
                                 Icon::Camera,  Icon::Screen,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
-                                Icon::Crystal, Icon::Rock};
+                                Icon::Crystal, Icon::Rock,   Icon::Sound,  Icon::Image};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
                   kIconsPerRow * ((kPreviewStripTop - kIconStripTop) / kIconCell),
               "the strip of the atlas holds every icon small and the large ones");
