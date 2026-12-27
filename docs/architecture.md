@@ -1587,6 +1587,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons; Editor::dropRow is the same as a framed row with its label like Ui::choice – every choice among names (runes, templates, objects, model files, the options of a property, figures; Editor::pickName) is one, the arrows of Ui::choice stay for a few fixed levels (brush, movement, view, kind of a phase, options of the editor). The pin "Volume" of the
                logic uses it (EditorRunes.cpp) with the action "Pick in the scene" (opens the map, the volume under
                the mouse glows, a click sets the pin and the rune tab comes back).
+               Sounds are heard in the editor (EditorMedia.cpp, Editor::toggleSound): a play/stop button beside every row
+               where a sound is chosen (template fields of the kind sound, the node pin "Sound", cells of the table of a
+               type) and in the drop-down list of sounds (DropItem::sound). It uses audio/Mixer, SoundBank and
+               AudioDevice as the game does; the device is opened with the first sound, a machine without one only logs
+               it; the volume is that of the game's settings.
                Context menus and renaming in place (ui/EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,
                shortcut, action; a heading; a row of colors), updatePopup first in the frame / drawPopup last (it takes
                the input like the menu of the title bar); beginRename(key, text) + renameField(key, ...) where the name

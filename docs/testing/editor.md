@@ -122,6 +122,11 @@ and what hung at the exits of a building block or was drawn inside a card or lis
 esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).
 
+`sound-play NAME` is a click on the play button of this sound (a WAV file of the project's "sounds" without its ending,
+or a sound of the engine; again = stop), `sound-stop`. A test run opens the audio device: put `volume=0` into
+`best3dgame/settings.txt` of the test's `XDG_CONFIG_HOME`. `drop-open name field TEMPLATE FIELD` opens the list of a
+sound field, `click-at` on the triangle at the right of a row plays it.
+
 ## Separate a 3D level's collision, surface and sky
 
 In the inspector enable **Collision only** on a solid shape. Save and reopen the scene. The file should

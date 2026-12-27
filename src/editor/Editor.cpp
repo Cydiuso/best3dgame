@@ -1957,6 +1957,7 @@ int Editor::run(const EditorOptions& options) {
             } else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         updateFolderChoice();
+        updateSoundPreview();
         followProjectName();
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
@@ -2150,6 +2151,7 @@ int Editor::run(const EditorOptions& options) {
     if (options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
     rememberSceneView();
     saveSettings(); // with the window state (maximized, monitor) for the next start
+    preview_.reset(); // (the audio thread ends before the window goes)
     for (auto& tab : tabWindows_) tab->window.hide();
     mainWindow_.hide();
     renderer_.destroy(); // (with the pictures of the tab windows)

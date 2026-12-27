@@ -736,7 +736,7 @@ private:
     // translated, stored as they are. Returns true when another name was chosen
     bool pickName(std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
                   float x, float& y, float w, std::string_view id = {}, std::string_view usedKey = {},
-                  Icon icon = Icon::Count, bool translate = false);
+                  Icon icon = Icon::Count, bool translate = false, bool sounds = false); // sounds: names of sounds
 
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
     void loadProject(const std::string& nameOrPath, const std::string& example = {}); // example: what a new one copies
@@ -1053,6 +1053,19 @@ private:
                : kind == AssetKind::Resource ? "gather" : kind == AssetKind::Tree ? "plant" : "";
     }
     std::vector<std::string> soundChoices() const; // sounds of the project, then those of the game
+
+    // --- Sounds and images of the project (EditorMedia.cpp). The editor plays a sound with the audio code of the game;
+    // the device is opened when the first one is played, the volume is that of the game's settings ---
+    struct SoundPreview;
+    std::shared_ptr<SoundPreview> preview_; // (made with the first sound; type-erased, the type stays in its file)
+    void toggleSound(const std::string& name); // as nodes and templates name it: a file of "sounds" without ".wav",
+                                               // or a sound of the engine; the one playing stops
+    void stopSound();
+    bool soundPlaying(const std::string& name) const;
+    void updateSoundPreview(); // per frame
+    // A square button that plays or stops this sound
+    void playButton(const std::string& name, float x, float y, float size);
+    bool runMediaScript(const std::vector<std::string>& words);
     std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
     void        findModelChoices();
     std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
@@ -1171,6 +1184,7 @@ private:
         Icon        icon = Icon::Count; // Count = none
         bool        action = false, enabled = true;
         bool        recent = false;   // (set by the list: a copy in "Recently used")
+        bool        sound = false;    // its value is the name of a sound: a play button at the right
     };
     // true once when an entry was chosen: chosen = its value. id names the field (unique among those shown); shown is
     // the text in the field, current the value whose entry gets the check mark; empty: a note below the entries;
