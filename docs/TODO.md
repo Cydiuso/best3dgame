@@ -64,7 +64,7 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   inventory (1/s per player) - small (about 0.24 KB/s per player); worth removing only together with a project's own
   statement that it has no figure (the character rune runs in the movement step, health/bag/sides may be used).
 - **Sounds of a project**: the pin "Sound" of "Play sound" is a list (the project's WAV files, then the game's); the
-  editor has no tab of sounds and cannot play one to hear it (it has no audio output), a built-in example
+  a built-in example
   cannot bring one, a screen rune plays none (the title has none), no OGG/MP3 (a new library: ask first); a sound
   "Play sound" names first in a game without a world is missed once.
 
@@ -126,9 +126,6 @@ of images). Open:
   sand and rock, a little too warm for ice); the sound of steps knows the place but not its material (sand on the flat
   ground sounds like grass or earth, world/GroundSurface.cpp); relief (parallax) and glow of a material do not show on
   the ground; a map cannot paint which material lies where - the places follow slope, height, water and plants.
-- **Image files are no cards.** The asset browser shows templates and model files, not the images of the folder
-  "images": they can only be chosen in a drop-down row (and dropped onto the window to import). The card of a
-  material shows its tint and the name of its picture, no thumbnail of the picture.
 - **No compressed textures.** Every image is RGBA8 with mipmaps (a 2K picture 22 MB); BC7/ASTC would be a quarter. A
   material of three 2K images is up to 50 MB - the log line "Models and materials: N images in video memory" says it.
 - **One draw per material, never culled**: the fixed mesh of all shapes of a material is drawn whole (and into every

@@ -32,6 +32,7 @@ public:
         float pitch = 1.0f;        // 2 = one octave higher and twice as fast
         bool  loop = false;        // plays until stop()
         bool  positional = false;  // otherwise centered, without distance (e.g. UI, own footsteps)
+        float side = 0;            // without a place: -1 left .. 1 right
         Vec3  position;            // world coordinates (m)
         float minDistance = 2.0f;  // m, full volume up to here
         float maxDistance = 45.0f; // m, inaudible from here on

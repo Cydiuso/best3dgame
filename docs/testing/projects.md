@@ -410,6 +410,9 @@ longer WAVs use `content installed` and keep the clients' copies in sync. Music 
 and needs no timer or server messages. The player's Sound options include a separate music
 volume. Custom options pages can use `screen.setting` with the key `music_volume`.
 
+`screen.loop` keeps further WAVs going beside the music in the same way (wind, surf, a fire): run it in every frame,
+it fades out when it is not run any more.
+
 Record a full loop with `--audio-out` and mute music in the Sound options to check that effects
 remain audible. At 48 kHz, a loop of N samples should repeat every N stereo frames in the recording.
 

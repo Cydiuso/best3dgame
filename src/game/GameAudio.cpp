@@ -442,14 +442,46 @@ void GameAudio::music(std::string_view sound, float gain, bool title, float spee
     musicGain_ = gain;
 }
 
-bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
+void GameAudio::beginLoops() {
+    for (Loop& l : loops_) l.wanted = 0;
+}
+
+void GameAudio::loop(std::string_view sound, float gain, bool title, float speed) {
+    if (sound.empty() || !ready_) return;
+    const Sounds& sounds = title ? titleSounds_ : projectSounds_;
+    const auto found = find(sounds, sound);
+    if (found == sounds.end()) return;
+    auto l = std::ranges::find(loops_, found->second, &Loop::sound);
+    if (l == loops_.end()) {
+        if (gain <= 0) return;
+        const auto voice = mixer_.play(found->second, {.gain = 0, .pitch = speed, .loop = true});
+        l = loops_.insert(loops_.end(), {.sound = found->second, .voice = voice, .speed = speed});
+    }
+    l->wanted = gain, l->wantedSpeed = speed;
+}
+
+void GameAudio::endLoops(float seconds) {
+    for (Loop& l : loops_) {
+        const float step = std::clamp(seconds, 0.0f, 0.1f);
+        if (const float to = std::clamp(l.wanted, l.gain - step, l.gain + step); to != l.gain) mixer_.setGain(l.voice, l.gain = to);
+        if (const float to = std::clamp(l.wantedSpeed, l.speed - step, l.speed + step); to != l.speed) mixer_.setPitch(l.voice, l.speed = to);
+    }
+    std::erase_if(loops_, [&](const Loop& l) {
+        if (l.wanted > 0 || l.gain > 0) return false;
+        mixer_.stop(l.voice);
+        if (l.sound.use_count() > 1) retiredSounds_.push_back(l.sound); // (the mixer lets go of it later, in its thread)
+        return true;
+    });
+}
+
+bool GameAudio::named(std::string_view file, float gain, const Vec3* position, float speed, float side) {
     // The server sends a single cue. Each client chooses its own recording at playback time.
     auto own = find(projectSounds_, file);
     if (own != projectSounds_.end()) {
         const auto variant = projectSounds_.find(own->first + "." + currentLanguage());
         if (variant != projectSounds_.end()) own = variant;
         if (!ready_) return true;
-        const Mixer::Play params = position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain};
+        const Mixer::Play params = position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain, .pitch = speed, .side = side};
         if (params.positional && length(params.position - listener_) > params.maxDistance) return true;
         mixer_.play(own->second, params);
         return true;
@@ -460,7 +492,7 @@ bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
         if (sound == Sound::Wind || sound == Sound::Storm || sound == Sound::Rustle || sound == Sound::Crickets ||
             sound == Sound::Engine || sound == Sound::Skid)
             return false; // loops
-        play(sound, position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain});
+        play(sound, position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain, .pitch = speed, .side = side});
         return true;
     }
     return false;

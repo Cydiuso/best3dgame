@@ -1954,13 +1954,17 @@ int Editor::run(const EditorOptions& options) {
         for (const std::string& file : window_->takeDroppedFiles())
             if (page_ == Page::Projects) dropOnProjects(std::filesystem::path(std::u8string(file.begin(), file.end())));
             else if (page_ == Page::Editor && importImageFile(std::filesystem::path(std::u8string(file.begin(), file.end())))) {
+            } else if (page_ == Page::Editor && importSoundFile(std::filesystem::path(std::u8string(file.begin(), file.end())))) {
             } else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         updateFolderChoice();
+        updateSoundPreview();
+        updateMedia();
         followProjectName();
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updateHelp();  // ... and so does the overview of keys and mouse (F1)
+        updateMediaView(); // ... and the large view of an image or sound
         updatePopup(); // likewise a context menu
         updateDropList(); // ... and an open drop-down list
         updateKeyWait(); // ... and a button waiting for the key it shall show
@@ -2018,6 +2022,7 @@ int Editor::run(const EditorOptions& options) {
         }
         if (!gameAlone) {
             drawTitleBar(); // above the pages
+            drawMediaView(); // the large view of an image or sound: above the pages
             drawTip();      // explanation of the thing under the mouse: above the pages
             drawHelp();     // the overview of keys and mouse (F1)
             drawMenu();     // last: above everything
@@ -2052,6 +2057,7 @@ int Editor::run(const EditorOptions& options) {
             if (detailsChanged()) uploadDetails();
         }
         if (drawPlantPictures()) renderer_.uploadUiImages(thumbAtlas_);
+        flushMedia();
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
         const bool flatShown = sceneShown && !thumbnails() && !optionsOpen_ && flatScene();
         if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
@@ -2152,6 +2158,7 @@ int Editor::run(const EditorOptions& options) {
     if (options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
     rememberSceneView();
     saveSettings(); // with the window state (maximized, monitor) for the next start
+    preview_.reset(); // (the audio thread ends before the window goes)
     for (auto& tab : tabWindows_) tab->window.hide();
     mainWindow_.hide();
     renderer_.destroy(); // (with the pictures of the tab windows)
