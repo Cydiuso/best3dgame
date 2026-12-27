@@ -1880,6 +1880,14 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         scene_->yaw = number(in[2], -60, 60) * 0.017453293f, scene_->pitch = number(in[3], -60, 60) * 0.017453293f;
         break;
     }
+    case LogicFn::ScreenGroundShock: { // x, y, reach, strength, elapsed, speed
+        if (!scene_ || scene_->shocks.size() >= ReliefPicture::kMaxShocks) break;
+        const ReliefPicture::Shock shock{number(in[0], -65536, 65536), number(in[1], -65536, 65536), number(in[2], 0, 256), number(in[3], 0, 2),
+                                         number(in[4], -1, 1e6), std::max(number(in[5], 1, 1000), 1.0f)};
+        if (shock.reach <= 0.1f || shock.strength <= 0 || shock.elapsed <= 0 || shock.elapsed > shock.reach / shock.speed + ReliefPicture::kShockSeconds) break;
+        scene_->shocks.push_back(shock);
+        break;
+    }
     case LogicFn::ScreenDepthPoint: { // x, y, z -> x, y, scale
         out[0] = out[1] = out[2] = 0;
         if (!scene_) break;

@@ -60,8 +60,9 @@ struct ReliefBlock {
     float scorched[kMaxScorched][4];
     float lampPlace[FlatLayer::kMaxLights][4];
     float lampColor[FlatLayer::kMaxLights][4];
+    float shockPlace[ReliefPicture::kMaxShocks][4], shockTime[ReliefPicture::kMaxShocks][4];
 };
-static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights) * 16);
+static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16);
 
 // must match the push constants Piece of relief.glsl
 struct PieceConstants {
@@ -664,6 +665,12 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     for (const ReliefPicture::Scorch& s : look.scorched)
         if (scorched < kMaxScorched && s.x + 2 * s.radius > left && s.x - 2 * s.radius < right && s.y + 2 * s.radius > bottom && s.y - 2 * s.radius < top)
             block.scorched[scorched][0] = s.x, block.scorched[scorched][1] = s.y, block.scorched[scorched][2] = s.radius, block.scorched[scorched++][3] = s.strength;
+    size_t shocks = 0;
+    for (const ReliefPicture::Shock& s : look.shocks)
+        if (shocks < ReliefPicture::kMaxShocks && s.x + s.reach > left - 2 && s.x - s.reach < right + 2 && s.y + s.reach > bottom - 2 && s.y - s.reach < top + 2) {
+            put(block.shockPlace[shocks], {s.x, s.y, s.reach}, s.strength);
+            put(block.shockTime[shocks++], {s.elapsed, s.speed, 0}, 0);
+        }
     const int lamps = (int)std::min(layer.lights.size(), (size_t)FlatLayer::kMaxLights);
     for (int i = 0; i < lamps; ++i) {
         const FlatLight& lamp = layer.lights[(size_t)i];

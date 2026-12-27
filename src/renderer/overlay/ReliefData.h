@@ -98,6 +98,11 @@ struct ReliefPicture {
     float brightness = 1, saturation = 1; // of the light of sun and sky; of all its colors (0 = grey)
     struct Scorch { float x, y, radius, strength; };
     std::vector<Scorch> scorched;         // m
+    // The pressure of an explosion: what the wind moves bends away from it as its front comes by, and swings to rest
+    struct Shock { float x, y, reach, strength, elapsed, speed; }; // m, m, m, 0..2, s, m/s
+    static constexpr size_t kMaxShocks = 16;
+    static constexpr float  kShockSeconds = 2.5f; // after the front has passed nothing moves any more
+    std::vector<Shock> shocks;
     std::vector<ReliefInstance> instances;
     // The eye turned about a point of the plane (m; radians, yaw: it goes to the right, pitch: up). The point keeps its
     // place on the screen, what stands before or behind it moves

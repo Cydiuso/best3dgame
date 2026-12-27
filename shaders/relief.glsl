@@ -17,6 +17,8 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 scorched[48]; // x, y, radius (m), strength
     vec4 lampPlace[24]; // x, y (m), reach (m), strength
     vec4 lampColor[24];
+    vec4 shockPlace[16]; // x, y, reach (m), strength; the first without strength ends the list
+    vec4 shockTime[16];  // x: s since it went off, y: how fast its front runs (m/s)
 } relief;
 
 // A model or a loose piece (the ground itself: unmoved)

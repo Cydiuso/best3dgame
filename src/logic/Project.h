@@ -672,7 +672,7 @@ constexpr bool isBuiltinProject(std::string_view name) {
 // the editor (setProjectsDir). The choice lies in userDataDir()/best3dgame/projects-folder.txt, so the game, the server
 // and the editor all find the projects in the same place
 inline constexpr std::string_view kStandardPackage = "Standard", kNaturePackage = "Natur"; // (built in)
-inline constexpr int              kMaxRuneUses = 32;         // runes one rune is made of at most
+inline constexpr int              kMaxRuneUses = 128;        // runes and scripts one rune is made of at most
 std::filesystem::path    projectsDir();
 std::filesystem::path    packagesDir(); // the packages the user installed: userDataDir()/best3dgame/packages/NAME
 std::filesystem::path    standardProjectsDir();

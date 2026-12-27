@@ -2628,6 +2628,8 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources,
         const uint32_t offset = graph.merge(prepared(*part, open));
         if (sources) sources->push_back({part->path, offset});
     }
+    if ((int)done.size() > kMaxRuneUses && std::ranges::any_of(open, [&](const std::string& p) { return std::ranges::find(done, p) == done.end(); }))
+        logInfo("Rune \"{}\": made of more than {} runes and scripts - \"{}\" and what comes after it is left out", rune.path, kMaxRuneUses, open.front());
     // (the graph has everything itself now: a rune that is missing shows as an error. The functions of scripts are not
     // in it, their nodes still need to know the pins)
     std::erase_if(graph.parts, [](const RunePart& p) { return p.path.find(kScriptFunctionMark) == std::string::npos; });

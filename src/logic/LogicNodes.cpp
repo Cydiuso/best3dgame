@@ -1371,6 +1371,14 @@ std::vector<NodeDef> buildCatalog() {
                "5 on the front. Density is their number per square metre of such places, Size 1 = the metres of the file, whose foot (or "
                "where it hangs from) is its origin. Clusters: 0 = evenly, 1 = only in clusters some metres across. They are built with the ground and go away with a crater; a changed value "
                "builds them all anew, so none of them may follow the time. On top (1) what is taller than 0.75 m stands behind the figures."),
+        action("screen.ground_shock", "Shake what grows on the ground in depth", "Screen", LogicFn::ScreenGroundShock,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"reach", "Reach", T::Number, 8}, {"strength", "Strength", T::Number, 1},
+                {"elapsed", "Elapsed", T::Number}, {"speed", "Speed", T::Number, 40}},
+               {}, "After \"Show the ground in depth\", in every picture while it lasts (up to 16): the pressure of an explosion at "
+               "x, y of the map. Its front runs outwards from there at Speed (metres per second) as far as Reach (metres). "
+               "Blades, leaves, strewn plants and every part of a model whose material is \"leaf\" bend away from it as it comes "
+               "by, swing back and are at rest about 2 seconds later. Strength 0 to 2, weaker the farther off. Elapsed: seconds "
+               "since the explosion. Only the picture: rules and shots know nothing of it."),
         value("screen.depth_point", "Place in depth", "Screen", LogicFn::ScreenDepthPoint,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}},
               {{"screen_x", "Screen x", T::Number}, {"screen_y", "Screen y", T::Number}, {"scale", "Scale", T::Number}},

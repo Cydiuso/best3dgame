@@ -916,6 +916,12 @@ value 5 "rows" 2
 value 5 "frame" 6
 node 6 screen.model 0 0
 value 6 "model" "None.glb"
+node 8 screen.ground_shock 0 0
+value 8 "x" 41
+value 8 "strength" 9
+value 8 "elapsed" 0.5
+node 9 screen.ground_shock 0 0
+value 9 "elapsed" 60
 node 7 screen.ground_debris 0 0
 value 7 "event" 1
 value 7 "x" 40
@@ -927,7 +933,9 @@ flow 2 "out" 3
 flow 3 "out" 4
 flow 4 "out" 5
 flow 5 "out" 6
-flow 6 "out" 7
+flow 6 "out" 8
+flow 8 "out" 9
+flow 9 "out" 7
 )");
         if (elapsed < 0) screen.load(style);
         overlay.clear();
@@ -938,6 +946,8 @@ flow 6 "out" 7
     check(before && before->instances.size() == 2 && loaded == 2, "a model of two parts, a missing one is left out");
     check(before->instances[1].tint[3] == 0.5f && before->instances[1].cell[0] == 0.25f && before->instances[1].cell[1] == 0.5f, "a cell of its picture");
     check(std::abs(before->yaw - 60 * 0.017453293f) < 1e-5f && before->pivotX == 40, "the eye turns within limits");
+    check(before->shocks.size() == 1 && before->shocks[0].x == 41 && before->shocks[0].reach == 8 && before->shocks[0].strength == 2,
+          "the pressure of an explosion within limits, none long after it");
     check(painted == 1 && draw(0) && draw(0) && painted == 1, "under a ground in depth the painted one is not composed again");
     built = false;
     check(!draw(0) && painted == 2 && !draw(0) && painted == 3, "without it the painted one is up to date in the same picture");

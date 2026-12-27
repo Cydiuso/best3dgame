@@ -18,6 +18,28 @@ layout(location = 4) flat out int vKind;
 layout(location = 5) out vec3 vRest;      // where it lies in its body: the pattern of the rock sticks to a piece of it
 #endif
 
+// Where the pressure of explosions moves what the wind can move (p in the scene, before the eye is turned): the front runs
+// outwards, whatever it meets bends away from it at once, swings back past its place and comes to rest within two seconds
+vec3 shaken(vec3 p) {
+    vec2 push = vec2(0);
+    for (int i = 0; i < 16 && relief.shockPlace[i].w > 0.0; ++i) {
+        vec4 at = relief.shockPlace[i];
+        vec2 d = p.xy - at.xy;
+        float far = length(d), since = relief.shockTime[i].x - far / relief.shockTime[i].y;
+        if (far >= at.z || since <= 0.0) continue;
+        float near = 1.0 - far / at.z, pace = 7.5 * (0.85 + 0.3 * inExtra.w); // (each at a pace of its own: no field in step)
+        float bent = (1.0 - exp(-28.0 * since)) * exp(-2.1 * since) * cos(pace * since);
+        push += d / max(far, 0.3) * (at.w * sqrt(near) * smoothstep(0.0, 0.15, near) * bent);
+    }
+    push /= max(1.0, 0.6 * length(push)); // (several at once: it bends, it is not drawn out)
+    // A blade is laid over and gets no longer; leaves on a tree have further to go
+    bool blade = int(inExtra.x * 255.0 + 0.5) == 1; // (ReliefVertex::Plant)
+    float far = blade ? 0.65 * pow(inNormal.w, 0.6) : 1.45 * inNormal.w; // (the hanging strands, stiff in the wind, give way too)
+    vec3 to = vec3(push * far * vec2(1.0, 0.6), 0.35 * abs(push.x) * far * (inExtra.w - 0.3));
+    if (blade) to.y -= 0.45 * length(push) * far;
+    return p + to;
+}
+
 void main() {
     vec3 p = inPosition;
     if (inNormal.w > 0.0) { // gusts run over the ground with the wind, between them it only trembles
@@ -40,6 +62,7 @@ void main() {
         n = n / max(length(n), 1e-9);
         p = vec3(dot(piece.rowX, vec4(p, 1.0)), dot(piece.rowY, vec4(p, 1.0)), dot(piece.rowZ, vec4(p, 1.0)));
     }
+    if (inNormal.w > 0.0 && relief.shockPlace[0].w > 0.0) p = shaken(p);
 #ifdef SHADOW_CASTER
     gl_Position = relief.shadow * vec4(p, 1.0);
 #else

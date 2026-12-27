@@ -375,6 +375,7 @@ enum class LogicFn : uint16_t {
     ScreenModel,              // a model of the project in the scene of the ground in depth
     ScreenGroundCamera,       // the eye turned about a point of the play plane
     ScreenGroundScatter,      // models strewn over the rock of that scene
+    ScreenGroundShock,        // the pressure of an explosion shakes what grows in that scene
     ScreenLoop,               // sound (project WAV), loudness, speed: sounds on while it is asked for in every picture
     ScreenDepthPoint,         // a point of that scene -> its place on the screen, how large things are there
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground

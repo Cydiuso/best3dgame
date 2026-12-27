@@ -1167,6 +1167,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (ReliefPicture::air). FlatRenderer copies only the part of the picture that shows (reliefClip).
                `screen.ground_camera` turns the eye about a point of the plane, only then what lies in the plane leaves
                its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
+               `screen.ground_shock` (ReliefPicture::shocks, up to 16) is the pressure of an explosion: relief.vert bends whatever
+               has a weight for the wind (ReliefVertex::normal w: blades, leaves, material "leaf") away from it as its front
+               comes by and lets it swing to rest. It follows from place and elapsed time alone, nothing is kept or sent.
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
