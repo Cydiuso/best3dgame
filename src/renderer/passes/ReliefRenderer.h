@@ -50,8 +50,9 @@ public:
     void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
 
     void destroy(VkDevice device);
-    // Frees what the ground last shown holds: meshes, pictures of models, targets as large as the screen (another map or
-    // game follows, or none). Waits for the GPU if there is something to free
+    // Forgets the pieces of the ground shown last (another map or game follows, or none) and waits for the GPU if there
+    // are any. What took long to allocate stays for the next ground: the memory of the pieces, the pictures of models, the
+    // images as large as the screen
     void release(VkDevice device);
     // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
     void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
@@ -75,7 +76,7 @@ public:
 
 private:
     struct GpuMesh {
-        GpuBuffer buffer; // vertices, behind them the indices
+        BufferArena::Piece piece; // vertices, behind them the indices
         uint32_t  vertexBytes = 0, indexCount = 0;
         uint64_t  used = 0; // the last picture it was in
     };
@@ -143,6 +144,7 @@ private:
     VkPipeline            pipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE, modelPipeline_ = VK_NULL_HANDLE;
     Target                targets_[kMaxTargets];
     std::vector<DynamicBuffer> blocks_; // one per target
+    BufferArena           arena_; // holds meshes_
     std::unordered_map<uint64_t, GpuMesh> meshes_;
     std::unordered_map<uint64_t, GpuPicture> images_; // by ModelTexture::id
     uint64_t              pictures_ = 0;

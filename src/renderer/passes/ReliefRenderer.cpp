@@ -48,7 +48,6 @@ constexpr VkFormat kGlowFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 constexpr uint32_t kGlowLevels = 5;
 constexpr float    kSoftOver = 4.0f;                         // m: from what stands so far off a shadow is as soft as it gets
 constexpr uint64_t kKeep = DynamicBuffer::kMaxSlots + 2;     // pictures until a mesh nobody shows is freed
-constexpr int      kFreed = 3;                              // of those at most, per picture
 
 // must match the block Relief of relief.glsl (std140)
 struct ReliefBlock {
@@ -153,6 +152,7 @@ void endImage(VkCommandBuffer cmd, VkImage image) {
 
 void ReliefRenderer::init(const VulkanContext& ctx) {
     ready_ = true;
+    arena_.init(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     VkDevice device = ctx.device();
     VkPhysicalDeviceProperties gpu;
     vkGetPhysicalDeviceProperties(ctx.physicalDevice(), &gpu);
@@ -419,8 +419,8 @@ void ReliefRenderer::setTarget(VkDevice device, const TargetFormat& target, bool
 
 void ReliefRenderer::destroy(VkDevice device) {
     if (!ready_) return;
-    for (auto& [number, mesh] : meshes_) destroyBuffer(device, mesh.buffer);
     meshes_.clear();
+    arena_.destroy(device);
     for (auto& [id, picture] : images_) ModelRenderer::destroyTexture(device, picture.texture);
     images_.clear();
     for (auto& [at, buffer] : staged_) destroyBuffer(device, buffer);
@@ -539,43 +539,26 @@ const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, 
     GpuMesh& gpu = meshes_[mesh.number];
     gpu.used = pictures_;
     if (gpu.indexCount) return gpu;
-    // Written straight into memory the processor sees, in the fast one of the GPU where there is such: a crater brings
-    // a few of these (some 100 KB), without waiting for the GPU
+    // Written straight into memory the processor sees: a crater brings a few of these (some 100 KB), without waiting for
+    // the GPU
     const auto vertices = std::as_bytes(std::span(mesh.vertices)), indices = std::as_bytes(std::span(mesh.indices));
-    gpu.buffer = createBuffer(ctx, vertices.size() + indices.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    void* mapped = nullptr;
-    VK_CHECK(vkMapMemory(ctx.device(), gpu.buffer.memory, 0, VK_WHOLE_SIZE, 0, &mapped));
-    std::memcpy(mapped, vertices.data(), vertices.size());
-    std::memcpy((std::byte*)mapped + vertices.size(), indices.data(), indices.size());
-    vkUnmapMemory(ctx.device(), gpu.buffer.memory);
+    gpu.piece = arena_.allocate(ctx, vertices.size() + indices.size());
+    std::memcpy(arena_.data(gpu.piece), vertices.data(), vertices.size());
+    std::memcpy(arena_.data(gpu.piece) + vertices.size(), indices.data(), indices.size());
     gpu.vertexBytes = (uint32_t)vertices.size();
     gpu.indexCount = (uint32_t)mesh.indices.size();
     return gpu;
 }
 
+// The pieces go, the memory they lay in stays for the next ground - as do the pictures of the models and the images
+// drawn into: the next map in depth (the title after a match) finds them there, and nothing is allocated in its first
+// picture
 void ReliefRenderer::release(VkDevice device) {
-    if (!ready_ || (meshes_.empty() && std::ranges::none_of(targets_, [](const Target& t) { return t.extent.width != 0; }))) return;
-    VK_CHECK(vkDeviceWaitIdle(device));
-    for (auto& [number, mesh] : meshes_) destroyBuffer(device, mesh.buffer);
+    if (!ready_ || meshes_.empty()) return;
+    VK_CHECK(vkDeviceWaitIdle(device)); // (frames in flight may still read the pieces)
+    for (auto& [number, mesh] : meshes_) arena_.free(mesh.piece);
     meshes_.clear();
-    std::erase_if(images_, [&](auto& entry) {
-        if (!entry.first) return false; // (the white pixel stays)
-        ModelRenderer::destroyTexture(device, entry.second.texture);
-        vkFreeDescriptorSets(device, pool_, 1, &entry.second.set);
-        return true;
-    });
-    for (auto& [picture, buffer] : staged_) destroyBuffer(device, buffer);
-    staged_.clear();
-    for (Target& t : targets_) {
-        t.samples.destroy(device);
-        t.depth.destroy(device);
-        t.picture.destroy(device);
-        dropExtras(device, t);
-        t.extent = {};
-        t.still = 0;
-        t.drawn = false;
-    }
+    for (Target& t : targets_) t.still = 0, t.drawn = false;
 }
 
 const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image) {
@@ -773,9 +756,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             const Vec3 center = (mesh->lo + mesh->hi) * 0.5f, size = (mesh->hi - mesh->lo) * 0.5f;
             if (!counts(center, size, shadows)) continue;
             const GpuMesh& gpu = meshOf(ctx, *mesh);
-            const VkDeviceSize offset = 0;
-            vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
-            vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
+            vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.piece.buffer, &gpu.piece.offset);
+            vkCmdBindIndexBuffer(cmd, gpu.piece.buffer, gpu.piece.offset + gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
             if (const uint32_t count = casters ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
         }
     };
@@ -813,9 +795,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             vkCmdPushConstants(cmd, layout_, kBothStages, 0, sizeof pc, &pc);
             if (&mesh != bound) {
                 const GpuMesh& gpu = meshOf(ctx, mesh);
-                const VkDeviceSize offset = 0;
-                vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
-                vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.piece.buffer, &gpu.piece.offset);
+                vkCmdBindIndexBuffer(cmd, gpu.piece.buffer, gpu.piece.offset + gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
                 bound = &mesh;
             }
             vkCmdDrawIndexed(cmd, count, 1, one.first, 0, 0);
@@ -925,15 +906,12 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     t.drawn = true;
 
-    // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more.
-    // A few per picture: freeing one takes about half a millisecond, and another map leaves a hundred of them behind
-    int freed = 0;
+    // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more
     std::erase_if(meshes_, [&](auto& entry) {
-        if (freed >= kFreed || entry.second.used + kKeep * kMaxTargets >= pictures_) return false;
+        if (entry.second.used + kKeep * kMaxTargets >= pictures_) return false;
         const bool shown = std::ranges::any_of(look.meshes, [&](const auto& m) { return m->number == entry.first; });
         if (shown) return false; // (only out of the view: it stays)
-        ++freed;
-        destroyBuffer(ctx.device(), entry.second.buffer);
+        arena_.free(entry.second.piece);
         return true;
     });
     std::erase_if(staged_, [&](auto& entry) {
