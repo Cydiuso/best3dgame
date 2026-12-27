@@ -278,6 +278,8 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                foam at some stretches and at corners, lace and threads that drift off, now and then a low wave that
                breaks, a wet band above and from a wind of about 0.15 on spray. `cave_glow` (0 to 2) with `cave_color` lights
                the water where rock hangs over it.
+               `veil` with `veil_color` is weather over the air and the sky it mirrors, the same in both passes: a veil
+               drawn over the far water alone ends in a line at the waterline.
                The physics surface stays under game control. Each
                screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light
                the water throws upwards: soft moving patches on the ground up to 5 m above it

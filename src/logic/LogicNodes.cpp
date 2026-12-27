@@ -1237,7 +1237,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"shimmer", "Shimmer", T::Number}, {"mist", "Mist", T::Number},
                 {"air_color", "Color of the air", T::Text}, {"sky_color", "Color of the sky", T::Text},
                 {"light_size", "Size of the light", T::Number, 90}, {"surf", "Foam at the shore", T::Number, 1},
-                {"cave_glow", "Glow in caves", T::Number}, {"cave_color", "Color of that glow", T::Text, 0, "35cfc4"}}, {},
+                {"cave_glow", "Glow in caves", T::Number}, {"cave_color", "Color of that glow", T::Text, 0, "35cfc4"},
+                {"veil", "Veil", T::Number}, {"veil_color", "Color of the veil", T::Text, 0, "ffffff"}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
                "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes. Shimmer (0 to 2) is "
@@ -1248,7 +1249,9 @@ std::vector<NodeDef> buildCatalog() {
                "dusk and day (\"5a4f86 f2a06c bfdde6\"), blended by the daylight (empty: built in, from daylight and haze "
                "tint). Size of the light is the width of the sun or moon in screen units, its path on the water "
                "gets as wide. Foam at the shore (0 to 2) laps at the ground, with spray in a strong wind. Glow in caves (0 to "
-               "2) lights the water below arches and overhangs of the pixel ground."),
+               "2) lights the water below arches and overhangs of the pixel ground. Veil (0 to 1) is how much of its color - rain, "
+               "dust - lies over the air and the sky it mirrors: draw such a veil over your backdrop before the distant water, not "
+               "over it, or the water in front begins with a line."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},

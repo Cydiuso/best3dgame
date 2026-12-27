@@ -1712,6 +1712,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         };
         tone(in[water ? 15 : 10], layer.toneA);
         tone(in[water ? 16 : 11], layer.toneB);
+        if (const float veil = water ? number(in[21], 0, 1) : 0.0f; veil > 0) {
+            float over[4];
+            rgb(in[22], over, 1);
+            for (float* shown : {layer.toneA, layer.toneB})
+                for (int i = 0; i < 3; ++i) shown[i] += (over[i] - shown[i]) * veil;
+        }
         if (water) rgb(in[20], layer.cave, number(in[19], 0, 2));
         if (water) std::copy(std::begin(layer.toneA), std::end(layer.toneA), air_);
         const uint32_t haze = color(in[water ? 10 : 6]);
