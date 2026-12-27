@@ -208,6 +208,10 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 
 ## Measuring and hints
 
+- Hitches of a ground in depth: measure without `--screenshot`. A run with a screenshot waits in every picture until the
+  dug ground is built (the same command gives the same picture), which looks like a hold of about 60 ms per explosion that
+  no player sees. "Slow frame" is logged in the second half of a run only.
+
 - The output names ms per frame (second half) and the GPU time (timestamps) – compare before/after a change.
   "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes).
   --skip sky,trees,far,props,figures,grass,terrain,water,particles leaves out object kinds (measure the share; also
