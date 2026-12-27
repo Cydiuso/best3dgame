@@ -862,6 +862,7 @@ private:
     bool scriptKeys(CodeEdit& code);
     std::string nameAtCaret(const CodeEdit& code) const;
     void openScriptMenu(CodeEdit& code, bool readOnly);
+    void                           applyScreenScripts(); // after saving while a match runs in the editor
     static std::string             faultText(const LogicWatchProblem& fault); // as shown, without its place
     void drawLogicCanvas(float x0, float y0, float x1, float y1);
     void drawLogicPalette(float x, float y, float w, float h);

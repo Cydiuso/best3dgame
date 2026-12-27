@@ -49,6 +49,7 @@ constexpr size_t kProblems = 30;
 void problem(LogicWatchProblem what);
 // Editor: the errors since begin; seen: how many there were when it asked last (nothing new: false, `out` stays)
 bool problems(uint64_t& seen, std::vector<LogicWatchProblem>& out);
+void forgetProblems(std::string_view path); // of a script that runs in a new version now
 // Editor: what was noted for this rune (false: nothing yet)
 bool read(std::string_view path, LogicWatchRune& out);
 } // namespace LogicWatch

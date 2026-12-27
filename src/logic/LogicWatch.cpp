@@ -66,6 +66,11 @@ bool LogicWatch::problems(uint64_t& seen, std::vector<LogicWatchProblem>& out) {
     return true;
 }
 
+void LogicWatch::forgetProblems(std::string_view path) {
+    const std::lock_guard lock(watchMutex);
+    if (std::erase_if(problemsSeen, [&](const LogicWatchProblem& p) { return p.path == path; }) > 0) ++problemCount;
+}
+
 bool LogicWatch::read(std::string_view path, LogicWatchRune& out) {
     const std::lock_guard lock(watchMutex);
     const auto found = watched.find(std::string(path));

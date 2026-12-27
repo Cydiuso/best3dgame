@@ -407,7 +407,25 @@ void ScreenGraph::clear() {
 
 void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     clear();
-    if (style.empty()) return;
+    if (!style.empty()) build(style, screenButtonNames(style), sprites);
+}
+
+bool ScreenGraph::reload(const ScreenStyle& style, const std::vector<std::string>& buttons) {
+    if (style.empty() || !build(style, buttons, sprites_)) return false;
+    // What belongs to places of the old program. The page of the menu, the values and the models stay
+    for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
+    edit_.reset();
+    presses_.clear();
+    effect_ = {};
+    valueNamesFresh_ = false; // (its texts have other numbers now)
+    shown_.clear();
+    shownLanguage_ = "?";
+    abortTold_ = false;
+    return true;
+}
+
+// Compiles first: with errors nothing has changed
+bool ScreenGraph::build(const ScreenStyle& style, const std::vector<std::string>& buttons, const ScreenSprites* sprites) {
     std::vector<LogicError> errors;
     LogicContext context;
     for (const ItemDef& item : items().items) context.items.emplace_back(item.name, item.id); // "Own items" names one
@@ -417,7 +435,8 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
                                                          : compileScript(style.scripts, style.graph, context, errors, {}, NodeDomain::Screen);
     for (const LogicError& e : errors)
         logInfo("Screen rune \"{}\": error in its graph (node {}): {}", style.name, e.node, plainText(e.text));
-    if (!errors.empty()) return;
+    if (!errors.empty()) return false;
+    colors_.clear(), buttonOfText_.clear(), imageOfText_.clear();
     logInfo("Screen rune \"{}\": graph with {} nodes, {} scripts -> {} words of bytecode", style.name, style.graph.nodes.size(),
             style.scripts.scripts.size(), program.code.size());
     for (const std::string& text : program.texts) { // colors are typed as "#RRGGBB" or "RRGGBB"
@@ -426,7 +445,6 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
         colors_.push_back(hex.size() == 7 && hex[0] == '#' && parseNumberText(hex, value) ? (uint32_t)value & 0xFFFFFFu : 0xFFFFFFu);
     }
     // Which text names which button (the click goes to the server as the number of the name: screenButtonNames)
-    const std::vector<std::string> buttons = screenButtonNames(style);
     for (const std::string& text : program.texts) {
         const auto it = std::ranges::find(buttons, text);
         buttonOfText_.push_back(it == buttons.end() || buttons.size() > 0xFFFF ? -1 : (int)(it - buttons.begin()));
@@ -447,7 +465,9 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     hasTitle_ = has(LogicEvent::ScreenTitle);
     hasLoading_ = has(LogicEvent::ScreenLoading);
     hasCharacter_ = has(LogicEvent::ScreenCharacter);
+    vm_ = LogicVm();
     vm_.load(std::move(program));
+    return true;
 }
 
 void ScreenGraph::setValues(const ScreenMsg& msg) {

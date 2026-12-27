@@ -276,6 +276,24 @@ void Editor::updateScripts() {
     else if (!fault.path.empty()) goToScript({fault.path, std::max(fault.line - 1, 0), 0, -1}), ++scriptFaultsKnown_;
 }
 
+// Saved while a match is played in the editor: the scripts of its screen take their place in it at once, they only draw.
+// Rules go on as they began (what they have changed in the world does not fit another version of them)
+void Editor::applyScreenScripts() {
+    std::vector<std::string> screens, rules;
+    for (const std::string& path : scriptTouched_)
+        if (const Rune* rune = project_.findRune(path)) (rune->kind == RuneKind::Screen ? screens : rules).push_back(path);
+    const Rune* screen = project_.findRune(project_.screenRune);
+    if (screens.empty() || !screen || screen->kind != RuneKind::Screen) return;
+    Clock clock;
+    if (!game_->reloadScreen(project_.screenStyle(*screen))) return say(tr("Saved. The match keeps its screen: the new one does not run"), 6);
+    for (const std::string& path : screens) {
+        scriptTouched_.erase(path);
+        LogicWatch::forgetProblems(path);
+    }
+    logInfo("Editor: {} scripts of the screen changed in the running match, in {:.0f} ms", screens.size(), clock.tick() * 1000.0f);
+    say(rules.empty() ? tr("Saved, and the match shows the new screen") : tr("Saved. The match shows the new screen, changed rules with the next start"), 4);
+}
+
 void Editor::scriptFaultRect(float& x, float& y, float& w, float& h) const {
     recoveryBannerRect(x, y, w, h);
     if (recoveryFound_) y += h + 4 * s();

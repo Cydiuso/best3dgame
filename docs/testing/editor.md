@@ -179,6 +179,7 @@ The tab of a script (docs/scripts.md) is opened with `script PATH`; the steps th
   below the script).
 
 A mistake while playing: put one into a copy of a project, then
-`--script "play-start map; play-mode editor; play; wait 100; script-fault; wait 10"`.
+`--script "play-start map; play-mode editor; play; wait 100; script-fault; wait 10"`. A screen changed in the running match:
+`... play; wait 60; script SCREEN; script-caret LINE TEXT; script-type "..."; script-save; workspace scene; wait 20`.
 What the editor knows of names is tested without a window: `test_script`; `test_script --index FOLDER` measures one key
 press in the largest script of a folder.

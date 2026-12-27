@@ -208,6 +208,9 @@ end)
   indent; Enter keeps the indent and closes a block with `end`.
 - **Mistakes while playing**: when a script fails in a match played in the editor (or runs too long), a strip names file and
   line; a click opens it there. All of them stand below the script.
+- **Changing the screen while playing**: saving (Ctrl+S) puts changed screen scripts into the running match (played in the
+  editor, not in a window of its own). What the rules have told stays, variables of the screen begin anew; images and
+  button names that are new come with the next start - as do changed rules.
 
 ## Errors and limits
 

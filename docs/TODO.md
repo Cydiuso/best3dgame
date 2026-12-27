@@ -245,7 +245,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   text. The other rows of the package "Standard" (add_menu in tools/menu_rules.py) and most pages of Cannon Balls still
   compute their places.
 - **Scripts** (docs/scripts.md, logic/Script): the mistakes the compiler names are English in every language. Errors while
-  playing reach the editor only from a match played inside it (not from a window of its own or a server). Suggestions know no types: fields of a table a function returns are not
+  playing reach the editor only from a match played inside it (not from a window of its own or a server), and only
+  screens change in a running match. Suggestions know no types: fields of a table a function returns are not
   offered. Rules and screens can be a script; characters and
   cameras would need their variables per player and the prediction to run the script again (LogicVm is copied there).
 - **Runes as text**: large rules and screens are scripts (Cannon Balls has no generated runes any more), but the runes of the
