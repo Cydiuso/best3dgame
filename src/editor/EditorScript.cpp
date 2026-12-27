@@ -83,9 +83,9 @@ std::string Editor::newScriptText(RuneKind kind) {
                        tr("What happens in a match, as text: on the right stand all events and functions"));
 }
 
-CodeEdit& Editor::openCode() {
-    CodeEdit& code = codes_[runeOpen_];
-    if (const Rune* rune = project_.findRune(runeOpen_)) { // (changed elsewhere: undo of the editor, another project)
+CodeEdit& Editor::codeOf(const std::string& path) {
+    CodeEdit& code = codes_[path];
+    if (const Rune* rune = project_.findRune(path)) { // (changed elsewhere: undo of the editor, another project)
         std::string text = rune->script;
         std::erase(text, '\r');
         if (text != code.text() && !(code.text().empty() && text == "\n")) code.setText(text);
@@ -104,6 +104,7 @@ void Editor::scriptTyped(const CodeEdit& code) {
     scriptCompile_ = true;
     scriptTypedAt_ = time_;
     scriptTypedIn_ = runeOpen_;
+    if (scriptTouched_.insert(runeOpen_).second) std::erase_if(scriptFaults_, [&](const auto& fault) { return fault.path == runeOpen_; });
 }
 
 void Editor::flushScript() {
@@ -118,7 +119,7 @@ bool Editor::writingScript() const { return scriptPending_ && time_ - scriptType
 void Editor::drawScriptWorkspace() {
     const float S = s(), W = (float)window_->clientWidth(), rowH = kRowH * S, pad = kPad * S, gap = 6 * S;
     const float top = contentTop(), bottom = contentBottom(), unitsW = W / S, unitsH = (bottom - top) / S;
-    const bool  problems = !logicErrors_.empty();
+    const bool  problems = !logicErrors_.empty() || !scriptFaults_.empty();
     float       x1 = W - std::round(size_[LogicRight] * S);
     divider(LogicRight, true, x1, top, bottom, -1, kMinSideW + 60, unitsW - kMinCanvas);
     float y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
@@ -134,12 +135,18 @@ void Editor::drawScriptWorkspace() {
     const bool   had = code.focused();
 
     // The text first: its number among the widgets stays the same whatever stands beside it
-    std::vector<int> broken;
+    std::vector<CodeEdit::Note> notes;
     for (const LogicError& e : logicErrors_)
-        if (e.line > 0) broken.push_back(e.line);
+        if (e.line > 0) { // (without "Line 5: ")
+            const std::string text = trText(e.text);
+            const size_t      at = text.find(": ");
+            notes.push_back({e.line, text.substr(at == std::string::npos ? 0 : at + 2)});
+        }
+    for (const LogicWatchProblem& fault : scriptFaults_)
+        if (fault.path == runeOpen_ && fault.line > 0) notes.push_back({fault.line, trf("While playing: {}", faultText(fault))});
     const float bar = rowH + 2 * gap;
     const bool  changed = code.draw({.ui = *ui_, .overlay = *overlay_, .input = in, .window = *window_, .theme = th(), .x = 0,
-                                     .y = top + bar, .w = x1, .h = y1 - top - bar, .scale = S, .time = (float)time_, .errorLines = broken,
+                                     .y = top + bar, .w = x1, .h = y1 - top - bar, .scale = S, .time = (float)time_, .notes = notes,
                                      .known = [screen](std::string_view name) { return scriptWord(name, false, screen) != nullptr; }, .readOnly = readOnly});
     if (changed) scriptTyped(code);
     if (code.focused()) {
@@ -182,11 +189,11 @@ void Editor::drawScriptWorkspace() {
         overlay_->text(x1 - pad - w, top + (bar - Overlay::lineHeight(S)) * 0.5f, where, th().textDim, S);
 
     drawScriptWords(code, x1, top, W - x1, bottom - top, readOnly);
-    if (problems) drawLogicStatus(0, y1, x1, bottom - y1);
+    if (problems) drawScriptProblems(0, y1, x1, bottom - y1);
 
     hint_ = readOnly ? tr("A script of a package: it can be read here, not changed")
                      : tr("Ctrl+Z / Ctrl+Y: undo, redo  ·  Tab: indent  ·  Ctrl+F, F3: find  ·  F5: play");
-    if (problems) {
+    if (!logicErrors_.empty()) {
         figures_ = trn("{} error in the script - it does not run like this", "{} errors in the script - it does not run like this",
                        (long long)logicErrors_.size());
         figuresColor_ = th().error;
@@ -194,6 +201,93 @@ void Editor::drawScriptWorkspace() {
         figures_ = trf("Script in order: {} lines, {} rules", code.lines(), logicProgram_.entries.size());
         figuresColor_ = th().ok;
     }
+}
+
+// Below, only while there is something wrong: what the compiler says and what ended in the match. A click leads there, in
+// another script too
+void Editor::drawScriptProblems(float x, float y, float w, float h) {
+    const float S = s(), line = std::max(1.0f, std::round(S)), rowH = 19 * S;
+    panelGround(x, y, w, h);
+    overlay_->rect(x, y, w, line, th().border);
+    const size_t count = logicErrors_.size() + scriptFaults_.size();
+    const float  top = panelHeader(x, y + line, w, trn("{} problem", "{} problems", (long long)count)) + 3 * S;
+    const Input& in = window_->input();
+    int          row = 0;
+    const auto   show = [&](const std::string& text, const std::string& path, int at) {
+        const float ry = top + (float)row++ * rowH;
+        if (ry + rowH > y + h) return;
+        const bool hot = at > 0 && !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= ry && in.mouseY() < ry + rowH;
+        if (hot) overlay_->rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
+        overlay_->rect(x + kPad * S, ry + 6 * S, 6 * S, 6 * S, th().error);
+        overlay_->text(x + kPad * S + 14 * S, ry + 1 * S, fitText(text, w - 2 * kPad * S - 14 * S, S), th().text, S);
+        if (hot && in.wasMouseClicked()) goToScript({path, at - 1, 0, -1});
+    };
+    for (const LogicError& e : logicErrors_) show(trText(e.text), e.script.empty() ? runeOpen_ : e.script, e.script.empty() ? e.line : e.scriptLine);
+    for (const LogicWatchProblem& fault : scriptFaults_) {
+        std::string text = trf("While playing, \"{}\", line {}: {} (event \"{}\")", fault.path, fault.line, faultText(fault), tr(fault.event));
+        if (fault.times > 1) text += "  ·  " + trn("{} time", "{} times", (long long)fault.times);
+        show(text, fault.path, fault.line);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Errors while a match is played in the editor
+// ---------------------------------------------------------------------------------------------------------------------
+std::string Editor::faultText(const LogicWatchProblem& fault) { return trText(fault.text); }
+
+void Editor::updateScripts() {
+    if (scriptJump_) {
+        const ScriptSpot spot = *std::exchange(scriptJump_, std::nullopt);
+        if (const Rune* rune = project_.findRune(spot.path); rune && rune->isScript()) {
+            openRune(spot.path);
+            CodeEdit&    code = codeOf(spot.path);
+            const size_t from = code.startOf(spot.line) + (size_t)spot.column;
+            if (spot.length < 0) code.goTo(spot.line);
+            else code.select(from, from + (size_t)spot.length);
+        }
+    }
+    const size_t before = scriptFaults_.size();
+    if (LogicWatch::problems(scriptFaultsSeen_, scriptFaults_)) {
+        std::erase_if(scriptFaults_, [&](const LogicWatchProblem& fault) { return scriptTouched_.contains(fault.path); });
+        for (size_t i = before; i < scriptFaults_.size(); ++i)
+            logInfo("Editor: error while playing, script \"{}\", line {}: {}", scriptFaults_[i].path, scriptFaults_[i].line, plainText(scriptFaults_[i].text));
+    }
+    scriptFaultsKnown_ = std::min(scriptFaultsKnown_, scriptFaults_.size());
+    if (scriptFaultsKnown_ >= scriptFaults_.size()) return;
+    Input& in = window_->input();
+    float  x, y, w, h;
+    scriptFaultRect(x, y, w, h);
+    const bool over = !in.isMouseCaptured() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
+    scriptFaultHot_ = !over ? 0 : in.mouseX() >= x + w - h ? 2 : 1;
+    const bool clicked = in.wasMouseClicked();
+    if (over) in.swallowFrame();
+    if (!clicked || !over) return;
+    const LogicWatchProblem fault = scriptFaults_[scriptFaultsKnown_];
+    if (scriptFaultHot_ == 2) scriptFaultsKnown_ = scriptFaults_.size();
+    else if (!fault.path.empty()) goToScript({fault.path, std::max(fault.line - 1, 0), 0, -1}), ++scriptFaultsKnown_;
+}
+
+void Editor::scriptFaultRect(float& x, float& y, float& w, float& h) const {
+    recoveryBannerRect(x, y, w, h);
+    if (recoveryFound_) y += h + 4 * s();
+}
+
+void Editor::drawScriptFault() {
+    if (scriptFaultsKnown_ >= scriptFaults_.size()) return;
+    const LogicWatchProblem& fault = scriptFaults_[scriptFaultsKnown_];
+    const size_t             more = scriptFaults_.size() - scriptFaultsKnown_ - 1;
+    float                    x, y, w, h;
+    scriptFaultRect(x, y, w, h);
+    const float S = s(), textY = y + (h - Overlay::lineHeight(S)) * 0.5f;
+    overlay_->rect(x, y, w, h, scriptFaultHot_ == 1 ? th().header : th().tooltip);
+    overlay_->outline(x, y, w, h, std::max(1.0f, std::round(1.5f * S)), th().error);
+    std::string side = fault.path.empty() ? std::string() : tr("Open the script");
+    if (more > 0) side = trn("{} more", "{} more##errors", (long long)more) + "  ·  " + side;
+    const float sideW = Overlay::textWidth(side, S, FontStyle::Bold);
+    overlay_->text(x + w - h - 6 * S - sideW, textY, side, scriptFaultHot_ == 1 ? th().text : th().accent, S, false, FontStyle::Bold);
+    iconCentered(Icon::Close, x + w - h * 0.5f, y + h * 0.5f, scriptFaultHot_ == 2 ? th().text : th().textDim);
+    const std::string text = fault.path.empty() ? faultText(fault) : trf("Error in \"{}\", line {}: {}", fault.path, fault.line, faultText(fault));
+    overlay_->text(x + 10 * S, textY, fitText(text, w - h - sideW - 28 * S, S), th().text, S);
 }
 
 // Right: whether it runs in every match, what the word at the caret means, and everything the engine offers
@@ -311,6 +405,11 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
         openRune(w[1]);
         return true;
     }
+    if (w[0] == "script-fault") { // a click on the strip that names an error of the running match
+        if (scriptFaultsKnown_ < scriptFaults_.size()) goToScript({scriptFaults_[scriptFaultsKnown_].path, scriptFaults_[scriptFaultsKnown_].line - 1, 0, -1}), ++scriptFaultsKnown_;
+        else logInfo("Editor: no error of a script is shown");
+        return true;
+    }
     if (!w[0].starts_with("script-")) return false;
     const Rune* rune = project_.findRune(runeOpen_);
     if (!rune || !rune->isScript()) return false;
@@ -334,6 +433,10 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
         flushScript();
         logInfo("Editor: script \"{}\": {} lines, {} rules, {} errors", runeOpen_, code.lines(), logicProgram_.entries.size(), logicErrors_.size());
         for (const LogicError& e : logicErrors_) logInfo("  {}", plainText(e.text));
+    } else if (w[0] == "script-problem" && w.size() > 1) { // a click on row N of the list below, from 1
+        const size_t n = (size_t)std::max(std::atoi(w[1].c_str()), 1) - 1;
+        if (n < logicErrors_.size()) goToScript({logicErrors_[n].script.empty() ? runeOpen_ : logicErrors_[n].script, logicErrors_[n].line + logicErrors_[n].scriptLine - 1, 0, -1});
+        else if (n - logicErrors_.size() < scriptFaults_.size()) goToScript({scriptFaults_[n - logicErrors_.size()].path, scriptFaults_[n - logicErrors_.size()].line - 1, 0, -1});
     } else {
         return false;
     }

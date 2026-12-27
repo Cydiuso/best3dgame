@@ -181,6 +181,7 @@ private:
     template <typename Push, typename Take>
     bool protectedCall(int function, int results, const Running& running, Push&& push, Take&& take);
     std::string problemOf(uint8_t event) const; // what is said about an event that failed
+    void tellEditor(LogicSteps& steps) const;   // ... and where, to an editor that watches (logic/LogicWatch.h)
     double* cells(Variable& v) { return declaring_ ? v.start.data() : running_.registers + v.reg; }
 
     std::shared_ptr<const ScriptCode> code_;
@@ -206,4 +207,6 @@ private:
     int                               printedNow_ = 0, printed_ = 0; // lines of print: in this event, in all
     int                               errorLine_ = 0; // of the last error (0: unknown), its script and its text without the place
     std::string                       errorPath_, error_, abort_; // abort_: packed text if the whole event ended
+    std::string                       abortWhy_, abortPath_;      // ... shortly why, and its place
+    int                               abortLine_ = 0;
 };

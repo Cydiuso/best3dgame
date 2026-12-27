@@ -1985,6 +1985,7 @@ int Editor::run(const EditorOptions& options) {
             updatePlayInEditor(); // play mode "Fullscreen": the game has the whole window, the editor draws nothing
         } else {
             if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
+            updateScripts(); // (likewise the strip that names an error of a script in the running match)
             updateAutosave();
             if (game_) updatePlayInEditor(); // playing in the editor: in the area of the scene (EditorPlay.cpp)
             Input& in = window_->input();
@@ -2011,6 +2012,7 @@ int Editor::run(const EditorOptions& options) {
             drawMainBar();
             drawStatusBar();
             drawDividers();
+            drawScriptFault();
             drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
         }

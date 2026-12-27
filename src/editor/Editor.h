@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -763,7 +764,8 @@ private:
     void drawScriptWorkspace();
     void drawScriptWords(CodeEdit& code, float x, float y, float w, float h, bool readOnly);
     static std::string newScriptText(RuneKind kind);       // what a new one begins with
-    CodeEdit&   openCode();                    // of the script shown
+    CodeEdit&   codeOf(const std::string& path);
+    CodeEdit&   openCode() { return codeOf(runeOpen_); } // of the script shown
     void        scriptTyped(const CodeEdit& code);
     void        flushScript();                 // the project follows what was typed (before saving, playing, another tab)
     bool        writingScript() const;
@@ -777,6 +779,26 @@ private:
     std::string codeFind_, codeSearch_;
     bool        codeFindFocus_ = false;
     float       codeWordsTop_ = 0;
+    // Into a script at a place, marked: at the start of the next frame (its tab opens, or its window comes to the front)
+    struct ScriptSpot {
+        std::string path;
+        int         line = 0, column = 0, length = 0; // from 0, bytes; length -1: the whole line
+    };
+    void goToScript(ScriptSpot spot) { scriptJump_ = std::move(spot); }
+    std::optional<ScriptSpot> scriptJump_;
+    // Errors that ended an event while a match ran in the editor (logic/LogicWatch.h): a strip above the workspace names
+    // the first one - a click opens the script there -, its tab marks the lines and lists them all. They stay after the
+    // match until the next one begins or that script is changed
+    void updateScripts();            // first in the frame: jumps, new errors, the strip takes its click
+    void drawScriptFault();          // the strip, above the workspace
+    void scriptFaultRect(float& x, float& y, float& w, float& h) const;
+    void drawScriptProblems(float x, float y, float w, float h);
+    std::vector<LogicWatchProblem> scriptFaults_;
+    uint64_t                       scriptFaultsSeen_ = 0;
+    size_t                         scriptFaultsKnown_ = 0;     // that many were closed: the strip waits for another one
+    std::set<std::string>          scriptTouched_;             // changed since the match began: its lines are others now
+    int                            scriptFaultHot_ = 0;        // under the mouse: 1 the strip, 2 its cross
+    static std::string             faultText(const LogicWatchProblem& fault); // as shown, without its place
     void drawLogicCanvas(float x0, float y0, float x1, float y1);
     void drawLogicPalette(float x, float y, float w, float h);
     void drawLogicInspector(float x, float y, float w, float h);
