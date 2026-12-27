@@ -261,6 +261,22 @@ bool Window::processMessages() {
         target->handleEvent(&event);
     }
     checkFullscreen();
+    // Vibration (Input::vibrate): only a change is sent; SDL stops by itself when the time given here is over
+    const uint64_t now = SDL_GetTicks();
+    Input::Vibration wish = input_.nextVibration(vibrationAt_ ? (float)(now - vibrationAt_) / 1000.0f : 0.0f);
+    vibrationAt_ = now;
+    if (!hasFocus()) wish = {};
+    const auto strong = (uint16_t)(wish.strong * 65535.0f), weak = (uint16_t)(wish.weak * 65535.0f);
+    if (const uint32_t level = (uint32_t)strong << 16 | weak; level != vibrationLevel_) {
+        vibrationLevel_ = level;
+        int count = 0;
+        if (SDL_JoystickID* pads = SDL_GetGamepads(&count)) {
+            for (int i = 0; i < count; ++i)
+                if (SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]))
+                    SDL_RumbleGamepad(pad, strong, weak, (uint32_t)(Input::kLongestVibration * 1000));
+            SDL_free(pads);
+        }
+    }
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;

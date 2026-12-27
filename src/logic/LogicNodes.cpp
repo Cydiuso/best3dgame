@@ -1077,6 +1077,15 @@ std::vector<NodeDef> buildCatalog() {
               {{"result", "Result", T::Bool}},
               "Whether the player holds the key of this action of their character right now (a map or a list that "
               "shows while the key is down). The player chooses the key in the options of the game."),
+        value("screen.action_key", "Button of an action", "Screen", LogicFn::ScreenActionKey, {{"name", "Name", T::Text}},
+              {{"kind", "Kind", T::Number}, {"button", "Button", T::Number}},
+              "What the player presses for this action of their character (or command of the game), to draw a picture of "
+              "it beside what it does. Kind: 0 = nothing, 1 = a key, 2 = the mouse, 3 = a gamepad with the letters A B X Y, "
+              "4 = one of the PlayStation; of a gamepad only while the player uses it. Button of a gamepad: 1 lower (A, "
+              "cross), 2 right, 3 left, 4 upper, 5 and 6 shoulders, 7 and 8 triggers, 9 and 10 small ones (View, Menu), 11 and "
+              "12 sticks pressed, 13 to 16 directional pad up, down, left, right, 17 to 20 left stick pushed up, down, "
+              "left, right, 21 to 24 the right one. Button of the mouse: 1 left, 2 right, 3 middle, 4 and 5 the side ones. The name of a "
+              "key stands in the text \"{key NAME}\"."),
         value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
@@ -1225,6 +1234,12 @@ std::vector<NodeDef> buildCatalog() {
                 {"side", "Side", T::Number}}, {},
                "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "
                "Up to eight sounds play per frame. Speed 0.5..2 plays it slower or faster (and lower or higher), Side -1 is left, 1 right."),
+        action("screen.vibrate", "Vibrate", "Screen", LogicFn::ScreenVibrate,
+               {{"strong", "Strong", T::Number, 0.5}, {"weak", "Weak", T::Number, 0.5}, {"seconds", "Seconds", T::Number, 0.2}}, {},
+               "Let the gamepad of the player vibrate, once: a hit, a landing, an engine. Strong is the heavy motor (a deep "
+               "rumble), Weak the light one (a fine buzz), 0 to 1 each; up to 5 seconds. Effects at the same time do "
+               "not add up, the strongest is felt. Nothing happens for a player at the keyboard or with the vibration "
+               "switched off in the options."),
         action("screen.loop", "Sound in the background", "Screen", LogicFn::ScreenLoop,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
                "Loop a WAV of the project (its name without .wav) beside the music: wind, surf, a fire. Run it in every frame as long as "
@@ -1616,7 +1631,7 @@ std::vector<NodeDef> buildCatalog() {
                "switch): put the ones your game needs onto its options page. On the title screen \"world:NAME\" "
                "shows the setting NAME of the project for a new world, and \"Start a world\" plays what was chosen. "
                "Setting = its key: language, "
-               "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, screen_shake, minimap_turns, "
+               "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, screen_shake, vibration, minimap_turns, "
                "mouse_sensitivity, mouse_vertical, "
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
                "occlusion, color_grading, graphics_quality (one choice that sets the others), plants; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "

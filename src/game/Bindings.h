@@ -68,6 +68,9 @@ public:
     // What to press for it, to name in a hint: the key – or the button, while the gamepad is what the player uses
     std::string label(Command command) const;
     std::string actionLabel(size_t index) const; // the same for an action of the character played
+    // ... as the code itself, 0 = nothing: that of the gamepad while the player uses it
+    InputCode   actionCode(size_t index) const { return rowCode((size_t)Command::Count + index); }
+    InputCode   codeOf(std::string_view key) const;
     std::string labelOf(std::string_view key) const; // ... of the row with this key ("jump"; "" = no such row)
     // Call once per frame before asking (edges of what the touch controls hold)
     void newFrame();
@@ -100,6 +103,7 @@ public:
 private:
     void rebuild(); // rows_ from the commands, the actions and what is saved
     std::string rowLabel(size_t index) const;
+    InputCode   rowCode(size_t index) const;
     bool down(const Row& row) const;
     bool pressed(const Row& row) const;
     void checkStick(); // sets stickSteers_

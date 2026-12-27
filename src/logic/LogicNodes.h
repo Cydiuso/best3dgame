@@ -369,6 +369,8 @@ enum class LogicFn : uint16_t {
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     ScreenSound,              // sound (project WAV), loudness, speed, side: local HUD effect
+    ScreenVibrate,            // strong, weak, seconds: the gamepad of this player
+    ScreenActionKey,          // action name -> kind, button (what the player presses for it, to draw a picture of it)
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane

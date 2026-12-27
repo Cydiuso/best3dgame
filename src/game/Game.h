@@ -575,6 +575,7 @@ private:
     void        logUiWidgets() const;
     std::string lightShaftsValue() const;
     void toggleScreenShake();
+    void toggleVibration();
     void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
     void cycleMusicVolume(int step);
 
@@ -886,7 +887,7 @@ private:
     // Which key means what (options "Controls", saved with the settings): the game asks it for commands, never
     // Input for a fixed key
     Bindings               bindings_{window_.input()};
-    uint16_t ownActionsHeld() const; // actions of the own character held right now (bit = index)
+    ActionBits ownActionsHeld() const; // actions of the own character held right now (bit = index)
     void padMenuKeys();           // gamepad in menus: directional pad and stick as arrow keys, A = Enter, B = Esc
     // Options "Controls": the section shown, the place waiting for a key (row of bindings_ and slot; -1 = none) and
     // the frame it began in (the click that began it does not count as the key)
@@ -1097,6 +1098,7 @@ private:
     CombatEffects       combatFx_;               // blood and damage numbers
     float               shake_ = 0;              // shake 0..1, decays
     bool                screenShake_ = true;     // setting (some people cannot stand it)
+    bool                vibration_ = true;       // setting: the gamepad vibrates (node "Vibrate")
     // Settings: how fast the mouse turns the view - a sensitivity as in shooters (1 = the standard speed, the same on
     // both axes) and a factor on it for the vertical axis; the input fields of the options type them exactly
     float               mouseSensitivity_ = 1.0f, mouseVertical_ = 1.0f;

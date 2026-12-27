@@ -169,13 +169,24 @@ std::string Bindings::labelOf(std::string_view key) const {
     return {};
 }
 
-std::string Bindings::rowLabel(size_t index) const {
-    if (index >= rows_.size()) return "-";
+InputCode Bindings::codeOf(std::string_view key) const {
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (rows_[i].key == key) return rowCode(i);
+    return input::kNone;
+}
+
+InputCode Bindings::rowCode(size_t index) const {
+    if (index >= rows_.size()) return input::kNone;
     const Row& row = rows_[index];
-    if (input_->padActive() && row.code[kPadSlot]) return inputCodeLabel(row.code[kPadSlot], input_->padBrand());
+    if (input_->padActive() && row.code[kPadSlot]) return row.code[kPadSlot];
     for (InputCode code : row.code)
-        if (code) return inputCodeLabel(code);
-    return "-";
+        if (code) return code;
+    return input::kNone;
+}
+
+std::string Bindings::rowLabel(size_t index) const {
+    const InputCode code = rowCode(index);
+    return code ? inputCodeLabel(code, input_->padBrand()) : "-";
 }
 
 void Bindings::newFrame() {

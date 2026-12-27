@@ -35,7 +35,11 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                says whose names a button has (Cross or A; inputCodeLabel). All call Input::onPadButton / onPadAxis; a
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
-               until a key is pressed or the mouse clearly moves
+               until a key is pressed or the mouse clearly moves.
+               Vibration: Input::vibrate(strong, weak, seconds) adds an effect, Input::nextVibration mixes the running
+               ones (the strongest counts) once per frame and Window::playVibration hands it to the gamepad: XInput,
+               the output report of a Sony controller (PlayStationPad.h: motors(), by Bluetooth with a checksum) or SDL.
+               Only while the gamepad is in use, never without the focus
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
@@ -737,10 +741,10 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                moves a vehicle on from its interpolated state by its motion and turning over 100 ms + ping
                (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
                figure (also kFigureCar and the karts kFigureKart + driver: vehicleRules), factors on
-               speed and jump, SideRules, up to 16 character actions and a graph. Each CharacterAction has a name
+               speed and jump, SideRules, up to 24 character actions (kMaxCharacterActions) and a graph. Each CharacterAction has a name
                and default keys ("action NAME KEY [KEY2 [PAD]]", after them optionally when computer players press it: "near M",
                "hurt SHARE", "sometimes S" - CharacterAction::bot, Server::pressBotActions). PlayerCommand::actions and PlayerState::actionsHeld
-               carry one bit per action. The rules use action names and players choose their keys in the controls
+               carry one bit per action (ActionBits; a snapshot sends the held ones in as many bytes as they need). The rules use action names and players choose their keys in the controls
                menu (game/Bindings). CameraStyle = first person, third person, from the side with
                distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
                of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
@@ -1010,7 +1014,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
                (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client. A screen rune
-               reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick).
+               reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the
+               gamepad vibrate with screen.vibrate (setting "vibration", Options > Controls) and asks with
+               screen.action_key which key or button an action has right now, to draw its picture (kind 0 none, 1 key,
+               2 mouse, 3 Xbox, 4 PlayStation, and the number of the button).
                Player keeps a character action pressed between simulation steps for one command, even
                if its key was released in the same frame. Leaving play or changing character clears pending taps.
                Match rules use player.action_held to read a named action from the last simulated command of a player.

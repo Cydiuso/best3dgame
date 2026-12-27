@@ -1,8 +1,8 @@
 #pragma once
 
-// Reads the reports of Sony's gamepads: DualSense (PS5) and DualShock 4 (PS4), by cable and by Bluetooth. Windows does
-// not map them onto XInput and only hands on their raw bytes (Window::handleMessage, WM_INPUT); under Linux and Android
-// SDL does this. No system functions here, so tools/test_character_actions.cpp can check it with recorded bytes.
+// Reads the reports of Sony's gamepads: DualSense (PS5) and DualShock 4 (PS4), by cable and by Bluetooth, and writes the
+// ones that let them vibrate. Windows does not map them onto XInput and only hands on their raw bytes
+// (Window::handleMessage, WM_INPUT); under Linux and Android SDL does this. No system functions here, so tools/test_character_actions.cpp can check it with recorded bytes.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -69,5 +69,52 @@ inline bool read(Model model, std::span<const uint8_t> report, State& state) {
     state.axes[input::kAxisLeftTrigger] = (float)triggers[0] / 255.0f;
     state.axes[input::kAxisRightTrigger] = (float)triggers[1] / 255.0f;
     return true;
+}
+
+// By cable a report has exactly this many bytes; every other size came through the air
+constexpr bool byCable(size_t reportSize) { return reportSize == 64; }
+
+// The checksum the gamepad wants under a report sent by Bluetooth: CRC-32 over the byte 0xA2 (not sent) and the report
+inline uint32_t checksum(std::span<const uint8_t> report) {
+    uint32_t sum = 0xFFFFFFFFu;
+    auto add = [&](uint8_t byte) {
+        sum ^= byte;
+        for (int bit = 0; bit < 8; ++bit) sum = (sum >> 1) ^ (0xEDB88320u & (0u - (sum & 1)));
+    };
+    add(0xA2);
+    for (uint8_t byte : report) add(byte);
+    return ~sum;
+}
+
+struct MotorReport {
+    std::array<uint8_t, 78> bytes{};
+    size_t                  size = 0; // 0: not a gamepad of this kind
+};
+// The report that sets the two motors: strong = the heavy one in the left grip (a deep rumble), weak = the light one in
+// the right grip (a fine buzz), 0..255; they run until the next report. counter: one more with every report. Only the
+// motors are marked as valid, so the light bar and the triggers stay as they are
+inline MotorReport motors(Model model, bool cable, uint8_t strong, uint8_t weak, uint8_t counter) {
+    MotorReport report;
+    auto& b = report.bytes;
+    if (model == Model::DualSense) {
+        size_t at = 1; // where the part begins that is the same both ways
+        if (cable) b[0] = 0x02, report.size = 48;
+        else b[0] = 0x31, b[1] = (uint8_t)(counter << 4), b[2] = 0x10, at = 3, report.size = 78;
+        b[at] = 0x03; // the motors, driven like those of the older gamepads instead of by a sound
+        b[at + 2] = weak;
+        b[at + 3] = strong;
+    } else if (model == Model::DualShock4) {
+        size_t at = 1;
+        if (cable) b[0] = 0x05, report.size = 32;
+        else b[0] = 0x11, b[1] = 0xC4, at = 3, report.size = 78;
+        b[at] = 0x01;
+        b[at + 3] = weak;
+        b[at + 4] = strong;
+    }
+    if (report.size == 78) {
+        const uint32_t sum = checksum(std::span(b).first(74));
+        for (int i = 0; i < 4; ++i) b[74 + (size_t)i] = (uint8_t)(sum >> (8 * i));
+    }
+    return report;
 }
 } // namespace playstation

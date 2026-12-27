@@ -4299,6 +4299,7 @@ void Game::loadSettings() {
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = line.substr(5);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
+        else if (line.starts_with("vibration=")) vibration_ = line.substr(10) != "0";
         else if (line.starts_with("mousesens="))
             mouseSensitivity_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseSensitivity, kMaxMouseSensitivity);
         else if (line.starts_with("mousevert="))
@@ -4339,7 +4340,7 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << race_
-        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
+        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nvibration=" << (vibration_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
         << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\nmusicvolume=" << musicVolume_
@@ -4354,10 +4355,10 @@ void Game::saveSettings() const {
 }
 
 // The actions of the own character held right now (bit = index), for the graphs of camera and HUD
-uint16_t Game::ownActionsHeld() const {
-    uint16_t held = 0;
+ActionBits Game::ownActionsHeld() const {
+    ActionBits held = 0;
     for (size_t a = 0; a < ownCharacter().actions.size() && a < kMaxCharacterActions; ++a)
-        if (bindings_.actionHeld(a)) held |= (uint16_t)(1u << a);
+        if (bindings_.actionHeld(a)) held |= 1u << a;
     return held;
 }
 
@@ -4421,6 +4422,12 @@ std::optional<float> Game::parseMouseValue(std::string_view text) {
     const auto [end, error] = std::from_chars(clean.data(), clean.data() + clean.size(), value);
     if (error != std::errc{} || end != clean.data() + clean.size() || clean.empty() || !std::isfinite(value)) return std::nullopt;
     return value;
+}
+
+void Game::toggleVibration() {
+    vibration_ = !vibration_;
+    if (vibration_) window_.input().vibrate(0.5f, 0.5f, 0.2f); // (felt at once)
+    saveSettings();
 }
 
 void Game::toggleScreenShake() {
@@ -4843,6 +4850,8 @@ void Game::runUiScript(int frame) {
         else if (code == input::kMouseRight) down ? input.onRightClick(input.mouseX(), input.mouseY()) : input.onRightRelease();
         else if (input::isPad(code)) input.onPadButton(code, down);
         else input.injectKey(code, down);
+    } else if (verb == "pad") { // pad xbox|playstation: whose names and pictures the buttons have
+        input.setPadBrand(arg == "playstation" ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
     } else if (verb == "stick") { // stick left|right X Y (-1..1, right and down positive): pushed until the next one
         std::string side;
         float x = 0, y = 0;

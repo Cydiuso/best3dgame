@@ -20,6 +20,7 @@
 #include "math/Random.h"
 #include "renderer/image/ImageFile.h" // PictureCells
 #include "net/Protocol.h"
+#include "platform/Input.h"
 #include "rules/PlayStyle.h"
 #include "ui/Ui.h"
 #include "renderer/overlay/FlatLayer.h" // FlatGroundImage, GroundScorch
@@ -52,7 +53,7 @@ public:
     // The keys of the settings of the program (Game::setting knows each; the editor offers them in a list), besides
     // "world:NAME" for a setting of the project on its title screen
     static constexpr const char* kKeys[] = {
-        "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake",
+        "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake", "vibration",
         "mouse_sensitivity", "mouse_vertical",
         "minimap_turns", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
         "light_shafts", "bloom", "occlusion", "color_grading", "graphics_quality", "plants", "ai_chat"};
@@ -157,7 +158,7 @@ public:
         double time = 0;                   // s since the start
         // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
         std::span<const CharacterAction> actions;
-        uint16_t actionsHeld = 0;
+        ActionBits actionsHeld = 0;
         // What the player presses for each of them, as a hint names it (Bindings::actionLabel); for "{key NAME}"
         std::span<const std::string> actionKeys;
         // ... and for the commands of the game ("{key jump}", "{key left}": the keys of the settings, Bindings::labelOf)
@@ -438,6 +439,8 @@ public:
     std::span<const AudioCue> effects() const { return effects_; }
     AudioCue effect() const { return effects_.empty() ? AudioCue{} : effects_.back(); } // (the last one: tests of projects)
     std::span<const AudioCue> loops() const { return loops_; }
+    // What the last picture asked of the gamepad (node "Vibrate")
+    std::span<const Input::Vibration> vibrations() const { return vibrations_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -567,6 +570,7 @@ private:
     LogicVm                    vm_;
     AudioCue                   music_;
     std::vector<AudioCue>      effects_, loops_;
+    std::vector<Input::Vibration> vibrations_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
     int                        valuesUpdate_ = -1; // number of the update shown last

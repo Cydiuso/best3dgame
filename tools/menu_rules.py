@@ -218,10 +218,10 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             back_word = [r for r in spec["rows"] if r[0] == "button"][-1][1]
             keys_page = {k: v for k, v in spec.items() if k not in ("rows", "title")}
             pages.append(dict(keys_page, number=KEYS_PAGE, title=controls[1],
-                              rows=[("setting", "mouse_sensitivity"), ("setting", "mouse_vertical"), ("gap", 4),
+                              rows=[("setting", "mouse_sensitivity"), ("setting", "mouse_vertical"), ("setting", "vibration"), ("gap", 4),
                                     ("keys",), ("gap", 8), ("button", back_word, page(number))]))
             # (a board in the middle made for a page with fewer rows grows with its frame)
-            need = round(LINE * spec.get("title_size", 2.2) + 6 + 8 + 2 * STEP + 4 + KEYS_HEIGHT + 8 + size[1] + gap + 8)
+            need = round(LINE * spec.get("title_size", 2.2) + 6 + 8 + 3 * STEP + 4 + KEYS_HEIGHT + 8 + size[1] + gap + 8)
             boards = [b["height"] for b in spec.get("boxes", ()) if b.get("anchor") == 5 and not b.get("full_height")]
             if boards and min(boards) < need:
                 pages[-1]["boxes"] = [dict(b, height=b["height"] + need - min(boards)) if b.get("anchor") == 5 else b

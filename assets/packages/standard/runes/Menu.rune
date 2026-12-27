@@ -9,7 +9,7 @@ comment 2 20 440 3010 330 6 "Menü, Seite 0: Pause"
 comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"
 comment 4 20 1260 1930 330 6 "Menü, Seite 2: Graphics"
 comment 5 20 1670 1930 330 6 "Menü, Seite 3: Connection"
-comment 6 20 2080 2470 330 6 "Menü, Seite 50: Controls"
+comment 6 20 2080 2740 330 6 "Menü, Seite 50: Controls"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#F2EBDD"
@@ -306,7 +306,7 @@ node 52 screen.box 580 2120
 value 52 "x" 0
 value 52 "y" 0
 value 52 "width" 482
-value 52 "height" 512
+value 52 "height" 543
 value 52 "anchor" 5
 value 52 "color" "#5A4632"
 value 52 "opacity" 1
@@ -314,7 +314,7 @@ node 53 screen.box 850 2120
 value 53 "x" 0
 value 53 "y" 0
 value 53 "width" 480
-value 53 "height" 510
+value 53 "height" 541
 value 53 "anchor" 5
 value 53 "color" "#0C0A08"
 value 53 "opacity" 1
@@ -322,7 +322,7 @@ flow 52 "out" 53
 node 54 screen.text 1120 2120
 value 54 "text" "Controls"
 value 54 "x" 0
-value 54 "y" -232
+value 54 "y" -249
 value 54 "anchor" 5
 value 54 "size" 2.2
 value 54 "color" "#F2EBDD"
@@ -330,7 +330,7 @@ flow 53 "out" 54
 node 55 screen.setting 1390 2120
 value 55 "setting" "mouse_sensitivity"
 value 55 "x" 0
-value 55 "y" -185
+value 55 "y" -202
 value 55 "width" 420
 value 55 "height" 30
 value 55 "anchor" 5
@@ -338,43 +338,51 @@ flow 54 "out" 55
 node 56 screen.setting 1660 2120
 value 56 "setting" "mouse_vertical"
 value 56 "x" 0
-value 56 "y" -151
+value 56 "y" -168
 value 56 "width" 420
 value 56 "height" 30
 value 56 "anchor" 5
 flow 55 "out" 56
-node 57 flow.run_rune 1930 2120 "Keys"
-value 57 "X" 0
-value 57 "Y" -114
-value 57 "Width" 420
-value 57 "Anchor" 5
-value 57 "Color" "#2A2118"
-value 57 "Text" "#F2EBDD"
-value 57 "Dim" "#A8A399"
-value 57 "Accent" "#E8BE6A"
+node 57 screen.setting 1930 2120
+value 57 "setting" "vibration"
+value 57 "x" 0
+value 57 "y" -134
+value 57 "width" 420
+value 57 "height" 30
+value 57 "anchor" 5
 flow 56 "out" 57
-node 58 flow.run_rune 2200 2120 "Entry"
-value 58 "Text" "Back"
+node 58 flow.run_rune 2200 2120 "Keys"
 value 58 "X" 0
-value 58 "Y" 226
-value 58 "Width" 300
-value 58 "Height" 32
+value 58 "Y" -97
+value 58 "Width" 420
 value 58 "Anchor" 5
 value 58 "Color" "#2A2118"
-node 59 screen.show_menu_page 2200 2310
-value 59 "page" 1
-flow 58 "exit:Clicked" 59
+value 58 "Text" "#F2EBDD"
+value 58 "Dim" "#A8A399"
+value 58 "Accent" "#E8BE6A"
 flow 57 "out" 58
+node 59 flow.run_rune 2470 2120 "Entry"
+value 59 "Text" "Back"
+value 59 "X" 0
+value 59 "Y" 243
+value 59 "Width" 300
+value 59 "Height" 32
+value 59 "Anchor" 5
+value 59 "Color" "#2A2118"
+node 60 screen.show_menu_page 2470 2310
+value 60 "page" 1
+flow 59 "exit:Clicked" 60
+flow 58 "out" 59
 flow 51 "true" 52
-node 60 flow.sequence 310 40
-flow 1 "out" 60
-flow 60 "then1" 2
-flow 60 "then2" 7
-node 61 flow.sequence 310 890
-flow 60 "then3" 61
-flow 61 "then1" 23
-flow 61 "then2" 35
-node 62 flow.sequence 310 1710
+node 61 flow.sequence 310 40
+flow 1 "out" 61
+flow 61 "then1" 2
+flow 61 "then2" 7
+node 62 flow.sequence 310 890
 flow 61 "then3" 62
-flow 62 "then1" 43
-flow 62 "then2" 51
+flow 62 "then1" 23
+flow 62 "then2" 35
+node 63 flow.sequence 310 1710
+flow 62 "then3" 63
+flow 63 "then1" 43
+flow 63 "then2" 51

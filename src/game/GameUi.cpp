@@ -673,7 +673,9 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                kMaxMouseSensitivity, x);
         number(tr("Vertical multiplier"), mouseVertical_, mouseVerticalInput_, kMinMouseVertical, kMaxMouseVertical,
                x + half + gap * 2);
-        cy += sh + 10 * s;
+        cy += sh + gap;
+        if (ui_.checkbox(tr("Gamepad vibration"), vibration_, x, cy, w, bh)) toggleVibration();
+        cy += bh + 10 * s;
     }
     const std::vector<int> sections = keySections(); // (also says which commands are used)
     const std::span<const Bindings::Row> rows = bindings_.rows();
@@ -1448,6 +1450,7 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
         return true;
     }
     if (key == "screen_shake") return toggle(tr("Screen shake on hits"), screenShake_, [&] { toggleScreenShake(); });
+    if (key == "vibration") return toggle(tr("Gamepad vibration"), vibration_, [&] { toggleVibration(); });
     if (key == "minimap_turns")
         return toggle(tr("Minimap turns with you"), minimapTurns_, [&] {
             minimapTurns_ = !minimapTurns_;
@@ -2449,6 +2452,8 @@ void Game::drawHud(const Camera& camera) {
             if (screenView()) o.markPicture(); // (a game that is all screen: this is its picture)
             for (const auto& cue : screenGraph_.effects())
                 if (!cue.sound.empty() && cue.loudness > 0) audio_.named(cue.sound, cue.loudness, nullptr, cue.speed, cue.side);
+            if (vibration_)
+                for (const auto& v : screenGraph_.vibrations()) window_.input().vibrate(v.strong, v.weak, v.seconds);
         } else {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);

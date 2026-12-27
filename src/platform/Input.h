@@ -93,6 +93,16 @@ public:
     input::PadBrand padBrand() const { return padBrand_; }
     void  setPadBrand(input::PadBrand brand) { padBrand_ = brand; }
 
+    // Lets the gamepad vibrate while it is what the player uses. strong: the heavy motor (a deep rumble), weak: the
+    // light one (a fine buzz), 0..1. Effects at the same time do not add up: each motor follows the strongest
+    static constexpr float kLongestVibration = 5; // s
+    void vibrate(float strong, float weak, float seconds) {
+        auto share = [](float v) { return v > 0 ? (v < 1 ? v : 1.0f) : 0.0f; }; // (not a number: 0)
+        const Vibration v{share(strong), share(weak), seconds < kLongestVibration ? seconds : kLongestVibration};
+        if (!padActive_ || !(v.seconds > 0) || (v.strong <= 0 && v.weak <= 0)) return;
+        if (vibrations_.size() < 16) vibrations_.push_back(v);
+    }
+
     // Text mode (chat in the game): keys and clicks only go to the input field – the game only sees Enter, Esc and
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
@@ -155,6 +165,21 @@ public:
     }
 
     // --- called by the window ---
+    struct Vibration {
+        float strong = 0, weak = 0;
+        float seconds = 0; // how much of it is left
+    };
+    // How the motors run now; dt: s since the last call
+    Vibration nextVibration(float dt) {
+        Vibration now;
+        for (Vibration& v : vibrations_) {
+            if (v.strong > now.strong) now.strong = v.strong;
+            if (v.weak > now.weak) now.weak = v.weak;
+            v.seconds -= dt;
+        }
+        std::erase_if(vibrations_, [](const Vibration& v) { return v.seconds <= 0; });
+        return now;
+    }
     void beginFrame() {
         swallowed_ = mouseHidden_ = false;
         frameDx_ = pendingDx_;
@@ -276,6 +301,7 @@ public:
         pad_.fill(false);
         padAxis_.fill(0);
         stickWay_ = input::kNone;
+        vibrations_.clear();
     }
     void onChar(char32_t c) {
         if (c < 0x20 || c == 0x7F) return;
@@ -317,6 +343,7 @@ private:
         stickWay_ = way;
     }
 
+    std::vector<Vibration> vibrations_;
     std::array<bool, 256> keys_{};
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
     bool        captured_ = false;

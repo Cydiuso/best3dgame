@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -192,11 +193,31 @@ private:
     void    clipCursorToClient();
     void    pollGamepad();          // once per frame: XInput, else the state readHid() left
     void    readHid(HRAWINPUT input); // the raw bytes of a gamepad of the PlayStation
+    void    playVibration();        // once per frame: what Input::vibrate asked for goes to the motors
+    bool    openMotors();           // of the gamepad of the PlayStation in use
+    void    closeMotors();
     void*   sonyPad_ = nullptr;     // the device in use, nullptr = none has reported
     playstation::Model sonyModel_ = playstation::Model::None;
     playstation::State sonyState_;
     int     padIndex_ = -1;         // the controller in use (0..3), -1 = none found
     unsigned long long padNextSearch_ = 0; // ms (GetTickCount64): search again from then on
+    bool    sonyCable_ = false;     // plugged in, not by Bluetooth
+    unsigned long long vibrationAt_ = 0; // ms: playVibration() ran last
+    int     xinputMotors_ = -1;     // the controller of XInput that vibrates, -1 = none does
+    unsigned xinputLevel_ = 0;      // ... and how: strong << 8 | weak
+    // The motors of a gamepad of the PlayStation: a file its reports are written to, in the background (Bluetooth takes
+    // some milliseconds). Report and state of the write live here until it is done
+    struct SonyMotors {
+        HANDLE     file = INVALID_HANDLE_VALUE;
+        void*      device = nullptr; // sonyPad_ it belongs to; with a closed file: could not be opened, not tried again
+        playstation::Model model = playstation::Model::None;
+        bool       cable = false, writing = false;
+        unsigned   level = 0;        // what was sent last
+        uint8_t    counter = 0;
+        DWORD      size = 0;         // bytes the device takes per report
+        OVERLAPPED write{};
+        std::array<uint8_t, 1024> report{};
+    } motors_;
 
     HWND      hwnd_ = nullptr;
     HINSTANCE hinstance_ = nullptr;
@@ -208,6 +229,8 @@ private:
     void setExclusiveMode(uint32_t display); // SDL_DisplayID
 
     SDL_Window* window_ = nullptr;
+    uint64_t    vibrationAt_ = 0;    // ms (SDL_GetTicks): the vibration was looked at last
+    uint32_t    vibrationLevel_ = 0; // what the gamepads were told: strong << 16 | weak
     bool        textInputActive_ = false;
     bool        maximized_ = false; // last maximized state (applies while the window is minimized)
     // Own title bar, double click: SDL swallows a press on the bar (it starts moving the window). noteTitleBarPress

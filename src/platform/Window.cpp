@@ -6,6 +6,7 @@
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
 #include <shobjidl.h> // IFileOpenDialog (chooseFolder)
 #include <xinput.h>   // gamepads
+#include <hidsdi.h>   // the motors of a gamepad of the PlayStation
 
 #include <algorithm>
 #include <cstring>
@@ -254,6 +255,9 @@ void Window::destroy() {
         return;
     }
     setMouseCaptured(false);
+    input_.onPadGone(); // nothing goes on vibrating without the program
+    playVibration();
+    closeMotors();
     if (hwnd_) DestroyWindow(hwnd_);
     hwnd_ = nullptr;
     UnregisterClassW(kClassName, hinstance_);
@@ -329,6 +333,7 @@ bool Window::processMessages() {
         DispatchMessageW(&msg);
     }
     pollGamepad();
+    playVibration();
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
@@ -404,6 +409,102 @@ void Window::pollGamepad() {
     input_.onPadAxis(input::kAxisRightY, -axis(pad.sThumbRY));
 }
 
+// The motors run until they are told otherwise, so only a change is sent - also "stop" once another window has the
+// keyboard or the gamepad in use has changed
+void Window::playVibration() {
+    const ULONGLONG now = GetTickCount64();
+    const Input::Vibration wish = input_.nextVibration(vibrationAt_ ? (float)(now - vibrationAt_) / 1000.0f : 0.0f);
+    vibrationAt_ = now;
+    auto step = [](float share) { return (unsigned)(share * 255.0f + 0.5f); };
+    const unsigned level = step(wish.strong) << 8 | step(wish.weak);
+
+    const bool xinput = padIndex_ >= 0;
+    if (xinputMotors_ >= 0 && (xinputMotors_ != padIndex_ || !level)) {
+        XINPUT_VIBRATION still{};
+        XInputSetState((DWORD)xinputMotors_, &still);
+        xinputMotors_ = -1;
+        xinputLevel_ = 0;
+    }
+    if (xinput && level != xinputLevel_) {
+        XINPUT_VIBRATION run{.wLeftMotorSpeed = (WORD)((level >> 8) * 257), .wRightMotorSpeed = (WORD)((level & 0xFF) * 257)};
+        if (XInputSetState((DWORD)padIndex_, &run) == ERROR_SUCCESS) xinputMotors_ = padIndex_, xinputLevel_ = level;
+    }
+
+    SonyMotors& m = motors_;
+    if (!xinput && sonyPad_ && level && m.device != sonyPad_ && !openMotors()) return;
+    if (m.file == INVALID_HANDLE_VALUE) return;
+    if (m.writing) {
+        DWORD written = 0;
+        if (!GetOverlappedResult(m.file, &m.write, &written, FALSE)) {
+            if (GetLastError() != ERROR_IO_INCOMPLETE) closeMotors(); // (switched off, out of reach)
+            return;                                                   // still under way: the next frame sends the rest
+        }
+        m.writing = false;
+    }
+    const unsigned sonyLevel = !xinput && sonyPad_ == m.device ? level : 0;
+    if (sonyLevel == m.level) return;
+    const playstation::MotorReport report =
+        playstation::motors(m.model, m.cable, (uint8_t)(sonyLevel >> 8), (uint8_t)sonyLevel, m.counter++);
+    m.report.fill(0);
+    std::copy_n(report.bytes.begin(), report.size, m.report.begin());
+    m.write = {};
+    if (!WriteFile(m.file, m.report.data(), std::max(m.size, (DWORD)report.size), nullptr, &m.write) &&
+        GetLastError() != ERROR_IO_PENDING) {
+        logInfo("Gamepad: it does not take the vibration (error {})", GetLastError());
+        CloseHandle(m.file);
+        m.file = INVALID_HANDLE_VALUE; // (device stays: not tried again with every effect)
+        return;
+    }
+    m.writing = true;
+    m.level = sonyLevel;
+}
+
+bool Window::openMotors() {
+    closeMotors();
+    motors_.device = sonyPad_;
+    motors_.model = sonyModel_;
+    motors_.cable = sonyCable_;
+    wchar_t path[512]{};
+    UINT    length = (UINT)std::size(path);
+    if (GetRawInputDeviceInfoW(sonyPad_, RIDI_DEVICENAME, path, &length) == (UINT)-1) return false;
+    const HANDLE file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                    OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        logInfo("Gamepad: no vibration, another program keeps it for itself (error {})", GetLastError());
+        return false;
+    }
+    PHIDP_PREPARSED_DATA about = nullptr;
+    HIDP_CAPS caps{};
+    if (HidD_GetPreparsedData(file, &about)) {
+        HidP_GetCaps(about, &caps);
+        HidD_FreePreparsedData(about);
+    }
+    motors_.size = caps.OutputReportByteLength;
+    if (motors_.size == 0 || motors_.size > motors_.report.size()) {
+        CloseHandle(file);
+        return false;
+    }
+    motors_.file = file;
+    return true;
+}
+
+void Window::closeMotors() {
+    if (motors_.file != INVALID_HANDLE_VALUE) {
+        if (motors_.writing) { // the last word was "stop": let it arrive, but do not wait for a gamepad that is gone
+            DWORD written = 0;
+            if (!GetOverlappedResultEx(motors_.file, &motors_.write, &written, 100, FALSE)) {
+                CancelIoEx(motors_.file, &motors_.write);
+                GetOverlappedResult(motors_.file, &motors_.write, &written, TRUE);
+            }
+        }
+        CloseHandle(motors_.file);
+    }
+    motors_.file = INVALID_HANDLE_VALUE;
+    motors_.device = nullptr;
+    motors_.writing = false;
+    motors_.level = 0;
+}
+
 void Window::readHid(HRAWINPUT handle) {
     alignas(RAWINPUT) BYTE bytes[sizeof(RAWINPUT) + 1024]; // (a report of these gamepads has at most 547 bytes)
     UINT size = sizeof bytes;
@@ -420,6 +521,7 @@ void Window::readHid(HRAWINPUT handle) {
         sonyModel_ = model;
         sonyState_ = {};
         sonyPad_ = raw.header.hDevice;
+        sonyCable_ = playstation::byCable(raw.data.hid.dwSizeHid);
         if (padIndex_ < 0) input_.setPadBrand(input::PadBrand::PlayStation);
     }
     // Several reports may come at once: the last one tells how things stand

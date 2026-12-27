@@ -371,7 +371,7 @@ void ScreenGraph::clear() {
     bodyShown_ = false;
     pictureParts_ = 0;
     debris_ = {};
-    effects_.clear();
+    effects_.clear(), vibrations_.clear();
     edit_.reset();
     submission_.reset();
     sent_.reset();
@@ -422,7 +422,7 @@ bool ScreenGraph::reload(const ScreenStyle& style, const std::vector<std::string
     for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
     edit_.reset();
     presses_.clear();
-    music_ = {}, effects_.clear(), loops_.clear(); // (they name texts of the old program; the next picture asks for them again)
+    music_ = {}, effects_.clear(), vibrations_.clear(), loops_.clear(); // (they name texts of the old program; the next picture asks for them again)
     valueNamesFresh_ = false; // (its texts have other numbers now)
     shown_.clear();
     shownLanguage_ = "?";
@@ -596,7 +596,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
-    effects_.clear();
+    effects_.clear(), vibrations_.clear();
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
@@ -1622,6 +1622,27 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         music_ = {};
         if (in[0] >= 0 && in[0] < (double)texts.size()) music_ = {texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2)};
         break;
+    case LogicFn::ScreenVibrate:
+        if (vibrations_.size() < kMostCues) vibrations_.push_back({number(in[0], 0, 1), number(in[1], 0, 1), number(in[2], 0, 5)});
+        break;
+    case LogicFn::ScreenActionKey: {
+        out[0] = out[1] = 0;
+        if (!f.bindings || !(in[0] >= 0 && in[0] < (double)texts.size())) break;
+        const std::string& name = texts[(size_t)in[0]];
+        const auto action = std::ranges::find(f.actions, name, &CharacterAction::name);
+        const InputCode code = action != f.actions.end() ? f.bindings->actionCode((size_t)(action - f.actions.begin()))
+                                                         : f.bindings->codeOf(name);
+        if (input::isPad(code)) {
+            out[0] = f.padBrand == input::PadBrand::PlayStation ? 4 : 3;
+            out[1] = code - input::kPadFirst + 1;
+        } else if (code >= input::kMouseLeft && code <= input::kMouseForward && code != 3) { // (3 is no button)
+            out[0] = 2;
+            out[1] = code < 3 ? code : code - 1;
+        } else {
+            out[0] = code != 0;
+        }
+        break;
+    }
     case LogicFn::ScreenSound:
     case LogicFn::ScreenLoop: {
         if (!(in[0] >= 0 && in[0] < (double)texts.size())) break;

@@ -85,7 +85,37 @@ void playStationPad() {
               near(state.axes[input::kAxisLeftTrigger], 1), "DualShock 4 by cable");
     check(!read(Model::DualSense, std::span(full).first(6), state) && !read(Model::None, air, state), "Nothing else is taken");
 
+    // The reports that let it vibrate. The checksum against another implementation of CRC-32
+    const MotorReport cableMotors = motors(Model::DualSense, true, 200, 90, 3);
+    check(cableMotors.size == 48 && cableMotors.bytes[0] == 0x02 && cableMotors.bytes[1] == 0x03 && cableMotors.bytes[3] == 90 &&
+              cableMotors.bytes[4] == 200, "DualSense by cable vibrates");
+    const MotorReport airMotors = motors(Model::DualSense, false, 200, 90, 3);
+    check(airMotors.size == 78 && airMotors.bytes[0] == 0x31 && airMotors.bytes[1] == 0x30 && airMotors.bytes[5] == 90 &&
+              airMotors.bytes[6] == 200, "DualSense by Bluetooth vibrates");
+    uint32_t sum = 0;
+    for (int i = 0; i < 4; ++i) sum |= (uint32_t)airMotors.bytes[74 + (size_t)i] << (8 * i);
+    check(sum == checksum(std::span(airMotors.bytes).first(74)) && sum != checksum(std::span(cableMotors.bytes).first(74)),
+          "The checksum lies at the end");
+    const std::array<uint8_t, 9> digits{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    check(checksum(digits) == 0x63DA9F12u, "The checksum is CRC-32 with 0xA2 in front");
+    const MotorReport fourMotors = motors(Model::DualShock4, false, 200, 90, 3);
+    check(fourMotors.bytes[0] == 0x11 && fourMotors.bytes[3] == 0x01 && fourMotors.bytes[6] == 90 && fourMotors.bytes[7] == 200 &&
+              motors(Model::DualShock4, true, 1, 2, 0).size == 32 && motors(Model::None, true, 1, 2, 0).size == 0,
+          "DualShock 4 vibrates");
+
     Input input;
+    input.vibrate(1, 1, 1);
+    check(input.nextVibration(0).strong == 0, "No vibration for a player at the keyboard");
+    input.onPadButton(input::kPadA, true);
+    input.vibrate(.8f, .1f, .2f);
+    input.vibrate(.2f, .5f, 1);
+    Input::Vibration felt = input.nextVibration(.25f);
+    check(near(felt.strong, .8f) && near(felt.weak, .5f), "The strongest effect is felt on each motor");
+    felt = input.nextVibration(.25f);
+    check(near(felt.strong, .2f) && near(felt.weak, .5f), "A short effect ends first");
+    input.onPadGone();
+    check(input.nextVibration(0).weak == 0, "Nothing vibrates any more without the gamepad");
+    input = {};
     input.setCaptured(true);
     CharacterStyle style;
     parseCharacterLine({"action", "Right", "d", "right", "pad-right"}, style);
@@ -350,18 +380,18 @@ int main() {
     shortTaps("f5", 0x74);
     check(inputCodeFromKey("f4") == 0, "Reserved debug shortcut");
     CharacterStyle style;
-    for (int i = 0; i <= 16; ++i)
+    for (int i = 0; i <= kMaxCharacterActions; ++i)
         parseCharacterLine({"action", std::to_string(i), std::string(1, char('a' + i))}, style);
-    check(style.actions.size() == 16, "Character action count");
+    check(style.actions.size() == (size_t)kMaxCharacterActions, "Character action count");
     Input input;
     input.setCaptured(true);
     Bindings keys(input);
     keys.setActions(style.actions);
-    for (int key : {'A', 'I', 'P'}) input.onKey(key, true);
-    uint16_t mask = 0;
+    for (int key : {'A', 'I', 'P', 'X'}) input.onKey(key, true);
+    ActionBits mask = 0;
     for (size_t i = 0; i < style.actions.size(); ++i)
-        if (keys.actionHeld(i)) mask |= (uint16_t)(1u << i);
-    check(mask == 0x8101, "Lower and upper action bindings");
+        if (keys.actionHeld(i)) mask |= 1u << i;
+    check(mask == 0x808101, "Lower and upper action bindings");
 
     InputMsg msg;
     msg.commands.push_back({.sequence = 1, .buttons = kButtonForward, .actions = mask});
