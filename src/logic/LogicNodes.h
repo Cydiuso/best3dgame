@@ -277,7 +277,7 @@ enum class LogicFn : uint16_t {
     ScreenPointer, // the mouse is a pointer while the screen asks for it in every picture
     ScreenOpenPage,           // page: 1 all options, 3 character, 4 debug panel, 5 key bindings
     ScreenLeave, ScreenQuit,  // leave the match (to the main menu), quit the program
-    ScreenSession,            // -> online, hosting, players, ping (ms)
+    ScreenSession,            // -> online, hosting, players, ping (ms), paused
     ScreenMenuPage,           // -> the page of its menu the graph shows (0 = the first; Esc leads back to it)
     ScreenShowMenuPage,       // page
     ScreenColors,             // text, highlight, ground, border: the colors of buttons and settings

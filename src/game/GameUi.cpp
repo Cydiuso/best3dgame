@@ -1520,6 +1520,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .hosting = hosting,
             .players = online ? humanCount() : 1,
             .pingMs = online ? (int)net_.pingMs() : 0,
+            .paused = pauseMenuVisible() && (!online || hostSolo_),
             .world = screenWorld_,
             .port = screenPort_,
             .address = screenAddress_,

@@ -181,6 +181,7 @@ public:
         // addresses friends of a host enter ("-" = none)
         bool    online = false, hosting = false;
         int     players = 1, pingMs = 0;
+        bool    paused = false; // the menu is open and the match stands still: nobody else plays
         std::string_view world, port, address, internet, network;
         std::string_view code; // for friends in the own network (net/Discovery.h joinCode; "-" = none)
         // The own figure is defeated, the seconds until it comes back, and who defeated it ("{killer}" in a text;

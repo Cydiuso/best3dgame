@@ -1037,6 +1037,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = f.hosting ? 1 : 0;
         out[2] = f.players;
         out[3] = f.pingMs;
+        out[4] = f.paused ? 1 : 0;
         break;
     case LogicFn::ScreenDefeat:
         out[0] = f.defeated ? 1 : 0;
