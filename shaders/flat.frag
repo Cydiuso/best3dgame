@@ -18,7 +18,8 @@ layout(set = 0, binding = 3) uniform sampler2D ground;
 // The waves of the sea (SeaWaves.h): three tiles, each RGBA = height (m), slopes along x and z, squeeze of the crests;
 // behind them random numbers (`lattice`)
 layout(set = 0, binding = 4) uniform sampler2DArray seaWaves;
-// The picture of a ground in depth that will lie over this layer (layer.island.z), pixel for pixel
+// The picture of a ground in depth that will lie over this layer (layer.island.z: 1 = pixel for pixel, 2 = with fewer
+// pixels than the screen)
 layout(set = 0, binding = 5) uniform sampler2D over;
 // The island the water stands around, small, with mipmaps (FlatRenderer Island; layer.island.w)
 layout(set = 0, binding = 6) uniform sampler2D island;
@@ -166,7 +167,17 @@ vec4 latticeAt(ivec2 cell) { return texelFetch(seaWaves, ivec3(cell & 127, 3), 0
 
 // The picture of a ground in depth will lie over this pixel and hide it: nothing to work out here
 bool hidden() {
-    return layer.island.z > 0.5 && texelFetch(over, ivec2(gl_FragCoord.xy / layer.island.xy * vec2(textureSize(over, 0))), 0).a > 0.997;
+    if (layer.island.z < 0.5) return false;
+    ivec2 at = ivec2(gl_FragCoord.xy / layer.island.xy * vec2(textureSize(over, 0)));
+    if (texelFetch(over, at, 0).a <= 0.997) return false;
+    if (layer.island.z < 1.5) return true;
+    // Fewer pixels than the screen: enlarged, the edge of the ground is wider, and what lies behind it must be there too. So
+    // only where the ground is whole all around (3 x 3)
+    vec2 size = vec2(textureSize(over, 0));
+    vec4 a = min(textureGather(over, vec2(at) / size, 3), textureGather(over, vec2(at + 1) / size, 3));
+    vec4 b = min(textureGather(over, vec2(at + ivec2(1, 0)) / size, 3), textureGather(over, vec2(at + ivec2(0, 1)) / size, 3));
+    a = min(a, b);
+    return min(min(a.x, a.y), min(a.z, a.w)) > 0.997;
 }
 
 vec3 linearOf(vec3 c) { return pow(max(c, vec3(0)), vec3(2.2)); }

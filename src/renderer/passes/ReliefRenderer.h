@@ -29,6 +29,10 @@ struct PictureQuality {
     bool bloom = false;     // what shines spreads softly
     bool occlusion = false; // dark joints between the stones
     int  plants = 1;        // how densely things grow, 0..3 (for who builds the scene: the renderer does not read it)
+    // The choice "Graphics quality": 0 low .. 3 very high. Measured on a Radeon 890M at 2256 x 1504 (docs/testing/game.md has the
+    // times): medium is what it draws in good time for 60 pictures a second
+    static PictureQuality level(int level);
+    float growth() const;   // the factor `plants` stands for: on the density of what a project strews
     bool operator==(const PictureQuality&) const = default;
 };
 

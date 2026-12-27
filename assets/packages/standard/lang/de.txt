@@ -26,6 +26,7 @@
 "Others can join: no" = "Andere können beitreten: nein"
 "Delete a game ..." = "Ein Spiel löschen ..."
 "Cancel deleting" = "Löschen abbrechen"
+"The picture of this game is simple: there is nothing to choose for its graphics." = "Das Bild dieses Spiels ist einfach: Für seine Grafik gibt es nichts einzustellen."
 "Delete a game" = "Spiel löschen"
 "Delete {save} for good?" = "{save} endgültig löschen?"
 "Delete" = "Löschen"

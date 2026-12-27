@@ -1,161 +1,296 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py, a building block of the built-in package "Standard": another screen rune runs
 # it with the node "Run a rune" - its variables marked "in" are the pins there.
-# The settings of the graphics of a world as rows from Y on (34 units each)
+# The settings of the graphics the game on the screen has, as rows from Y on (34 units each, at most ten times that)
 rune 2 screen
 variable "X" number 0 in
 variable "Y" number 0 in
 variable "Width" number 420 in
 variable "Anchor" number 5 in
-comment 1 20 20 1660 1000 4 "The settings of the graphics of a world as rows from Y on (34 units each)"
-node 1 event.run 40 60
-node 2 screen.setting 310 60
-value 2 "setting" "graphics_quality"
-value 2 "height" 30
-node 3 variable.get 310 240 "X"
-data 3 "value" 2 "x"
-node 4 variable.get 310 310 "Width"
-data 4 "value" 2 "width"
-node 5 variable.get 310 380 "Anchor"
-data 5 "value" 2 "anchor"
-node 6 math.add 310 200
-value 6 "b" 0
-node 7 variable.get 175 240 "Y"
-data 7 "value" 6 "a"
-data 6 "result" 2 "y"
-flow 1 "out" 2
-node 8 screen.setting 580 60
-value 8 "setting" "render_scale"
-value 8 "height" 30
-node 9 variable.get 580 240 "X"
-data 9 "value" 8 "x"
-node 10 variable.get 580 310 "Width"
-data 10 "value" 8 "width"
-node 11 variable.get 580 380 "Anchor"
-data 11 "value" 8 "anchor"
-node 12 math.add 580 200
-value 12 "b" 34
-node 13 variable.get 445 240 "Y"
-data 13 "value" 12 "a"
-data 12 "result" 8 "y"
-flow 2 "out" 8
-node 14 screen.setting 850 60
-value 14 "setting" "shader_detail"
-value 14 "height" 30
-node 15 variable.get 850 240 "X"
-data 15 "value" 14 "x"
-node 16 variable.get 850 310 "Width"
-data 16 "value" 14 "width"
-node 17 variable.get 850 380 "Anchor"
-data 17 "value" 14 "anchor"
-node 18 math.add 850 200
-value 18 "b" 68
-node 19 variable.get 715 240 "Y"
-data 19 "value" 18 "a"
-data 18 "result" 14 "y"
-flow 8 "out" 14
-node 20 screen.setting 1120 60
-value 20 "setting" "antialiasing"
-value 20 "height" 30
-node 21 variable.get 1120 240 "X"
-data 21 "value" 20 "x"
-node 22 variable.get 1120 310 "Width"
-data 22 "value" 20 "width"
-node 23 variable.get 1120 380 "Anchor"
-data 23 "value" 20 "anchor"
-node 24 math.add 1120 200
-value 24 "b" 102
-node 25 variable.get 985 240 "Y"
-data 25 "value" 24 "a"
-data 24 "result" 20 "y"
-flow 14 "out" 20
-node 26 screen.setting 1390 60
-value 26 "setting" "shadows"
-value 26 "height" 30
-node 27 variable.get 1390 240 "X"
-data 27 "value" 26 "x"
-node 28 variable.get 1390 310 "Width"
-data 28 "value" 26 "width"
-node 29 variable.get 1390 380 "Anchor"
-data 29 "value" 26 "anchor"
-node 30 math.add 1390 200
-value 30 "b" 136
-node 31 variable.get 1255 240 "Y"
-data 31 "value" 30 "a"
-data 30 "result" 26 "y"
-flow 20 "out" 26
-node 32 screen.setting 310 540
-value 32 "setting" "water_reflection"
-value 32 "height" 30
-node 33 variable.get 310 720 "X"
-data 33 "value" 32 "x"
-node 34 variable.get 310 790 "Width"
-data 34 "value" 32 "width"
-node 35 variable.get 310 860 "Anchor"
-data 35 "value" 32 "anchor"
-node 36 math.add 310 680
-value 36 "b" 170
-node 37 variable.get 175 720 "Y"
-data 37 "value" 36 "a"
-data 36 "result" 32 "y"
-flow 26 "out" 32
-node 38 screen.setting 580 540
-value 38 "setting" "clouds"
-value 38 "height" 30
-node 39 variable.get 580 720 "X"
-data 39 "value" 38 "x"
-node 40 variable.get 580 790 "Width"
-data 40 "value" 38 "width"
-node 41 variable.get 580 860 "Anchor"
-data 41 "value" 38 "anchor"
-node 42 math.add 580 680
-value 42 "b" 204
-node 43 variable.get 445 720 "Y"
-data 43 "value" 42 "a"
-data 42 "result" 38 "y"
-flow 32 "out" 38
-node 44 screen.setting 850 540
-value 44 "setting" "light_shafts"
-value 44 "height" 30
-node 45 variable.get 850 720 "X"
-data 45 "value" 44 "x"
-node 46 variable.get 850 790 "Width"
-data 46 "value" 44 "width"
-node 47 variable.get 850 860 "Anchor"
-data 47 "value" 44 "anchor"
-node 48 math.add 850 680
-value 48 "b" 238
-node 49 variable.get 715 720 "Y"
-data 49 "value" 48 "a"
-data 48 "result" 44 "y"
-flow 38 "out" 44
-node 50 screen.setting 1120 540
-value 50 "setting" "bloom"
-value 50 "height" 30
-node 51 variable.get 1120 720 "X"
-data 51 "value" 50 "x"
-node 52 variable.get 1120 790 "Width"
-data 52 "value" 50 "width"
-node 53 variable.get 1120 860 "Anchor"
-data 53 "value" 50 "anchor"
-node 54 math.add 1120 680
-value 54 "b" 272
-node 55 variable.get 985 720 "Y"
-data 55 "value" 54 "a"
-data 54 "result" 50 "y"
-flow 44 "out" 50
-node 56 screen.setting 1390 540
-value 56 "setting" "occlusion"
-value 56 "height" 30
-node 57 variable.get 1390 720 "X"
-data 57 "value" 56 "x"
-node 58 variable.get 1390 790 "Width"
-data 58 "value" 56 "width"
-node 59 variable.get 1390 860 "Anchor"
-data 59 "value" 56 "anchor"
-node 60 math.add 1390 680
-value 60 "b" 306
-node 61 variable.get 1255 720 "Y"
-data 61 "value" 60 "a"
-data 60 "result" 56 "y"
-flow 50 "out" 56
+variable "Row" number 0
+comment 1 20 20 2200 2940 4 "The settings of the graphics the game on the screen has, as rows from Y on (34 units each, at most ten times that)"
+node 1 variable.set 310 60 "Row"
+node 2 variable.get 310 180 "Y"
+data 2 "value" 1 "value"
+node 3 event.run 40 60
+flow 3 "out" 1
+node 4 screen.setting_value 40 300
+value 4 "setting" "plants"
+node 5 math.select 40 460
+value 5 "if_true" 31
+value 5 "otherwise" 34
+data 4 "there" 5 "condition"
+node 6 screen.setting 40 660
+value 6 "setting" "graphics_quality"
+value 6 "height" 30
+node 7 variable.get 40 880 "X"
+data 7 "value" 6 "x"
+node 8 variable.get 40 950 "Row"
+data 8 "value" 6 "y"
+node 9 variable.get 40 1020 "Width"
+data 9 "value" 6 "width"
+node 10 variable.get 40 1090 "Anchor"
+data 10 "value" 6 "anchor"
+node 11 variable.set 310 660 "Row"
+node 12 math.select 310 780
+value 12 "otherwise" 0
+data 6 "there" 12 "condition"
+data 5 "result" 12 "if_true"
+node 13 math.add 310 920
+node 14 variable.get 310 1040 "Row"
+data 14 "value" 13 "a"
+data 12 "result" 13 "b"
+data 13 "result" 11 "value"
+flow 1 "out" 6
+flow 6 "out" 11
+node 15 screen.setting 580 660
+value 15 "setting" "render_scale"
+value 15 "height" 30
+node 16 variable.get 580 880 "X"
+data 16 "value" 15 "x"
+node 17 variable.get 580 950 "Row"
+data 17 "value" 15 "y"
+node 18 variable.get 580 1020 "Width"
+data 18 "value" 15 "width"
+node 19 variable.get 580 1090 "Anchor"
+data 19 "value" 15 "anchor"
+node 20 variable.set 850 660 "Row"
+node 21 math.select 850 780
+value 21 "otherwise" 0
+data 15 "there" 21 "condition"
+data 5 "result" 21 "if_true"
+node 22 math.add 850 920
+node 23 variable.get 850 1040 "Row"
+data 23 "value" 22 "a"
+data 21 "result" 22 "b"
+data 22 "result" 20 "value"
+flow 11 "out" 15
+flow 15 "out" 20
+node 24 screen.setting 1120 660
+value 24 "setting" "shader_detail"
+value 24 "height" 30
+node 25 variable.get 1120 880 "X"
+data 25 "value" 24 "x"
+node 26 variable.get 1120 950 "Row"
+data 26 "value" 24 "y"
+node 27 variable.get 1120 1020 "Width"
+data 27 "value" 24 "width"
+node 28 variable.get 1120 1090 "Anchor"
+data 28 "value" 24 "anchor"
+node 29 variable.set 1390 660 "Row"
+node 30 math.select 1390 780
+value 30 "otherwise" 0
+data 24 "there" 30 "condition"
+data 5 "result" 30 "if_true"
+node 31 math.add 1390 920
+node 32 variable.get 1390 1040 "Row"
+data 32 "value" 31 "a"
+data 30 "result" 31 "b"
+data 31 "result" 29 "value"
+flow 20 "out" 24
+flow 24 "out" 29
+node 33 screen.setting 1660 660
+value 33 "setting" "antialiasing"
+value 33 "height" 30
+node 34 variable.get 1660 880 "X"
+data 34 "value" 33 "x"
+node 35 variable.get 1660 950 "Row"
+data 35 "value" 33 "y"
+node 36 variable.get 1660 1020 "Width"
+data 36 "value" 33 "width"
+node 37 variable.get 1660 1090 "Anchor"
+data 37 "value" 33 "anchor"
+node 38 variable.set 1930 660 "Row"
+node 39 math.select 1930 780
+value 39 "otherwise" 0
+data 33 "there" 39 "condition"
+data 5 "result" 39 "if_true"
+node 40 math.add 1930 920
+node 41 variable.get 1930 1040 "Row"
+data 41 "value" 40 "a"
+data 39 "result" 40 "b"
+data 40 "result" 38 "value"
+flow 29 "out" 33
+flow 33 "out" 38
+node 42 screen.setting 40 1260
+value 42 "setting" "shadows"
+value 42 "height" 30
+node 43 variable.get 40 1480 "X"
+data 43 "value" 42 "x"
+node 44 variable.get 40 1550 "Row"
+data 44 "value" 42 "y"
+node 45 variable.get 40 1620 "Width"
+data 45 "value" 42 "width"
+node 46 variable.get 40 1690 "Anchor"
+data 46 "value" 42 "anchor"
+node 47 variable.set 310 1260 "Row"
+node 48 math.select 310 1380
+value 48 "otherwise" 0
+data 42 "there" 48 "condition"
+data 5 "result" 48 "if_true"
+node 49 math.add 310 1520
+node 50 variable.get 310 1640 "Row"
+data 50 "value" 49 "a"
+data 48 "result" 49 "b"
+data 49 "result" 47 "value"
+flow 38 "out" 42
+flow 42 "out" 47
+node 51 screen.setting 580 1260
+value 51 "setting" "water_reflection"
+value 51 "height" 30
+node 52 variable.get 580 1480 "X"
+data 52 "value" 51 "x"
+node 53 variable.get 580 1550 "Row"
+data 53 "value" 51 "y"
+node 54 variable.get 580 1620 "Width"
+data 54 "value" 51 "width"
+node 55 variable.get 580 1690 "Anchor"
+data 55 "value" 51 "anchor"
+node 56 variable.set 850 1260 "Row"
+node 57 math.select 850 1380
+value 57 "otherwise" 0
+data 51 "there" 57 "condition"
+data 5 "result" 57 "if_true"
+node 58 math.add 850 1520
+node 59 variable.get 850 1640 "Row"
+data 59 "value" 58 "a"
+data 57 "result" 58 "b"
+data 58 "result" 56 "value"
+flow 47 "out" 51
+flow 51 "out" 56
+node 60 screen.setting 1120 1260
+value 60 "setting" "clouds"
+value 60 "height" 30
+node 61 variable.get 1120 1480 "X"
+data 61 "value" 60 "x"
+node 62 variable.get 1120 1550 "Row"
+data 62 "value" 60 "y"
+node 63 variable.get 1120 1620 "Width"
+data 63 "value" 60 "width"
+node 64 variable.get 1120 1690 "Anchor"
+data 64 "value" 60 "anchor"
+node 65 variable.set 1390 1260 "Row"
+node 66 math.select 1390 1380
+value 66 "otherwise" 0
+data 60 "there" 66 "condition"
+data 5 "result" 66 "if_true"
+node 67 math.add 1390 1520
+node 68 variable.get 1390 1640 "Row"
+data 68 "value" 67 "a"
+data 66 "result" 67 "b"
+data 67 "result" 65 "value"
+flow 56 "out" 60
+flow 60 "out" 65
+node 69 screen.setting 1660 1260
+value 69 "setting" "light_shafts"
+value 69 "height" 30
+node 70 variable.get 1660 1480 "X"
+data 70 "value" 69 "x"
+node 71 variable.get 1660 1550 "Row"
+data 71 "value" 69 "y"
+node 72 variable.get 1660 1620 "Width"
+data 72 "value" 69 "width"
+node 73 variable.get 1660 1690 "Anchor"
+data 73 "value" 69 "anchor"
+node 74 variable.set 1930 1260 "Row"
+node 75 math.select 1930 1380
+value 75 "otherwise" 0
+data 69 "there" 75 "condition"
+data 5 "result" 75 "if_true"
+node 76 math.add 1930 1520
+node 77 variable.get 1930 1640 "Row"
+data 77 "value" 76 "a"
+data 75 "result" 76 "b"
+data 76 "result" 74 "value"
+flow 65 "out" 69
+flow 69 "out" 74
+node 78 screen.setting 40 1860
+value 78 "setting" "plants"
+value 78 "height" 30
+node 79 variable.get 40 2080 "X"
+data 79 "value" 78 "x"
+node 80 variable.get 40 2150 "Row"
+data 80 "value" 78 "y"
+node 81 variable.get 40 2220 "Width"
+data 81 "value" 78 "width"
+node 82 variable.get 40 2290 "Anchor"
+data 82 "value" 78 "anchor"
+node 83 variable.set 310 1860 "Row"
+node 84 math.select 310 1980
+value 84 "otherwise" 0
+data 78 "there" 84 "condition"
+data 5 "result" 84 "if_true"
+node 85 math.add 310 2120
+node 86 variable.get 310 2240 "Row"
+data 86 "value" 85 "a"
+data 84 "result" 85 "b"
+data 85 "result" 83 "value"
+flow 74 "out" 78
+flow 78 "out" 83
+node 87 screen.setting 580 1860
+value 87 "setting" "bloom"
+value 87 "height" 30
+node 88 variable.get 580 2080 "X"
+data 88 "value" 87 "x"
+node 89 variable.get 580 2150 "Row"
+data 89 "value" 87 "y"
+node 90 variable.get 580 2220 "Width"
+data 90 "value" 87 "width"
+node 91 variable.get 580 2290 "Anchor"
+data 91 "value" 87 "anchor"
+node 92 variable.set 850 1860 "Row"
+node 93 math.select 850 1980
+value 93 "otherwise" 0
+data 87 "there" 93 "condition"
+data 5 "result" 93 "if_true"
+node 94 math.add 850 2120
+node 95 variable.get 850 2240 "Row"
+data 95 "value" 94 "a"
+data 93 "result" 94 "b"
+data 94 "result" 92 "value"
+flow 83 "out" 87
+flow 87 "out" 92
+node 96 screen.setting 1120 1860
+value 96 "setting" "occlusion"
+value 96 "height" 30
+node 97 variable.get 1120 2080 "X"
+data 97 "value" 96 "x"
+node 98 variable.get 1120 2150 "Row"
+data 98 "value" 96 "y"
+node 99 variable.get 1120 2220 "Width"
+data 99 "value" 96 "width"
+node 100 variable.get 1120 2290 "Anchor"
+data 100 "value" 96 "anchor"
+node 101 variable.set 1390 1860 "Row"
+node 102 math.select 1390 1980
+value 102 "otherwise" 0
+data 96 "there" 102 "condition"
+data 5 "result" 102 "if_true"
+node 103 math.add 1390 2120
+node 104 variable.get 1390 2240 "Row"
+data 104 "value" 103 "a"
+data 102 "result" 103 "b"
+data 103 "result" 101 "value"
+flow 92 "out" 96
+flow 96 "out" 101
+node 105 compare.greater 40 2580
+node 106 variable.get 40 2700 "Row"
+data 106 "value" 105 "a"
+node 107 variable.get 40 2770 "Y"
+data 107 "value" 105 "b"
+node 108 flow.branch 40 2460
+data 105 "result" 108 "condition"
+flow 101 "out" 108
+node 109 screen.text 310 2460
+value 109 "text" "The picture of this game is simple: there is nothing to choose for its graphics."
+value 109 "size" 1
+value 109 "wrap" 1
+node 110 variable.get 310 2660 "X"
+data 110 "value" 109 "x"
+node 111 variable.get 310 2730 "Y"
+data 111 "value" 109 "y"
+node 112 variable.get 310 2800 "Width"
+data 112 "value" 109 "width"
+node 113 variable.get 310 2870 "Anchor"
+data 113 "value" 109 "anchor"
+flow 108 "false" 109

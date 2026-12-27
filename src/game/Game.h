@@ -1025,7 +1025,6 @@ private:
     std::string         nameInput_;
     std::string         playerKey_; // recognizes this player again on servers (save state)
     int                 msaa_ = 4;  // requested antialiasing (samples per pixel: 1, 2, 4)
-    static constexpr float kPlantShares[] = {0.55f, 1.0f, 1.5f, 2.1f}; // of what the project strews (PictureQuality::plants)
     PictureQuality      picture_;                   // the levels of a picture drawn by a screen rune (Renderer::setPicture)
     bool                pictureSaved_ = false;      // ... chosen by the player (otherwise by GPU)
     ShadowMode          shadows_ = ShadowMode::Ray; // requested; without a ray-tracing GPU it becomes shadow maps

@@ -149,18 +149,8 @@ int snapRenderScale(int percent) {
     return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 40, 100);
 }
 
-// "Graphics quality": the levels of a picture drawn by a screen rune, 0 low .. 3 very high. Measured on a Radeon 890M at
-// 2256 x 1504 (docs/testing/game.md has the times): medium is what it draws in good time for 60 pictures a second
-PictureQuality pictureLevel(int level) {
-    switch (std::clamp(level, 0, 3)) {
-    case 0: return {.scale = 60, .samples = 2, .shadows = 1, .detail = 0, .water = 0, .clouds = 0, .plants = 0};
-    case 1: return {};
-    case 2: return {.shadows = 3, .detail = 2, .water = 2, .clouds = 1, .shafts = 1, .bloom = true, .occlusion = true, .plants = 2};
-    default: return {.shadows = 4, .detail = 2, .water = 3, .clouds = 2, .shafts = 2, .bloom = true, .occlusion = true, .plants = 3};
-    }
-}
-
-// The same choice for a world in 3D: low = phones, medium = integrated GPUs, high = the defaults of the others. ray: ray-traced
+// "Graphics quality" of a world in 3D (that of a picture drawn by a screen rune: PictureQuality::level): low = phones,
+// medium = integrated GPUs, high = the defaults of the others. ray: ray-traced
 // shadows are worth it (an integrated GPU can have them, but takes 80 ms for them)
 struct WorldLevel {
     int          msaa;
@@ -345,7 +335,13 @@ bool Game::begin(const GameOptions& options) {
         if (options.quality >= 2 && options.shadows < 0 && renderer_.rayShadowsAvailable() && !renderer_.integratedGpu())
             shadows_ = renderer_.setShadowMode(ShadowMode::Ray);
     }
-    if (!pictureSaved_) picture_ = pictureLevel(renderer_.mobilePath() ? 0 : renderer_.integratedGpu() ? 1 : 2);
+    if (!pictureSaved_) {
+        // Who turned the graphics of worlds down before (settings older than "Graphics quality") wants no expensive picture either:
+        // then the usual one, not the richer one of a strong GPU
+        const bool turnedDown = (shadingSaved_ && simpleShading_) || (graphicsSaved_ && (shadows_ == ShadowMode::Off || shadowsLow_));
+        const int  level = renderer_.pictureLevelByGpu();
+        picture_ = PictureQuality::level(turnedDown ? std::min(level, 1) : level);
+    }
     applyPictureOptions();
     // The world before any game: only the title of a project has one behind it (its map or its landscape). The
     // engine's own menu shows none (game/Launcher.cpp) - until a game starts there is only the bare ground, which
@@ -4452,7 +4448,7 @@ void Game::cycleShading(int step) {
 int Game::graphicsLevel() const {
     if (pictureShown()) {
         for (int level = 0; level < 4; ++level)
-            if (picture_ == pictureLevel(level)) return level;
+            if (picture_ == PictureQuality::level(level)) return level;
         return -1;
     }
     const bool ray = renderer_.rayShadowsAvailable() && !renderer_.integratedGpu();
@@ -4463,7 +4459,7 @@ int Game::graphicsLevel() const {
 }
 
 void Game::setGraphicsLevel(int level) {
-    if (pictureShown()) return setPicture(pictureLevel(level));
+    if (pictureShown()) return setPicture(PictureQuality::level(level));
     const WorldLevel to = worldLevel(level, renderer_.rayShadowsAvailable() && !renderer_.integratedGpu(), renderer_.maxMsaaSamples());
     shadowsLow_ = to.shadows == kShadowMapsLow;
     renderer_.setLowShadowDetail(shadowsLow_);
@@ -4491,15 +4487,15 @@ void Game::setPicture(const PictureQuality& picture) {
     picture_ = picture;
     pictureSaved_ = true;
     renderer_.setPicture(picture_);
-    screenGraph_.setPlants(kPlantShares[picture_.plants]);
-    titleGraph_.setPlants(kPlantShares[picture_.plants]);
+    screenGraph_.setPlants(picture_.growth());
+    titleGraph_.setPlants(picture_.growth());
     saveSettings();
 }
 
 void Game::applyPictureOptions() {
     const GameOptions& o = options_;
     PictureQuality& p = picture_;
-    if (o.quality >= 0) p = pictureLevel(o.quality);
+    if (o.quality >= 0) p = PictureQuality::level(o.quality);
     if (o.renderScale > 0) p.scale = std::clamp(o.renderScale, 50, 100);
     if (o.msaa > 0) p.samples = o.msaa;
     if (o.shadows >= 0) p.shadows = std::array{0, 4, 2, 1, 3}[(size_t)std::clamp(o.shadows, 0, 4)];
@@ -4511,8 +4507,8 @@ void Game::applyPictureOptions() {
     if (o.ssao >= 0) p.occlusion = o.ssao != 0;
     if (o.plants >= 0) p.plants = std::clamp(o.plants, 0, 3);
     renderer_.setPicture(p);
-    screenGraph_.setPlants(kPlantShares[p.plants]);
-    titleGraph_.setPlants(kPlantShares[p.plants]);
+    screenGraph_.setPlants(p.growth());
+    titleGraph_.setPlants(p.growth());
 }
 
 // The settings of the graphics while a picture drawn by a screen rune is shown: under the same keys as those of a world in 3D, but

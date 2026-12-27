@@ -695,7 +695,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         if (shore && i > covered && shown.last >= 0) shown.last = i;
         head.island[0] = (float)(soft ? small.width : screen.width);
         head.island[1] = (float)(soft ? small.height : screen.height);
-        head.island[2] = hidden ? 1.0f : 0.0f;
+        head.island[2] = !hidden ? 0.0f : less < 1 ? 2.0f : 1.0f;
         head.island[3] = shore ? 1.0f : 0.0f;
         std::copy(layer.toneA, layer.toneA + 4, head.toneA);
         std::copy(layer.toneB, layer.toneB + 4, head.toneB);

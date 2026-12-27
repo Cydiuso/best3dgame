@@ -61,9 +61,12 @@ def join(field):
 # The settings of the program by what they are for (keys of the node "Draw a setting")
 DISPLAY = ["language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume"]
 FIGURE = ["screen_shake", "minimap_turns"]  # ... of a game with a figure in a world (the pin "Extras" counts them)
-# (the color grading is only on the options page of the engine: ten rows are what fits)
+# (the color grading is only on the options page of the engine: ten rows are what fits; only what the game on the screen has
+# takes a row - "plants" exists for a ground in depth alone, there the rows stand a little closer: GRAPHICS_ROWS of space)
+GRAPHICS_ROWS = 10
 GRAPHICS = ["graphics_quality", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
-            "light_shafts", "bloom", "occlusion"]
+            "light_shafts", "plants", "bloom", "occlusion"]
+NO_GRAPHICS = "The picture of this game is simple: there is nothing to choose for its graphics."
 CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 
 # Rows of a page (from top to bottom):
@@ -246,7 +249,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             if kind == "display":
                 return (len(DISPLAY) + row[1]) * STEP
             if kind == "graphics":
-                return len(GRAPHICS) * STEP
+                return GRAPHICS_ROWS * STEP
             if kind == "connection":
                 return CONNECTION_HEIGHT
             if kind == "keys":
@@ -1946,7 +1949,50 @@ def standard_parts():
         write("standard", name, PART + f"# {about}\nrune 2 screen\n")
     settings("DisplayOptions", DISPLAY, FIGURE, "The settings of display and sound as rows from Y on (34 units each); "
              "Extras = how many of screen shake and minimap follow")
-    settings("GraphicsOptions", GRAPHICS, [], "The settings of the graphics of a world as rows from Y on (34 units each)")
+
+    # The settings of the graphics: which of them there are depends on the game on the screen, so every row that exists moves
+    # the next one down
+    def graphics_rows():
+        about = "The settings of the graphics the game on the screen has, as rows from Y on (34 units each, at most ten times that)"
+        for pin_name, start in [("X", 0), ("Y", 0), ("Width", 420), ("Anchor", 5)]:
+            pin(pin_name, "number", start)
+        var("Row")
+        begin = node("variable.set", 40 + COL, 60, param="Row")
+        data(get("Y", 40 + COL, 60 + ROW), "value", begin, "value")
+        last = flow(node("event.run", 40, 60), begin)
+        eleven = node("screen.setting_value", 40, 60 + 2 * ROW, setting="plants")
+        step = node("math.select", 40, 60 + 3 * ROW + 40, if_true=31, otherwise=STEP)
+        data(eleven, "there", step, "condition")
+        across = 4
+        top = 60 + 5 * ROW
+        for index, key in enumerate(GRAPHICS):
+            col, at_y = 40 + (index % across) * 2 * COL, top + (index // across) * 5 * ROW
+            row = node("screen.setting", col, at_y, setting=key, height=30)
+            for offset, (pin_name, to) in enumerate([("X", "x"), ("Row", "y"), ("Width", "width"), ("Anchor", "anchor")]):
+                data(get(pin_name, col, at_y + 220 + offset * 70), "value", row, to)
+            down = node("variable.set", col + COL, at_y, param="Row")
+            taken = node("math.select", col + COL, at_y + ROW, otherwise=0)
+            data(row, "there", taken, "condition")
+            data(step, "result", taken, "if_true")
+            below = node("math.add", col + COL, at_y + 2 * ROW + 20)
+            data(get("Row", col + COL, at_y + 3 * ROW + 20), "value", below, "a")
+            data(taken, "result", below, "b")
+            data(below, "result", down, "value")
+            last = flow(flow(last, row), down)
+        end = top + (len(GRAPHICS) // across + 1) * 5 * ROW
+        some = node("compare.greater", 40, end + ROW)
+        data(get("Row", 40, end + 2 * ROW), "value", some, "a")
+        data(get("Y", 40, end + 2 * ROW + 70), "value", some, "b")
+        gate = node("flow.branch", 40, end)
+        data(some, "result", gate, "condition")
+        flow(last, gate)
+        nothing = node("screen.text", 40 + COL, end, text=NO_GRAPHICS, size=1, wrap=1)
+        for offset, (pin_name, to) in enumerate([("X", "x"), ("Y", "y"), ("Width", "width"), ("Anchor", "anchor")]):
+            data(get(pin_name, 40 + COL, end + 200 + offset * 70), "value", nothing, to)
+        flow(gate, nothing, "false")
+        frame(about, 20, 20, across * 2 * COL + 40, end + 4 * ROW, 4)
+        write("standard", "GraphicsOptions", PART + f"# {about}\nrune 2 screen\n")
+    graphics_rows()
 
     # --- Connection: who hosts, the addresses for friends, the players, the host's switch
     for name, kind, start in [("X", "number", 0), ("Y", "number", 0), ("Width", "number", 420), ("Anchor", "number", 5),
@@ -2352,6 +2398,7 @@ def main():
               "More saved games": "Weitere gespeicherte Spiele", "No saved games yet.": "Noch keine gespeicherten Spiele.",
               "Others can join: yes": "Andere können beitreten: ja", "Others can join: no": "Andere können beitreten: nein",
               "Delete a game ...": "Ein Spiel löschen ...", "Cancel deleting": "Löschen abbrechen",
+              NO_GRAPHICS: "Das Bild dieses Spiels ist einfach: Für seine Grafik gibt es nichts einzustellen.",
               "Delete a game": "Spiel löschen", "Delete {save} for good?": "{save} endgültig löschen?",
               "Delete": "Löschen", "Keep it": "Behalten",
               "Last played first": "Zuletzt gespielte zuerst",

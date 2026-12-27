@@ -346,6 +346,9 @@ public:
     // others than those of a world in 3D: there is no scene. Changing them waits for the GPU
     const PictureQuality& picture() const { return flat_.quality(); }
     void                  setPicture(const PictureQuality& quality);
+    // The level for this GPU as long as nothing was chosen (PictureQuality::level): a phone low, an integrated GPU medium, others
+    // high - richer than medium on purpose
+    int                   pictureLevelByGpu() const { return mobilePath() ? 0 : integratedGpu() ? 1 : 2; }
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
     // Performance display: GPU time of the last finished frame (ms, from timestamps; < 0 = not measurable) and how long

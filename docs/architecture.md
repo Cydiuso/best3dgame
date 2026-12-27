@@ -1147,7 +1147,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Graphics levels: a picture drawn by a screen rune has its own set (PictureQuality in passes/ReliefRenderer.h, saved
                as `picture=` in settings.txt) under the same options as a world in 3D: while such a game is on the screen,
                Game::setting shows and changes this set (pictureShown, pictureSetting), and only what the game draws
-               (ScreenGraph::pictureParts: ground, sea, sky). Medium is the usual picture; Game::pictureLevel names all four levels.
+               (ScreenGraph::pictureParts: ground, sea, sky). Medium is the usual picture; PictureQuality::level names all four
+               levels, Renderer::pictureLevelByGpu the one a GPU gets as long as nothing was chosen (high on a discrete GPU is
+               richer than the usual picture on purpose; the preview in the editor takes it too).
                Render resolution makes ground, sea and sky smaller (FlatRenderer::drawSoft; reliefcopy.frag enlarges the ground
                with sharp edges), figures, texts and HUD stay as fine as the screen. Shader detail, shadows and occlusion are
                bits of one constant (kLevels in relief.frag; sea and sky: kLevels in flat.frag). Shadows: 1024, 2048 or 4096

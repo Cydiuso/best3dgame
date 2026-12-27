@@ -1875,6 +1875,9 @@ int Editor::run(const EditorOptions& options) {
         renderer_.setMsaaSamples(1);
         renderer_.setRenderScale(Renderer::kAutoRenderScale);
     }
+    // The preview of a screen rune as the game shows it on this GPU
+    renderer_.setPicture(PictureQuality::level(renderer_.pictureLevelByGpu()));
+    screenPreview_.setPlants(renderer_.picture().growth());
     for (int i = 0; i < kGfxCount; ++i) // graphics of the preview as chosen in the options
         if (gfx_[i] >= 0) setGfxLevel((Gfx)i, gfx_[i]);
     // (the places of the engine's models stay empty until something shows one: useEngineModels)

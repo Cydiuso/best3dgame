@@ -317,6 +317,20 @@ void ReliefRenderer::createPipelines(const VulkanContext& ctx) {
             quality_.occlusion ? ", occlusion" : "", quality_.bloom ? ", bloom" : "", quality_.shafts > 0 ? ", light shafts" : "");
 }
 
+PictureQuality PictureQuality::level(int level) {
+    switch (std::clamp(level, 0, 3)) {
+    case 0: return {.scale = 60, .samples = 2, .shadows = 1, .detail = 0, .water = 0, .clouds = 0, .plants = 0};
+    case 1: return {};
+    case 2: return {.shadows = 3, .detail = 2, .water = 2, .clouds = 1, .shafts = 1, .bloom = true, .occlusion = true, .plants = 2};
+    default: return {.shadows = 4, .detail = 2, .water = 3, .clouds = 2, .shafts = 2, .bloom = true, .occlusion = true, .plants = 3};
+    }
+}
+
+float PictureQuality::growth() const {
+    constexpr float kShares[] = {0.55f, 1.0f, 1.5f, 2.1f};
+    return kShares[std::clamp(plants, 0, 3)];
+}
+
 void ReliefRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality) {
     const PictureQuality before = std::exchange(quality_, quality);
     if (!ready_ || before == quality) return;
@@ -600,10 +614,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const ReliefView view(look, quad.x * scale, quad.y * scale, quad.w * scale);
     const float ppm = view.ppm, originX = view.originX, originY = view.originY;
     const bool  turned = look.yaw != 0 || look.pitch != 0;
-    // New pictures of models are copied here, before the passes
+    // New pictures of models are copied here, before the passes; the white pixel first: it stands in where there are too many
+    const VkImageView white = pictureOf(ctx, cmd, nullptr).texture.view;
     for (const ReliefInstance& one : layer.relief->instances)
         if (one.mesh && !one.rock && one.image) pictureOf(ctx, cmd, one.image);
-    const VkImageView white = pictureOf(ctx, cmd, nullptr).texture.view;
     if (quality_.occlusion) resizeShade(ctx, t);
     t.waterline = (originY - look.waterline * ppm) / (float)screen.height;
 
