@@ -529,10 +529,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     part.next("joining the own server");
     // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
     // not waited for one picture each (16 ms with vsync) - the few steps of joining happen within this frame
-    // (... not longer than a loading screen has time between two pictures)
+    // (... not longer than a loading screen has time between two pictures; a test run for a picture counts in frames and
+    // may draw a thousand of them a second: it waits longer, or its script would act before the server is ready)
     if (screen_ == Screen::Connecting && host_.isRunning() && !connectPending_) {
         const auto start = std::chrono::steady_clock::now();
-        for (double waited = 0; screen_ == Screen::Connecting && !joining_ && waited < 0.006;
+        const double longest = fixedStep ? 0.05 : 0.006;
+        for (double waited = 0; screen_ == Screen::Connecting && !joining_ && waited < longest;
              waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             updateNetwork(now_ + waited);
