@@ -496,7 +496,7 @@ bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
     // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
-    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w) || runTypeScript(w)) return true;
+    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w) || runTypeScript(w) || runMediaScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
@@ -1245,12 +1245,16 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
                      std::format("node {} {}", node.id, pin.key));
             if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "sound" &&
-                   std::string_view(def->key).starts_with("sound.")) {
+                   (std::string_view(def->key).starts_with("sound.") || std::string_view(def->key) == "screen.sound" ||
+                    std::string_view(def->key) == "screen.music")) {
             // A sound of the project (WAV of its folder "sounds") first, then those of the game: chosen from the list
             std::vector<std::string> names = soundChoices();
             if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
             const std::string before = value.text;
-            pickName(tr(pin.name), value.text, names, nullptr, x, y, w, std::format("node {} {}", node.id, pin.key));
+            const float button = rowH, rowY = y; // (play it beside the list)
+            pickName(tr(pin.name), value.text, names, nullptr, x, y, w - button - 4 * S,
+                     std::format("node {} {}", node.id, pin.key), {}, Icon::Count, false, true);
+            playButton(value.text, x + w - button, rowY, button);
             if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "setting" &&
                    std::string_view(def->key).starts_with("screen.")) {
@@ -2119,6 +2123,11 @@ void Editor::drawTemplatesWorkspace() {
                 p.text = chosen;
                 projectChanged();
             }
+            // A small picture beside the row; a click looks at it large
+            if (const float tx = x + fieldW + 8 * S; !p.text.empty() && drawImageThumb(p.text, tx, y, rowH, rowH) &&
+                                                     in.mouseX() >= tx && in.mouseX() < tx + rowH && in.mouseY() >= y &&
+                                                     in.mouseY() < y + rowH && in.wasMouseClicked())
+                openMediaView(std::string(kImagesFolder) + "/" + p.text);
             hover(y);
             y += rowH + gap;
             continue;
@@ -2127,9 +2136,11 @@ void Editor::drawTemplatesWorkspace() {
                     (ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model)))) {
             // A sound, a model file or another template: chosen from what there is
             float rowY = y;
+            const bool sound = def->kind == PropertyKind::Sound;
             if (pickName(word(def->name), p.text, fieldChoices(*def, t.name), tr("(none)").c_str(), x, rowY, fieldW,
-                         std::format("field {} {}", t.name, def->key)))
+                         std::format("field {} {}", t.name, def->key), {}, Icon::Count, false, sound))
                 projectChanged();
+            if (sound) playButton(p.text, x + fieldW + 8 * S, y, rowH);
             hover(y);
             y = rowY;
             continue;

@@ -25,12 +25,12 @@ using namespace logic_ui;
 
 // Choice from a list of names (a drop-down row); empty: first entry "empty" with this text
 bool Editor::pickName(std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
-                      float x, float& y, float w, std::string_view id, std::string_view usedKey, Icon icon, bool translate) {
+                      float x, float& y, float w, std::string_view id, std::string_view usedKey, Icon icon, bool translate, bool sounds) {
     const float rowH = kRowH * s(), gap = 6 * s();
     std::vector<DropItem> items;
     if (empty) items.push_back({.value = std::string(), .label = empty});
     for (const std::string& name : names)
-        items.push_back({.value = name, .label = translate ? tr(name) : std::string(), .icon = icon});
+        items.push_back({.value = name, .label = translate ? tr(name) : std::string(), .icon = icon, .sound = sounds});
     if (items.empty()) return false;
     const bool known = value.empty() ? empty != nullptr : std::ranges::find(names, value) != names.end();
     const std::string name = translate ? tr(value) : value;

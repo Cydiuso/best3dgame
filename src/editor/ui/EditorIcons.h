@@ -49,6 +49,9 @@ enum class Icon {
     Crystal, // a structure (and the model of a crystal)
     House, // an enemy spawn point
     Cone, // a loose object of the physics
+    Stop, // stops a sound that is playing
+    Sound, // a sound file of the project
+    Image, // an image file of the project
     Count
 };
 

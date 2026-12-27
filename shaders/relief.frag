@@ -112,10 +112,13 @@ void main() {
     if (vKind == kFoliage) through = 0.45;
     if (vKind == kGlow) own += 1.0;
     // Edges of pictures and fading are laid over what was drawn before: models come in the order of the script
-    // What stands far out has its foot in the haze over the water
-    float out1 = smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
-    shown *= mix(1.0, smoothstep(0.0, 2.6, vWorld.y - relief.heights.z), out1);
     if (shown < 0.02) discard;
+    // What stands far out has its foot in the haze over the water. It fades by covering fewer samples, in a fine pattern:
+    // blended, the stones behind its front would show through
+    float out1 = smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
+    float foot = mix(1.0, smoothstep(0.0, 2.6, vWorld.y - relief.heights.z), out1);
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    gl_SampleMask[0] = foot >= 1.0 ? ~0 : (1 << int(foot * 4.0 + grain)) - 1;
 #else
     if (vKind == kRock) {
         albedo = rockAlbedo(vRest, vColor, vExtra, burnt, n, sky, wax);

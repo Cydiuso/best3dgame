@@ -32,11 +32,15 @@ public:
     void uploadFont(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot);
     // Color images (Overlay::image): whole atlas kImageAtlasSize² as RGBA bytes (sRGB-encoded); waits for the GPU
     static constexpr uint32_t kImageAtlasSize = 2048;
-    static constexpr uint32_t kSpriteAtlasSize = 4096;
+    static constexpr uint32_t kSpriteAtlasSize = 4096; // (its usual width; a project with many images gets a wider one)
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
+    // Only these rows of it have changed (rgba is still the whole atlas). They go up as part of the next picture that
+    // is recorded (recordImageRows), without waiting: rgba must stay as it is until then
+    void queueImageRows(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t top, uint32_t rows);
+    void recordImageRows(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot);
     // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
     // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
-    // (kSpriteAtlasSize wide and height rows high: the atlas is as high as the sprites need)
+    // (height rows of rgba.size() / height pixels: the atlas is as large as the sprites need)
     void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
@@ -79,11 +83,14 @@ private:
     VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
     VkImageView           spritesView_ = VK_NULL_HANDLE;
     bool                  imagesFull_ = false; // the image atlas has its full size (else one texel)
-    uint32_t              spritesHeight_ = 0;  // rows of the sprite atlas (0: one texel)
+    uint32_t              spritesWidth_ = 0, spritesHeight_ = 0; // of the sprite atlas (0: one texel)
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
     DynamicBuffer         fontStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+    DynamicBuffer         imageStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+    std::span<const uint32_t> queuedImages_; // the whole atlas of queueImageRows, and which rows of it wait
+    uint32_t              queuedTop_ = 0, queuedBottom_ = 0;
     DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
                                                    DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
                                                    DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},

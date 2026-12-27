@@ -366,7 +366,7 @@ enum class LogicFn : uint16_t {
     InputLetter,              // position -> character code in the submitted text
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
-    ScreenSound,              // sound (project WAV), loudness: local HUD effect
+    ScreenSound,              // sound (project WAV), loudness, speed, side: local HUD effect
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane
@@ -374,6 +374,7 @@ enum class LogicFn : uint16_t {
     ScreenModel,              // a model of the project in the scene of the ground in depth
     ScreenGroundCamera,       // the eye turned about a point of the play plane
     ScreenGroundScatter,      // models strewn over the rock of that scene
+    ScreenLoop,               // sound (project WAV), loudness, speed: sounds on while it is asked for in every picture
     ScreenDepthPoint,         // a point of that scene -> its place on the screen, how large things are there
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground
     ScreenFire,               // a burning fire that follows the pixel ground below it

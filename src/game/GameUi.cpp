@@ -2401,8 +2401,8 @@ void Game::drawHud(const Camera& camera) {
         if (seen) {
             screenGraph_.draw(frame, o);
             if (screenView()) o.markPicture(); // (a game that is all screen: this is its picture)
-            if (const auto cue = screenGraph_.effect(); !cue.sound.empty() && cue.loudness > 0)
-                audio_.named(cue.sound, cue.loudness);
+            for (const auto& cue : screenGraph_.effects())
+                if (!cue.sound.empty() && cue.loudness > 0) audio_.named(cue.sound, cue.loudness, nullptr, cue.speed, cue.side);
         } else {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);
