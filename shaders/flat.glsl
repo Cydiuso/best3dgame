@@ -26,7 +26,7 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  island;       // xy: size of the target in pixels, z: the picture of a ground in depth lies over this layer,
                         // w: the small image of the ground is there (both: FlatRenderer.h)
     vec4  toneA;        // rgb (sRGB), w 1 = given. Water: the air over the horizon; clouds: where the light falls
-    vec4  toneB;        // the same. Water: the sky overhead that it mirrors; clouds: their shade
+    vec4  toneB;        // the same. Water: the sky overhead that it mirrors, w 1 + veil; clouds: their shade
     vec4  cave;         // rgb (sRGB), strength of the glow of the water under a roof of rock
     vec4  look;         // x: diameter of the sun or moon (units), y: foam at the shore, z: curls of the clouds, w: stars
     vec4  seaLost[6];   // the slopes (variance) each level of the waves no longer shows: 8 levels of 3 tiles, one after another

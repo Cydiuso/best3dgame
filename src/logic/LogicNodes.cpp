@@ -1250,7 +1250,7 @@ std::vector<NodeDef> buildCatalog() {
                "tint). Size of the light is the width of the sun or moon in screen units, its path on the water "
                "gets as wide. Foam at the shore (0 to 2) laps at the ground, with spray in a strong wind. Glow in caves (0 to "
                "2) lights the water below arches and overhangs of the pixel ground. Veil (0 to 1) is how much of its color - rain, "
-               "dust - lies over the air and the sky it mirrors: draw such a veil over your backdrop before the distant water, not "
+               "dust - lies over the air and the sky it mirrors, it dims the path of the light too: draw such a veil over your backdrop before the distant water, not "
                "over it, or the water in front begins with a line."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},

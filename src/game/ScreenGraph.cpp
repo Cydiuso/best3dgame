@@ -1717,6 +1717,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             rgb(in[22], over, 1);
             for (float* shown : {layer.toneA, layer.toneB})
                 for (int i = 0; i < 3; ++i) shown[i] += (over[i] - shown[i]) * veil;
+            if (layer.toneB[3] > 0) layer.toneB[3] = 1 + veil; // it dims the path of the light too (flat.frag)
         }
         if (water) rgb(in[20], layer.cave, number(in[19], 0, 2));
         if (water) std::copy(std::begin(layer.toneA), std::end(layer.toneA), air_);

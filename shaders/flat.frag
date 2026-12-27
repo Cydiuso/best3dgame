@@ -241,7 +241,7 @@ vec3 stars(vec2 p, float t, float unit) { // unit: pixels per unit
 }
 
 // A colour of the hour: what the project gives, else the one built in
-vec3 toned(vec4 given, vec3 builtIn) { return mix(builtIn, given.rgb, given.w); }
+vec3 toned(vec4 given, vec3 builtIn) { return mix(builtIn, given.rgb, min(given.w, 1.0)); }
 
 // starlight: light (linear) of the stars between the clouds
 vec4 clouds(out vec3 starlight) {
@@ -669,12 +669,14 @@ vec4 ocean(out vec3 glow) {
         // (it comes out of the mist little by little: full at once it would begin with a straight edge at the horizon)
         float risen = high * (front ? 1.0 : smoothstep(0.0, 0.16 * height, vUv.y));
         float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, pixel * kSeaFocal / y) * risen;
+        // (a veil of rain or dust that dims the light in the sky dims its path as well)
+        float clear = exp(-3.0 * max(0.0, layer.toneB.w - 1.0));
         // (the rim of a stroke in the colour of the light, its middle nearly white)
         vec3 hot = linearOf(mix(vec3(0.90, 0.95, 1.0), mix(vec3(1.0, 0.97, 0.82), vec3(1.0, 0.90, 0.62), sunset), max(day, sunset)));
-        water = mix(water, mix(beam, 1.25 * hot, smoothstep(0.20, 0.70, lane)), 0.96 * smoothstep(0.0, 0.70, lane));
+        water = mix(water, mix(beam, 1.25 * hot, smoothstep(0.20, 0.70, lane)), 0.96 * clear * smoothstep(0.0, 0.70, lane));
         // (between the strokes the water is lit as well)
         float broad = (vUv.x - layer.sky.x) / (1.1 * max(layer.look.x, 24.0) + 0.34 * y);
-        water += beam * (0.13 * risen * exp(-broad * broad));
+        water += beam * (0.13 * clear * risen * exp(-broad * broad));
     }
     if (front) {
         for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
