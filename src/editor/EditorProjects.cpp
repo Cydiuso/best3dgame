@@ -114,6 +114,7 @@ void Editor::loadProjectPictures() {
         fillCell(thumbAtlas_, cell, rgba.data(), image.width, 0, 0, image.width, image.height);
         e.preview = cell++;
     }
+    forgetThumbnails(); // (their rows of the atlas held the thumbnails of a project's images)
     renderer_.uploadUiImages(thumbAtlas_);
 }
 

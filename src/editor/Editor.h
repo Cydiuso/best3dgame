@@ -34,6 +34,8 @@
 #include "world/Wind.h"
 #include "world/World.h"
 
+struct MediaData; // what was made of an image or sound of a project (EditorMedia.cpp)
+
 // Command line of the editor (EditorMain.cpp)
 struct EditorOptions {
     int         maxFrames = 0;      // > 0: test run, exit after this many frames
@@ -963,7 +965,7 @@ private:
     // (Asset: a prefab or a model file of the project – ProjectAsset::key; Scene: a scene of the project, sceneList_ – it
     // can be opened, moved to a folder, made the map, renamed, duplicated and deleted: EditorSceneFiles.cpp;
     // Engine: an asset of the engine, index into assetCatalog, path kEnginePrefix + AssetDef::key)
-    enum class EntryKind { Folder, Rune, Template, Asset, Scene, Engine };
+    enum class EntryKind { Folder, Rune, Template, Asset, Scene, Image, Sound, Engine };
     struct AssetEntry {
         EntryKind   kind = EntryKind::Folder;
         std::string path;     // folder + name
@@ -1066,6 +1068,71 @@ private:
     // A square button that plays or stops this sound
     void playButton(const std::string& name, float x, float y, float size);
     bool runMediaScript(const std::vector<std::string>& words);
+    // The files of "images" and "sounds" as cards of the asset browser (and what a built-in example brings: those can
+    // only be looked at). Paths as cards have them: ":images/NAME", ":sounds/NAME"
+    static constexpr std::string_view kImagesFolder = ":images", kSoundsFolder = ":sounds";
+    struct MediaFile {
+        std::string name;
+        bool        sound = false, embedded = false;
+        uint64_t    stamp = 0; // changes with the file
+        uint64_t    bytes = 0;
+    };
+    std::vector<MediaFile> mediaList_; // sorted by name (refreshMedia)
+    std::string            mediaOf_;   // the project of the list
+    double                 mediaAt_ = -10;
+    void refreshMedia();
+    const MediaFile*   findMedia(std::string_view path) const;
+    static std::string mediaPath(const MediaFile& file);
+    bool hasMedia(bool sound) const;
+    struct Media;     // the thread that reads them, the thumbnails (EditorMedia.cpp)
+    std::shared_ptr<Media> media_;
+    Media&           media();
+    const MediaData* mediaData(const std::string& name);
+    void updateMedia();      // per frame: the list, what the thread has made
+    void flushMedia();       // before the frame is drawn: new thumbnails into the atlas
+    void forgetThumbnails(); // another has written their rows of the atlas
+    int  thumbnailSlot(const std::string& name);
+    bool drawImageThumb(const std::string& name, float x, float y, float w, float h); // false: none (yet)
+    void checkerboard(float x, float y, float w, float h);
+    void drawWave(const std::vector<float>& peaks, float x, float y, float w, float h, float played);
+    float playedShare(const std::string& file, float seconds) const;
+    void cardPlayRect(float cx, float cy, float cardW, float cardH, float& x, float& y, float& size) const;
+    void drawMediaCard(const std::string& path, float cx, float cy, float cardW, float cardH, bool hot);
+    // The large view (double click): first in the frame / drawn last
+    std::string mediaView_; // path of the file shown (empty: closed)
+    struct MediaViewLayout {
+        float x = 0, y = 0, w = 0, h = 0, head = 0, foot = 0;
+        float button[3][4] = {}; // play (a sound), folder, close
+    };
+    MediaViewLayout mediaViewLayout() const;
+    void openMediaView(const std::string& path);
+    void closeMediaView();
+    void updateMediaView();
+    void drawMediaView();
+    // Renaming, deleting, who uses a file
+    bool renameMedia(const std::string& path, std::string name);
+    bool deleteMedia(const std::string& path, bool asked = false); // asks with a second time unless asked
+    void mediaChanged(bool images);
+    void showMediaFile(const std::string& path); // its card, chosen
+    struct TipLine;
+    struct PopupItem;
+    void mediaTip(const std::string& path, std::vector<TipLine>& lines);
+    void mediaMenu(const std::string& path, std::vector<PopupItem>& items); // entries of the right click menu
+    // A place that names a file: what to show and the tab it opens (Project = none)
+    struct MediaUse {
+        std::string text;
+        Workspace   kind = Workspace::Project;
+        std::string name;
+    };
+    std::vector<MediaUse> mediaUses(const MediaFile& file, const std::string* after); // after: rename it there
+    const std::vector<MediaUse>& usesOf(const MediaFile& file);                      // (cached, for the inspector)
+    std::vector<MediaUse> uses_;
+    std::string           usesKey_;
+    double                usesAt_ = 0;
+    void openUse(const MediaUse& use);
+    void usesMenu(const std::string& path);
+    void drawMediaInspector(const std::string& path, float x, float& y, float w);
+    bool importSoundFile(const std::filesystem::path& file); // false: no sound (then nothing is said)
     std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
     void        findModelChoices();
     std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
@@ -1112,7 +1179,7 @@ private:
     bool runAssetScript(const std::vector<std::string>& words);
     // Search and filter of the asset browser: with a text or a kind chosen it shows everything of the project that
     // fits, from all folders, instead of the folder
-    enum class AssetFilter { All, Scenes, Runes, Templates, Prefabs, Models, Count };
+    enum class AssetFilter { All, Scenes, Runes, Templates, Prefabs, Models, Images, Sounds, Count };
     static const char* assetFilterName(AssetFilter filter); // displayed (English, translated when shown)
     bool entryPasses(const AssetEntry& entry, AssetFilter filter) const;
     std::vector<AssetEntry> searchEntries() const;          // all that fit assetSearch_ and assetFilter_

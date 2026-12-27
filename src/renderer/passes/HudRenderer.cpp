@@ -82,7 +82,7 @@ void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkIma
 
 // Upload a whole image from a buffer and make it readable (undefined or already readable before)
 void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, const void* data, VkDeviceSize bytes,
-                      bool wasReadable, uint32_t height = 0) {
+                      bool wasReadable, uint32_t height = 0, uint32_t top = 0) { // top: the first row written
     VkDevice device = ctx.device();
     GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -107,6 +107,7 @@ void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, co
         vkCmdPipelineBarrier2(cmd, &dep1);
         const VkBufferImageCopy region{
             .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+            .imageOffset = {0, (int32_t)top, 0},
             .imageExtent = {size, height ? height : size, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
@@ -262,6 +263,7 @@ void HudRenderer::uploadFont(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 }
 
 void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+    queuedTop_ = queuedBottom_ = 0; // (all of it goes up now)
     const uint32_t binding = 1;
     bool&          full = imagesFull_;
     VkImage&        image = images_;
@@ -293,6 +295,50 @@ void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_
     };
     vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     full = true;
+}
+
+void HudRenderer::queueImageRows(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t top, uint32_t rows) {
+    if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize || rows == 0 || top + rows > kImageAtlasSize) return;
+    if (!imagesFull_) return uploadImages(ctx, rgba); // (still the one texel)
+    queuedImages_ = rgba;
+    queuedTop_ = queuedBottom_ > queuedTop_ ? std::min(queuedTop_, top) : top;
+    queuedBottom_ = std::max(queuedBottom_, top + rows);
+}
+
+void HudRenderer::recordImageRows(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot) {
+    if (queuedBottom_ <= queuedTop_) return;
+    const std::span<const uint32_t> part = queuedImages_.subspan((size_t)queuedTop_ * kImageAtlasSize,
+                                                                 (size_t)(queuedBottom_ - queuedTop_) * kImageAtlasSize);
+    const VkBuffer rows = imageStaging_.upload(ctx, frameSlot, std::as_bytes(part));
+    const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+    // The first barrier waits for the pictures on their way, which still read the atlas
+    VkImageMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .image = images_,
+        .subresourceRange = range,
+    };
+    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                      .pImageMemoryBarriers = &barrier};
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    const VkBufferImageCopy region{
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageOffset = {0, (int32_t)queuedTop_, 0},
+        .imageExtent = {kImageAtlasSize, queuedBottom_ - queuedTop_, 1},
+    };
+    vkCmdCopyBufferToImage(cmd, rows, images_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    queuedTop_ = queuedBottom_ = 0;
 }
 
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
@@ -338,6 +384,7 @@ void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
 void HudRenderer::destroy(VkDevice device) {
     for (DynamicBuffer& b : buffers_) b.destroy(device);
     fontStaging_.destroy(device);
+    imageStaging_.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);

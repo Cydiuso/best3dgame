@@ -1565,6 +1565,16 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                notices a change of assetFolder_ itself): the side buttons "back"/"forward" of the mouse over the area
                or Alt + left/right go through it (Editor::assetGo); "back" leaves a search. The side buttons arrive
                as the keys VK_XBUTTON1/VK_XBUTTON2 (platform/Window*, Input::wasKeyPressed).
+               The files of the folders "images" and "sounds" of the project are cards as well (EditorMedia.cpp; virtual
+               folders ":images"/":sounds", paths like ":images/NAME.png", AssetEntry Image/Sound): thumbnail and size or
+               waveform, length and play button. A worker thread reads and scales them (the file is read in one go under a
+               lock that renaming and deleting take too); 128 px thumbnails lie in an LRU cache in the lower half of the
+               image atlas, the large view of a double click there as well. Rows that changed go up with the next picture
+               (HudRenderer::queueImageRows), nothing waits for the GPU. Editor::mediaUses is the one walk over templates,
+               runes, scripts, scenes and pixel pictures behind "Used by", the question before deleting and renaming.
+               Renaming and deleting work on the file at once and are not undone: renaming saves what it changed and
+               starts the history anew. A name a script puts together at run time is not found. Files a built-in example
+               brings can only be looked at.
                Assets of the project itself (ProjectAsset::key/data): a prefab (kPrefabKey; "Save as a prefab" in the menu
                of a row or "+ New": the selected objects with everything below them as the text of a small scene,
                file runes/PATH.prefab; placing puts copies into the scene – they are not linked) and a model file
