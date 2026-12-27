@@ -28,6 +28,15 @@ struct LogicWatchRune {
     uint64_t                                    events = 0;
 };
 
+// An event of a script (or rune) that ended early while the match ran: the rules of the server or the screen
+struct LogicWatchProblem {
+    std::string path;     // the script it happened in, empty = not known (a rune: the text says it)
+    int         line = 0; // from 1, 0 = none
+    std::string text;     // what is wrong: packed text (core/Text.h) or English
+    std::string event;    // the event that ended (logicEventName)
+    uint64_t    times = 1;
+};
+
 namespace LogicWatch {
 void begin();  // start watching: forgets what was noted before
 void end();    // stop: what was noted stays to be read (until the next begin)
@@ -35,6 +44,12 @@ bool active(); // someone watches (cheap: asked by the server when it loads its 
 double now();  // seconds since begin
 // Server: the rune `path` ran for an event – these nodes, and its variables hold these values now
 void note(std::string_view path, std::span<const uint32_t> nodes, std::vector<std::pair<std::string, double>> variables);
+// ... an event ended with an error. The same one again only counts (at most kProblems different ones are kept)
+constexpr size_t kProblems = 30;
+void problem(LogicWatchProblem what);
+// Editor: the errors since begin; seen: how many there were when it asked last (nothing new: false, `out` stays)
+bool problems(uint64_t& seen, std::vector<LogicWatchProblem>& out);
+void forgetProblems(std::string_view path); // of a script that runs in a new version now
 // Editor: what was noted for this rune (false: nothing yet)
 bool read(std::string_view path, LogicWatchRune& out);
 } // namespace LogicWatch

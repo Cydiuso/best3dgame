@@ -51,6 +51,8 @@ int toVirtualKey(SDL_Keycode key) {
     case SDLK_DOWN: return VK_DOWN;
     case SDLK_INSERT: return VK_INSERT;
     case SDLK_DELETE: return VK_DELETE;
+    case SDLK_HASH:
+    case SDLK_SLASH: return VK_OEM_2;
     case SDLK_KP_0: return VK_NUMPAD0; // (SDL orders the number pad 1..9, 0)
     default: return 0;
     }

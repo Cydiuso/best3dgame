@@ -189,6 +189,9 @@ public:
     // section; the editor moves it there). false = the game has ended (left the session, "Quit")
     bool frame(const View& view, FrameData& out);
     int  end(); // saves, leaves the session; returns the exit code (validation errors)
+    // The screen rune of the project as the editor has it now, in the running match (ScreenGraph::reload). false: it has
+    // errors or no match with a screen of its own is running
+    bool reloadScreen(const ScreenStyle& style);
 
 private:
     // Own window and renderer (the program) or those of the editor; declared first: everything below may use them

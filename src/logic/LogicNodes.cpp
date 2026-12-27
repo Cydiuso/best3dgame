@@ -1611,9 +1611,9 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.quit", "Quit the game", "Menu", LogicFn::ScreenQuit, {}, {}, "Ends the program (the own world is saved)."),
         value("screen.session", "Session", "Menu", LogicFn::ScreenSession, {},
               {{"online", "Online", T::Bool}, {"hosting", "Hosting", T::Bool}, {"players", "Players", T::Number},
-               {"ping", "Ping", T::Number}},
+               {"ping", "Ping", T::Number}, {"paused", "Paused", T::Bool}},
               "How this player plays: online on a server, hosting it for others, how many players are there, the ping in "
-              "ms. A text names the rest: {world} the world or the server, {port} its UDP port, {internet} and {network} "
+              "ms, and whether the match stands still while the menu is open (nobody else plays). A text names the rest: {world} the world or the server, {port} its UDP port, {internet} and {network} "
               "the addresses friends of a host enter (- = none), {code} a short code for friends in the own network, "
               "{address} the server a client is connected to."),
         action("screen.show_part", "Show a part of the built-in HUD", "Screen", LogicFn::ScreenShowPart,

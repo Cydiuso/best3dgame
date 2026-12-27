@@ -16,6 +16,7 @@
 #include "Luau/Parser.h"
 #include "core/Log.h"
 #include "core/Text.h"
+#include "logic/LogicWatch.h"
 #include "lua.h"
 #include "lualib.h"
 
@@ -208,7 +209,7 @@ struct ScriptErrors { // the mistakes of one script of a program
     void add(int line, std::string_view text) {
         if (all.size() >= kMaxErrors) return;
         if (other.empty()) all.push_back({0, packText("Line {}: {}", line, std::string(text)), line});
-        else all.push_back({0, packText("Script \"{}\", line {}: {}", other, line, std::string(text))});
+        else all.push_back({.text = packText("Script \"{}\", line {}: {}", other, line, std::string(text)), .script = other, .scriptLine = line});
     }
 };
 
@@ -1045,6 +1046,9 @@ struct ScriptApi {
         if (!steps->aborted) {
             steps->aborted = true;
             const Position at = currentPlace(L);
+            s.abortPath_ = at.path, s.abortLine_ = at.line;
+            s.abortWhy_ = steps->left < 0 ? packText("aborted after {} steps (an endless loop?)", kLogicBudget)
+                                          : std::string(trKey("aborted, it took too long"));
             s.abort_ = steps->left < 0
                            ? packText("\"{}\" was aborted after {} steps (an endless loop?): script \"{}\", line {}",
                                       TrArg{logicEventName(steps->event)}, kLogicBudget, at.path, at.line)
@@ -1326,6 +1330,16 @@ std::string ScriptState::problemOf(uint8_t event) const {
     return packText("\"{}\" was aborted in the script \"{}\", line {}: {}", TrArg{logicEventName(event)}, path, errorLine_, error_);
 }
 
+void ScriptState::tellEditor(LogicSteps& steps) const {
+    if (steps.told || !LogicWatch::active()) return;
+    steps.told = true; // (what called it ends too, that is no error of its own)
+    const bool aborted = !abort_.empty() && !abortWhy_.empty();
+    LogicWatch::problem({.path = aborted ? abortPath_ : errorPath_.empty() ? code_->chunks[0].path : errorPath_,
+                         .line = aborted ? abortLine_ : errorLine_,
+                         .text = aborted ? abortWhy_ : !abort_.empty() ? abort_ : error_,
+                         .event = logicEventName(steps.event)});
+}
+
 bool ScriptState::wants(int rule, std::span<const double> args) const {
     if ((size_t)rule >= rules_.size()) return true; // (run says what is wrong)
     return std::ranges::all_of(rules_[(size_t)rule].filters, [&](const auto& filter) {
@@ -1340,6 +1354,7 @@ bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, Logic
     }
     printedNow_ = 0;
     abort_.clear();
+    abortWhy_.clear();
     const Rule& r = rules_[(size_t)rule];
     const bool  done = protectedCall(r.function, 0, {&vm, &host, &steps, vm.registers_.data()},
                                      [&](lua_State* L) {
@@ -1353,7 +1368,10 @@ bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, Logic
                                         return (int)r.event->out.size();
                                     },
                                      [](lua_State*, int) { return true; });
-    if (!done) problem = problemOf(steps.event);
+    if (!done) {
+        problem = problemOf(steps.event);
+        tellEditor(steps);
+    }
     return done;
 }
 
@@ -1375,6 +1393,7 @@ bool ScriptState::call(std::string_view name, std::span<const double> in, std::s
     }
     ++steps.nested;
     abort_.clear();
+    abortWhy_.clear();
     const bool done = protectedCall(f->function, (int)f->values.out.size(), {&vm, &host, &steps, vm.registers_.data()},
                                     [&](lua_State* L) {
                                         const double* value = in.data();
@@ -1402,6 +1421,7 @@ bool ScriptState::call(std::string_view name, std::span<const double> in, std::s
     --steps.nested;
     if (!done) {
         problem = problemOf(steps.event);
+        tellEditor(steps);
         steps.aborted = true; // (the rune that called ends, and a script that called that rune too)
     }
     return done;

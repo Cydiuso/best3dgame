@@ -473,6 +473,7 @@ void Editor::saveAll() {
     }
     if (scene) saveScene();
     if (project && !(scene && changed_)) saveProject(); // after a failed scene its message stays
+    if (game_ && !projectDirty_) applyScreenScripts();
 }
 
 const char* Editor::playModeName(PlayMode mode) {
