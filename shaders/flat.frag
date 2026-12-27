@@ -294,8 +294,21 @@ const vec2  kSeaTurn[3] = vec2[3](vec2(1.0, 0.0), vec2(0.940, 0.342), vec2(0.921
 const float kSeaFocal = 420.0; // units: how wide the view over the water is
 const float kSeaSoft = kSea > 2 ? 1.7 : kSea > 1 ? 2.1 : 2.6;    // pixels: waves of less are not drawn but make the surface rough
 const float kSeaWide = 0.62;  // waves are drawn out along the shore: long lying swells instead of slanting furrows
+const float kSeaEye = 15.0, kSeaShore = 31.0; // m: from this height and distance to the shore the far sea is seen, whatever the camera does (seaPlace)
 const float kSeaCrest = 0.62;  // m, the highest crests
 const float kSeaLong = kSea < 2 ? 3.0 : 8.0; // how much longer than wide the patch of water of a pixel may be when it is read
+
+// Which water lies `z` m before the eye, `u` units beside the middle of the picture. x: m along the shore, y: m behind the
+// waterline of the island. Were the waves counted from the eye, they would come along with every zoom. As it is, those at the
+// shore stay with the rock, and the far ones stand still in the picture, as the horizon does, whether the camera comes closer
+// or climbs (eye: its height, shoreAway: m to the shore)
+float seaSpread(float behind, float z, float shoreAway) { // the distance (m) that says how wide the water is seen there
+    return behind > 0.0 ? behind + mix(kSeaShore, shoreAway, exp(-behind / 60.0)) : z;
+}
+vec2 seaPlace(float u, float z, float middle, float eye, float shoreAway) {
+    float behind = (z - shoreAway) * kSeaEye / eye;
+    return vec2(middle + u * seaSpread(behind, z, shoreAway) / kSeaFocal, behind);
+}
 
 float seaHeight(vec2 p, float perMetre) { // perMetre: the width (m) that is seen as one
     float h = 0.0;
@@ -499,10 +512,10 @@ vec4 ocean(out vec3 glow) {
     float drift = 0.3 * layer.waves.x;
     float strength = mix(0.75, 2.2, abs(layer.waves.y)); // (of the waves: low in a calm, three times as high in a strong wind)
     bool front = vFx.w > 0.5;
-    // The eye stands `eye` m above the water, the island `shoreAway` m before it
+    // The eye stands `eye` m above the water, the island `shoreAway` m before it. (The waves: seaPlace)
     float eye = height / ppm, shoreAway = kSeaFocal / ppm, middle = vFx.x - drift;
     float x = middle + vUv.x / ppm;
-    float lift = strength * seaHeight(vec2(x, shoreAway), 1.5 / (ppm * pixelsPerUnit)); // of the waterline
+    float lift = strength * seaHeight(vec2(x, 0.0), 1.5 / (ppm * pixelsPerUnit)); // of the waterline
     float shore = vUv.y - height + lift * ppm;
     // Let the far pass underlap the whole antialiased edge. The near
     // pass then blends once over the island or the matching distant wave.
@@ -586,7 +599,7 @@ vec4 ocean(out vec3 glow) {
         float near = max(away - reach, 0.05 * away), stride = (away + reach - near) / float(steps), before = near, over = 1.0, seen = away / kSeaFocal / pixelsPerUnit;
         for (int i = 0; i <= steps; ++i) {
             float z = near + stride * float(i);
-            float gap = eye - y * z / kSeaFocal - strength * seaHeight(vec2(middle + vUv.x * z / kSeaFocal, z), max(seen, 0.35 * stride));
+            float gap = eye - y * z / kSeaFocal - strength * seaHeight(seaPlace(vUv.x, z, middle, eye, shoreAway), max(seen, 0.35 * stride));
             if (gap <= 0.0 || i == steps) {
                 away = i == 0 ? z : mix(before, z, clamp(over / max(over - gap, 1e-4), 0.0, 1.0));
                 break;
@@ -595,12 +608,14 @@ vec4 ocean(out vec3 glow) {
             over = gap;
         }
     }
-    vec2 place = vec2(middle + vUv.x * away / kSeaFocal, away);
+    vec2 place = seaPlace(vUv.x, away, middle, eye, shoreAway);
     // (seen as wide as two to three pixels: ripples hardly larger than one would weave a pattern of tiny boxes)
     // (behind the island calmer still. In front of it it starts just as calm: on the open sea the two passes meet without a line)
     float calmer = front ? mix(2.1, 1.0, smoothstep(0.0, 7.0 * ppm, vUv.y - height)) : 2.1;
     float pixel = kSeaSoft * calmer * away / (kSeaFocal * pixelsPerUnit), rough;
-    vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, kSea > 0 ? 3 : 2, rough) * strength;
+    float along = pixel * kSeaFocal / y * kSeaEye / eye; // (a pixel reaches as far into the distance)
+    pixel *= seaSpread(place.y, away, shoreAway) / away;
+    vec4 wave = seaSurface(place, pixel, along, kSea > 0 ? 3 : 2, rough) * strength;
     rough = rough * strength * strength + 0.0012;
     vec2 slope = wave.yz;
     // Gusts run over the water with the wind: dull patches of fine ripples
@@ -668,7 +683,7 @@ vec4 ocean(out vec3 glow) {
     if (high > 0.0) {
         // (it comes out of the mist little by little: full at once it would begin with a straight edge at the horizon)
         float risen = high * (front ? 1.0 : smoothstep(0.0, 0.16 * height, vUv.y));
-        float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, pixel * kSeaFocal / y) * risen;
+        float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, along) * risen;
         // (a veil of rain or dust that dims the light in the sky dims its path as well)
         float clear = exp(-3.0 * max(0.0, layer.toneB.w - 1.0));
         // (the rim of a stroke in the colour of the light, its middle nearly white)

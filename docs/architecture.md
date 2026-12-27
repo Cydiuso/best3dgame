@@ -260,7 +260,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                over what stands behind, at 1 up to 0.95 of the height from horizon to waterline. Above 1 the bank only
                grows, up over the hills and down over the water.
                The sea is one plane of water in true perspective (flat.frag `ocean`; the eye stands horizon-to-waterline / pixels per metre above it,
-               `kSeaFocal` says how wide it looks) with the waves of a real one: renderer/passes/SeaWaves adds up
+               `kSeaFocal` says how wide it looks; `seaPlace`: waves at the shore stay with the rock, far ones stand still like the horizon, so a zoom does not drag them along) with the waves of a real one: renderer/passes/SeaWaves adds up
                thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 0.7 ms per
                picture while water shows, once about 3 ms when the first 2D layer is drawn; it follows from time and wind alone, so every player sees the same). Three
                repeating tiles of 89, 23 and 5.3 m hold height, slopes and squeeze (FlatRenderer binding 4, RGBA16F
