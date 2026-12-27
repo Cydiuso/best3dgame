@@ -1198,7 +1198,7 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
             // the immutable collision grid and writes only its own output pixels.
             // Small edits such as impact craters stay on the calling thread.
             const int texels = (x1 - x0) * (y1 - y0) * scale * scale;
-            const int bands = texels < 1024 * 1024 ? 1 : (int)std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+            const int bands = texels < 1024 * 1024 ? 1 : std::clamp((int)std::thread::hardware_concurrency() - 2, 1, 12);
             std::vector<std::future<void>> jobs;
             for (int i = 0; i < bands; ++i) {
                 const int a = x0 + (x1 - x0) * i / bands;

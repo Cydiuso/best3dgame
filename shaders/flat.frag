@@ -196,7 +196,7 @@ vec2 rolledUp(vec2 p, float amount) {
         d.y *= 1.35;
         float reach = cell.y * (0.55 + 0.30 * lot.z), inside = 1.0 - dot(d, d) / (reach * reach);
         if (inside <= 0.0 || abs(lot.w - 0.5) < 0.11) continue;
-        float turn = amount * (lot.w > 0.5 ? 1.0 : -1.0) * (3.2 + 2.0 * lot.z) * inside * inside * (3.0 - 2.0 * inside);
+        float turn = amount * (lot.w > 0.5 ? 1.0 : -1.0) * (1.5 + 0.9 * lot.z) * inside * inside * (3.0 - 2.0 * inside);
         float c = cos(turn), s = sin(turn);
         moved += vec2(d.x * c - d.y * s - d.x, (d.x * s + d.y * c - d.y) / 1.35);
     }

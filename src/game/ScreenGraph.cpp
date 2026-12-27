@@ -1809,6 +1809,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         auto picture = std::make_shared<ReliefPicture>();
         picture->meshes = f.groundBody(shape);
         if (picture->meshes.empty()) break; // (the painted ground stays)
+        if (f.groundComing) picture->coming = f.groundComing();
         picture->rock = linear(in[7]), picture->rockLow = linear(in[8]), picture->groove = linear(in[9]);
         picture->wet = linear(in[10]), picture->cover = linear(in[11]), picture->coverDry = linear(in[12]);
         picture->lowHeight = number(in[13], -65536, 65536), picture->highHeight = number(in[14], -65536, 65536);

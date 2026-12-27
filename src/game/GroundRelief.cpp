@@ -17,6 +17,7 @@ namespace {
 
 constexpr float kFoot = 0.75f;   // m: the foot of a printed picture is rock, so it stands on something
 constexpr int   kMaking = 45;    // calls after a large part of the ground was added in which nothing counts as torn away
+constexpr size_t kHanded = 8;     // pieces of a new body that go to the GPU per picture before it is shown
 constexpr auto  kLookGap = std::chrono::milliseconds(500); // a script that changes the look all the time: this often
 
 // Takes from the pixels of a picture those where rock was before it: in a column everything under solid ground that is not
@@ -107,7 +108,8 @@ void GroundRelief::clear() {
     models_.clear();
     changes_ = 0, width_ = height_ = 0;
     pending_ = false;
-    whole_wanted_ = shownWhole_ = false;
+    whole_wanted_ = shownWhole_ = handing_ = false;
+    coming_.clear();
 }
 
 bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_t>& held) {
@@ -250,7 +252,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
             for (std::vector<Tile>* list : {&tiles_, &prints_})
                 for (Tile& t : *list) t.awaited = t.shown != t.wanted, t.outdated = t.job.valid();
     }
-    if (!pending_) return meshes_;
+    if (begun && whole_wanted_) handing_ = false, coming_.clear(); // (what was on its way is outdated)
+    if (!pending_ && !handing_) return meshes_;
 
     // Take what is done, start what is missing
     const size_t limit = std::max(2u, std::thread::hardware_concurrency()) - 1;
@@ -305,13 +308,19 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     auto arrived = [](const Tile& t) { return !t.awaited || (!t.job.valid() && t.shown == t.wanted); };
     const bool done = !pending_ || (whole_wanted_ && std::ranges::all_of(tiles_, arrived) && std::ranges::all_of(prints_, arrived));
     const bool first = !shownWhole_ && done;
-    if (done) whole_wanted_ = false;
-    if (changed_ && !whole_wanted_) {
-        changed_ = false;
-        meshes_.clear();
+    if (done && whole_wanted_) whole_wanted_ = false, handing_ = !all && !meshes_.empty();
+    if (handing_ || (changed_ && !whole_wanted_)) {
+        std::vector<std::shared_ptr<const ReliefMesh>> pieces;
         for (const std::vector<Tile>* list : {&tiles_, &prints_})
             for (const Tile& t : *list)
-                if (t.mesh && !t.mesh->indices.empty()) meshes_.push_back(t.mesh);
+                if (t.mesh && !t.mesh->indices.empty()) pieces.push_back(t.mesh);
+        handing_ &= !all && coming_.size() < pieces.size();
+        if (handing_) coming_.assign(pieces.begin(), pieces.begin() + (std::ptrdiff_t)std::min(coming_.size() + kHanded, pieces.size()));
+        else {
+            changed_ = false;
+            coming_.clear();
+            meshes_ = std::move(pieces);
+        }
     }
     shownWhole_ |= first;
     if (first) {

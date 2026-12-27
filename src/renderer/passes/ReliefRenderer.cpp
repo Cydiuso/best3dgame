@@ -621,6 +621,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     if (quality_.occlusion) resizeShade(ctx, t);
     t.waterline = (originY - look.waterline * ppm) / (float)screen.height;
 
+    for (const auto& mesh : look.coming) meshOf(ctx, *mesh);
+
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);
     block.eye[0] = look.eyeX, block.eye[1] = look.eyeY, block.eye[2] = (float)screen.width, block.eye[3] = (float)screen.height;

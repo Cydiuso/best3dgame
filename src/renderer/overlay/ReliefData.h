@@ -82,6 +82,7 @@ inline const std::vector<uint32_t>& reliefNoise() {
 
 struct ReliefPicture {
     std::vector<std::shared_ptr<const ReliefMesh>> meshes;
+    std::vector<std::shared_ptr<const ReliefMesh>> coming; // not drawn yet: only brought to the GPU ahead of time
     // The rock (linear light): high up, near the water, in the grooves, wet; what grows over it
     Vec3  rock, rockLow, groove, wet, cover, coverDry;
     float lowHeight = 0, highHeight = 20; // m: between them the color of the rock goes over

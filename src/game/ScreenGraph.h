@@ -323,6 +323,7 @@ public:
         std::function<const FlatGroundImage&(int, bool, bool, std::span<const GroundScorch>)> ground;
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
+        std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
         bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
     };
