@@ -258,6 +258,12 @@ public:
         vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &gpu);
         return (int)gpu.limits.maxImageDimension2D;
     }
+    // Everything a world is drawn with (pipelines, targets): otherwise made when the first one is asked for, which
+    // takes some tenths of a second
+    void prepareScene() { createScene("a title"); }
+    // ... ahead of time, a part with every call (HudRenderer::stageSprites)
+    bool stageScreenSprites(std::span<const uint32_t> rgba, int height) { return hud_.stageSprites(ctx_, rgba, height); }
+    void dropStagedScreenSprites() { hud_.dropStagedSprites(ctx_.device()); }
     void uploadScreenSprites(std::span<const uint32_t> rgba, int height) { hud_.uploadSprites(ctx_, rgba, height); }
 
     // Changes the MSAA level (waits for the GPU, recreates targets and pipelines). Returns the level actually set.

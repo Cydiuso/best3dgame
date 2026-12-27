@@ -480,9 +480,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     updateNetwork(now_);
     // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
     // not waited for one picture each (16 ms with vsync) - the few steps of joining happen within this frame
+    // (... not longer than the loading screen can stand still)
     if (screen_ == Screen::Connecting && host_.isRunning() && !connectPending_) {
         const auto start = std::chrono::steady_clock::now();
-        for (double waited = 0; screen_ == Screen::Connecting && waited < 0.1;
+        for (double waited = 0; screen_ == Screen::Connecting && !joining_ && waited < 0.025;
              waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             updateNetwork(now_ + waited);
@@ -556,7 +557,9 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     case Screen::Playing: {
         updatePlaying(dt, now_);
         if (screenSpritesWait_) awaitGround();
-        if (screenSpritesWait_ && !awaitsMatch()) {
+        // (the images of the match go to the GPU meanwhile, a part with every picture)
+        const bool spritesStaged = screenSpritesWait_ && renderer_.stageScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+        if (screenSpritesWait_ && spritesStaged && !awaitsMatch()) {
             screenSpritesWait_ = false;
             renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
         }
@@ -609,6 +612,15 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         // A Screen camera composes the map itself, including where the ground sits among its other layers.
         if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
         if (awaitsMatch()) {
+            // The screen rune runs unseen: what the first picture needs (the body of the ground, images, models) is
+            // made now, while the loading screen moves
+            if (screenGraph_.hasValues() && groundReady()) {
+                hudUnseen_ = true;
+                drawHud(camera);
+                hudUnseen_ = false;
+                screenRan_ = true;
+                overlay_.clear();
+            }
             drawLoadingScreen();
             break;
         }
@@ -1058,6 +1070,8 @@ void Game::loadTitle(const std::string& name) {
     titleOptions_.clear();
     for (const ProjectSetting& setting : titleSettings_) titleOptions_.push_back(setting.standard);
     if (title_) logInfo("Title screen of the project \"{}\"{}", project.name, titleWorld_ ? "" : " (no world behind it)");
+    // What a world is drawn with is made now, not in the first picture of a match behind a moving loading screen
+    if (title_) renderer_.prepareScene();
     else titleGraph_.clear();
 }
 
@@ -1205,7 +1219,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     sceneBlocks_.clear();
     ground_ = {};
     groundRelief_.clear();
-    groundBodyShown_ = false;
+    groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
@@ -1246,7 +1260,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     groundRelief_.clear();
-    groundBodyShown_ = false;
+    groundBodyShown_ = screenRan_ = false;
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)
     player_.setGround(ground_.empty() ? nullptr : &ground_);
@@ -1351,6 +1365,20 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
 namespace {
 // Where the model files from the content of a server are put for loading
 std::filesystem::path contentModelsDir() { return userDataDir() / "best3dgame" / "cache" / "models"; }
+
+// Names are checked (isModelFileName): only file names, no path
+void writeContentModels(const ContentPack& pack) {
+    const std::filesystem::path dir = contentModelsDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    for (const ContentPack::File& file : pack.files)
+        if (const std::string& name = file.name; isModelFileName(name)) {
+            const std::filesystem::path place = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+            std::filesystem::create_directories(place.parent_path(), ec); // (of a package: "@PACKAGE/FILE")
+            std::ofstream out(place, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
+        }
+}
 } // namespace
 
 void Game::useLandscape(std::span<const AssetTemplate> templates, std::string_view landscape, std::string project) {
@@ -1379,19 +1407,17 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     contentModelNames_.clear();
     modelsAhead_.reset(); // (those of the match before)
     if (pack.files.empty() && files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
-    const std::filesystem::path dir = contentModelsDir();
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
+    const std::filesystem::path dir = contentModelsDir(); // (unpackMatch wrote the files there)
     for (const ContentPack::File& file : pack.files) // (also those only the screen rune places: groundModel reads them later)
-        if (const std::string& name = file.name; isModelFileName(name)) {
-            contentModelNames_.push_back(name);
-            const std::filesystem::path place = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
-            std::filesystem::create_directories(place.parent_path(), ec); // (of a package: "@PACKAGE/FILE")
-            std::ofstream out(place, std::ios::binary | std::ios::trunc);
-            out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
-        }
+        if (isModelFileName(file.name)) contentModelNames_.push_back(file.name);
     if (map && map->flat) readModelsAhead();
-    auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
+    // A map in 2D has no picture of the world: only what the engine itself may show in depth (figures, enemies,
+    // things) goes to the renderer. What a screen rune places it reads itself (groundModel)
+    std::vector<std::string> read = files;
+    if (map && map->flat)
+        for (std::string& file : read)
+            if (!shownByEngine(file)) file.clear();
+    auto models = ::loadProjectModels(dir, read, nullptr, &materials_);
     projectModelFiles_ = modelSpecs(files, map, models);
     appendGridModels(models, projectModelFiles_);
     std::map<int, int> rigs;
@@ -1445,6 +1471,15 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
         items_ = std::move(own);
         useItems(items_);
     }
+}
+
+bool Game::shownByEngine(const std::string& file) const {
+    for (const int source : playerRigs_.byPick) // (still the numbers of templateModelFiles_)
+        if (source >= 0 && templateModelFiles_[(size_t)source] == file) return true;
+    return std::ranges::any_of(monsterDefs_, [&](const MonsterDef& d) { return d.style.model == file; }) ||
+           std::ranges::any_of(structureDefs_, [&](const StructureDef& d) { return d.model == file; }) ||
+           std::ranges::any_of(gatherDefs_, [&](const GatherDef& d) { return d.model == file; }) ||
+           (items_ && std::ranges::any_of(items_->items, [&](const ItemDef& item) { return item.model == file; }));
 }
 
 void Game::readModelsAhead() {
@@ -2455,6 +2490,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
     art_.outdate();                             // (the world played last may be another one now)
     connectPending_.reset();
+    joining_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
@@ -2479,34 +2515,104 @@ void Game::notify(std::string text, uint32_t color) {
     if (notices_.size() > 6) notices_.erase(notices_.begin());
 }
 
+struct Game::MatchContent {
+    ContentPack                  pack;
+    std::optional<Scene>         map;
+    std::string                  wrong, problem; // why the match cannot be joined (translated)
+    std::vector<AssetTemplate>   templates;
+    PlayStyles                   styles;
+    GameAudio::Sounds            sounds;
+    std::optional<ScreenSprites> sprites;
+};
+
+struct Game::Joining {
+    std::vector<ServerMessage>                messages; // the welcome first
+    std::future<std::unique_ptr<MatchContent>> content;
+};
+
+// Everything of a match that is only computing and reading files: it touches nothing of the game
+std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit) {
+    auto made = std::make_unique<MatchContent>();
+    ContentPack& pack = made->pack;
+    std::optional<Scene>& map = made->map;
+    std::string& problem = made->problem;
+    if (!content.empty() && !unpackContent(content, pack)) problem = tr("unknown format");
+    if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
+        made->wrong = takeInstalledContent(pack, map);
+        if (!made->wrong.empty()) return made;
+    } else if (problem.empty() && !pack.scene.empty()) {
+        map = Scene::parse(pack.scene, pack.heights, problem);
+        if (!map && problem.empty()) problem = tr("the map is unreadable");
+    }
+    if (!problem.empty()) return made;
+    writeContentModels(pack);
+    Project::parseTemplates(pack.templates, made->templates, problem);
+    made->styles = parsePlayStyles(pack.rules, Project::templateTableOf(made->templates)); // (rules/PlayStyle.h)
+    std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
+    for (const ContentPack::File& file : pack.files)
+        if (isSoundFileName(file.name)) sounds.emplace_back(file.name, file.bytes);
+    made->sounds = GameAudio::decodeSounds(sounds);
+    // The images of the screen rune (they came with the content) and its disc (a map in 2D draws its level of pictures
+    // in the same atlas: the built-in looks go in with them)
+    const bool flat = map && map->flat;
+    if (!made->styles.screen.empty() || flat) {
+        // (not the images only a material names: they are textures of the surfaces, not pictures of the screen)
+        std::vector<std::string> ofMaterials;
+        if (!flat) {
+            const std::vector<std::string> drawn = screenImageNames(made->styles.screen);
+            for (const MaterialDef& material : Project::materialDefsOf(made->templates))
+                for (const std::string& file : material.images())
+                    if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
+        }
+        made->sprites.emplace().build(pack, flat, ofMaterials, imageLimit);
+    }
+    return made;
+}
+
 void Game::updateNetwork(double now) {
     const auto status = net_.status();
     if (status != NetClient::Status::Connecting && status != NetClient::Status::Connected) return;
 
     std::vector<ServerMessage> messages;
     net_.update(now, messages);
+    // Pictures of test runs wait for the content: the same command gives the same picture
+    const bool waitForContent = options_.maxFrames > 0 && !options_.screenshotPath.empty();
+    std::unique_ptr<MatchContent> unpacked;
+    if (joining_) {
+        std::ranges::move(messages, std::back_inserter(joining_->messages));
+        messages.clear();
+        if (joining_->content.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        unpacked = joining_->content.get();
+        messages = std::move(joining_->messages);
+        joining_.reset();
+    }
 
     for (ServerMessage& message : messages) {
         if (auto* welcome = std::get_if<WelcomeMsg>(&message)) {
             // Content from the server (net/Content.h): templates of the project and, if it has one, the map
-            ContentPack pack;
-            std::optional<Scene> map;
-            std::string problem;
-            if (!net_.content().empty() && !unpackContent(net_.content(), pack)) problem = tr("unknown format");
-            if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
-                if (const std::string wrong = takeInstalledContent(pack, map); !wrong.empty()) {
-                    leaveSession(wrong, true);
+            if (!unpacked) {
+                std::vector<uint8_t> content(net_.content().begin(), net_.content().end());
+                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit());
+                if (waitForContent) unpacked = work.get();
+                else {
+                    joining_ = std::make_shared<Joining>();
+                    joining_->content = std::move(work);
+                    for (size_t i = (size_t)(&message - messages.data()); i < messages.size(); ++i)
+                        joining_->messages.push_back(std::move(messages[i]));
                     return;
                 }
-            } else if (problem.empty() && !pack.scene.empty()) {
-                map = Scene::parse(pack.scene, pack.heights, problem);
-                if (!map && problem.empty()) problem = tr("the map is unreadable");
             }
-            if (!problem.empty()) {
-                logInfo("Content of the server not readable: {}", problem);
-                leaveSession(trf("The content of the server cannot be read ({}).", problem), true);
+            if (!unpacked->wrong.empty()) {
+                leaveSession(unpacked->wrong, true);
                 return;
             }
+            if (!unpacked->problem.empty()) {
+                logInfo("Content of the server not readable: {}", unpacked->problem);
+                leaveSession(trf("The content of the server cannot be read ({}).", unpacked->problem), true);
+                return;
+            }
+            ContentPack& pack = unpacked->pack;
+            std::optional<Scene>& map = unpacked->map;
             playedProject_ = pack.project;
             shownProject_ = welcome->world.isMatch() ? welcome->project : std::string();
             shownSettings_.clear();
@@ -2519,8 +2625,8 @@ void Game::updateNetwork(double now) {
             }
             monsterDefs_.assign(1, MonsterDef{});
             structureDefs_.clear();
-            std::vector<AssetTemplate> templates;
-            if (Project::parseTemplates(pack.templates, templates, problem) && !templates.empty()) {
+            const std::vector<AssetTemplate>& templates = unpacked->templates;
+            if (!templates.empty()) {
                 monsterDefs_ = Project::monsterDefsOf(templates);
                 structureDefs_ = Project::structureDefsOf(templates);
             }
@@ -2548,10 +2654,7 @@ void Game::updateNetwork(double now) {
                 playerRigs_.byPick.push_back(source);
                 if (t.value("default") && source >= 0) playerRigs_.fallback = source;
             }
-            std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
-            for (const ContentPack::File& file : pack.files)
-                if (isSoundFileName(file.name)) sounds.emplace_back(file.name, file.bytes);
-            audio_.useProjectSounds(sounds);
+            audio_.useProjectSounds(std::move(unpacked->sounds));
             // (before those of the project: they stand behind; a map in 2D shows none of them)
             if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
             // The materials the shapes of the map are covered with and the model files name - their images came
@@ -2570,26 +2673,16 @@ void Game::updateNetwork(double now) {
             loadMaterials(templates, named, sent);
             if (map ? !map->flat : !welcome->world.empty) loadGround(templates, pack.landscape, sent);
             if (!map) loadProjectModels(pack, nullptr);
-            playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
+            playStyles_ = std::move(unpacked->styles); // characters and cameras of the match (rules/PlayStyle.h)
             setProjectTexts(playStyles_.texts);
             remotes_.setStyles(&playStyles_); // (the health bars of the others: their characters)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);
             for (const std::string& line : report) logInfo("{}", line);
-            // The images of the screen rune (they came with the content) and its disc: into the renderer once
-            // (a map in 2D draws its level of pictures in the same atlas: the built-in looks go in with them)
-            const bool flat = map && map->flat;
-            if (!playStyles_.screen.empty() || flat) {
-                // (not the images only a material names: they are textures of the surfaces, not pictures of the screen)
-                std::vector<std::string> ofMaterials;
-                if (!flat) {
-                    const std::vector<std::string> drawn = screenImageNames(playStyles_.screen);
-                    for (const MaterialDef& material : Project::materialDefsOf(templates))
-                        for (const std::string& file : material.images())
-                            if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
-                }
-                screenSprites_.build(pack, flat, ofMaterials, renderer_.imageLimit());
+            if (unpacked->sprites) { // into the renderer once
+                renderer_.dropStagedScreenSprites();
+                screenSprites_ = std::move(*unpacked->sprites);
                 // (the loading screen of a title still needs its own until the first picture of the match)
                 screenSpritesWait_ = title_ && titleGraph_.hasLoading();
                 if (!screenSpritesWait_)

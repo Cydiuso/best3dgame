@@ -89,8 +89,11 @@ void placeRelief(ReliefInstance& instance, const ReliefPose& pose) {
 
 // --- What is strewn over the rock ---
 
-void ReliefStrewer::strewOver(ReliefPicture& scene) {
-    if (kinds_.empty()) return;
+void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
+    if (kinds_.empty()) {
+        jobs_ = 0;
+        return;
+    }
     // (rising water does not strew everything anew at every step: only what grows at the waterline follows it closely)
     const bool  shore = std::ranges::any_of(kinds_, [](const Kind& k) { return k.place == Waterline; });
     const float steps = shore ? 0.25f : 4.0f, waterline = std::floor(std::clamp(scene.waterline, -1e6f, 1e6f) / steps) * steps;
@@ -102,25 +105,61 @@ void ReliefStrewer::strewOver(ReliefPicture& scene) {
     }
     for (auto& [number, of] : built_) ++of.unused;
     const size_t pieces = scene.meshes.size();
-    // A crater renews many pieces in one picture, a new island all of them, and each takes milliseconds: side by side
-    std::vector<std::pair<const ReliefMesh*, Built*>> open; // (references into the map stay valid when it grows)
+    const auto   now = std::chrono::steady_clock::now();
+    const bool   renew = now - renewed_ >= std::chrono::milliseconds(500);
+    const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
+    constexpr size_t kAtOnce = 8; // new pieces strewn in the picture itself (a crater)
+    size_t running = 0;
+    for (auto& [number, of] : built_) {
+        if (of.job.valid() && (wait || of.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
+            of.mesh = of.job.get(), of.kinds = of.building;
+        running += of.job.valid();
+    }
+    // (references into the map stay valid when it grows)
+    std::vector<std::pair<std::shared_ptr<const ReliefMesh>, Built*>> fresh, stale;
     for (size_t i = 0; i < pieces; ++i) {
         Built& of = built_[scene.meshes[i]->number];
-        if (of.kinds != all) of.kinds = all, open.emplace_back(scene.meshes[i].get(), &of);
         of.unused = 0;
+        if (of.job.valid() || of.kinds == all) continue;
+        (of.kinds == 0 ? fresh : stale).emplace_back(scene.meshes[i], &of);
     }
-    std::atomic<size_t> next = 0;
-    const auto work = [&] {
-        for (size_t i; (i = next++) < open.size();) open[i].second->mesh = strewn(*open[i].first, waterline);
-    };
-    std::vector<std::future<void>> helpers;
-    const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
-    for (size_t i = 1; i < std::min(open.size(), most); ++i) helpers.push_back(std::async(std::launch::async, work));
-    work();
-    for (std::future<void>& h : helpers) h.get();
-    for (size_t i = 0; i < pieces; ++i)
-        if (const Built& of = built_[scene.meshes[i]->number]; of.mesh) scene.meshes.push_back(of.mesh);
-    std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4; });
+    if (wait || fresh.size() <= kAtOnce) { // side by side, as each takes milliseconds
+        std::atomic<size_t> next = 0;
+        const auto work = [&] {
+            for (size_t i; (i = next++) < fresh.size();) fresh[i].second->mesh = strewn(*fresh[i].first, waterline);
+        };
+        std::vector<std::future<void>> helpers;
+        for (size_t i = 1; i < std::min(fresh.size(), most); ++i) helpers.push_back(std::async(std::launch::async, work));
+        work();
+        for (std::future<void>& h : helpers) h.get();
+        for (auto& [rock, of] : fresh) of->kinds = all;
+        fresh.clear();
+    }
+    if (!renew && !wait) stale.clear();
+    else if (!stale.empty()) renewed_ = now;
+    for (auto* list : {&fresh, &stale})
+        for (auto& [rock, of] : *list) {
+            if (wait) of->mesh = strewn(*rock, waterline), of->kinds = all;
+            else if (running < most) {
+                of->building = all;
+                of->job = std::async(std::launch::async, [rock, waterline, kinds = kinds_] {
+                    ReliefStrewer worker;
+                    worker.kinds_ = kinds;
+                    return worker.strewn(*rock, waterline);
+                });
+                ++running;
+            }
+        }
+    jobs_ = 0;
+    for (size_t i = 0; i < pieces; ++i) {
+        const Built& of = built_[scene.meshes[i]->number];
+        jobs_ += of.kinds == 0;
+        if (of.mesh) scene.meshes.push_back(of.mesh);
+    }
+    // A new ground appears with all that grows on it, not bare first
+    if (jobs_ > 0 && !shown_.empty()) scene.meshes = shown_;
+    else if (jobs_ == 0) shown_ = scene.meshes;
+    std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4 && !entry.second.job.valid(); });
     kinds_.clear();
 }
 

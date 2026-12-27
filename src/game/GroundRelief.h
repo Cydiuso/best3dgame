@@ -7,8 +7,10 @@
 // who saw it happen, like the pieces that fly).
 //
 // It is built in tiles of 8 x 8 m on other threads; a crater builds only the tiles around it anew, and the old ones are
-// shown until the new ones are done (a few hundredths of a second).
+// shown until the new ones are done (a few hundredths of a second). Another look or a mostly new ground builds all of it
+// in the background and takes the place of the old body as a whole, never half of each.
 
+#include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
@@ -38,9 +40,12 @@ public:
     };
     using ModelSource = std::function<ModelData(const std::string& file)>;
 
-    // Up to date with the ground as far as it is built. wait: only return when all of it is (pictures of test runs)
+    // Up to date with the ground as far as it is built. wait: only return when all of it is (pictures of test runs, a
+    // game without a loading screen). background: the first build of a ground may still be under way when this returns
+    // (then nothing is returned until it is whole)
     const std::vector<std::shared_ptr<const ReliefMesh>>& update(const PixelGround& ground, const Look& look,
-                                                                 const ModelSource& models, bool wait);
+                                                                 const ModelSource& models, bool wait, bool background = false);
+    bool ready() const { return shownWhole_; } // the body of this ground has been returned whole at least once
     // Before another ground takes the place of this one
     void clear();
 
@@ -82,6 +87,12 @@ private:
     std::vector<uint64_t> solid_;                 // what is solid now, as Whole::rows
     int      making_ = 0;                         // calls left in which what goes was never there
     Look     look_;
+    std::chrono::steady_clock::time_point lookTaken_{}; // when look_ was last replaced
+    uint64_t lookCount_ = 0; // counts the looks: part of what a tile is built from
+    bool     whole_wanted_ = false; // a build of (nearly) all of it: shown only when all is done
+    bool     shownWhole_ = false;
+    bool     changed_ = false; // tiles are done that meshes_ does not have yet
+    std::chrono::steady_clock::time_point firstAsked_{}; // of this ground (for the log)
     uint64_t changes_ = 0;
     int      width_ = 0, height_ = 0;
     bool     pending_ = false;

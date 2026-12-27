@@ -259,7 +259,7 @@ private:
     void loadProjectModels(const struct ContentPack& pack, const Scene* map);
     // A project every player has: its map and files from the own copy (into pack.files and map), each compared with
     // what the server has. Returns what is wrong, for the player (translated); empty = all there and the same
-    std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
+    static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     PlayerRigs playerRigs_;
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
@@ -1110,6 +1110,15 @@ private:
     };
     mutable std::unique_ptr<ModelsAhead> modelsAhead_;
     void                                 readModelsAhead();
+    bool                                 shownByEngine(const std::string& modelFile) const; // in depth, by the engine
+    // What the content of a server unpacks to. It is made on another thread, so the loading screen keeps moving;
+    // the welcome and what the server sends meanwhile wait until then (Game.cpp)
+    struct MatchContent;
+    struct Joining;
+    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit);
+    std::shared_ptr<Joining>             joining_;
+    bool                                 screenRan_ = false;  // the screen rune ran once behind the loading screen
+    bool                                 hudUnseen_ = false;  // ... as it does in this picture
     bool                                 groundBodyShown_ = false; // since the ground came: the first time it is shown whole
     std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
     struct ProjectGround {

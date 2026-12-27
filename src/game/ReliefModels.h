@@ -4,6 +4,8 @@
 // as a screen rune places it ("Draw model in depth"), and what a blast tears out of rock and models ("Draw ground
 // fragments" while the ground is shown in depth). Purely visual.
 
+#include <chrono>
+#include <future>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -47,13 +49,25 @@ public:
         float clusters = 0;              // 0 evenly .. 1 only in clusters some metres across
     };
     void add(Kind kind) { if (kind.mesh && kinds_.size() < 32) kinds_.push_back(std::move(kind)); }
-    // Puts what was added since the last time into the scene
-    void strewOver(ReliefPicture& scene);
+    // Puts what was added since the last time into the scene. A few new pieces of rock (a crater) are strewn at once;
+    // many (a new ground), and pieces whose kinds changed, in the background - those keep their old plants until
+    // then, and are strewn anew at most twice a second. wait: all of it now (pictures of test runs)
+    void strewOver(ReliefPicture& scene, bool wait = true);
+    // New pieces of rock are still without their plants. Until they have them the picture keeps the pieces it had
+    bool busy() const { return jobs_ > 0; }
 
 private:
     std::shared_ptr<const ReliefMesh> strewn(const ReliefMesh& rock, float waterline) const;
 
-    struct Built { uint64_t kinds = 0; int unused = 0; std::shared_ptr<const ReliefMesh> mesh; };
+    struct Built {
+        uint64_t kinds = 0, building = 0; // what mesh, and the job, were strewn with
+        int      unused = 0;
+        std::shared_ptr<const ReliefMesh> mesh;
+        std::future<std::shared_ptr<const ReliefMesh>> job;
+    };
+    std::chrono::steady_clock::time_point renewed_{}; // when pieces were last strewn anew for other kinds
+    int jobs_ = 0;                                    // pieces without plants that are being strewn
+    std::vector<std::shared_ptr<const ReliefMesh>> shown_; // of the last picture in which all had them
     std::vector<Kind> kinds_;                  // of this picture
     std::unordered_map<uint64_t, Built> built_; // by the number of the piece of rock
 };

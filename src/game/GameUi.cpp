@@ -1078,7 +1078,10 @@ void Game::drawLoadingScreen() {
 bool Game::awaitsMatch() const {
     if (!title_ || !titleGraph_.hasLoading() || !screenSpritesWait_ || !screenGraph_.active()) return false;
     const float waited = time_ - playingSince_; // s (limits: rather an unfinished picture than none)
-    return screenGraph_.hasValues() ? !groundReady() && waited < 8 : waited < 2;
+    if (!screenGraph_.hasValues()) return waited < 2;
+    // (... then the screen rune has run once, and what it showed of the ground in depth is built and grown over)
+    const bool body = groundBodyShown_ && !ground_.empty() && (!groundRelief_.ready() || screenGraph_.sceneBusy());
+    return (!groundReady() || !screenRan_ || body) && waited < 8;
 }
 
 void Game::drawConnecting() {
@@ -2326,7 +2329,7 @@ void Game::drawHud(const Camera& camera) {
     if (screenGraph_.active()) {
         // (behind the bag it is not seen - it runs all the same, into nothing: the parts it shows must be known in
         // every picture. The choice of a figure is the rune's to draw: nodes "Figure choice", "Figure to choose")
-        const bool seen = !character_.isOpen() && character_.blend() < 0.5f;
+        const bool seen = !character_.isOpen() && character_.blend() < 0.5f && !hudUnseen_;
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
         const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
@@ -2334,18 +2337,22 @@ void Game::drawHud(const Camera& camera) {
         ScreenGraph::Frame frame = screenFrame(actionKeys);
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
         frame.parts = seen ? this : nullptr;
-        if (seen && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {
+        if ((seen || hudUnseen_) && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {
+            // Pictures of test runs always show all of it (the same command gives the same picture). A project with a
+            // loading screen is waited for behind it; in one without, the first picture waits
+            const bool testPicture = options_.maxFrames > 0 && !options_.screenshotPath.empty();
+            const bool loading = title_ && titleGraph_.hasLoading();
+            frame.waitForScene = testPicture || !loading;
             frame.terrain = &ground_;
             frame.ground = [this](int material, bool mapped, bool coverBases, std::span<const GroundScorch> scorched) -> const FlatGroundImage& {
                 return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched);
             };
             frame.model = [this](const std::string& file) { return groundModel(file); };
-            frame.groundBody = [this](const GroundRelief::Look& look) -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
-                // The first picture of a ground waits for all of it, behind the loading screen; later its parts follow
-                // (pictures of test runs always show all of it: the same command gives the same picture)
-                const bool wait = !groundBodyShown_ || (options_.maxFrames > 0 && !options_.screenshotPath.empty());
+            frame.groundBody = [this, testPicture, loading](const GroundRelief::Look& look)
+                -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
                 groundBodyShown_ = true;
-                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait);
+                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); },
+                                            testPicture, loading);
             };
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
