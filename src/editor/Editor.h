@@ -316,6 +316,27 @@ private:
     // the editor while a project is open (fitWindowToPage) ---
     void  fitWindowToPage();
     void  resizeToLauncher();
+    Clock openingClock_;                           // since a project began to open (log)
+    int   heldFrames_ = 0;                         // pictures until the window, held back for its new size, shows again
+
+    // --- Opening a project: a loading screen (its picture, its name, how far it is) in the window as it is. Every step
+    // runs between two pictures; then the editor draws a few pictures unseen behind the loading screen, which loads and
+    // makes what they need, and only then the window takes the size of the editor (fitWindowToPage) ---
+    struct OpeningStep {
+        const char*           text; // what it does (English, translated when shown)
+        std::function<void()> run;
+    };
+    void beginOpening(const std::string& name, std::vector<OpeningStep> steps);
+    bool opening() const { return openingAt_ >= 0; }
+    bool openingUnseen() const { return openingAt_ > (int)openingSteps_.size(); } // the editor draws behind it
+    void updateOpening();                          // per frame: the next step
+    void drawOpening();
+    static constexpr int kUnseenFrames = 3;
+    std::vector<OpeningStep> openingSteps_;
+    int         openingAt_ = -1;                   // -1 = none; 0 = its first picture, then one more per frame
+    bool        openingHeld_ = false;              // test: it stays as it is (script step "loading-screen")
+    std::string openingName_;
+    int         openingPicture_[2] = {};           // pixels of its picture in the atlas (from kPreviewStripTop), 0 = none
     bool  launcherShown_ = false;                  // the window has the size of the project selection
     bool  startingInProject_ = false;              // started straight into a project: no small window meanwhile
     bool  editorMaximized_ = false;                // the editor's window as it was before the selection made it small
@@ -336,7 +357,9 @@ private:
     void        chooseProject();                   // the dialog of the system for the folder of a project to add
     void        updateFolderChoice();              // per frame: its answer
     std::string folderText_;
-    void openProject(const std::string& name);   // load it and show its map
+    void openProject(const std::string& name);   // load it and show its map (behind the loading screen)
+    void readProject(const std::string& name);   // ... its first step
+    void showProject();                          // ... its second: the page of the editor with the map
     void closeProject();                         // back to the project selection
     void createProject();
     void drawScenesPage(float x0, float y0, float x1, float y1);

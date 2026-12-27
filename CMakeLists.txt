@@ -734,7 +734,7 @@ target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_pa
 target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
   target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
-  target_link_libraries(b3d_client PUBLIC ole32 xinput) # COM for WASAPI (sound); XInput = gamepads
+  target_link_libraries(b3d_client PUBLIC ole32 xinput dwmapi) # COM for WASAPI (sound); XInput = gamepads; window on the desktop
 elseif(ANDROID)
   target_link_libraries(b3d_client PUBLIC SDL3::SDL3 freetype android log)
 else()

@@ -2,6 +2,7 @@
 #include "platform/Window.h"
 
 #include <vulkan/vulkan_win32.h>
+#include <dwmapi.h>   // holdBack
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
 #include <shobjidl.h> // IFileOpenDialog (chooseFolder)
 #include <xinput.h>   // gamepads
@@ -99,6 +100,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
         .lpfnWndProc = &Window::staticWndProc,
         .hInstance = hinstance_,
         .hCursor = LoadCursor(nullptr, IDC_ARROW),
+        .hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH), // (what shows where nothing is drawn yet: not white)
         .lpszClassName = kClassName,
     };
     RegisterClassExW(&wc);
@@ -165,6 +167,14 @@ void Window::reveal() {
     ShowWindow(hwnd_, maximizedAtReveal_ ? SW_SHOWMAXIMIZED : SW_SHOW);
     if (maximizedAtReveal_ && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
     SetForegroundWindow(hwnd_);
+}
+
+void Window::holdBack(bool held) {
+    if (hidden_ || showLater_ || !hwnd_) return;
+    // (without the animation of a window that becomes maximized: it would still run when the window is let go)
+    const BOOL on = held ? TRUE : FALSE;
+    DwmSetWindowAttribute(hwnd_, DWMWA_TRANSITIONS_FORCEDISABLED, &on, sizeof on);
+    DwmSetWindowAttribute(hwnd_, DWMWA_CLOAK, &on, sizeof on);
 }
 
 bool Window::isMaximized() const {

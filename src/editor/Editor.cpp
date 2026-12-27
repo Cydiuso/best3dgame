@@ -1401,6 +1401,14 @@ void Editor::runScript(int frame) {
         openTemplates(open != 0);
         return;
     }
+    if (cmd == "loading-screen") { // loading-screen NAME: as it looks while this project opens, until the end of the run
+        std::string name;
+        std::getline(in >> std::ws, name);
+        beginOpening(name, {{trKey("Reading the project ..."), [] {}}, {trKey("Building the scene ..."), [] {}}});
+        openingAt_ = 1;
+        openingHeld_ = true;
+        return;
+    }
     if (cmd == "projects-scroll") { // projects-scroll UNITS: the cards, this far down
         in >> projectScroll_;
         projectScroll_ *= s();
@@ -1825,6 +1833,7 @@ void Editor::runScript(int frame) {
 // ---------------------------------------------------------------------------------------------------------------------
 int Editor::run(const EditorOptions& options) {
     options_ = options;
+    Clock startClock;
     for (size_t pos = 0; pos < options.script.size();) {
         size_t end = options.script.find(';', pos);
         if (end == std::string::npos) end = options.script.size();
@@ -1854,17 +1863,18 @@ int Editor::run(const EditorOptions& options) {
     // Without the system's frame: the editor draws its own title bar (drawTitleBar)
     window_->setAppId("best3dgame-editor"); // (not the game's: desktop rules for its window must not hit the editor)
     window_->setHidden(options.hidden && testRun);
-    // Straight into a project (named on the command line, or the option "open the last project at the start"): the window
-    // of the editor right away, otherwise first the small one of the project selection (fitWindowToPage)
+    // First the small window of the project selection or of the loading screen (fitWindowToPage). It appears with its
+    // first picture: nobody looks at an empty window while the graphics card starts
+    window_->setShowLater(true);
     const bool direct = !options.openScene.empty() || !options.newScene.empty() || !options.project.empty() ||
                         !options.workspace.empty() || !options.script.empty();
-    launcherShown_ = !direct && !(openLastAtStart_ && !recent_.empty());
+    // (straight into a project: the small window too, with the loading screen - a test run draws no such thing first)
+    launcherShown_ = !testRun || !direct;
     startingInProject_ = !launcherShown_; // (the selection stays the page until the thumbnails are done)
     const int width = launcherShown_ ? (int)kLauncherW : testRun ? 1600 : editorSize_[0];
     const int height = launcherShown_ ? (int)kLauncherH : testRun ? 900 : editorSize_[1];
     if (testRun) window_->create("best3dgame Editor", width, height, {}, DisplayMode::Windowed, false, true);
-    else window_->create("best3dgame Editor", width, height, startMonitor_, DisplayMode::Windowed,
-                         startMaximized_ && !launcherShown_, true);
+    else window_->create("best3dgame Editor", width, height, startMonitor_, DisplayMode::Windowed, false, true);
     if (launcherShown_ && !testRun) resizeToLauncher(); // (the same size in units: a dense display, interface size)
     renderer_.init(mainWindow_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
@@ -1890,7 +1900,7 @@ int Editor::run(const EditorOptions& options) {
     // Named on the command line what to edit: straight into the project (the example if none is named). Otherwise the
     // project selection. Building a world waits for the thumbnails (whenReady)
     if (direct) {
-        whenReady([this] {
+        auto open = [this] {
             const EditorOptions& o = options_;
             loadProject(o.project.empty() ? std::string(kDefaultProject) : o.project);
             page_ = Page::Editor;
@@ -1903,6 +1913,11 @@ int Editor::run(const EditorOptions& options) {
             if (scene_ && o.hours >= 0) scene_->hours = o.hours;
             if (scene_ && o.camera) camera_ = *o.camera;
             ui_->focus(-1);
+        };
+        if (testRun) whenReady(open);
+        else whenReady([this, open] {
+            beginOpening(options_.project.empty() ? std::string(kDefaultProject) : options_.project,
+                         {{trKey("Reading the project ..."), open}});
         });
     } else if (openLastAtStart_ && !recent_.empty()) {
         // Option "Open the last project at the start" – if it still exists
@@ -1921,12 +1936,13 @@ int Editor::run(const EditorOptions& options) {
         if (!window_->processMessages()) {
             if (!closing) {
                 closing = true;
-                if (page_ == Page::Editor && !testRun && !game_) wishPicture(PictureWish::Auto);
+                if (page_ == Page::Editor && !testRun && !game_ && !opening()) wishPicture(PictureWish::Auto);
             }
             if (!pictureBusy() || window_->isMinimized()) break; // (minimized nothing is drawn: no picture would come)
         }
         fitWindowToPage();
         if (window_->isMinimized()) {
+            if (std::exchange(heldFrames_, 0) > 0) window_->holdBack(false);
             window_->waitForMessages();
             clock.tick();
             continue;
@@ -1946,9 +1962,15 @@ int Editor::run(const EditorOptions& options) {
         ui_->newFrame();
         overlay_->clear();
         ++frameNo_;
-        updateThumbnails();
+        if (frameNo_ > 1) updateThumbnails(); // (first the window appears: the map of the thumbnails takes a moment)
+        if (frameNo_ == 2) { // what the first picture of a world needs is computed while the user still chooses a project
+            Renderer::precomputeWorld();
+            preloadImportedModels();
+        }
+        updateOpening();
         if (rasterizeIcons()) renderer_.uploadUiImages(thumbAtlas_); // the interface has a new size
-        const bool busy = thumbnailsPending(); // the small map of the thumbnails is the world right now
+        // (the small map of the thumbnails is the world right now, or a project is opening)
+        const bool busy = thumbnailsPending() || (opening() && !openingHeld_);
         if (testRun && !busy && frames >= options.maxFrames / 2) {
             measured += frameTime;
             ++measuredFrames;
@@ -1966,6 +1988,7 @@ int Editor::run(const EditorOptions& options) {
         updateMedia();
         followProjectName();
         noteInput();   // (before the menus hide it)
+        if (openingUnseen()) window_->input().swallowFrame(); // (nobody sees yet what a click would hit)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updateScriptPicker(); // ... the list over a script (before F1, F5, Ctrl+Z ... of the editor)
         updateHelp();  // ... and so does the overview of keys and mouse (F1)
@@ -1986,7 +2009,9 @@ int Editor::run(const EditorOptions& options) {
         optionsWidth_ = 0;
         screenPictureRect_[2] = 0;
         const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;
-        if (optionsOpen_) {
+        if (opening() && !openingUnseen()) {
+            drawOpening(); // instead of any page
+        } else if (optionsOpen_) {
             drawOptionsPage(); // instead of the page below it
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
@@ -2025,7 +2050,14 @@ int Editor::run(const EditorOptions& options) {
             drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
         }
-        if (!gameAlone) {
+        if (openingUnseen()) { // the picture made so far goes unseen: the loading screen lies over it
+            overlay_->clear();
+            drawOpening();
+        }
+        if (opening()) {
+            drawTitleBar();
+            menuOpen_ = false;
+        } else if (!gameAlone) {
             drawTitleBar(); // above the pages
             drawMediaView(); // the large view of an image or sound: above the pages
             drawTip();      // explanation of the thing under the mouse: above the pages
@@ -2061,8 +2093,10 @@ int Editor::run(const EditorOptions& options) {
             else if (!treeModelsUploaded_) uploadTrees();
             if (detailsChanged()) uploadDetails();
         }
-        if (drawPlantPictures()) renderer_.uploadUiImages(thumbAtlas_);
-        flushMedia();
+        if (!opening()) { // (the picture of the loading screen lies in their rows)
+            if (drawPlantPictures()) renderer_.uploadUiImages(thumbAtlas_);
+            flushMedia();
+        }
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
         const bool flatShown = sceneShown && !thumbnails() && !optionsOpen_ && flatScene();
         if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
@@ -2121,6 +2155,14 @@ int Editor::run(const EditorOptions& options) {
         }
         updatePicture(sceneShown && !thumbnails() && !(game_ && gameFrameReady_));
         renderer_.drawFrame(frame);
+        if (frameNo_ == 1) { // the window was waiting for its first picture
+            window_->reveal();
+            logInfo("Editor: window there after {:.0f} ms", startClock.tick() * 1000.0f);
+        }
+        if (heldFrames_ > 0 && --heldFrames_ == 0) {
+            window_->holdBack(false);
+            if (page_ == Page::Editor) logInfo("Editor: project open after {:.0f} ms", openingClock_.tick() * 1000.0f);
+        }
         if (testRun && !busy && ++frames >= options.maxFrames) break;
         // While a game started here is being played (its window has the focus, not one of the editor) the editor
         // rests: about 15 pictures per second instead of all the monitor allows – GPU and CPU belong to the game.

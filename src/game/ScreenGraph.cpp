@@ -4,10 +4,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstring>
+#include <future>
 #include <iterator>
+#include <thread>
 
 #include "core/Log.h"
 #include "game/Bindings.h"
@@ -2077,14 +2080,28 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         int         x = 0, y = 0;
     };
     std::vector<Loaded> images;
-    for (const ContentPack::File& file : pack.files) {
-        if (!isImageFileName(file.name) || std::ranges::find(skip, file.name) != skip.end()) continue;
-        ImageFile image = decodeImageFile(file.bytes, 4);
-        if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
-        image = shrunk(std::move(image), maxSpriteSide);
-        if (!image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", file.name);
-        else images.push_back({file.name, std::move(image)});
+    for (const ContentPack::File& file : pack.files)
+        if (isImageFileName(file.name) && std::ranges::find(skip, file.name) == skip.end()) images.push_back({file.name, {}});
+    // Unpacked beside each other: dozens of large ones took a second or more one after the other
+    std::atomic<size_t> next = 0;
+    auto unpack = [&] {
+        for (size_t i; (i = next++) < images.size();) {
+            const auto file = std::ranges::find(pack.files, images[i].name, &ContentPack::File::name);
+            ImageFile image = decodeImageFile(file->bytes, 4);
+            if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
+            images[i].image = shrunk(std::move(image), maxSpriteSide);
+        }
+    };
+    {
+        std::vector<std::future<void>> helpers; // (they end with this block)
+        const size_t most = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+        for (size_t i = 1; i < std::min(images.size(), most); ++i) helpers.push_back(std::async(std::launch::async, unpack));
+        unpack();
     }
+    std::erase_if(images, [](const Loaded& loaded) {
+        if (!loaded.image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", loaded.name);
+        return !loaded.image.valid();
+    });
     if (withFlatLooks)
         for (auto& [name, image] : flatLooks(pack.templates))
             if (image.valid()) images.push_back({name, std::move(image)});

@@ -58,6 +58,11 @@ public:
     // SDL shows it at once (a window that is not shown has no surface under Wayland), reveal() does nothing there
     void setShowLater(bool later) { showLater_ = later; }
     void reveal();
+    // While held back the window is off the screen but keeps drawing, stays in the taskbar and keeps the focus: it takes
+    // another size and is let go with its first picture in it - otherwise the system stretches the last picture of the
+    // old size over the new one meanwhile. SDL: does nothing (a window hidden there loses its surface under Wayland,
+    // and the size changes together with the next picture there anyway)
+    void holdBack(bool held);
     // A further window of the same program, with the frame of the system (editor: a tab in its own window). The main
     // window must exist (create) and keeps pumping the messages: its processMessages also begins the input frame of the
     // further windows and hands them their events. It ends with destroy() (before the main window); closeRequested()

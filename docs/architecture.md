@@ -1454,7 +1454,14 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the
                size of the editor – maximized as it was, "editor-size" in panels.txt – when a project opens;
-               platform/Window::resize; a start straight into a project keeps the editor's size meanwhile). EditorProjects.cpp: the projects as cards with a picture and their name (the
+               platform/Window::resize). The window appears with its first picture (Window::setShowLater, reveal). A
+               project opens behind a loading screen in the window as it is (beginOpening, updateOpening, drawOpening:
+               its picture, name and progress): one step between two pictures (readProject, showProject), then
+               kUnseenFrames pictures of the editor drawn under it, so what they load is there; only then the window
+               takes its new size, off the screen until its first pictures are drawn (Window::holdBack - Windows would
+               stretch the old picture meanwhile). The log names the times ("window there after", "project open after").
+               What the first world needs is computed beside the selection (Renderer::precomputeWorld,
+               preloadImportedModels). EditorProjects.cpp: the projects as cards with a picture and their name (the
                ones opened last first; the built-in examples nobody changed lie in the folder "Templates" among them,
                openTemplates, shownProjects), a search above them over both, a right click (or "More ...") = menu: open, show the
                folder, duplicate (the whole folder), remove its own picture, delete / reset to the example; new

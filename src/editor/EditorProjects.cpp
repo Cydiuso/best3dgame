@@ -32,6 +32,7 @@ constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // half edge leng
 constexpr const char* kMapSizeNames[] = {"128 m", "256 m", "512 m", "1024 m"};
 constexpr int kPreviewsPerRow = (int)HudRenderer::kImageAtlasSize / kPreviewW;
 constexpr int kPreviewCells = kPreviewsPerRow * (((int)HudRenderer::kImageAtlasSize - kPreviewStripTop) / kPreviewH);
+constexpr int kSoftW = 32, kSoftH = 18;  // pixels of the ground of the loading screen
 constexpr int kPictureWaitFrames = 12; // a picture that does not come by then is given up
 
 std::string utf8Of(const fs::path& p) {
@@ -190,8 +191,10 @@ void Editor::updatePicture(bool sceneShown) {
 
 void Editor::fitWindowToPage() {
     const bool launcher = page_ == Page::Projects;
-    if (launcher == launcherShown_ || (launcher && startingInProject_)) return;
+    if (launcher == launcherShown_ || (launcher && startingInProject_) || opening()) return;
     const bool testRun = options_.maxFrames > 0;
+    window_->holdBack(true); // (until a picture of the new size is there: run)
+    heldFrames_ = 3;
     if (launcher) { // remember how the editor had its window
         editorMaximized_ = window_->isMaximized();
         if (!editorMaximized_ && !testRun) editorSize_[0] = window_->clientWidth(), editorSize_[1] = window_->clientHeight();
@@ -210,31 +213,106 @@ void Editor::resizeToLauncher() {
     window_->resize((int)std::lround(kLauncherW * scale), (int)std::lround(kLauncherH * scale), false);
 }
 
+void Editor::beginOpening(const std::string& name, std::vector<OpeningStep> steps) {
+    openingSteps_ = std::move(steps);
+    openingAt_ = 0;
+    openingName_ = name;
+    openingClock_.tick();
+    openingPicture_[0] = openingPicture_[1] = 0;
+    menuOpen_ = false;
+    ui_->focus(-1);
+    // Its picture, larger than on its card if the file is, where the cards (or the thumbnails of images) lay
+    constexpr int kAtlas = (int)HudRenderer::kImageAtlasSize;
+    if (thumbAtlas_.size() != (size_t)kAtlas * kAtlas) return;
+    const ImageFile image = decodeImageFile(projectPicture(name), 4);
+    if (!image.valid()) return;
+    const int w = std::clamp(image.width, kPreviewW, 960), h = w * kPreviewH / kPreviewW;
+    std::vector<uint32_t> rgba((size_t)image.width * (size_t)image.height);
+    std::memcpy(rgba.data(), image.pixels.data(), rgba.size() * 4);
+    forgetThumbnails();
+    shrinkPicture(rgba.data(), image.width, 0, 0, image.width, image.height,
+                  thumbAtlas_.data() + (size_t)kPreviewStripTop * kAtlas, kAtlas, w, h);
+    // ... and tiny below it: drawn over the whole window it is only soft colors, no words to read behind the name
+    shrinkPicture(rgba.data(), image.width, 0, 0, image.width, image.height,
+                  thumbAtlas_.data() + (size_t)(kPreviewStripTop + h) * kAtlas, kAtlas, kSoftW, kSoftH);
+    renderer_.uploadUiImageRows(thumbAtlas_, kPreviewStripTop, h + kSoftH);
+    openingPicture_[0] = w, openingPicture_[1] = h;
+}
+
+void Editor::updateOpening() {
+    if (!opening() || openingHeld_) return;
+    if (openingAt_ >= 1 && !openingUnseen()) openingSteps_[(size_t)openingAt_ - 1].run(); // (its text is on the screen)
+    if (++openingAt_ <= (int)openingSteps_.size() + kUnseenFrames) return;
+    openingAt_ = -1;
+    openingSteps_.clear();
+}
+
+// The whole window below the title bar: the colors of its picture as a soft ground, the picture in the middle, its name
+void Editor::drawOpening() {
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight(), top = titleBottom();
+    const uint32_t ground = th().window & 0xFFFFFF00u;
+    overlay_->rect(0, 0, W, H, th().window);
+    constexpr float kAtlas = (float)HudRenderer::kImageAtlasSize, kHalf = 0.5f / kAtlas, kV = (float)kPreviewStripTop / kAtlas;
+    const float u1 = (float)openingPicture_[0] / kAtlas, v1 = (float)openingPicture_[1] / kAtlas;
+    const bool picture = openingPicture_[0] > 0;
+    if (picture) {
+        overlay_->image(0, top, W, H - top, kHalf, kV + v1 + kHalf, (float)kSoftW / kAtlas - kHalf, kV + v1 + (float)kSoftH / kAtlas - kHalf);
+        overlay_->gradientV(0, top, W, H - top, ground | 0x90, ground | 0xE8, 64);
+    }
+    const float w = std::round(std::min(W * 0.46f, 520 * S)), h = std::round(w * (float)kPreviewH / (float)kPreviewW);
+    const float x = std::round((W - w) * 0.5f), below = 92 * S, y = std::round(top + std::max(12 * S, (H - top - h - below) * 0.5f));
+    const float line = std::max(1.0f, std::round(S));
+    overlay_->rect(x - line, y - line, w + 2 * line, h + 2 * line, th().border);
+    if (picture) {
+        overlay_->image(x, y, w, h, kHalf, kV + kHalf, u1 - kHalf, kV + v1 - kHalf);
+    } else {
+        overlay_->rect(x, y, w, h, th().panel);
+        iconCentered(Icon::Project, W * 0.5f, y + h * 0.5f, th().textDim, true);
+    }
+    overlay_->textCentered(W * 0.5f, y + h + 16 * S, fitText(openingName_, W - 48 * S, 1.6f * S, FontStyle::Bold), th().text, 1.6f * S,
+                           true, FontStyle::Bold);
+    const int steps = (int)openingSteps_.size();
+    const char* text = openingUnseen() || steps == 0 ? trKey("Preparing the view ...") : openingSteps_[(size_t)std::max(0, openingAt_ - 1)].text;
+    const float barY = y + h + 54 * S, barH = std::max(3.0f, std::round(4 * S)), radius = barH * 0.5f;
+    const float share = std::clamp((float)(openingAt_ + 1) / (float)(steps + kUnseenFrames), 0.05f, 1.0f);
+    overlay_->roundedRect(x, barY, w, barH, radius, th().ui.fieldBorder);
+    overlay_->roundedRect(x, barY, w * share, barH, radius, th().accent);
+    overlay_->textCentered(W * 0.5f, barY + 12 * S, tr(text), th().textDim, S);
+}
+
 void Editor::openProject(const std::string& name) {
     whenReady([this, name] {
-        // (another project straight from the open one: the copy of its unsaved work is not needed, EditorRecovery.cpp)
-        if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
-        rememberSceneView();
-        loadProject(name);
-        checkRecovery();      // (by this name)
-        page_ = Page::Editor;
-        resetTabs(); // the tabs of the project before go
-        scenesOpen_ = false;
-        scene_.reset();
-        world_.reset();
-        changed_ = false;
-        select(0);
-        placing_.clear();
-        tool_ = Tool::Select;
-        lastProject_ = name;
-        std::erase(recent_, name);
-        recent_.insert(recent_.begin(), name);
-        if (recent_.size() > 8) recent_.resize(8);
-        saveSettings();
-        if (!project_.map.empty()) openScene(project_.map, false);
-        sceneList_ = listScenes(project_.name, project_.map);
-        ui_->focus(-1);
+        beginOpening(name, {{trKey("Reading the project ..."), [this, name] { readProject(name); }},
+                            {trKey("Building the scene ..."), [this] { showProject(); }}});
     });
+}
+
+void Editor::readProject(const std::string& name) {
+    // (another project straight from the open one: the copy of its unsaved work is not needed, EditorRecovery.cpp)
+    if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
+    rememberSceneView();
+    scene_.reset(); // (the scene of the project before is not one of this)
+    world_.reset();
+    changed_ = false;
+    select(0);
+    placing_.clear();
+    loadProject(name);
+    checkRecovery(); // (by this name)
+    lastProject_ = name;
+}
+
+void Editor::showProject() {
+    page_ = Page::Editor;
+    resetTabs(); // the tabs of the project before go
+    scenesOpen_ = false;
+    tool_ = Tool::Select;
+    std::erase(recent_, lastProject_);
+    recent_.insert(recent_.begin(), lastProject_);
+    if (recent_.size() > 8) recent_.resize(8);
+    saveSettings();
+    if (!project_.map.empty()) openScene(project_.map, false);
+    sceneList_ = listScenes(project_.name, project_.map);
+    ui_->focus(-1);
 }
 
 void Editor::closeProject() {

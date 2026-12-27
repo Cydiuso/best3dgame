@@ -529,15 +529,16 @@ void Editor::ensureFlatSprites() {
     flatSpritesCheckAt_ = time_ + 1.0;
     ContentPack pack;
     pack.templates = project_.matchTemplatesText(); // (figures and races in 2D have the colors of theirs)
-    std::string key = std::format("{};", std::hash<std::string>{}(pack.templates));
+    std::string key = std::format("{};{};", project_.name, std::hash<std::string>{}(pack.templates));
     std::error_code ec;
-    for (const std::string& name : projectImageNames(project_)) { // (its folder, or what a built-in example brings)
-        std::vector<uint8_t> bytes = projectImage(project_, name);
+    const std::vector<std::string> names = projectImageNames(project_); // (its folder, or what a built-in example brings)
+    for (const std::string& name : names) { // (size and time say whether a file changed: not read for the question)
         const std::filesystem::path file = projectFilePath(project_.name, "images", name);
-        key += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
-        pack.files.push_back({name, std::move(bytes)});
+        const uintmax_t bytes = std::filesystem::file_size(file, ec);
+        key += std::format("{}:{}:{};", name, ec ? 0 : bytes, std::filesystem::last_write_time(file, ec).time_since_epoch().count());
     }
     if (flatSpritesFresh_ && key == flatImagesKey_) return;
+    for (const std::string& name : names) pack.files.push_back({name, projectImage(project_, name)});
     screenSprites_.build(pack, true, {}, renderer_.imageLimit());
     renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
     flatImagesKey_ = key;

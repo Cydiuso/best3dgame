@@ -89,6 +89,10 @@ void Editor::loadProject(const std::string& nameOrPath, const std::string& examp
     assetFolder_.clear();
     cardChosen_.clear();
     dropEngineAssets(); // an older project listed the assets of the engine among its own
+    if (!engineModels_ && !project_.map.empty()) { // (its map asks for those of the engine: they go before its own)
+        projectModelFiles_.clear();
+        useEngineModels();
+    }
     ++documents_;        // another project: nothing to undo
     keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);
