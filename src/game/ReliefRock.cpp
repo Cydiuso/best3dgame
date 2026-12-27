@@ -361,8 +361,11 @@ private:
     // which: the dished face the place belongs to; dish: the middle of the one to go by instead of the nearest
     float edgeValue(const Vec3& p, const Place& at, int* which = nullptr, const Vec3* dish = nullptr) const {
         float f = std::min(at.edge, kMaxFront - 0.3f - p.z); // (the lattice must close in front)
-        if (p.z > 0.2f) f -= (p.z - 0.2f) * lerp(0.60f, 1.05f, at.broken);
-        else if (p.z < -0.3f) f += comesIn(p, at);
+        if (p.z > 0) { // (the slant begins now nearer, now further in front: no straight line along the wall)
+            const float begin = 0.05f + 0.40f * smoothstep(0.35f, 0.65f, noise3({p.x * 0.9f, p.y * 0.9f + 5.1f, 12.5f}));
+            f -= std::max(p.z - begin, 0.0f) * lerp(0.60f, 1.05f, at.broken);
+        }
+        else f += comesIn(p, at);
         const float amount = f > -0.4f && f < 0.6f ? dishes(p, at) : 0.0f;
         if (amount > 0) {
             const float size = spacing(at);
@@ -377,13 +380,19 @@ private:
         }
         return f;
     }
-    // How deep the dished faces of the outline are there (m): in the plane it stays what the mask says
+    // How deep the dished faces of the outline are there (m): in the plane it stays what the mask says but for some cm
     float dishes(const Vec3& p, const Place& at) const {
-        return lerp(p.z < 0 ? 0.42f : 0.55f, 0.42f, at.broken) * smoothstep(0.25f, 0.6f, std::abs(p.z + 0.05f)) * std::min(look_.roughness * 1.6f, 1.0f);
+        return lerp(p.z < 0 ? 0.42f : 0.55f, 0.42f, at.broken) * lerp(0.22f, 1.0f, smoothstep(0.05f, 0.50f, std::abs(p.z + 0.05f))) * std::min(look_.roughness * 1.6f, 1.0f);
     }
     static float spacing(const Place& at) { return at.broken > 0.02f ? 0.95f : 1.9f; } // m between their middles
-    // How far the stones of walls and ceilings may stand out behind the plane (m)
-    static float comesIn(const Vec3& p, const Place& at) { return at.room * smoothstep(-0.3f, -1.6f, p.z); }
+    // How far the stones of walls and ceilings may stand out behind the plane (m). Where that begins wanders along the
+    // wall, in one place right behind the plane, in the next a meter further back: at one depth everywhere it would draw a
+    // straight groove along every wall one looks at from the side
+    static float comesIn(const Vec3& p, const Place& at) {
+        if (at.room <= 0 || p.z > -0.12f) return 0;
+        const float back = smoothstep(0.30f, 0.70f, noise3({p.x * 0.85f + 7.7f, p.y * 0.85f, 91.5f}));
+        return at.room * smoothstep(-0.12f - 0.85f * back, -1.0f - 1.3f * back, p.z);
+    }
     // The nearest of the points of a jittered lattice (or the one of this part): each is the middle of a dished face
     struct Dish {
         Vec3  at;        // m
