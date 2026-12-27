@@ -1968,20 +1968,39 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     ModelTexture texture{.width = sprite->width, .height = sprite->height};
     texture.pixels.resize((size_t)texture.width * (size_t)texture.height * 4);
     const int left = (int)std::lround(sprite->u0 * (float)sprites_->width()), top = (int)std::lround(sprite->v0 * (float)sprites_->height());
-    // Colors times alpha in linear light: the smaller sizes then have no dark seam around what is cut out
-    std::array<float, 256> light;
-    for (int i = 0; i < 256; ++i) {
-        const float c = (float)i / 255.0f;
-        light[(size_t)i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-    }
-    const auto stored = [](float c) { return (uint8_t)std::lround(255 * (c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f)); };
-    for (int y = 0; y < texture.height; ++y)
-        for (int x = 0; x < texture.width; ++x) {
-            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)sprites_->width() + (size_t)(left + x)];
-            uint8_t* to = &texture.pixels[((size_t)y * (size_t)texture.width + (size_t)x) * 4];
-            for (int c = 0; c < 3; ++c) to[c] = from[3] == 255 ? from[c] : stored(light[from[c]] * (float)from[3] / 255.0f);
-            to[3] = from[3];
+    // Colors times alpha in linear light: the smaller sizes then have no dark seam around what is cut out. A table of
+    // every color at every alpha, made once: a power per pixel took 30 ms in the first picture of a match
+    static const std::vector<uint8_t> faded = [] {
+        std::vector<uint8_t> table(256 * 256);
+        for (int i = 0; i < 256; ++i) {
+            const float c = (float)i / 255.0f;
+            const float light = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+            for (int alpha = 0; alpha < 256; ++alpha) {
+                const float l = light * (float)alpha / 255.0f;
+                table[(size_t)(alpha * 256 + i)] =
+                    alpha == 255 ? (uint8_t)i
+                                 : (uint8_t)std::lround(255 * (l <= 0.0031308f ? l * 12.92f : 1.055f * std::pow(l, 1 / 2.4f) - 0.055f));
+            }
         }
+        return table;
+    }();
+    const auto rows = [&](int first, int end) {
+        for (int y = first; y < end; ++y) {
+            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)sprites_->width() + (size_t)left];
+            uint8_t* to = &texture.pixels[(size_t)y * (size_t)texture.width * 4];
+            for (int x = 0; x < texture.width; ++x, from += 4, to += 4) {
+                const uint8_t* colors = &faded[(size_t)from[3] * 256];
+                to[0] = colors[from[0]], to[1] = colors[from[1]], to[2] = colors[from[2]], to[3] = from[3];
+            }
+        }
+    };
+    // (a sheet of several million pixels: in strips on several cores, the picture waits for it)
+    constexpr int kStrip = 256;
+    std::vector<std::future<void>> helpers;
+    for (int y = kStrip; y < texture.height; y += kStrip)
+        helpers.push_back(std::async(std::launch::async, rows, y, std::min(y + kStrip, texture.height)));
+    rows(0, std::min(kStrip, texture.height));
+    for (auto& helper : helpers) helper.get();
     return made = shareTexture(std::move(texture));
 }
 
