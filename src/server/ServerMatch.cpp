@@ -156,6 +156,8 @@ void Server::loadMatch() {
     ground_ = scene_ ? scene_->ground : PixelGround{};
     groundChanged_.clear();
     groundSave_ = false;
+    present_.reset();
+    moments_ = {};
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
         serverLog("Map: a ground of pixels, {} x {} ({} x {} m){}", ground_.width(), ground_.height(),
@@ -245,6 +247,7 @@ void Server::loadMatch() {
             for (const auto& [name, value] : lastKept) // (kept, but not in the save of the match)
                 if (const auto [v, entry] = vm.program().value(name); v && v->kept && !v->saved) vm.setValue(*v, value, entry);
         }
+        loadMoments();
         // (an older match brings older looks: only what is changed from here on is kept for new worlds)
         kept_ = keptValues();
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
@@ -287,7 +290,7 @@ WorldStore::KeptValues Server::keptValues() {
     WorldStore::KeptValues values;
     for (size_t index = 0; index < logics_.size(); ++index)
         if (logicScopes_[index].object < 0)
-            logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+            forEachStored(index, [&](const LogicProgram::Variable& v, std::string name, double value) {
                 if (v.kept) values.emplace_back(std::move(name), value);
             });
     std::ranges::sort(values);
@@ -326,7 +329,7 @@ void Server::saveMatch() {
                                      .owner = s.ownerKey, .built = s.built});
     for (size_t index = 0; index < logics_.size(); ++index) {
         if (logicScopes_[index].object >= 0) continue; // (runes of objects begin anew with the map)
-        logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+        forEachStored(index, [&](const LogicProgram::Variable& v, std::string name, double value) {
             if (v.saved) record.variables.emplace_back(std::move(name), value);
         });
     }
@@ -337,12 +340,104 @@ void Server::saveMatch() {
         serverLog("ERROR saving the gathering spots: {}", error);
     if (groundSave_) {
         groundSave_ = false;
-        if (!store_.saveGround(ground_, error)) serverLog("ERROR saving the ground: {}", error);
+        if (!store_.saveGround(present_ ? present_->ground : ground_, error)) serverLog("ERROR saving the ground: {}", error);
+    }
+    saveMoments();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Moments of the match (nodes "Keep this moment", "Show a kept moment", "Back to the present")
+// ---------------------------------------------------------------------------------------------------------------------
+Server::Moment Server::momentNow(bool withKept) const {
+    Moment m{.ground = ground_, .random = rng_}; // (the copy shares the pixels of the map, only what was dug is its own)
+    for (const LogicVm& vm : logics_) m.values.push_back(vm.storedValues(withKept));
+    return m;
+}
+
+void Server::returnTo(const Moment& moment, bool withKept) {
+    if (!ground_.empty() && ground_.bringBack(moment.ground, &groundChanged_) > 0) groundSave_ = true;
+    for (size_t i = 0; i < logics_.size() && i < moment.values.size(); ++i) logics_[i].setStoredValues(moment.values[i], withKept);
+    rng_ = moment.random;
+}
+
+void Server::keepMoment(int place) {
+    if (place >= 1 && place <= kMoments) moments_[(size_t)place - 1] = momentNow(false);
+}
+
+bool Server::showMoment(int place) {
+    if (place < 1 || place > kMoments || !moments_[(size_t)place - 1]) return false;
+    if (!present_) present_ = momentNow(true); // (from one moment to another: the present is still the same)
+    returnTo(*moments_[(size_t)place - 1], false);
+    return true;
+}
+
+bool Server::leaveMoment() {
+    if (!present_) return false;
+    const Moment now = std::move(*present_);
+    present_.reset();
+    returnTo(now, true);
+    return true;
+}
+
+void Server::forgetMoments() {
+    leaveMoment();
+    for (auto& moment : moments_) moment.reset();
+}
+
+void Server::forEachStored(size_t program,
+                           const std::function<void(const LogicProgram::Variable&, std::string, double)>& fn) const {
+    size_t at = 0; // (in the present that waits: the saved and kept ones in the same order)
+    const std::vector<double>* waiting = present_ && program < present_->values.size() ? &present_->values[program] : nullptr;
+    logics_[program].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+        if (!v.saved && !v.kept) return;
+        fn(v, std::move(name), waiting && at < waiting->size() ? (*waiting)[at] : value);
+        ++at;
+    });
+}
+
+// Of a saved match, after its variables have their values: what a moment does not say (rules that have changed) stays so
+void Server::loadMoments() {
+    present_.reset();
+    for (int place = 1; place <= kMoments; ++place) {
+        std::optional<Moment>& to = moments_[(size_t)place - 1];
+        to.reset();
+        WorldStore::SavedMoment saved{.ground = scene_ ? scene_->ground : PixelGround{}};
+        if (!store_.loadMoment(place, saved)) continue;
+        to = Moment{.ground = std::move(saved.ground), .random = Random(saved.random), .written = true};
+        for (const LogicVm& vm : logics_) {
+            LogicVm then = vm;
+            for (const auto& [name, value] : saved.variables)
+                if (const auto [v, entry] = then.program().value(name); v && v->saved) then.setValue(*v, value, entry);
+            to->values.push_back(then.storedValues(false));
+        }
+    }
+}
+
+// Only those that are new since the last time
+void Server::saveMoments() {
+    std::string error;
+    for (int place = 1; place <= kMoments; ++place) {
+        std::optional<Moment>& moment = moments_[(size_t)place - 1];
+        if (!moment) {
+            store_.removeMoment(place);
+            continue;
+        }
+        if (std::exchange(moment->written, true)) continue;
+        WorldStore::SavedMoment saved{.random = moment->random.state(), .ground = moment->ground};
+        for (size_t i = 0; i < logics_.size() && i < moment->values.size(); ++i) {
+            if (logicScopes_[i].object >= 0) continue;
+            size_t at = 0;
+            logics_[i].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double) {
+                if (v.saved) saved.variables.emplace_back(std::move(name), moment->values[i][at++]);
+            });
+        }
+        if (!store_.saveMoment(place, saved, error)) serverLog("ERROR saving a moment of the match: {}", error);
     }
 }
 
 void Server::resetMatch(double now) {
     // Everything back to the start; the project's rule "Neue Partie beginnt" sets start values and the first phase
+    forgetMoments();
     monsters_.clear();
     guardsDefeated_.clear(); // all guards of the map stand again
     placeGuards();

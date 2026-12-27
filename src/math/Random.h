@@ -18,6 +18,9 @@ public:
     float uniform() { return (float)(next() >> 40) * (1.0f / 16777216.0f); }
     float range(float lo, float hi) { return lo + (hi - lo) * uniform(); }
 
+    // Where the row of numbers stands: Random(state()) goes on with the same ones
+    uint64_t state() const { return state_; }
+
 private:
     uint64_t state_;
 };

@@ -401,6 +401,21 @@ std::vector<NodeDef> buildCatalog() {
                "The rectangle must fit the ground. Reset ground clears all pictures (up to 24)."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
+        action("match.keep_moment", "Keep this moment", "Match", LogicFn::KeepMoment, {{"place", "Place", T::Number, 1}}, {},
+               "Remembers the match as it is now under a place from 1 to 4: what was dug or built in its ground of pixels, the "
+               "variables that are saved with the match, and its random numbers. Players, enemies and objects are not part of it. "
+               "To show it again later: \"Show a kept moment\". It is saved with the match; a new match has none."),
+        action("match.show_moment", "Show a kept moment", "Match", LogicFn::ShowMoment, {{"place", "Place", T::Number, 1}},
+               {{"shown", "Shown", T::Bool}},
+               "The ground of pixels, the saved variables and the random numbers are again as they were when the moment was kept, "
+               "e.g. to play the best shot of a match once more: the same steps of the rules then end the same way. Variables "
+               "that are not saved stay as they are. The present waits: whatever happens meanwhile is undone by \"Back to the "
+               "present\", and a match saved meanwhile is saved as it is in the present. Shown: whether there was one in this place."),
+        action("match.leave_moment", "Back to the present", "Match", LogicFn::LeaveMoment, {}, {{"shown", "Shown", T::Bool}},
+               "Ends \"Show a kept moment\": the ground and the variables are exactly as they were before it, also those that are "
+               "kept for new worlds. Shown: whether a moment was shown."),
+        action("match.forget_moment", "Forget a kept moment", "Match", LogicFn::ForgetMoment, {{"place", "Place", T::Number, 1}}, {},
+               "Empties a place of \"Keep this moment\": then it is no longer saved with the match."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "

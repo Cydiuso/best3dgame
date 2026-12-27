@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <span>
 #include <map>
 #include <cstdint>
@@ -13,6 +15,7 @@
 #include <vector>
 
 #include "net/Discovery.h"
+#include "logic/LogicNodes.h"
 #include "logic/Project.h"
 #include "core/Text.h"
 #include "rules/Combat.h"
@@ -356,6 +359,27 @@ private:
     void        noteShownValues(double now);
     void        resetVariables();
     WorldStore::KeptValues keptValues();
+    // A moment of the match (nodes "Keep this moment" ...): the ground of pixels with what was dug, the saved variables of
+    // the rules (LogicVm::storedValues, per program) and the random numbers. While one is shown the present waits, with
+    // the variables kept for new worlds too; a save writes the present
+    struct Moment {
+        PixelGround                      ground;
+        std::vector<std::vector<double>> values;
+        Random                           random{0};
+        bool                             written = false; // in the folder of the world as it is
+    };
+    Moment      momentNow(bool withKept) const;
+    void        returnTo(const Moment& moment, bool withKept);
+    void        keepMoment(int place);
+    bool        showMoment(int place);
+    bool        leaveMoment();
+    void        forgetMoments();
+    void        loadMoments();
+    void        saveMoments();
+    // Every saved or kept value of a program of the match as it is in the present: fn(variable, name, value)
+    void        forEachStored(size_t program, const std::function<void(const LogicProgram::Variable&, std::string, double)>& fn) const;
+    std::array<std::optional<Moment>, kMoments> moments_;
+    std::optional<Moment>                       present_;
     void        keepVariables();
     void        sendScreenValues(Client& c, double now);
     // The variables of the rules shown "for a screen rune" as they are, and since when (sendScreenValues)
