@@ -1573,7 +1573,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                lock that renaming and deleting take too); 128 px thumbnails lie in an LRU cache in the lower half of the
                image atlas, the large view of a double click there as well. Rows that changed go up with the next picture
                (HudRenderer::queueImageRows), nothing waits for the GPU. Editor::mediaUses is the one walk over templates,
-               runes, scripts, scenes and pixel pictures behind "Used by", the question before deleting and renaming.
+               runes, scripts, prefabs, the project's own scenes (never the shared folder) and pixel pictures behind "Used by", the question before deleting and renaming.
                Renaming and deleting work on the file at once and are not undone: renaming saves what it changed and
                starts the history anew. A name a script puts together at run time is not found. Files a built-in example
                brings can only be looked at. The same thumbnails stand beside every image field of a template (a click opens

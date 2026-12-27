@@ -1,4 +1,5 @@
 #include "audio/Mixer.h"
+#include "audio/WavFile.h"
 #include "core/Text.h"
 #include "logic/Project.h"
 #include "game/ScreenGraph.h"
@@ -132,9 +133,28 @@ void playback() {
     mixer.render(out.data(), 5);
     check(out[0] > 0 && out[0] == out[8], "single sample wraps even at high pitch");
 }
+// A WAV file that says it has a sample rate no sound has would make gigabytes of a few bytes: refused
+void implausibleRates() {
+    auto wav = [](uint32_t rate) {
+        std::vector<uint8_t> file;
+        auto text = [&](const char* four) { file.insert(file.end(), four, four + 4); };
+        auto put = [&](uint32_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i) file.push_back((uint8_t)(value >> (8 * i)));
+        };
+        text("RIFF"), put(236, 4), text("WAVE"), text("fmt "), put(16, 4), put(1, 2), put(1, 2), put(rate, 4), put(rate * 2, 4);
+        put(2, 2), put(16, 2), text("data"), put(200, 4);
+        file.resize(file.size() + 200);
+        return file;
+    };
+    std::vector<float> out;
+    check(decodeWavMono(wav(22050), 48000, out) && !out.empty(), "an ordinary file is read");
+    for (uint32_t rate : {0u, 1u, 3999u, 384001u, 0xFFFFFFFFu})
+        check(!decodeWavMono(wav(rate), 48000, out), "an implausible sample rate is refused");
+}
 } // namespace
 
 int main() {
+    implausibleRates();
     selection();
     language();
     playback();

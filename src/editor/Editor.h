@@ -1080,6 +1080,7 @@ private:
     std::vector<MediaFile> mediaList_; // sorted by name (refreshMedia)
     std::string            mediaOf_;   // the project of the list
     double                 mediaAt_ = -10;
+    uint64_t               mediaStamp_ = 0; // changes with any of these files or a scene of the project
     void refreshMedia();
     const MediaFile*   findMedia(std::string_view path) const;
     static std::string mediaPath(const MediaFile& file);
@@ -1124,15 +1125,18 @@ private:
         Workspace   kind = Workspace::Project;
         std::string name;
     };
-    std::vector<MediaUse> mediaUses(const MediaFile& file, const std::string* after); // after: rename it there
+    // after: rename it there; what cannot be written then is named in failed
+    std::vector<MediaUse> mediaUses(const MediaFile& file, const std::string* after, std::vector<std::string>* failed = nullptr);
     const std::vector<MediaUse>& usesOf(const MediaFile& file);                      // (cached, for the inspector)
     std::vector<MediaUse> uses_;
     std::string           usesKey_;
-    double                usesAt_ = 0;
     void openUse(const MediaUse& use);
     void usesMenu(const std::string& path);
     void drawMediaInspector(const std::string& path, float x, float& y, float w);
     bool importSoundFile(const std::filesystem::path& file); // false: no sound (then nothing is said)
+    // Where a file dropped onto the window goes in this folder: its own name, or the next free one - never over a
+    // file of the project with other content. copy: false if that very file is there already
+    static std::filesystem::path importTarget(const std::filesystem::path& dir, const std::filesystem::path& source, bool& copy);
     std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
     void        findModelChoices();
     std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation

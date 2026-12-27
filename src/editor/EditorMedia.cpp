@@ -327,7 +327,14 @@ struct Editor::Media {
                     job = std::move(jobs.back());
                     jobs.pop_back();
                 }
-                MediaData data = make(job, files);
+                MediaData data;
+                try {
+                    data = make(job, files);
+                } catch (const std::exception& error) { // (a broken or huge file: a name that is no UTF-8, no memory)
+                    logInfo("Editor: {} cannot be read: {}", job.name, error.what());
+                    data = {};
+                    data.done = data.failed = true;
+                }
                 job.bytes.clear();
                 std::lock_guard lock(mutex);
                 results.emplace_back(std::move(job), std::move(data));
@@ -374,6 +381,15 @@ void Editor::refreshMedia() {
         mediaList_.push_back({.name = name, .sound = sound, .embedded = true, .stamp = data.size(), .bytes = data.size()});
     }
     std::ranges::sort(mediaList_, {}, &MediaFile::name);
+    mediaStamp_ = 0;
+    auto mix = [&](uint64_t value) { mediaStamp_ = (mediaStamp_ ^ value) * 0x100000001B3ull; };
+    for (const MediaFile& file : mediaList_) mix(std::hash<std::string>{}(file.name)), mix(file.stamp);
+    if (project_.name.empty()) return;
+    for (const std::string& name : listScenes(project_.name, project_.map)) {
+        const auto changed = std::filesystem::last_write_time(sceneDirFor(name, project_.name) / "scene.txt", ec);
+        if (!ec) mix(std::hash<std::string>{}(name)), mix((uint64_t)changed.time_since_epoch().count());
+        ec.clear();
+    }
 }
 
 const Editor::MediaFile* Editor::findMedia(std::string_view path) const {
@@ -739,7 +755,8 @@ int inScene(Scene& scene, const std::string& before, const std::string* after) {
 
 // Every place of the project that names this file - and, with `after`, names it anew there. An image is named with its
 // ending, a sound by nodes, templates and scripts without it. The one walk for both, so they cannot disagree
-std::vector<Editor::MediaUse> Editor::mediaUses(const MediaFile& file, const std::string* after) {
+std::vector<Editor::MediaUse> Editor::mediaUses(const MediaFile& file, const std::string* after,
+                                                std::vector<std::string>* failed) {
     const bool sound = file.sound;
     const std::string before = sound ? file.name.substr(0, file.name.rfind('.')) : file.name;
     const std::string renamed = after ? (sound ? after->substr(0, after->rfind('.')) : *after) : std::string();
@@ -789,21 +806,36 @@ std::vector<Editor::MediaUse> Editor::mediaUses(const MediaFile& file, const std
         if (found) uses.push_back({.text = trf("Rune {}", rune.path), .kind = Workspace::Logic, .name = rune.path});
     }
     if (sound) return uses;
-    // The open map as it is in the editor, the others from their files (and back into them when renaming)
-    for (const std::string& name : listScenes(project_.name, project_.map)) {
-        if (scene_ && scene_->name == name) {
-            if (inScene(*scene_, before, to)) {
-                uses.push_back({.text = trf("Scene {}", name), .kind = Workspace::Scene, .name = name});
-                if (to) changed_ = true, flatSpritesFresh_ = false;
-            }
-            continue;
-        }
-        const std::filesystem::path dir = sceneFolderOnDisk(name);
+    // Prefabs: the text of a small scene each
+    for (ProjectAsset& asset : project_.assets) {
+        if (asset.key != kPrefabKey || asset.path.starts_with(kPackageMark)) continue;
         std::string error;
-        std::optional<Scene> other = dir.empty() ? std::nullopt : Scene::load(dir, error);
+        std::optional<Scene> prefab = Scene::parse(asset.data, {}, error);
+        if (!prefab || !inScene(*prefab, before, to)) continue;
+        if (to) asset.data = prefab->text();
+        uses.push_back({.text = trf("Prefab {}", asset.path), .kind = Workspace::Project, .name = {}});
+    }
+    // Only maps of the project's own folder are counted and written: listScenes names the shared ones too, which other
+    // projects use. The open map counts as it is in the editor - also one that was never saved
+    auto ownScene = [&](const std::string& name) {
+        std::error_code missing;
+        return !project_.name.empty() && std::filesystem::exists(sceneDirFor(name, project_.name) / "scene.txt", missing);
+    };
+    if (scene_ && (ownScene(scene_->name) || sceneFolderOnDisk(scene_->name).empty()) && inScene(*scene_, before, to)) {
+        uses.push_back({.text = trf("Scene {}", scene_->name), .kind = Workspace::Scene, .name = scene_->name});
+        if (to) changed_ = true, flatSpritesFresh_ = false;
+    }
+    for (const std::string& name : listScenes(project_.name, project_.map)) {
+        if ((scene_ && scene_->name == name) || !ownScene(name)) continue;
+        const std::filesystem::path dir = sceneDirFor(name, project_.name);
+        std::string error;
+        std::optional<Scene> other = Scene::load(dir, error);
         if (!other || !inScene(*other, before, to)) continue;
         uses.push_back({.text = trf("Scene {}", name), .kind = Workspace::Scene, .name = name});
-        if (to && !other->save(dir, error)) logInfo("Editor: cannot save the scene {}: {}", name, error);
+        if (to && !other->save(dir, error)) {
+            logInfo("Editor: cannot save the scene {}: {}", name, error);
+            if (failed) failed->push_back(trf("Scene {}", name));
+        }
     }
     // Pixel pictures that take their pixels from it
     std::error_code ec;
@@ -816,21 +848,35 @@ std::vector<Editor::MediaUse> Editor::mediaUses(const MediaFile& file, const std
         size_t at = text.starts_with("image " + before) ? 0 : text.find("\nimage " + before);
         if (at == std::string::npos) continue;
         at = text.find(before, at);
+        const size_t end = at + before.size();
+        if (end < text.size() && text[end] != '\n' && text[end] != '\r' && text[end] != ' ') continue; // (a longer name)
         uses.push_back({.text = trf("Picture {}", other.name), .kind = Workspace::Project, .name = {}});
-        if (to) {
-            text.replace(at, before.size(), *to);
-            std::ofstream(path, std::ios::binary) << text;
+        if (!to) continue;
+        text.replace(at, before.size(), *to);
+        // Beside it first, then over it: the picture is never left half written
+        std::filesystem::path fresh = path;
+        fresh += ".tmp";
+        std::ofstream out(fresh, std::ios::binary);
+        out << text;
+        out.close();
+        if (out) std::filesystem::rename(fresh, path, ec);
+        if (!out || ec) {
+            logInfo("Editor: cannot write {}", other.name);
+            if (failed) failed->push_back(trf("Picture {}", other.name));
+            std::filesystem::remove(fresh, ec);
         }
+        ec.clear();
     }
     return uses;
 }
 
-// The uses of the chosen file for the inspector and the tooltip: looked up again after a change, at most every 2 s
+// The uses of the chosen file for the inspector and the tooltip: looked up again only after a change
 const std::vector<Editor::MediaUse>& Editor::usesOf(const MediaFile& file) {
-    const std::string key = std::format("{}/{}/{}", project_.name, file.name, projectRevision_);
-    if (key != usesKey_ || time_ - usesAt_ > 5) {
+    // (the open map changes without projectRevision_: its places are counted anew, which costs next to nothing)
+    const int open = scene_ && !file.sound ? inScene(*scene_, file.name, nullptr) : 0;
+    const std::string key = std::format("{}/{}/{}/{}/{}", project_.name, file.name, projectRevision_, mediaStamp_, open);
+    if (key != usesKey_) {
         usesKey_ = key;
-        usesAt_ = time_;
         flushScript();
         uses_ = mediaUses(file, nullptr);
     }
@@ -893,52 +939,89 @@ bool Editor::renameMedia(const std::string& path, std::string name) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
         return false;
     }
-    for (const MediaFile& other : mediaList_)
-        if (other.sound == file.sound && other.name != file.name && asciiLower(other.name) == asciiLower(name)) {
-            say(trf("\"{}\" exists already", name));
-            return false;
-        }
+    refreshMedia(); // (the list may be a second old)
     flushScript();
     const std::filesystem::path dir = projectDirFor(project_.name) / (file.sound ? "sounds" : "images");
     std::error_code ec;
+    // Never onto another file (equivalent: only the case of the letters changes)
+    auto taken = [&](const std::string& from, const std::string& to) {
+        std::error_code missing;
+        return std::filesystem::exists(dir / utf8Path(to), missing) &&
+               !std::filesystem::equivalent(dir / utf8Path(from), dir / utf8Path(to), missing);
+    };
+    if (taken(file.name, name)) {
+        say(trf("\"{}\" exists already", name));
+        return false;
+    }
+    // Its companions: the other languages of a sound, the normal map of a picture (not one another picture has too)
+    const std::string stem = file.name.substr(0, file.name.rfind('.')), renamed = name.substr(0, name.rfind('.'));
+    std::vector<std::pair<MediaFile, std::string>> companions;
+    for (const MediaFile& other : mediaList_) {
+        if (other.embedded || other.sound != file.sound || other.name == file.name) continue;
+        std::string follows;
+        if (file.sound) {
+            const std::string base = other.name.substr(0, other.name.rfind('.'));
+            if (base.size() == stem.size() + 3 && base.starts_with(stem + ".")) follows = renamed + other.name.substr(stem.size());
+        } else if (other.name == normalMapOf(file.name) && std::ranges::none_of(mediaList_, [&](const MediaFile& third) {
+                       return !third.sound && third.name != file.name && normalMapOf(third.name) == other.name;
+                   })) {
+            follows = normalMapOf(name);
+        }
+        if (!follows.empty() && !taken(other.name, follows)) companions.push_back({other, follows});
+    }
+    size_t places = mediaUses(file, nullptr).size();
+    if (!file.sound)
+        for (const auto& [other, follows] : companions) places += mediaUses(other, nullptr).size();
+    // What names it changes with it and the project is saved: said before it happens
+    if (places > 0 && !confirmed("rename-media " + path + " " + name,
+                                 trf("{} is named in places: {}. Renaming changes them and saves the project; this cannot be undone - rename again", file.name,
+                                     places))) {
+        confirmUntil_ = time_ + 20; // (the name has to be typed once more)
+        return false;
+    }
+    stopSound();
     std::unique_lock held(media().files); // (the worker reads no file while names change)
     std::filesystem::rename(dir / utf8Path(file.name), dir / utf8Path(name), ec);
     if (ec) {
         say(trf("Cannot rename the file: {}", ec.message()), 6);
         return false;
     }
-    stopSound();
-    const std::vector<MediaUse> uses = mediaUses(file, &name);
-    // Its companions: the other languages of a sound, the normal map of a picture
-    const std::string stem = file.name.substr(0, file.name.rfind('.')), renamed = name.substr(0, name.rfind('.'));
-    for (const MediaFile& other : std::vector<MediaFile>(mediaList_)) {
-        const size_t dot = other.name.rfind('.');
-        const std::string base = other.name.substr(0, dot);
-        const bool companion = file.sound ? other.sound && base.size() == stem.size() + 3 && base.starts_with(stem + ".")
-                                          : !other.sound && base == stem + "_n";
-        if (!companion || other.embedded) continue;
-        const std::string follows = renamed + other.name.substr(stem.size());
-        if (!std::filesystem::exists(dir / utf8Path(follows), ec))
-            std::filesystem::rename(dir / utf8Path(other.name), dir / utf8Path(follows), ec);
+    std::vector<std::string> failed;
+    std::vector<MediaUse> uses = mediaUses(file, &name, &failed);
+    for (const auto& [other, follows] : companions) {
+        std::filesystem::rename(dir / utf8Path(other.name), dir / utf8Path(follows), ec);
+        if (ec) {
+            failed.push_back(other.name);
+            continue;
+        }
+        if (file.sound) continue; // (nothing names a language of a sound)
+        const std::vector<MediaUse> more = mediaUses(other, &follows, &failed);
+        uses.insert(uses.end(), more.begin(), more.end());
     }
     held.unlock();
     if (cardChosen_ == path) cardChosen_ = std::string(file.sound ? kSoundsFolder : kImagesFolder) + "/" + name;
     assetPathChanged(path, std::string(file.sound ? kSoundsFolder : kImagesFolder) + "/" + name);
     mediaChanged(!file.sound);
+    ++documents_; // (a step to undo would bring the old name back while the file has the new one)
     if (!uses.empty()) {
-        // The file has its new name on disk at once, so what names it is saved at once too: leaving without saving
-        // would otherwise keep the old name, and so would a step to undo
+        // The file has its new name on disk at once, so what names it is saved at once too
         projectChanged();
-        ++documents_;
         saveProject();
-        if (scene_ && std::ranges::any_of(uses, [&](const MediaUse& u) { return u.kind == Workspace::Scene && u.name == scene_->name; }))
-            saveScene();
+        if (projectDirty_) failed.push_back(tr("the project"));
+        if (scene_ && std::ranges::any_of(uses, [&](const MediaUse& u) { return u.kind == Workspace::Scene && u.name == scene_->name; })) {
+            // (a map that was never saved stays so: it is saved with its new name when the user does)
+            if (!sceneFolderOnDisk(scene_->name).empty()) saveScene();
+            if (changed_) failed.push_back(trf("Scene {}", scene_->name));
+        }
     }
     logInfo("Editor: {} renamed to {} ({} places follow)", file.name, name, uses.size());
-    say(uses.empty() ? trf("{} is now called {}", file.name, name)
-                     : trf("{} is now called {}. What named it follows and the project is saved (places: {}). This cannot be undone", file.name, name,
-                           uses.size()),
-        7);
+    std::string left;
+    for (const std::string& what : failed) left += (left.empty() ? "" : ", ") + what;
+    if (!left.empty()) say(trf("{} is now called {}, but this is still to be saved: {}", file.name, name, left), 10);
+    else if (uses.empty()) say(trf("{} is now called {}", file.name, name), 7);
+    else say(trf("{} is now called {}. What named it follows and the project is saved (places: {}). This cannot be undone", file.name, name,
+                 uses.size()),
+             7);
     return true;
 }
 
@@ -985,23 +1068,48 @@ bool Editor::importSoundFile(const std::filesystem::path& source) {
         say(trf("\"{}\" is no WAV file the engine reads (PCM 16, 24 or 32 bit, or float)", name), 6);
         return true;
     }
-    const std::filesystem::path dir = projectDirFor(project_.name) / "sounds", target = dir / source.filename();
+    const std::filesystem::path dir = projectDirFor(project_.name) / "sounds";
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    if (!std::filesystem::equivalent(source, target, ec)) {
+    bool copy = true;
+    const std::filesystem::path target = importTarget(dir, source, copy);
+    if (copy) {
         ec.clear();
-        std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing, ec);
+        std::filesystem::copy_file(source, target, ec);
         if (ec) {
             say(trf("Cannot copy {} into the project: {}", name, ec.message()), 6);
             return true;
         }
     }
+    const std::string kept = utf8Name(target.filename());
     if (std::filesystem::file_size(target, ec) > kMaxSoundFileBytes)
-        say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxSoundFileBytes >> 20), 8);
+        say(trf("{} is larger than {} MB: a server does not send it to the players", kept, kMaxSoundFileBytes >> 20), 8);
+    else if (kept != name) say(trf("{} exists already in the project: the new one is called {}", name, kept), 8);
     else say(trf("{} is now a sound of the project: the node \"Play sound\" and templates name it", name), 8);
     mediaChanged(false);
-    showMediaFile(std::string(kSoundsFolder) + "/" + name);
+    showMediaFile(std::string(kSoundsFolder) + "/" + kept);
     return true;
+}
+
+std::filesystem::path Editor::importTarget(const std::filesystem::path& dir, const std::filesystem::path& source, bool& copy) {
+    auto content = [](const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    std::filesystem::path target = dir / source.filename();
+    std::error_code ec;
+    for (int number = 2; std::filesystem::exists(target, ec); ++number) {
+        if (std::filesystem::equivalent(source, target, ec) || content(source) == content(target)) {
+            copy = false;
+            return target;
+        }
+        std::filesystem::path name = source.stem();
+        name += "_" + std::to_string(number);
+        name += source.extension();
+        target = dir / name;
+    }
+    copy = true;
+    return target;
 }
 
 void Editor::showMediaFile(const std::string& path) {

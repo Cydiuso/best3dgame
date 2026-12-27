@@ -923,23 +923,29 @@ bool Editor::importImageFile(const std::filesystem::path& file) {
     const std::u8string wide = file.filename().u8string();
     const std::string name(wide.begin(), wide.end());
     if (!isImageFileName(name)) return false;
-    const std::filesystem::path dir = projectDirFor(project_.name) / "images", target = dir / file.filename();
+    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    if (!std::filesystem::equivalent(file, target, ec)) {
+    bool copy = true;
+    const std::filesystem::path target = importTarget(dir, file, copy);
+    const std::u8string keptWide = target.filename().u8string();
+    const std::string kept(keptWide.begin(), keptWide.end());
+    if (copy) {
         ec.clear();
-        std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, ec);
+        std::filesystem::copy_file(file, target, ec);
         if (ec) {
             say(trf("Cannot copy {} into the project: {}", name, ec.message()), 6);
             return true;
         }
     }
     if (std::filesystem::file_size(target, ec) > kMaxImageFileBytes)
-        say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxImageFileBytes >> 20), 8);
+        say(trf("{} is larger than {} MB: a server does not send it to the players", kept, kMaxImageFileBytes >> 20), 8);
+    else if (kept != name)
+        say(trf("{} exists already in the project: the new one is called {}", name, kept), 8);
     else
         say(trf("{} is now an image of the project: a material or the node \"Draw image\" of a screen rune names it", name), 8);
     mediaChanged(true);    // (... the lists of images to choose from, the materials that name it)
-    showMediaFile(std::string(kImagesFolder) + "/" + name);
+    showMediaFile(std::string(kImagesFolder) + "/" + kept);
     return true;
 }
 

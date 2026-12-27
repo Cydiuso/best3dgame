@@ -124,7 +124,8 @@ game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second o
 
 Images and sounds of the project are cards too: `browse images|sounds` shows the folder, their paths are
 `:images/NAME.png` and `:sounds/NAME.wav`. `asset-choose` shows one in the inspector, `asset-open` in the large view
-(`asset-close`), `asset-rename PATH NAME` renames the file and what names it (the project is saved at once),
+(`asset-close`), `asset-rename PATH NAME` renames the file and what names it (the project is saved at once; a file that is named
+somewhere asks first - give the step twice),
 `asset-delete PATH` asks first - give the step twice -, `asset-uses PATH` opens the menu "Used by". Thumbnails are made
 on a thread of their own: `wait` a few steps before a screenshot.
 

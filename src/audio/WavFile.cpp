@@ -55,7 +55,8 @@ bool decodeWavMono(std::span<const uint8_t> file, int sampleRate, std::vector<fl
     }
     const bool pcm = format == 1 && (bits == 16 || bits == 24 || bits == 32);
     const bool ieee = format == 3 && bits == 32;
-    if (!data || channels < 1 || channels > 2 || rate == 0 || (!pcm && !ieee)) return false;
+    // (a rate outside of this is a broken file: a rate of 1 would make hours, and gigabytes, of a few seconds)
+    if (!data || channels < 1 || channels > 2 || rate < 4000 || rate > 384000 || (!pcm && !ieee)) return false;
 
     const size_t bytes = bits / 8, frames = dataSize / (bytes * channels);
     auto sampleAt = [&](size_t i) -> float {
@@ -76,6 +77,7 @@ bool decodeWavMono(std::span<const uint8_t> file, int sampleRate, std::vector<fl
     // Convert to the sample rate of the game (linear – good enough for short effects)
     const double step = (double)rate / sampleRate;
     const size_t outFrames = frames > 1 ? (size_t)((double)(frames - 1) / step) + 1 : frames;
+    if (outFrames > (size_t)sampleRate * 60 * 20) return false; // (20 minutes: longer is no sound of a game)
     out.resize(outFrames);
     for (size_t i = 0; i < outFrames; ++i) {
         const double pos = (double)i * step;
