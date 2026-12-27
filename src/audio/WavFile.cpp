@@ -1,10 +1,11 @@
 #include "audio/WavFile.h"
 
+#include "core/System.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
-#include <iterator>
 
 namespace {
 
@@ -22,10 +23,8 @@ void put16(std::vector<uint8_t>& out, uint16_t v) {
 } // namespace
 
 bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<float>& out) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return false;
-    const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return decodeWavMono(file, sampleRate, out);
+    const auto file = readFileBytes(path);
+    return file && decodeWavMono(*file, sampleRate, out);
 }
 
 bool decodeWavMono(std::span<const uint8_t> file, int sampleRate, std::vector<float>& out) {

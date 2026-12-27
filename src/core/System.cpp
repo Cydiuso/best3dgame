@@ -1,7 +1,9 @@
 #include "core/System.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 
 #ifdef _WIN32
@@ -331,3 +333,16 @@ void stopProcess(ChildProcess& process) {
 }
 
 #endif
+
+// --- The same everywhere ---
+std::optional<std::vector<uint8_t>> readFileBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return std::nullopt;
+    const std::streamoff size = in.tellg();
+    if (size < 0) return std::nullopt; // (a folder on Linux opens, but has no size)
+    std::vector<uint8_t> bytes((size_t)size);
+    in.seekg(0);
+    in.read((char*)bytes.data(), size);
+    bytes.resize((size_t)std::max<std::streamsize>(in.gcount(), 0)); // (it became shorter meanwhile)
+    return bytes;
+}

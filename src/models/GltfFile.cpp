@@ -1,12 +1,12 @@
 #include "models/GltfFile.h"
 
+#include "core/System.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -212,9 +212,9 @@ private:
 // Files and embedded data
 // ---------------------------------------------------------------------------
 std::vector<uint8_t> readFile(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw GltfError(std::format("file missing: {}", path.string()));
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    auto bytes = readFileBytes(path);
+    if (!bytes) throw GltfError(std::format("file missing: {}", path.string()));
+    return std::move(*bytes);
 }
 
 std::vector<uint8_t> decodeBase64(std::string_view text) {

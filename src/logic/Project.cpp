@@ -3914,8 +3914,7 @@ std::vector<uint8_t> projectFile(const Project& project, std::string_view name) 
         if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
     if (const std::string_view embedded = project.embeddedModel(name); !embedded.empty())
         return std::vector<uint8_t>(embedded.begin(), embedded.end());
-    if (std::ifstream in(projectFilePath(project.name, folder, name), std::ios::binary); in)
-        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (auto bytes = readFileBytes(projectFilePath(project.name, folder, name))) return std::move(*bytes);
     // (a script of a package names the files of its package without the mark: they apply where the project has none)
     if (!name.starts_with(kPackageMark))
         for (const std::string& package : project.packages) {
@@ -4144,8 +4143,7 @@ fs::path autoProjectPicture(std::string_view name) {
 
 std::vector<uint8_t> projectPicture(std::string_view name) {
     const fs::path own = ownProjectPicture(name);
-    if (std::ifstream in(own.empty() ? autoProjectPicture(name) : own, std::ios::binary); in)
-        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (auto bytes = readFileBytes(own.empty() ? autoProjectPicture(name) : own)) return std::move(*bytes);
     for (const EmbeddedImage& cover : kCovers)
         if (cover.name == name) return std::vector<uint8_t>(cover.bytes, cover.bytes + cover.size - 1); // (without the null)
     return {};

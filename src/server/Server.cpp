@@ -585,7 +585,8 @@ void Server::buildContent() {
     const size_t materialImages = imageNames.size() - beforeMaterials;
     // (the image a pixel picture takes its pixels from - also one of the screen rune - and its normal map)
     for (size_t i = 0, n = imageNames.size(); i < n; ++i)
-        if (const std::string pixels = pixelsImageOf(imageNames[i], projectImage(project_, imageNames[i])); !pixels.empty()) {
+        if (!imageNames[i].ends_with(".pix")) continue; // (not read twice: they are tens of megabytes)
+        else if (const std::string pixels = pixelsImageOf(imageNames[i], projectImage(project_, imageNames[i])); !pixels.empty()) {
             add(pixels);
             if (scene_ && scene_->flat && !projectImage(project_, normalMapOf(pixels)).empty()) add(normalMapOf(pixels));
         }

@@ -155,7 +155,10 @@ void Server::loadProject() {
         logicTexts_ = std::move(texts);
         return allRun;
     };
-    if (!compileAll()) {
+    SlowPart part("server: compiling the rules");
+    const bool allRun = compileAll();
+    part.next("server: templates and looks");
+    if (!allRun) {
         serverLog("ERROR: the project \"{}\" has runes that do not run - the rest of it applies", project_.name);
         projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
@@ -208,6 +211,7 @@ void Server::loadProject() {
     structureDefs_ = project_.structureDefs();
     if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
     wave_ = templateWave(0);
+    part.next("server: the content for the clients");
     buildContent(); // the clients get exactly these templates (and the map)
 }
 

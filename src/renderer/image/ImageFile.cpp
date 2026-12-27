@@ -1,12 +1,13 @@
 #include "renderer/image/ImageFile.h"
 
+#include "core/System.h"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -206,8 +207,6 @@ ImageFile decodePixelPicture(std::string_view text) {
 }
 
 ImageFile loadImageFile(const std::filesystem::path& path, int channels) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return {};
-    const std::vector<char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    return decodeImageFile(std::span(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()), channels);
+    const auto bytes = readFileBytes(path);
+    return bytes ? decodeImageFile(*bytes, channels) : ImageFile{};
 }

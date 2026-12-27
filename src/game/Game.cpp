@@ -481,16 +481,16 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // CPU time = frame time without the waiting for GPU and display in the last drawFrame
     fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
                   renderer_.gpuMilliseconds());
+    // (which one it was: what happened in the picture before is what took so long, see SlowPart)
+    if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.034f)
+        logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
+                (renderer_.lastWaitSeconds() + limiterWait_) * 1000.0f);
     if (options_.maxFrames > 0 && frames_ == options_.maxFrames / 2) renderer_.resetGpuSections();
     if (options_.maxFrames > 0 && frames_ >= options_.maxFrames / 2) {
         measuredTime_ += frameTime;
         ++measuredFrames_;
         longestFrame_ = std::max(longestFrame_, (double)frameTime);
         frameTimes_.push_back(frameTime);
-        // (which one it was: what happened in the picture before is what took so long)
-        if (frameTime > 0.034f)
-            logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
-                    (renderer_.lastWaitSeconds() + limiterWait_) * 1000.0f);
         if (renderer_.gpuMilliseconds() >= 0) {
             measuredGpu_ += renderer_.gpuMilliseconds();
             ++gpuFrames_;
@@ -524,18 +524,21 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         connectNow(*std::exchange(connectPending_, std::nullopt));
     }
     connectShown_ = screen_ == Screen::Connecting;
+    SlowPart part("network"); // (its last part goes on to the end of the frame, with those of "playing" in it)
     updateNetwork(now_);
+    part.next("joining the own server");
     // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
     // not waited for one picture each (16 ms with vsync) - the few steps of joining happen within this frame
-    // (... not longer than the loading screen can stand still)
+    // (... not longer than a loading screen has time between two pictures)
     if (screen_ == Screen::Connecting && host_.isRunning() && !connectPending_) {
         const auto start = std::chrono::steady_clock::now();
-        for (double waited = 0; screen_ == Screen::Connecting && !joining_ && waited < 0.025;
+        for (double waited = 0; screen_ == Screen::Connecting && !joining_ && waited < 0.006;
              waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             updateNetwork(now_ + waited);
         }
     }
+    part.next("the rest of the frame");
     clock_.advance(dt); // let it run on between two snapshots (online the server sets it)
     sendClockDebug();
     // Shared time (clouds, wind, ambience: everyone sees the same); locally before the first snapshot the own time
@@ -602,8 +605,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         break;
     }
     case Screen::Playing: {
+        SlowPart part("playing");
         updatePlaying(dt, now_);
+        part.next("playing: waiting for the ground");
         if (screenSpritesWait_) awaitGround();
+        part.next("playing: images");
         // (the images of the match go to the GPU meanwhile, a part with every picture)
         const bool spritesStaged = screenSpritesWait_ && (spritesInRenderer_ == screenSprites_.key()
             || renderer_.stageScreenSprites(screenSprites_.pixels(), screenSprites_.height()));
@@ -611,6 +617,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             screenSpritesWait_ = false;
             uploadSprites(screenSprites_);
         }
+        part.next("playing: the picture");
         Camera firstPerson = viewCamera();
         if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
         const float eyeHeight = raceDef(player_.race()).eyeHeight;
@@ -2561,6 +2568,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 }
 
 void Game::leaveSession(std::string message, bool isError) {
+    SlowPart part("leaving: the local world");
     saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
     items_.reset(); // (menus: no items, no races)
@@ -2571,7 +2579,9 @@ void Game::leaveSession(std::string message, bool isError) {
     useFigures(nullptr);
     factions_.reset();
     useFactions(nullptr);
+    part.next("leaving: sounds");
     audio_.useProjectSounds({});
+    part.next("leaving: the title");
     // A title with a landscape shows one behind it again: a world without one is no picture for it
     if (title_ && titleWorld_ && worldSettings_.empty) loadTitleWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
@@ -2585,6 +2595,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
     art_.outdate();                             // (the world played last may be another one now)
     connectPending_.reset();
+    part.next("leaving: the ground");
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
     groundGoal_.clear();
@@ -2593,8 +2604,11 @@ void Game::leaveSession(std::string message, bool isError) {
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     modelsAhead_.reset();
+    part.next("leaving: the network");
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
+    part.next("leaving: the own server");
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
+    part.next("leaving: the rest");
     hostSolo_ = false;
     pauseShown_ = false;
     match_.clear();
@@ -2775,7 +2789,9 @@ void Game::updateNetwork(double now) {
                 playerRigs_.byPick.push_back(source);
                 if (t.value("default") && source >= 0) playerRigs_.fallback = source;
             }
+            SlowPart part("joining: sounds");
             audio_.useProjectSounds(std::move(unpacked->sounds));
+            part.next("joining: models of the engine");
             // (before those of the project: they stand behind; a map in 2D shows none of them)
             if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
             // The materials the shapes of the map are covered with and the model files name - their images came
@@ -2791,9 +2807,13 @@ void Game::updateNetwork(double now) {
                     if (file.name == name) return file.bytes;
                 return std::vector<uint8_t>();
             };
+            part.next("joining: materials");
             loadMaterials(templates, named, sent);
+            part.next("joining: ground");
             if (map ? !map->flat : !welcome->world.empty) loadGround(templates, pack.landscape, sent);
+            part.next("joining: models");
             if (!map) loadProjectModels(pack, nullptr);
+            part.next("joining: rules of figures and cameras");
             playStyles_ = std::move(unpacked->styles); // characters and cameras of the match (rules/PlayStyle.h)
             setProjectTexts(playStyles_.texts);
             remotes_.setStyles(&playStyles_); // (the health bars of the others: their characters)
@@ -2801,6 +2821,7 @@ void Game::updateNetwork(double now) {
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);
             for (const std::string& line : report) logInfo("{}", line);
+            part.next("joining: images");
             if (unpacked->sprites) { // into the renderer once
                 renderer_.dropStagedScreenSprites();
                 screenSprites_ = std::move(*unpacked->sprites);
@@ -2810,7 +2831,9 @@ void Game::updateNetwork(double now) {
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images{}", screenSprites_.count(),
                                                         screenSprites_.key() == titleSprites_.key() ? ", those of the title" : "");
             }
+            part.next("joining: screen rune");
             loadScreen(playStyles_.screen, &screenSprites_);
+            part.next("joining: the world");
             player_.setScript(&characterGraphs_);
             player_.setTestAction(options_.act);
             anySignal_ = false;
@@ -2833,6 +2856,7 @@ void Game::updateNetwork(double now) {
             } else {
                 loadWorld(welcome->worldSeed, welcome->world);
             }
+            part.next("joining: the rest");
             PlayerState spawn = welcome->spawn;
             if (options_.hasSpawn) spawn.pitch = radians(options_.pitchDegrees);
             player_.reset(spawn, true);

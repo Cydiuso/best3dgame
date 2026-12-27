@@ -1,12 +1,16 @@
 #include "server/HostedServer.h"
 
+#include "core/Log.h"
+
 bool HostedServer::start(const std::filesystem::path& worldDir, uint32_t seed, const WorldSettings& settings,
                          const ServerConfig& config, std::string& error, const std::string& project) {
+    SlowPart part("own server: the files of the world");
     stop();
     if (!store_.open(worldDir, seed, settings, error, project)) {
         store_.close();
         return false;
     }
+    part.next("own server: project and map");
     server_ = std::make_unique<Server>(config, store_);
     if (!server_->open(error)) {
         server_.reset();

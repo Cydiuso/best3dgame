@@ -148,7 +148,9 @@ void Server::sendResources(double now) {
 }
 
 void Server::loadMatch() {
+    SlowPart part("server: loading the project");
     loadProject();
+    part.next("server: the map and what stands on it");
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
     blockBoxes_ = scene_ ? scene_->solidBoxes(world_.terrain()) : std::vector<BoxCollider>{}; // (and fixed crates)
     ground_ = scene_ ? scene_->ground : PixelGround{};
@@ -215,6 +217,7 @@ void Server::loadMatch() {
                       e.entity, e.templateName, monsterDefs_.front().name);
     guardsDefeated_ = std::set<uint32_t>(record.guardsDefeated.begin(), record.guardsDefeated.end());
     placeGuards();
+    part.next("server: the first rules of the match");
     if (!record.exists) {
         // New world: the match is in its first phase; the rule "New match begins" sets start values (and may choose
         // another phase)

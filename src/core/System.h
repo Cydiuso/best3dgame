@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +26,9 @@ void sleepMilliseconds(int ms);
 std::string systemUserName();
 // Language the user has set in the system as a two-letter code ("de", "en", ...), empty if unknown
 std::string systemLanguage();
+
+// A whole file in one read (a stream read character by character takes a second for 100 MB). Empty optional: cannot be read
+std::optional<std::vector<uint8_t>> readFileBytes(const std::filesystem::path& path);
 
 // Folder for this user's settings: %LOCALAPPDATA% or $XDG_CONFIG_HOME or ~/.config
 std::filesystem::path userConfigDir();

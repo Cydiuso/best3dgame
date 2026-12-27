@@ -240,8 +240,7 @@ struct MediaJob {
 // takes this lock too (Windows refuses both for a file that is open)
 std::vector<uint8_t> readBytes(const std::filesystem::path& file, std::mutex& files) {
     std::lock_guard held(files);
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return readFileBytes(file).value_or(std::vector<uint8_t>());
 }
 
 MediaData make(const MediaJob& job, std::mutex& files) {

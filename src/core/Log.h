@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <format>
 #include <string>
 #include <string_view>
@@ -20,6 +21,27 @@ template <class... Args>
 void logInfo(std::format_string<Args...> fmt, Args&&... args) {
     logMessage(std::format(fmt, std::forward<Args>(args)...));
 }
+
+// A piece of work inside a frame: test runs log it when it held the picture up (more than 8 ms), so a "Slow frame" has a
+// name. For work that comes seldom - what happens in every frame has its place in --profile and the GPU sections.
+class SlowPart {
+public:
+    explicit SlowPart(std::string_view name) : name_(name), start_(std::chrono::steady_clock::now()) {}
+    ~SlowPart() { next({}); }
+    SlowPart(const SlowPart&) = delete;
+    SlowPart& operator=(const SlowPart&) = delete;
+    // This part is over, the next one begins
+    void next(std::string_view name) {
+        const auto now = std::chrono::steady_clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(now - start_).count();
+        if (ms > 8 && !name_.empty() && isHeadless()) logInfo("Slow part: {} took {:.1f} ms", name_, ms);
+        name_ = name, start_ = now;
+    }
+
+private:
+    std::string_view                      name_; // (a literal)
+    std::chrono::steady_clock::time_point start_;
+};
 
 // Shows the error and exits the program.
 template <class... Args>
