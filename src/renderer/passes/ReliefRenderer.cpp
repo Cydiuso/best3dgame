@@ -550,14 +550,10 @@ const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, 
     return gpu;
 }
 
-// The pieces go, the memory they lay in stays for the next ground - as do the pictures of the models and the images
-// drawn into: the next map in depth (the title after a match) finds them there, and nothing is allocated in its first
-// picture
-void ReliefRenderer::release(VkDevice device) {
-    if (!ready_ || meshes_.empty()) return;
-    VK_CHECK(vkDeviceWaitIdle(device)); // (frames in flight may still read the pieces)
-    for (auto& [number, mesh] : meshes_) arena_.free(mesh.piece);
-    meshes_.clear();
+// Nothing is freed here and nothing waits for the GPU: the pieces of the last ground age out like those a crater took
+// (prepare), and the memory, the pictures of the models and the images drawn into stay for the next one - the title after
+// a match finds them there, and nothing is allocated in its first picture
+void ReliefRenderer::release() {
     for (Target& t : targets_) t.still = 0, t.drawn = false;
 }
 

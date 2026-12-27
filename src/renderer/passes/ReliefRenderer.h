@@ -50,10 +50,8 @@ public:
     void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
 
     void destroy(VkDevice device);
-    // Forgets the pieces of the ground shown last (another map or game follows, or none) and waits for the GPU if there
-    // are any. What took long to allocate stays for the next ground: the memory of the pieces, the pictures of models, the
-    // images as large as the screen
-    void release(VkDevice device);
+    // Another map or game follows, or none: what is kept of the ground shown last is not shown again
+    void release();
     // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
     void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
     // Returns whether draw() has a picture to show
