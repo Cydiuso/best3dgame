@@ -1244,13 +1244,24 @@ void Game::drawProjectMenu() {
 // play - the game starts that after the graph ran
 void Game::drawTitleScreen() {
     const Input& input = window_.input();
-    if (pauseOptions_) { // a page of the engine opened from it (the key bindings), "Back" below
+    std::vector<std::string> actionKeys;
+    ScreenGraph::Frame frame = screenFrame(actionKeys);
+    if (pauseOptions_) { // a page of the engine opened from it (options, key bindings), "Back" below
+        // Its scene goes on behind the page, without its menu (the rune hears of page -1) and without a pointer
+        frame.settings = this;
+        frame.behindPage = true;
+        frame.pointerX = frame.pointerY = -1;
+        if (titleFlat_) drawTitleFlatMap();
+        ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
+        ui_.setInert(true);
+        titleGraph_.drawTitle(frame, overlay_, ui_);
+        ui_.setInert(false);
+        ui_.end();
+        titleGraph_.takeTitleCamera();
         drawPauseMenu();
         if (input.wasKeyPressed(VK_ESCAPE)) pauseOptions_ = false;
         return;
     }
-    std::vector<std::string> actionKeys;
-    ScreenGraph::Frame frame = screenFrame(actionKeys);
     frame.pointerX = input.mouseX();
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();

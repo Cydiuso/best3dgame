@@ -316,6 +316,7 @@ public:
         int ownRace = 0, ownSide = 0; // places from 1 (0 = none)
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
+        bool behindPage = false; // the title lies behind a page of the engine: its scene goes on, its menu is on no page
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
         ScreenParts* parts = nullptr;
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates

@@ -940,7 +940,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)
     case LogicFn::ScreenShowMenuPage: pageAsked_ = std::isfinite(in[0]) ? (int)std::clamp(std::lround(in[0]), 0L, 99L) : 0; return;
-    case LogicFn::ScreenMenuPage: out[0] = menuPage_; return;
+    case LogicFn::ScreenMenuPage: out[0] = frame_ && frame_->behindPage ? -1 : menuPage_; return;
     case LogicFn::ScreenStartWorld: // name, others can join, a new one
         start_ = Start{in[0] >= 0 && (size_t)in[0] < texts.size() ? texts[(size_t)in[0]] : std::string(), in[1] != 0,
                        in[2] != 0};

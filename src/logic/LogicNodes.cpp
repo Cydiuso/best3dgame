@@ -1548,7 +1548,8 @@ std::vector<NodeDef> buildCatalog() {
                "All keys back to the standard (also those of actions of characters not played now)."),
         value("screen.menu_page", "Page of the menu", "Menu", LogicFn::ScreenMenuPage, {}, {{"page", "Page", T::Number}},
               "Which page of its menu the screen shows: 0 when the menu opens. Esc leads from another page back to "
-              "page 0, from page 0 into the game."),
+              "page 0, from page 0 into the game. -1 on a title that lies behind a page of the engine (its options): then "
+              "only its scene shows."),
         action("screen.show_menu_page", "Show page of the menu", "Menu", LogicFn::ScreenShowMenuPage,
                {{"page", "Page", T::Number, 1}}, {},
                "From the next picture on the menu shows this page (what an entry like \"Options\" or \"Back\" does). The "
