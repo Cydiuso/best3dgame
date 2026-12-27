@@ -145,7 +145,7 @@ void HudRenderer::init(const VulkanContext& ctx) {
     createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, sprites_, spritesMemory_, spritesView_);
     uploadWholeImage(ctx, sprites_, 1, &clear, sizeof(clear), false);
     imagesFull_ = false;
-    spritesHeight_ = 0;
+    spritesWidth_ = spritesHeight_ = 0;
 
     // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
     const VkSamplerCreateInfo samplerInfo{
@@ -296,20 +296,21 @@ void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_
 }
 
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
-    if (height < 1 || rgba.size() != (size_t)kSpriteAtlasSize * (size_t)height) return;
+    if (height < 1 || rgba.empty() || rgba.size() % (size_t)height != 0) return;
+    const uint32_t width = (uint32_t)(rgba.size() / (size_t)height);
     VkDevice device = ctx.device();
     VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
-    if ((uint32_t)height == spritesHeight_) {
-        uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
+    if (width == spritesWidth_ && (uint32_t)height == spritesHeight_) {
+        uploadWholeImage(ctx, sprites_, width, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
         return;
     }
-    // Another height (the first sprites, another project): the atlas anew, as high as its rows
+    // Another size (the first sprites, another project): the atlas anew
     vkDestroyImageView(device, spritesView_, nullptr);
     vkDestroyImage(device, sprites_, nullptr);
     vkFreeMemory(device, spritesMemory_, nullptr);
-    spritesHeight_ = (uint32_t)height;
-    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kSpriteAtlasSize, sprites_, spritesMemory_, spritesView_, spritesHeight_);
-    uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
+    spritesWidth_ = width, spritesHeight_ = (uint32_t)height;
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, width, sprites_, spritesMemory_, spritesView_, spritesHeight_);
+    uploadWholeImage(ctx, sprites_, width, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
     const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = spritesView_,
                                      .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkWriteDescriptorSet write{

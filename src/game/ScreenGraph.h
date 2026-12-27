@@ -71,7 +71,8 @@ protected:
 };
 
 // The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kSpriteAtlasSize wide and as
-// high as its rows need (up to 12288 rows or the limit of the GPU, then the largest images are halved)
+// high as its rows need (up to 16384 rows or the limit of the GPU; then half as wide again, then the largest images are
+// halved)
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
 // rune names (they come with the content of the server; the editor reads its folder "images").
 // Images larger than 3840 pixels are halved until they fit.
@@ -95,15 +96,16 @@ public:
     void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
                int imageLimit = 12288);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
-    // The atlas as RGBA bytes, height() rows (empty before build())
+    // The atlas as RGBA bytes, height() rows of width() pixels (empty before build())
     const std::vector<uint32_t>& pixels() const { return pixels_; }
+    int width() const { return width_; }
     int height() const { return height_; }
     size_t count() const { return sprites_.size(); }
 
 private:
     std::vector<std::pair<std::string, Sprite>>  sprites_;
     std::vector<uint32_t>                        pixels_;
-    int                                          height_ = 0;
+    int                                          width_ = 0, height_ = 0;
 };
 
 // The graph of the screen rune of the project (rules/PlayStyle.h ScreenStyle::graph), executed on the client: for every
