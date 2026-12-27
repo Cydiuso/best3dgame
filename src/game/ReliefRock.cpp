@@ -375,7 +375,7 @@ private:
     }
     // How deep the dished faces of the outline are there (m): in the plane it stays what the mask says
     float dishes(const Vec3& p, const Place& at) const {
-        return lerp(p.z < 0 ? 0.42f : 0.16f, 0.42f, at.broken) * smoothstep(0.25f, 0.6f, std::abs(p.z + 0.05f)) * std::min(look_.roughness * 1.6f, 1.0f);
+        return lerp(p.z < 0 ? 0.42f : 0.55f, 0.42f, at.broken) * smoothstep(0.25f, 0.6f, std::abs(p.z + 0.05f)) * std::min(look_.roughness * 1.6f, 1.0f);
     }
     static float spacing(const Place& at) { return at.broken > 0.02f ? 0.95f : 1.9f; } // m between their middles
     // How far the stones of walls and ceilings may stand out behind the plane (m)
