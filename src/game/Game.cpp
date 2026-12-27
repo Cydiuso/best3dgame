@@ -1063,6 +1063,7 @@ void Game::loadTitle(const std::string& name) {
     // Its images: a match gets them with the content of the server, the title those of the project (its folder
     // "images", or the ones a built-in example brings)
     ContentPack images;
+    images.templates = project.matchTemplatesText(); // (the looks they name are images too: the same ones as in the match)
     std::string mapError;
     std::optional<Scene> flat = project.map.empty() ? std::nullopt : loadSceneNamed(project.map, mapError, project.name);
     if (flat && !flat->flat) flat.reset();
@@ -3013,7 +3014,7 @@ bool Game::singlePlayerPaused() const {
     // A hosted multiplayer world keeps running even before a second player connects. A button of the menu that the rules
     // must hear of lets a match alone run on until they have answered. Behind the loading screen nothing pauses, also with
     // the mouse free (another window in front): it waits for what the server still has to say
-    return !awaitsMatch() && (mode_ == Mode::Local || (hostSolo_ && uiTime_ >= runsUntil_)) && pauseMenuVisible();
+    return !screenSpritesWait_ && !awaitsMatch() && (mode_ == Mode::Local || (hostSolo_ && uiTime_ >= runsUntil_)) && pauseMenuVisible();
 }
 
 void Game::updatePlaying(float dt, double now) {
@@ -4872,9 +4873,12 @@ void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
     if (fps <= 0) return;
     const Clock::time_point deadline = frameStart + std::chrono::nanoseconds(1'000'000'000LL / fps);
     const Clock::time_point start = Clock::now();
-    // Sleep coarsely (sleeping is only accurate to ~1 ms on some systems), wait actively for the rest briefly
-    while (deadline - Clock::now() > std::chrono::milliseconds(2)) sleepMilliseconds(1);
-    while (Clock::now() < deadline) std::this_thread::yield();
+    // Asleep nearly all the time, actively waiting only for the last bit - nobody sees that while the game is behind
+    // other windows
+    constexpr auto kRest = std::chrono::microseconds(700);
+    if (deadline - start > kRest) sleepPrecisely(deadline - start - kRest);
+    if (window_.hasFocus() || options_.maxFps > 0)
+        while (Clock::now() < deadline) std::this_thread::yield();
     limiterWait_ = std::chrono::duration<float>(Clock::now() - start).count();
 }
 

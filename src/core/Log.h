@@ -22,7 +22,7 @@ void logInfo(std::format_string<Args...> fmt, Args&&... args) {
     logMessage(std::format(fmt, std::forward<Args>(args)...));
 }
 
-// A piece of work inside a frame: test runs log it when it held the picture up (more than 8 ms), so a "Slow frame" has a
+// A piece of work inside a frame: test runs (and the dedicated server) log it when it held the picture up (more than 8 ms), so a "Slow frame" has a
 // name. For work that comes seldom - what happens in every frame has its place in --profile and the GPU sections.
 class SlowPart {
 public:

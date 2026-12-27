@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #include <cwctype>
@@ -47,9 +48,34 @@ LocalTime localTime() {
     return {t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond};
 }
 
-void usePreciseWaiting() { timeBeginPeriod(1); } // (Windows takes it back when the program ends)
+void usePreciseWaiting() {
+    timeBeginPeriod(1); // (Windows takes it back when the program ends)
+#ifdef PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
+    // Windows 11 forgets it for a program whose windows are minimized: a host would send its ticks in pairs again
+    PROCESS_POWER_THROTTLING_STATE state{.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                                         .ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, .StateMask = 0};
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof state);
+#endif
+}
 
 void sleepMilliseconds(int ms) { Sleep((DWORD)ms); }
+
+void sleepPrecisely(std::chrono::nanoseconds time) {
+#ifdef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+    struct Timer {
+        HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        ~Timer() { if (handle) CloseHandle(handle); }
+    };
+    thread_local Timer timer;
+    LARGE_INTEGER      due;
+    due.QuadPart = -std::max<LONGLONG>(time.count() / 100, 1); // steps of 100 ns, negative: from now on
+    if (timer.handle && SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE)) {
+        WaitForSingleObject(timer.handle, INFINITE);
+        return;
+    }
+#endif
+    Sleep((DWORD)std::max<long long>(time.count() / 1'000'000, 1)); // (before Windows 10 1803)
+}
 
 std::string systemUserName() {
     wchar_t name[256] = {};
@@ -212,6 +238,8 @@ LocalTime localTime() {
 }
 
 void usePreciseWaiting() {}
+
+void sleepPrecisely(std::chrono::nanoseconds time) { std::this_thread::sleep_for(time); }
 
 void sleepMilliseconds(int ms) {
     timespec ts{.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};

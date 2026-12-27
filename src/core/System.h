@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -21,6 +22,8 @@ LocalTime localTime();
 void usePreciseWaiting();
 
 void sleepMilliseconds(int ms);
+// Waits this long, about half a millisecond too long at most (sleepMilliseconds(1) may take two)
+void sleepPrecisely(std::chrono::nanoseconds time);
 
 // Login name of the user (UTF-8), empty if unknown
 std::string systemUserName();

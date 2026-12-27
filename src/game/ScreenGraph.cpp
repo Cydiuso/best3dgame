@@ -2136,6 +2136,11 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     std::ranges::sort(parts, {}, [](const ContentPack::File* file) -> const std::string& { return file->name; });
     for (const ContentPack::File* file : parts)
         key = mixed(mixed(key, file->name.data(), file->name.size()), file->bytes.data(), file->bytes.size());
+    // (a pixel picture may take its pixels from an image that is skipped itself: withPixelsOf)
+    if (std::ranges::any_of(parts, [](const ContentPack::File* file) { return !file->name.ends_with(".png"); }))
+        for (const ContentPack::File& file : pack.files)
+            if (std::ranges::find(skip, file.name) != skip.end())
+                key = mixed(mixed(key, file.name.data(), file.name.size()), file.bytes.data(), file.bytes.size());
     for (const auto& [name, image] : looks)
         if (image.valid()) key = mixed(mixed(key, name.data(), name.size()), image.pixels.data(), image.pixels.size());
     key = std::max<uint64_t>(key, 1);
