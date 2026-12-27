@@ -324,6 +324,7 @@ void ReliefRenderer::resize(const VulkanContext& ctx, Target& t, VkExtent2D exte
     t.picture.create(ctx, kPictureFormat, extent, VK_SAMPLE_COUNT_1_BIT,
                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     t.extent = extent;
+    t.still = 0;
     const VkDescriptorImageInfo image{copySampler_, t.picture.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t.copy, .dstBinding = 0, .descriptorCount = 1,
                                      .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &image};
@@ -367,7 +368,8 @@ void ReliefRenderer::release(VkDevice device) {
         t.depth.destroy(device);
         t.picture.destroy(device);
         t.extent = {};
-            t.drawn = false;
+        t.still = 0;
+        t.drawn = false;
     }
 }
 
@@ -493,6 +495,23 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     toSun.m[15] = 1;
     block.shadow = toSun;
     put(block.sunColor, beam, std::max(texelX, texelY));
+
+    // A ground that stands still (nothing in it moves: a small picture of a map) keeps the picture drawn last
+    uint64_t still = 0;
+    if (look.instances.empty()) {
+        still = 1469598103934665603ull;
+        const auto mix = [&](uint64_t value) { still = (still ^ value) * 1099511628211ull, still ^= still >> 29; };
+        for (const std::byte b : std::as_bytes(std::span(&block, 1))) mix((uint64_t)b);
+        for (const auto& mesh : look.meshes) mix(mesh->number);
+        still |= 1;
+        if (still == t.still) {
+            for (const auto& mesh : look.meshes) // (they stay: the next change draws them again)
+                if (const auto held = meshes_.find(mesh->number); held != meshes_.end()) held->second.used = pictures_;
+            t.drawn = true;
+            return true;
+        }
+    }
+    t.still = still;
 
     const VkBuffer blockBuffer = blocks_[(size_t)target].upload(ctx, frameSlot, std::as_bytes(std::span(&block, 1)));
     const VkDescriptorSet set = sets_[target][frameSlot];

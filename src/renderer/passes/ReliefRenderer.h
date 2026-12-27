@@ -47,6 +47,7 @@ private:
         uint64_t  used = 0; // the last picture it was in
     };
     struct Target {
+        uint64_t still = 0; // what its picture was drawn from, if nothing in it moved (0: something did)
         AttachmentImage samples, depth, picture;
         VkExtent2D      extent{};
         VkDescriptorSet copy = VK_NULL_HANDLE;

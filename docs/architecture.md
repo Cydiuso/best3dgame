@@ -1124,7 +1124,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                lies a carpet with blades, and strands hang from it over the edge. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
                passes/ReliefRenderer: a depth and color target of its own with 4x MSAA and a sun shadow map of 2048
                (blades and leaves receive shadows and cast none), then copied in place of the ground quad with its
-               lamps, burnt places and the shimmer of the water. The eye looks at the plane of the map at a right angle:
+               lamps, burnt places and the shimmer of the water. A body that stands still (no time, wind, models or change: a small
+               picture of a map in a menu) is drawn once and only copied after that. The eye looks at the plane of the map at a right angle:
                what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
                shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
                shots know the mask only.
