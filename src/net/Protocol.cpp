@@ -8,7 +8,7 @@
 static_assert(std::endian::native == std::endian::little, "the protocol writes little endian directly");
 // Largest messages: full player list with equipment, felled plants
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
-static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 15 + kMaxPlayerActions * (9 + kMaxFieldLetters) <= kMaxPacketSize);
+static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 17 + kMaxPlayerActions * (9 + kMaxFieldLetters) <= kMaxPacketSize);
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
 // revivals, attacker, time until back
@@ -74,8 +74,8 @@ public:
         f32(s.velForward);
         f32(s.velRight);
         f32(s.velY);
-        // Pack the character memory mask into the spare flag bits so the
-        // 16-bit action mask costs no extra bytes per player in a snapshot.
+        // The character memory mask sits in the spare flag bits:
+        // it costs no byte of its own per player in a snapshot.
         static_assert(kCharacterMemory <= 6);
         uint8_t flags = (s.onGround ? 1 : 0) | (s.lying ? 2 : 0);
         for (int i = 0; i < kCharacterMemory; ++i)
@@ -91,7 +91,9 @@ public:
         u8((uint8_t)s.steer);
         u8(s.character);
         u8(s.camera);
-        u16(s.actionsHeld);
+        uint32_t held = s.actionsHeld; // seven at a time, the eighth bit says that more follow: mostly one byte
+        for (; held > 0x7F; held >>= 7) u8((uint8_t)(held | 0x80));
+        u8((uint8_t)held);
         for (int i = 0; i < kCharacterMemory; ++i)
             if (flags & (4u << i)) f32(s.memory[i]);
     }
@@ -166,7 +168,12 @@ public:
         s.steer = (int8_t)std::clamp((int)(int8_t)u8(), -kFullSteer, kFullSteer);
         s.character = u8();
         s.camera = u8();
-        s.actionsHeld = u16();
+        s.actionsHeld = 0;
+        for (int shift = 0; shift < 32; shift += 7) {
+            const uint8_t part = u8();
+            s.actionsHeld |= (ActionBits)(part & 0x7F) << shift;
+            if (!(part & 0x80)) break;
+        }
         for (int i = 0; i < kCharacterMemory; ++i)
             if (flags & (4u << i)) s.memory[i] = f32();
         return s;
@@ -238,7 +245,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.f32(c.yaw);
                     w.f32(c.pitch);
                     w.u8(c.buttons);
-                    w.u16(c.actions);
+                    w.u32(c.actions);
                 }
                 size_t actions = std::min<size_t>(m.actions.size(), kMaxPlayerActions);
                 w.u8((uint8_t)actions);
@@ -340,7 +347,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             c.yaw = r.f32();
             c.pitch = r.f32();
             c.buttons = r.u8();
-            c.actions = r.u16();
+            c.actions = r.u32();
         }
         int actions = r.u8();
         if (actions > kMaxPlayerActions) return std::nullopt;

@@ -258,7 +258,7 @@ private:
         LogicEvent event = LogicEvent::Count;
         uint8_t    count = 0;
         double     args[4] = {};
-        std::optional<uint16_t> actions{}; // command that triggered a PlayerAction
+        std::optional<ActionBits> actions{}; // command that triggered a PlayerAction
         std::string letters{}; // TextSubmitted only, copied with the pending event
         // Who hears it (LogicScope): -1 = everyone. only: just this program (the timer of an object rune);
         // templateKind: an event of an enemy of this template; object: an event of this live object
@@ -461,7 +461,7 @@ private:
     NpcAction fightAsBot(Client& c, const MoveObstacles& obstacles, double now); // a computer player on foot
     // The actions its character marks for computer players (CharacterAction::bot) that it presses in this step; one
     // pressed because an opponent is near turns the command's view to them (a shot flies where one looks)
-    uint16_t pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
+    ActionBits pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
                              bool sooner, PlayerCommand& cmd);
     void      senseAsBot(Client& c, const MoveObstacles& obstacles, double now); // whom it sees or hears
     void      newBotLife(Client& c); // its distance and aim for this life (from its traits)

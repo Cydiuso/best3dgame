@@ -760,7 +760,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[0] = 0;
         if (const Client* c = player(in[0])) {
             const int i = styles_.character(c->character).actionIndex(text(in[1]));
-            const uint16_t held = currentEvent_ && currentEvent_->actions && currentEvent_->args[0] == in[0]
+            const ActionBits held = currentEvent_ && currentEvent_->actions && currentEvent_->args[0] == in[0]
                                       ? *currentEvent_->actions : c->state.actionsHeld;
             out[0] = i >= 0 && i < kMaxCharacterActions && (held & (1u << i));
         }

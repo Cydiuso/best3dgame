@@ -255,3 +255,6 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   (no separate day, none in the form of the player's language); text fields of a menu are square, with a square focus
   outline (no corner radius as "Draw button" has); "Buttons by keys" leaves out the editable texts of the HUD; the
   overlay with frame times cannot be left out of a test picture.
+- Snapshots of a full server: with all 32 places taken a `SnapshotMsg` has about 1650 bytes, more than `kMaxPacketSize`
+  (about 25 players fit). The check at the top of Protocol.cpp counts only the older fields of a player. Send the players
+  in two messages or leave out what is at rest.

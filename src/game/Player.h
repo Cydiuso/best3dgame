@@ -144,7 +144,7 @@ private:
     const WalkRules*          walkRules_ = nullptr;
     size_t                    actionCount_ = 0;
     const CharacterAction*    actionLayout_ = nullptr;
-    uint16_t                  pendingTaps_ = 0;
+    ActionBits                pendingTaps_ = 0;
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
     int                       tapAction_ = -1, tapTicks_ = 0; // tapTestAction: commands it is still held in

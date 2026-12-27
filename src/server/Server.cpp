@@ -669,7 +669,7 @@ void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& 
     if (!styles_.character(client.character).fly) cmd.buttons &= ~kButtonFly; // (the project turned the debug key off)
     // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
     // of the character itself runs inside simulatePlayer)
-    if (const uint16_t pressed = (uint16_t)(cmd.actions & ~client.state.actionsHeld)) {
+    if (const ActionBits pressed = cmd.actions & ~client.state.actionsHeld) {
         const CharacterStyle& character = styles_.character(client.character);
         for (size_t a = 0; a < character.actions.size(); ++a)
             if (pressed & (1u << a)) {
@@ -1069,7 +1069,7 @@ void Server::updateBots(double now) {
                 const bool backFree = walkGrid_.canStand(c.state.feet - behind);
                 if (aimNpc(c.brain, c.state, eyes, chest, sees, style.botRange, kBotPressSeconds, rng_.uniform(),
                            rng_.uniform(), leftFree, rightFree, backFree, fight))
-                    cmd.actions = (uint16_t)(1u << shot);
+                    cmd.actions = 1u << shot;
             }
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;
@@ -1094,11 +1094,11 @@ void Server::updateBots(double now) {
     }
 }
 
-uint16_t Server::pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
+ActionBits Server::pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
                                  bool sooner, PlayerCommand& cmd) {
     constexpr double kSoonerSeconds = 3.0;
     if (!c.life.alive()) return 0;
-    uint16_t pressed = 0;
+    ActionBits pressed = 0;
     const Vec3 eyes = c.state.feet + Vec3{0, raceDef(c.race).eyeHeight - 0.15f, 0};
     // The nearest opponent within reach metres it sees (nullptr: none) - looked for only when an action asks
     auto opponent = [&](float reach) {
