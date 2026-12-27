@@ -49,9 +49,10 @@ public:
         float clusters = 0;              // 0 evenly .. 1 only in clusters some metres across
     };
     void add(Kind kind) { if (kind.mesh && kinds_.size() < 32) kinds_.push_back(std::move(kind)); }
-    // Puts what was added since the last time into the scene. A few new pieces of rock (a crater) are strewn at once;
-    // many (a new ground), and pieces whose kinds changed, in the background - those keep their old plants until
-    // then, and are strewn anew at most twice a second. wait: all of it now (pictures of test runs)
+    // Puts what was added since the last time into the scene. New pieces of rock (a crater, a new ground) are strewn in
+    // the background - it takes milliseconds each - and the picture keeps the pieces it had until those are all grown
+    // over, so nothing is ever bare. Pieces whose kinds changed keep their old plants until the new ones are there, and
+    // are strewn anew at most twice a second. wait: all of it now (pictures of test runs)
     void strewOver(ReliefPicture& scene, bool wait = true);
     // New pieces of rock are still without their plants. Until they have them the picture keeps the pieces it had
     bool busy() const { return jobs_ > 0; }
@@ -68,6 +69,7 @@ private:
     std::chrono::steady_clock::time_point renewed_{}; // when pieces were last strewn anew for other kinds
     int jobs_ = 0;                                    // pieces without plants that are being strewn
     std::vector<std::shared_ptr<const ReliefMesh>> shown_; // of the last picture in which all had them
+    std::vector<std::shared_ptr<const ReliefMesh>> next_;  // pieces being grown over, to be shown together
     std::vector<Kind> kinds_;                  // of this picture
     std::unordered_map<uint64_t, Built> built_; // by the number of the piece of rock
 };
