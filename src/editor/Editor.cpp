@@ -1478,6 +1478,10 @@ void Editor::runScript(int frame) {
             if (mode == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
         return;
     }
+    if (cmd == "help") { // as F1: the overview of keys and mouse
+        helpOpen_ = !helpOpen_;
+        return;
+    }
     if (!scene_) return;
     if (cmd == "tree-menu" || cmd == "rename-object") { // the right click menu of a row; the field of "Rename" (F2)
         uint32_t id = 0;
@@ -1510,10 +1514,6 @@ void Editor::runScript(int frame) {
             e->color = (uint8_t)std::clamp((int)parent, 0, kEntityColors);
             changed_ = true;
         }
-        return;
-    }
-    if (cmd == "help") { // as F1: the overview of keys and mouse
-        helpOpen_ = !helpOpen_;
         return;
     }
     if (cmd == "snap") { // snap 0|1 [METRES [DEGREES]]: the setting of the strip above the scene
@@ -1989,6 +1989,7 @@ int Editor::run(const EditorOptions& options) {
             updatePlayInEditor(); // play mode "Fullscreen": the game has the whole window, the editor draws nothing
         } else {
             if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
+            updateScripts(); // (likewise the strip that names an error of a script in the running match)
             updateAutosave();
             if (game_) updatePlayInEditor(); // playing in the editor: in the area of the scene (EditorPlay.cpp)
             Input& in = window_->input();
@@ -2015,6 +2016,7 @@ int Editor::run(const EditorOptions& options) {
             drawMainBar();
             drawStatusBar();
             drawDividers();
+            drawScriptFault();
             drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
         }

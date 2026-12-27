@@ -1191,6 +1191,12 @@ void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
             logInfo("Texts of the project: neither the game nor the screen has a text \"{}\"", text.english);
 }
 
+bool Game::reloadScreen(const ScreenStyle& style) {
+    if (title_ && titleGraph_.active()) titleGraph_.reload(style, {}); // (the same rune before a match)
+    // The names of the buttons stay those of the match: the server counts them in the rune it began with
+    return !playStyles_.screen.empty() && screenGraph_.active() && screenGraph_.reload(style, screenButtonNames(playStyles_.screen));
+}
+
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
 // interface (mouse, keys, gamepad, sounds, test scripts as in every menu), in the colors the rune names
 void Game::drawProjectMenu() {
@@ -1539,6 +1545,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .hosting = hosting,
             .players = online ? humanCount() : 1,
             .pingMs = online ? (int)net_.pingMs() : 0,
+            .paused = pauseMenuVisible() && (!online || hostSolo_),
             .world = screenWorld_,
             .port = screenPort_,
             .address = screenAddress_,

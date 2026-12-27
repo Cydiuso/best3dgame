@@ -181,6 +181,7 @@ public:
         // addresses friends of a host enter ("-" = none)
         bool    online = false, hosting = false;
         int     players = 1, pingMs = 0;
+        bool    paused = false; // the menu is open and the match stands still: nobody else plays
         std::string_view world, port, address, internet, network;
         std::string_view code; // for friends in the own network (net/Discovery.h joinCode; "-" = none)
         // The own figure is defeated, the seconds until it comes back, and who defeated it ("{killer}" in a text;
@@ -349,6 +350,10 @@ public:
     // sprites: the images the graph may draw (already uploaded to the renderer); without them images and circles
     // are left out
     void load(const ScreenStyle& style, const ScreenSprites* sprites = nullptr);
+    // The rune was changed while it runs (played in the editor): the new one takes its place in the same match. What the
+    // rules have told stays, its own variables begin anew. buttons: the names the server knows the buttons by (those of
+    // the style the match began with; a new one says nothing to the rules). false: it has errors, the old one goes on
+    bool reload(const ScreenStyle& style, const std::vector<std::string>& buttons);
     void clear();
     // How much of what a rune strews over a ground in depth is shown, 1 = as it says (a graphics option of the player)
     void setPlants(float share) { plants_ = share; }
@@ -527,6 +532,7 @@ private:
         bool selected = true, seen = false, inList = false; // inList: in a cell of a list that scrolls
     };
     std::optional<Edit> edit_;
+    bool build(const ScreenStyle& style, const std::vector<std::string>& buttons, const ScreenSprites* sprites); // load, reload
     std::optional<Submission> submission_;
     // A line just submitted: its field shows it until the rules have answered (their list changes) or did not in time
     struct Sent {

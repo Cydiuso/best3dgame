@@ -49,6 +49,8 @@ void Editor::startPlayInEditor(bool project) {
     // this process) take them instead of the files
     Project::setInMemory(project_);
     setSceneInMemory(scene_ ? std::optional<Scene>(*scene_) : std::nullopt);
+    scriptTouched_.clear();
+    scriptFaultsKnown_ = 0;
     LogicWatch::begin(); // the server of the match notes which nodes run: the canvas of a rune shows it
     watchRevision_ = projectRevision_;
     Clock clock;

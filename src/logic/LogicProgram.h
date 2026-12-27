@@ -43,6 +43,9 @@ struct LogicError {
     uint32_t    node = 0; // 0 = does not concern a single node
     std::string text;     // packed text (core/Text.h): show with trText(), log with plainText()
     int         line = 0; // of a script (logic/Script.h; from 1, the text names it too), 0 = none
+    // ... if the mistake is in another script than the one compiled (then line = 0): which one and where
+    std::string script;
+    int         scriptLine = 0;
 };
 
 struct ScriptCode;  // a compiled script (logic/Script.h)
@@ -148,6 +151,7 @@ struct LogicSteps {
     int     nested = 0;      // calls between runes and scripts that wait for each other
     uint8_t event = 0;       // the event it began with (LogicEvent)
     bool    aborted = false; // the whole event ends: a script cannot catch that (pcall)
+    bool    told = false;    // the editor knows where it ended (LogicWatch::problem)
     // Only in long events (logic/Script.cpp): when a script last looked at the clock, and the seconds counted until then
     std::chrono::steady_clock::time_point looked{};
     double                                spent = 0;
