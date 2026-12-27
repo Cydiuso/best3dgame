@@ -208,14 +208,14 @@ int Game::run(const GameOptions& options) {
 bool Game::frame(const View& view, FrameData& out) {
     view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1), view.shown};
     // Quickly in and out: a click into the game takes the mouse again (its menu, the bag, the chat keep it free); the
-    // click itself is no blow
+    // click itself is no blow - but with a pointer it was meant for what it points at (a button of the HUD)
     Input& input = window_.input();
     if (input.isMouseCaptured()) pauseMenu_ = false;
     else if (screen_ == Screen::Playing && !pauseMenu_ && !character_.isOpen() && !chatOpen_ && !debugPanel_ &&
              input.wasMouseClicked() && input.mouseX() >= 0 && input.mouseY() >= 0 && input.mouseX() < (float)view_.w &&
              input.mouseY() < (float)view_.h) {
         window_.setMouseCaptured(true);
-        input.swallowFrame();
+        if (!input.isPointer()) input.swallowFrame();
     }
     bool draw = false;
     showProjectTexts(true);
@@ -2728,6 +2728,7 @@ void Game::takeCatalogs(const Scene* map) {
 // it, and the runes and scripts of the characters, cameras and the screen
 void Game::onTemplates(const TemplatesMsg& msg) {
     if (msg.revision > templatesKnown_) {
+        Clock clock;
         std::vector<TemplateChange> changes;
         for (const TemplatesMsg::Value& v : msg.values)
             if (v.index < matchTemplates_.size()) changes.push_back({matchTemplates_[v.index].name, v.property, v.value, v.text});
@@ -2741,7 +2742,7 @@ void Game::onTemplates(const TemplatesMsg& msg) {
             characterGraphs_.setTemplates(matchTable_);
             cameraGraphs_.setTemplates(matchTable_);
             screenGraph_.setTemplates(matchTable_);
-            logInfo("Templates: {} values changed in the running match", changes.size());
+            logInfo("Templates: {} values changed in the running match, in {:.1f} ms", changes.size(), clock.tick() * 1000.0f);
         }
     }
     net_.sendTemplatesKnown(templatesKnown_);

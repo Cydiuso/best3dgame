@@ -137,6 +137,7 @@ void Editor::updatePlayedTemplates() {
     if (!playedWaits_ || time_ < playedAt_) return;
     playedWaits_ = false;
     playedAt_ = time_ + 0.1;
+    Clock clock;
     const int before = playedLeft_;
     std::vector<TemplateChange> changes = templateChanges(playedTemplates_, project_.templates, playedLeft_);
     // (a value a setting of the world has set is what the player chose there: ours is only what a new world begins with)
@@ -147,7 +148,7 @@ void Editor::updatePlayedTemplates() {
         applyTemplateChanges(playedTemplates_, changes);
         Project::setTemplatesInMemory(changes); // (another world of this game begins with them too)
         game_->changeTemplates(changes, Project::templateTableOf(playedTemplates_));
-        logInfo("Editor: {} values of templates changed in the running game", changes.size());
+        logInfo("Editor: {} values of templates changed in the running game, in {:.1f} ms", changes.size(), clock.tick() * 1000.0f);
     }
     if (playedLeft_ > before) say(tr("This change comes with the next start of the game"), 4);
 }
@@ -210,12 +211,21 @@ void Editor::updatePlayInEditor() {
     // Beside a template keys and mouse are the game's where the mouse is over its picture (or while it has caught it);
     // otherwise somebody types or clicks in the values
     const bool over = in.mouseX() >= (float)x && in.mouseX() < (float)(x + w) && in.mouseY() >= (float)y && in.mouseY() < (float)(y + h);
-    const bool theirs = playsBesideTemplates() && !in.isMouseCaptured() && (!over || ui_->typing() || popupOpen_ || !dropId_.empty());
+    // (who comes to the tab, or leaves the picture of a game with a pointer, wants the values: the mouse is free again)
+    const bool beside = playsBesideTemplates();
+    if (in.isMouseCaptured() && beside && (!playedBeside_ || (in.isPointer() && !over))) window_->setMouseCaptured(false);
+    playedBeside_ = beside;
+    const bool clicked = over && in.wasMouseClicked();
+    if (beside && clicked) ui_->focus(-1); // (no longer typing in a value)
+    const bool theirs = beside && !in.isMouseCaptured() && (!over || (ui_->typing() && !clicked) || popupOpen_ || !dropId_.empty());
     const Input kept = in; // (swallowFrame cannot be taken back)
     if (theirs) in.swallowFrame();
     in.setOrigin((float)x, (float)y);
     const bool running = game_->frame({x, y, w, h}, gameFrame_);
-    if (theirs && running) in = kept;
+    if (theirs && running) {
+        if (in.isMouseCaptured()) window_->setMouseCaptured(false); // (a match that begins catches it)
+        in = kept;
+    }
     in.setOrigin(0, 0);
     Overlay::setTextScale(textScale);
     gameFrameReady_ = true;

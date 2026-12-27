@@ -1750,6 +1750,7 @@ private:
     double                     playedAt_ = 0;         // not before this time_
     // The tab of a template while playing: the game goes on in the corner on top at the right, above the look
     bool playsBesideTemplates() const { return game_ && !gameFullscreen_ && !drawingWindow_ && workspace_ == Workspace::Templates; }
+    bool playedBeside_ = false; // it did so in the last frame
     void playedCorner(int& x, int& y, int& w, int& h) const;
     bool gameOwnsInput() const;
     std::unique_ptr<Game> game_;
