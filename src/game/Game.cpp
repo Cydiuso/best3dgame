@@ -4452,6 +4452,8 @@ void Game::runUiScript(int frame) {
         bool known = false;
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
+        // A test run shows the menu of a match only when asked to (pauseMenuVisible): Esc in a match asks
+        if (arg == "esc" && screen_ == Screen::Playing) options_.showMenu = true;
         // A key that moves the caret of a text field: the next "type" goes in there instead of at the end
         if (arg == "left" || arg == "right" || arg == "home" || arg == "delete" || arg == "backspace") uiTypeAtCaret_ = true;
         // ... or anything that can be bound (core/InputCode.h): "key x", "key mouse-right", "key pad-a"
