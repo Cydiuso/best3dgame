@@ -2364,7 +2364,7 @@ void Game::drawHud(const Camera& camera) {
                 // (pictures of test runs always show all of it: the same command gives the same picture)
                 const bool wait = !groundBodyShown_ || (options_.maxFrames > 0 && !options_.screenshotPath.empty());
                 groundBodyShown_ = true;
-                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait, kPlantShares[picture_.plants]);
+                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait);
             };
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;

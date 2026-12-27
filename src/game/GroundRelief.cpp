@@ -136,7 +136,7 @@ void GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
 }
 
 const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const PixelGround& ground, const Look& look,
-                                                                          const ModelSource& models, bool wait, float growth) {
+                                                                          const ModelSource& models, bool wait) {
     if (ground.empty()) {
         clear();
         return meshes_;
@@ -161,8 +161,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     };
 
     making_ = std::max(making_ - 1, 0);
-    if (fresh || changes_ != ground.changes() || growth_ != growth) {
-        changes_ = ground.changes(), growth_ = growth;
+    if (fresh || changes_ != ground.changes()) {
+        changes_ = ground.changes();
         pending_ = true;
         snapshot_.reset();
         // What the chunks hold, not their revisions: those begin anew with every ground
@@ -224,7 +224,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         const int reach = reachOf(ground.pixelSize());
         for (int r = 0; r < down; ++r)
             for (int c = 0; c < across; ++c)
-                tiles_[(size_t)(r * across + c)].wanted = (stateOf(c * kTile - reach, r * kTile - reach, (c + 1) * kTile + reach, (r + 1) * kTile + reach) + (uint64_t)std::lround(growth * 1000) * 0x9E3779B97F4A7C15ull) | 1;
+                tiles_[(size_t)(r * across + c)].wanted = stateOf(c * kTile - reach, r * kTile - reach, (c + 1) * kTile + reach, (r + 1) * kTile + reach);
     }
     if (!pending_) return meshes_;
 
@@ -254,9 +254,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
             }
         };
         pass(tiles_, [&](size_t i) {
-            Look grown = look;
-            grown.blades *= growth, grown.leaves *= growth;
-            return [ground = snapshot_, covers = covers_, whole = whole_, look = grown, c = (int)i % across, r = (int)i / across] {
+            return [ground = snapshot_, covers = covers_, whole = whole_, look, c = (int)i % across, r = (int)i / across] {
                 const int reach = reachOf(ground->pixelSize());
                 return buildTile(Mask(*ground, *covers, whole.get(), c * kTile - reach, r * kTile - reach, kTile + 2 * reach, kTile + 2 * reach), look, c, r);
             };

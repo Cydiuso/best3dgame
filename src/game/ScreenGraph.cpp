@@ -1763,8 +1763,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         GroundRelief::Look shape;
         shape.depth = step(in[3], 0.5, 12), shape.bulge = step(in[4], 0, 1.8), shape.plates = step(in[5], 0.4, 8);
         shape.roughness = step(in[6], 0, 1), shape.overhang = step(in[16], 0, 2);
-        shape.blades = step(in[17], 0, 200), shape.bladeHeight = step(in[18], 0.05, 2), shape.bladeColor = tone(in[19]);
-        shape.leaves = step(in[20], 0, 100), shape.leafColor = tone(in[21]);
+        shape.blades = step(in[17] * plants_, 0, 200), shape.bladeHeight = step(in[18], 0.05, 2), shape.bladeColor = tone(in[19]);
+        shape.leaves = step(in[20] * plants_, 0, 100), shape.leafColor = tone(in[21]);
         if (in[22] >= 0 && in[22] < (double)texts.size()) shape.models = texts[(size_t)in[22]];
         shape.modelHeight = step(in[23], 0, 64);
         const auto curve = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
