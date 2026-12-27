@@ -75,6 +75,8 @@ $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --cam 700 4
 # flags: --render-scale 50..100, --aa, --shadows (off/very high/medium/low/high), --shading 0|1|2 (simple/full/rich),
 # --reflections 0..3 (its sea), --cloud-quality, --shafts, --bloom, --ssao and --plants 0..3 (few/normal/dense/lush). Without
 # saved levels: medium on an integrated GPU, high on others. The log line "Ground in depth: N samples ..." names what is drawn
+# GPU time per picture of a ground in depth at 2256 x 1504 on a Radeon 890M (island by day / ice by night, --novsync):
+# low 4.6 / 4.7 ms, medium 9.2 / 8.6 ms, high 14.9 / 12.6 ms, very high 18.2 / 14.2 ms
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
 # one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
 $B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
