@@ -74,6 +74,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/flat.glsl
   ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/reliefrock.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl
@@ -674,6 +675,7 @@ set(SOURCES
   src/game/ScreenGraph.cpp
   src/game/GroundDebris.cpp
   src/game/GroundRelief.cpp
+  src/game/ReliefRock.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp
   src/game/FlatView.h

@@ -1,9 +1,10 @@
 #pragma once
 
-// Builds the body of a ground of pixels in depth (renderer/overlay/ReliefData.h) from its solid pixels: rounded rock
-// that is cut exactly where the mask of the rules is solid, plates and grooves in it, blades and leaves on its edges, and
-// models in the places of the printed pictures. Purely visual and the same for all players: everything follows from the
-// mask and fixed random numbers.
+// Builds the body of a ground of pixels in depth (renderer/overlay/ReliefData.h) from its solid pixels: big angular
+// boulders that are cut exactly where the mask of the rules is solid, a carpet of blades and strands on them (both:
+// game/ReliefRock), and models in the places of the printed pictures. Purely visual and the same for all players:
+// everything follows from the mask and fixed random numbers (only that rock was torn open lately is known just to those
+// who saw it happen, like the pieces that fly).
 //
 // It is built in tiles of 8 x 8 m on other threads; a crater builds only the tiles around it anew, and the old ones are
 // shown until the new ones are done (a few hundredths of a second).
@@ -23,12 +24,13 @@ class GroundRelief {
 public:
     struct Look { // what the shape depends on (another one: all of it is built anew)
         float depth = 5, bulge = 1.2f; // m behind and in front of the plane
-        float plates = 1.6f;           // m, width of a stone plate
-        float roughness = 0.6f;        // 0..1, how far the plates stand out
+        float plates = 1.6f;           // m, width of the larger stones (half as large to a little larger, twice as long)
+        float roughness = 0.6f;        // 0..1, how far the stones stand out and how deep the gaps between them are
+        float lean = 32;               // degrees, how steep the long axis of the stones is
         float overhang = 0.5f;         // m, how far what grows on top hangs down in front
         float blades = 45;             // per square metre of open ground
         float bladeHeight = 0.4f;      // m
-        float leaves = 14;             // per square metre of the hanging edge
+        float leaves = 14;             // strands per square metre of the hanging edge
         uint32_t bladeColor = 0x6FA82E, leafColor = 0x4E8A2C; // sRGB
         std::string models;            // file of the model of a printed picture, "#" stands for its number; empty: none
         float modelHeight = 0;         // m, height of the cell the models were made for (0: as large as they are)
@@ -50,7 +52,19 @@ public:
     };
     using Covers = std::vector<Cover>;
 
+    // What was solid when the island was first seen: what is gone since was torn away, and the rock there is fresh
+    struct Whole {
+        int chunkCols = 0;
+        std::vector<uint64_t> rows; // of the chunks, PixelGround::kChunk each
+        bool at(int c, int r) const {
+            return rows[(size_t)(r / PixelGround::kChunk * chunkCols + c / PixelGround::kChunk) * PixelGround::kChunk + (size_t)(r % PixelGround::kChunk)] >> (c % PixelGround::kChunk) & 1;
+        }
+    };
+
 private:
+    // Notes what is solid in the chunks that changed; the state of the ground counts as whole while an island is made
+    void remember(const PixelGround& ground, const std::vector<uint64_t>& held);
+
     struct Tile {
         uint64_t wanted = 0, building = 0, shown = 0; // hash of what it was built from
         std::shared_ptr<const ReliefMesh> mesh;
@@ -63,6 +77,10 @@ private:
     std::vector<GroundStamp> stamps_;
     std::shared_ptr<const Covers> covers_ = std::make_shared<const Covers>(); // read by the builders
     std::shared_ptr<const PixelGround> snapshot_; // the ground they read, while there is something to build
+    std::shared_ptr<const Whole> whole_;          // read by the builders
+    std::vector<uint64_t> held_;                  // hash of what the chunks held when whole_ was last looked at
+    std::vector<uint64_t> solid_;                 // what is solid now, as Whole::rows
+    int      making_ = 0;                         // calls left in which what goes was never there
     Look     look_;
     uint64_t changes_ = 0;
     int      width_ = 0, height_ = 0;
