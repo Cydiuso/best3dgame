@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <ranges>
 #include <span>
+#include <utility>
 
 #include "core/Log.h"
 #include "math/Random.h"
@@ -29,6 +31,10 @@ const uint32_t kLightFragSpv[] = {
 };
 const uint32_t kIslandFragSpv[] = {
 #include "flatisland.frag.inc"
+};
+
+const uint32_t kEnlargeFragSpv[] = {
+#include "reliefcopy.frag.inc"
 };
 
 const VkFormat kLightFormat = VK_FORMAT_R16G16B16A16_SFLOAT; // (lamp light goes beyond 1)
@@ -58,6 +64,9 @@ void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayo
     vkCmdPipelineBarrier2(cmd, &dep);
 }
 
+// must match the push constants of reliefcopy.frag
+struct EnlargeConstants { float srgbTarget, scaled, target[2]; };
+
 // must match the push_constant block in flat.vert/.frag
 struct PushConstants {
     float screen[2];
@@ -84,6 +93,31 @@ std::vector<uint16_t> seaNoise() {
     std::vector<uint16_t> texels((size_t)SeaWaves::kSize * SeaWaves::kSize * 4);
     for (uint16_t& t : texels) t = halfFloat(random.uniform());
     return texels;
+}
+
+// Where sun or moon stand behind a ground in depth, for the shafts of light past its edges: as the clouds behind it know it
+ReliefRenderer::Shine shineOf(std::span<const FlatLayer> layers, int ground, VkExtent2D screen, int shafts) {
+    ReliefRenderer::Shine shine;
+    const float day = std::clamp(layers[(size_t)ground].sky.daylight, 0.0f, 1.0f), low = 1 - std::abs(2 * day - 1); // (dawn and dusk)
+    shine.daylight = layers[(size_t)ground].sky.daylight < 0 ? 1.0f : day;
+    if (shafts <= 0) return shine;
+    for (int i = 0; i < ground; ++i) {
+        const FlatLayer& layer = layers[(size_t)i];
+        if (layer.quads.empty() || layer.quads.front().kind != (float)FlatLayer::Clouds || layer.lightSize <= 0) continue;
+        const FlatQuad& q = layer.quads.front();
+        if (q.u1 == q.u0 || q.v1 == q.v0) continue;
+        shine.x = (q.x + (layer.sky.x - q.u0) / (q.u1 - q.u0) * q.w) / (float)screen.width;
+        shine.y = (q.y + (layer.sky.y - q.v0) / (q.v1 - q.v0) * q.h) / (float)screen.height;
+        shine.size = layer.lightSize / std::abs(q.v1 - q.v0) * std::abs(q.h) / (float)screen.height;
+        shine.time = q.fx[2];
+        // Strongest when it stands low, by a high sun hardly any; clouds before it take some
+        const float in = std::clamp(1.6f - 2.0f * std::max(std::abs(shine.x - 0.5f) - 0.5f, 0.0f), 0.0f, 1.0f);
+        shine.strength = in * (0.05f + 0.40f * low) * (1 - 0.4f * layer.sky.cover) * (shafts > 1 ? 1.2f : 1.0f);
+        const float sun[3] = {1.0f, 0.86f, 0.62f}, moon[3] = {0.30f, 0.50f, 1.0f}, evening[3] = {1.0f, 0.52f, 0.20f};
+        for (int c = 0; c < 3; ++c) shine.color[c] = (moon[c] * (1 - day) + sun[c] * day) * (1 - low) + evening[c] * low;
+        return shine;
+    }
+    return shine;
 }
 
 } // namespace
@@ -141,7 +175,7 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &islandLayoutInfo, nullptr, &islandSetLayout_));
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots * kMaxLayers;
-    constexpr uint32_t kIslandSets = kMaxTargets * DynamicBuffer::kMaxSlots;
+    constexpr uint32_t kIslandSets = kMaxTargets * (DynamicBuffer::kMaxSlots + kMaxLayers); // (and those of the soft layers)
     const VkDescriptorPoolSize poolSizes[] = {
         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6 * kSets + kIslandSets},
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * kSets},
@@ -174,6 +208,17 @@ void FlatRenderer::init(const VulkanContext& ctx) {
             };
             VK_CHECK(vkAllocateDescriptorSets(device, &one, &set));
         }
+    for (auto& ofTarget : softs_)
+        for (Soft& soft : ofTarget) {
+            const VkDescriptorSetAllocateInfo one{
+                .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                .descriptorPool = pool_,
+                .descriptorSetCount = 1,
+                .pSetLayouts = &islandSetLayout_,
+            };
+            VK_CHECK(vkAllocateDescriptorSets(device, &one, &soft.set));
+        }
+    enlargeLayout_ = createPipelineLayout(device, sizeof(EnlargeConstants), islandSetLayout_);
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
     lightLayout_ = createPipelineLayout(device, 0, lightSetLayout_);
     // (the light image has its own format: its pipeline does not depend on the target of the screen)
@@ -194,10 +239,11 @@ void FlatRenderer::init(const VulkanContext& ctx) {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = layout_,
-        .target = {.color = kIslandFormat, .simpleShading = true},
+        .target = {.color = kIslandFormat},
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
         .premultipliedAlpha = true,
+        .shaderVariant = 1,
     });
     quadBuffers_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT});
     dataBuffers_.assign(kMaxTargets * kMaxLayers, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
@@ -234,17 +280,58 @@ void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) 
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
         .premultipliedAlpha = true, // (a flame and the shimmer over water also add light)
+        .shaderVariant = quality_.water | quality_.clouds << 4,
     });
+    softPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kVertSpv,
+        .fragmentSpirv = kFragSpv,
+        .layout = layout_,
+        .target = {.color = kIslandFormat},
+        .vertexInput = {kBindings, kAttributes},
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
+        .shaderVariant = quality_.water | quality_.clouds << 4,
+    });
+    enlargePipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kLightVertSpv,
+        .fragmentSpirv = kEnlargeFragSpv,
+        .layout = enlargeLayout_,
+        .target = target,
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
+    });
+    target_ = target;
     relief_.setTarget(device, target, srgbTarget_);
 }
 
+void FlatRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality) {
+    const PictureQuality before = std::exchange(quality_, quality);
+    if (before == quality) return;
+    if (pipeline_ && (before.water != quality.water || before.clouds != quality.clouds)) {
+        destroyPipelines(ctx.device());
+        createPipelines(ctx.device(), target_);
+    }
+    if (quality.scale >= 100) dropSoft(ctx.device());
+    relief_.setQuality(ctx, quality);
+}
+
+void FlatRenderer::dropSoft(VkDevice device) {
+    for (auto& ofTarget : softs_)
+        for (Soft& soft : ofTarget) soft.image.destroy(device), soft.extent = {};
+}
+
 void FlatRenderer::destroyPipelines(VkDevice device) {
-    vkDestroyPipeline(device, pipeline_, nullptr);
-    pipeline_ = VK_NULL_HANDLE;
+    for (VkPipeline* pipeline : {&pipeline_, &softPipeline_, &enlargePipeline_}) {
+        vkDestroyPipeline(device, *pipeline, nullptr);
+        *pipeline = VK_NULL_HANDLE;
+    }
 }
 
 void FlatRenderer::destroy(VkDevice device) {
     relief_.destroy(device);
+    dropSoft(device);
+    vkDestroyPipelineLayout(device, enlargeLayout_, nullptr);
+    enlargeLayout_ = VK_NULL_HANDLE;
     for (DynamicBuffer& b : quadBuffers_) b.destroy(device);
     for (DynamicBuffer& b : dataBuffers_) b.destroy(device);
     for (DynamicBuffer& b : groundStaging_) b.destroy(device);
@@ -512,7 +599,12 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
     int  coast = -1;  // the ground the near water stands around
     shown.count = (int)std::min(layers.size(), (size_t)kMaxLayers);
     shown.quads = VK_NULL_HANDLE;
+    shown.last = -1;
     if (shown.count == 0) return false;
+    // Ground in depth, sea and sky in fewer pixels than the target has
+    const float less = std::clamp((float)quality_.scale / 100.0f, 0.25f, 1.0f);
+    const VkExtent2D small{std::max((uint32_t)std::lround((float)screen.width * less), 1u), std::max((uint32_t)std::lround((float)screen.height * less), 1u)};
+    const float scale = (float)small.width / (float)screen.width;
 
     // The quads of all layers in one buffer, each layer a run of it
     quads_.clear();
@@ -522,9 +614,12 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         Shown& s = shown.layers[i];
         s.first = (uint32_t)quads_.size();
         s.count = (uint32_t)layer.quads.size();
-        s.relief = !deep && layer.relief && relief_.prepare(ctx, cmd, frameSlot, t, layer, screen);
+        s.relief = !deep && layer.relief && relief_.prepare(ctx, cmd, frameSlot, t, layer, small, scale);
         deep |= s.relief;
-        if (s.relief) covered = i;
+        if (s.relief) covered = shown.last = shown.glowOf = i;
+        s.soft = less < 1 && !layer.quads.empty() && std::ranges::all_of(layer.quads, [](const FlatQuad& q) {
+            return q.kind == (float)FlatLayer::Water || q.kind == (float)FlatLayer::Clouds;
+        });
         for (FlatQuad q : layer.quads) {
             // 0xRRGGBBAA -> bytes R, G, B, A in memory
             q.color = ((q.color >> 24) & 0xFF) | ((q.color >> 8) & 0xFF00) | ((q.color << 8) & 0xFF0000) |
@@ -564,7 +659,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         const FlatLayer& land = layers[(size_t)(i - layer.shoreLayersBack)];
         if (land.ground.rgba && !land.quads.empty()) coast = i - layer.shoreLayersBack;
     }
-    if (coast >= 0) ensureIsland(ctx, islands_[t], screen);
+    if (coast >= 0) ensureIsland(ctx, islands_[t], small);
     // (what is bound where a layer has nothing to read: one clear texel)
     updateGround(ctx, cmd, noGround_, FlatGroundImage{.width = 1, .height = 1}, groundStaging_.back(), frameSlot);
 
@@ -588,9 +683,10 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);
         std::copy(l.sun, l.sun + 3, head.sun);
         const bool water = !layer.quads.empty() && layer.quads.front().kind == (float)FlatLayer::Water;
-        const bool hidden = i < covered, shore = water && coast >= 0;
-        head.island[0] = (float)screen.width;
-        head.island[1] = (float)screen.height;
+        const bool hidden = i < covered, shore = water && coast >= 0, soft = shown.layers[i].soft;
+        if (shore && i > covered && shown.last >= 0) shown.last = i;
+        head.island[0] = (float)(soft ? small.width : screen.width);
+        head.island[1] = (float)(soft ? small.height : screen.height);
         head.island[2] = hidden ? 1.0f : 0.0f;
         head.island[3] = shore ? 1.0f : 0.0f;
         std::copy(layer.toneA, layer.toneA + 4, head.toneA);
@@ -648,6 +744,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             lamp.place[2] = from.radius;
             lamp.place[3] = from.strength;
             std::copy(from.color, from.color + 3, lamp.color);
+            if (soft) // (in the pixels it is drawn with)
+                for (int c = 0; c < 3; ++c) lamp.place[c] *= scale;
         }
         const size_t maskBytes = masked ? words * sizeof(uint32_t) : sizeof(uint32_t); // (never an empty array)
         data_.assign(sizeof head + 2 * maskBytes, std::byte{0});
@@ -737,7 +835,10 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
-    if (coast >= 0) shrinkIsland(ctx.device(), cmd, frameSlot, t, coast, screen);
+    if (coast >= 0) shrinkIsland(ctx.device(), cmd, frameSlot, t, coast, screen, small);
+    for (int i = 0; i < shown.count; ++i)
+        if (shown.layers[i].soft) drawSoft(ctx, cmd, t, i, screen, small);
+    if (deep && (quality_.bloom || quality_.shafts > 0)) relief_.prepareGlow(ctx, cmd, t, shineOf(layers, covered, screen, quality_.shafts));
     return true;
 }
 
@@ -796,7 +897,7 @@ void FlatRenderer::ensureIsland(const VulkanContext& ctx, Island& island, VkExte
     island.extent = extent;
 }
 
-void FlatRenderer::shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen) {
+void FlatRenderer::shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen, VkExtent2D small) {
     Island&      island = islands_[target];
     const Shown& s = targets_[target].layers[ground];
     // (the frame before may still read it in its sea; what it held is of no use)
@@ -818,9 +919,9 @@ void FlatRenderer::shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameS
         .pColorAttachments = &color,
     };
     vkCmdBeginRendering(cmd, &info);
-    // (a pixel is four by four of the screen; the image may be a little larger)
-    const VkViewport viewport{0, 0, (float)screen.width / 4, (float)screen.height / 4, 0, 1};
-    const VkRect2D   scissor{{0, 0}, {std::min((screen.width + 3) / 4, island.extent.width), std::min((screen.height + 3) / 4, island.extent.height)}};
+    // (a pixel is four by four of the picture; the image may be a little larger)
+    const VkViewport viewport{0, 0, (float)small.width / 4, (float)small.height / 4, 0, 1};
+    const VkRect2D   scissor{{0, 0}, {std::min((small.width + 3) / 4, island.extent.width), std::min((small.height + 3) / 4, island.extent.height)}};
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     if (s.relief) {
@@ -885,17 +986,36 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
     if (s.relief) {
         const VkRect2D all = inside(s.reliefClip);
         vkCmdSetScissor(cmd, 0, 1, &all);
-        if (all.extent.width > 0 && all.extent.height > 0) relief_.draw(cmd, std::clamp(target, 0, kMaxTargets - 1));
+        if (all.extent.width > 0 && all.extent.height > 0) relief_.draw(cmd, screen, std::clamp(target, 0, kMaxTargets - 1));
         const VkRect2D whole{.extent = screen};
         vkCmdSetScissor(cmd, 0, 1, &whole);
     }
+    // (when all of the scene is drawn: its light over all of it)
+    const auto glow = [&] {
+        if ((int)index != shown.last) return;
+        const VkRect2D all = inside(shown.layers[shown.glowOf].reliefClip), whole{.extent = screen};
+        if (all.extent.width == 0 || all.extent.height == 0) return;
+        vkCmdSetScissor(cmd, 0, 1, &all);
+        relief_.drawGlow(cmd, screen, std::clamp(target, 0, kMaxTargets - 1));
+        vkCmdSetScissor(cmd, 0, 1, &whole);
+    };
     const VkRect2D clip = inside(s.clip);
-    if (s.count == 0 || clip.extent.width == 0 || clip.extent.height == 0) return;
+    if (s.count == 0 || clip.extent.width == 0 || clip.extent.height == 0) return glow();
     const PushConstants pc{
         .screen = {(float)screen.width, (float)screen.height},
         .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,
     };
     vkCmdSetScissor(cmd, 0, 1, &clip);
+    if (s.soft) {
+        const EnlargeConstants enlarge{srgbTarget_ ? 1.0f : 0.0f, 1.0f, {(float)screen.width, (float)screen.height}};
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, enlargePipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, enlargeLayout_, 0, 1, &softs_[std::clamp(target, 0, kMaxTargets - 1)][index].set, 0, nullptr);
+        vkCmdPushConstants(cmd, enlargeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof enlarge, &enlarge);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        const VkRect2D whole{.extent = screen};
+        vkCmdSetScissor(cmd, 0, 1, &whole);
+        return glow();
+    }
     const uint32_t skipped = s.relief ? 1 : 0; // (the painted ground)
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &s.set, 0, nullptr);
@@ -905,4 +1025,49 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
     if (s.count > skipped) vkCmdDraw(cmd, 6, s.count - skipped, 0, s.first + skipped);
     const VkRect2D whole{.extent = screen};
     vkCmdSetScissor(cmd, 0, 1, &whole);
+    glow();
+}
+
+void FlatRenderer::drawSoft(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int index, VkExtent2D screen, VkExtent2D small) {
+    Soft&        soft = softs_[target][index];
+    const Shown& s = targets_[target].layers[index];
+    if (soft.extent.width != small.width || soft.extent.height != small.height) {
+        if (soft.extent.width) VK_CHECK(vkDeviceWaitIdle(ctx.device())); // (another size of the window: frames in flight still read it)
+        soft.image.destroy(ctx.device());
+        soft.image.create(ctx, kIslandFormat, small, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                          VK_IMAGE_ASPECT_COLOR_BIT);
+        soft.extent = small;
+        const VkDescriptorImageInfo picture{.sampler = islandSampler_, .imageView = soft.image.view(), .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = soft.set, .dstBinding = 0, .descriptorCount = 1,
+                                         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &picture};
+        vkUpdateDescriptorSets(ctx.device(), 1, &write, 0, nullptr);
+    }
+    barrier(cmd, soft.image.image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+    const VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = soft.image.view(),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, // (nothing covered)
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+    };
+    const VkRenderingInfo info{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {.extent = small}, .layerCount = 1,
+                               .colorAttachmentCount = 1, .pColorAttachments = &color};
+    vkCmdBeginRendering(cmd, &info);
+    // (its rectangles keep their places on the screen: only the pixels are larger)
+    const VkViewport viewport{0, 0, (float)small.width, (float)small.height, 0, 1};
+    const VkRect2D   scissor{{0, 0}, small};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    const PushConstants pc{.screen = {(float)screen.width, (float)screen.height}, .srgbTarget = 1};
+    const VkDeviceSize  offset = 0;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, softPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &s.set, 0, nullptr);
+    vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &targets_[target].quads, &offset);
+    vkCmdDraw(cmd, 6, s.count, 0, s.first);
+    vkCmdEndRendering(cmd);
+    barrier(cmd, soft.image.image(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }

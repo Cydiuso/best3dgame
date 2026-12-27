@@ -6,6 +6,8 @@
 #include <cstring>
 #include <iterator>
 #include <span>
+#include <string>
+#include <utility>
 
 #include "core/Log.h"
 #include "renderer/vulkan/VkCheck.h"
@@ -25,6 +27,12 @@ const uint32_t kFragSpv[] = {
 const uint32_t kModelFragSpv[] = {
 #include "relief.frag.model.inc"
 };
+const uint32_t kShadeFragSpv[] = {
+#include "reliefshade.frag.inc"
+};
+const uint32_t kGlowFragSpv[] = {
+#include "reliefglow.frag.inc"
+};
 const uint32_t kCopyVertSpv[] = {
 #include "post.vert.inc"
 };
@@ -35,6 +43,10 @@ const uint32_t kCopyFragSpv[] = {
 constexpr VkFormat kPictureFormat = VK_FORMAT_R8G8B8A8_SRGB; // (samples are averaged in linear light)
 constexpr float    kFront = 4.0f;                            // m in front of the plane: nothing stands nearer to the eye
 constexpr int      kMaxScorched = 48;
+constexpr VkFormat kShadeFormat = VK_FORMAT_R16G16_SFLOAT;
+constexpr VkFormat kGlowFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+constexpr uint32_t kGlowLevels = 5;
+constexpr float    kSoftOver = 4.0f;                         // m: from what stands so far off a shadow is as soft as it gets
 constexpr uint64_t kKeep = DynamicBuffer::kMaxSlots + 2;     // pictures until a mesh nobody shows is freed
 
 // must match the block Relief of relief.glsl (std140)
@@ -43,12 +55,12 @@ struct ReliefBlock {
     float place[4], eye[4], sunDirection[4], sunColor[4], skyColor[4], groundColor[4];
     float rock[4], rockLow[4], groove[4], wet[4], cover[4], coverDry[4];
     float heights[4], extent[4], haze[4];
-    float turn[3][4], eyePlace[4];
+    float turn[3][4], eyePlace[4], shape[4];
     float scorched[kMaxScorched][4];
     float lampPlace[FlatLayer::kMaxLights][4];
     float lampColor[FlatLayer::kMaxLights][4];
 };
-static_assert(sizeof(ReliefBlock) == 64 + 19 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights) * 16);
+static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights) * 16);
 
 // must match the push constants Piece of relief.glsl
 struct PieceConstants {
@@ -56,6 +68,14 @@ struct PieceConstants {
     float tint[4] = {1, 1, 1, 1}, cell[4] = {0, 0, 1, 1}, more[4] = {0, 0, 0, 0};
 };
 static_assert(sizeof(PieceConstants) == 96);
+
+// must match the push constants of reliefcopy.frag and reliefglow.frag
+struct CopyConstants { float srgbTarget, scaled, target[2]; };
+struct GlowConstants {
+    float light[4], color[4];
+    float bloom, threshold, aspect, waterline;
+    float srgbTarget, pad[3];
+};
 constexpr VkShaderStageFlags kBothStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
 void put(float (&to)[4], const Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; }
@@ -71,7 +91,8 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 };
 
 void barrier(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
-             VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess) {
+             VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess,
+             uint32_t level = 0) {
     const VkImageMemoryBarrier2 b{
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .srcStageMask = srcStage,
@@ -83,15 +104,48 @@ void barrier(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect, VkIm
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = image,
-        .subresourceRange = {.aspectMask = aspect, .levelCount = 1, .layerCount = 1},
+        .subresourceRange = {.aspectMask = aspect, .baseMipLevel = level, .levelCount = 1, .layerCount = 1},
     };
     const VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b};
     vkCmdPipelineBarrier2(cmd, &dep);
+}
+// A set of one picture (binding 0)
+void showIn(VkDevice device, VkDescriptorSet set, VkSampler sampler, VkImageView view) {
+    const VkDescriptorImageInfo image{sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 0, .descriptorCount = 1,
+                                     .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &image};
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 }
 constexpr VkPipelineStageFlags2 kDepthStages =
     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 constexpr VkAccessFlags2 kDepthAccess =
     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+// Drawing into a small image that a fragment shader read in the frame before and reads again afterwards; what it held is of no use
+void beginImage(VkCommandBuffer cmd, VkImage image, VkImageView view, VkExtent2D extent) {
+    barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    const VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = view,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // (all of it is written)
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+    };
+    const VkRenderingInfo info{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {.extent = extent}, .layerCount = 1,
+                               .colorAttachmentCount = 1, .pColorAttachments = &color};
+    vkCmdBeginRendering(cmd, &info);
+    const VkViewport viewport{0, 0, (float)extent.width, (float)extent.height, 0, 1};
+    const VkRect2D   scissor{{0, 0}, extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+}
+void endImage(VkCommandBuffer cmd, VkImage image) {
+    vkCmdEndRendering(cmd);
+    barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+}
 
 } // namespace
 
@@ -101,10 +155,9 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     VkPhysicalDeviceProperties gpu;
     vkGetPhysicalDeviceProperties(ctx.physicalDevice(), &gpu);
     const VkSampleCountFlags both = gpu.limits.framebufferColorSampleCounts & gpu.limits.framebufferDepthSampleCounts;
-    sampleCount_ = both & VK_SAMPLE_COUNT_4_BIT ? VK_SAMPLE_COUNT_4_BIT : both & VK_SAMPLE_COUNT_2_BIT ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
+    mostSamples_ = both & VK_SAMPLE_COUNT_4_BIT ? VK_SAMPLE_COUNT_4_BIT : both & VK_SAMPLE_COUNT_2_BIT ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT;
     depthFormat_ = AttachmentImage::chooseDepthFormat(ctx.physicalDevice());
-    shadow_.create(ctx, depthFormat_, {kShadowSize, kShadowSize}, VK_SAMPLE_COUNT_1_BIT,
-                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+    createShadow(ctx);
     VkSamplerCreateInfo samplerInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,
@@ -135,6 +188,10 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 4, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -151,12 +208,12 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots;
     const VkDescriptorPoolSize sizes[] = {
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kSets},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSets + kMaxTargets + kMaxPictures},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kSets + 4 * kMaxTargets + kMaxPictures},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-        .maxSets = kSets + kMaxTargets + kMaxPictures,
+        .maxSets = kSets + 4 * kMaxTargets + kMaxPictures,
         .poolSizeCount = (uint32_t)std::size(sizes),
         .pPoolSizes = sizes,
     };
@@ -172,33 +229,14 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     };
     for (auto& ofTarget : sets_)
         for (VkDescriptorSet& set : ofTarget) allocate(setLayout_, set);
-    for (Target& t : targets_) allocate(copySetLayout_, t.copy);
+    for (Target& t : targets_)
+        for (VkDescriptorSet* set : {&t.copy, &t.seenSet, &t.brightSet, &t.glowSet}) allocate(copySetLayout_, *set);
     const VkDescriptorSetLayout setLayouts[] = {setLayout_, pictureSetLayout_};
     layout_ = createPipelineLayout(device, sizeof(PieceConstants), setLayouts);
-    copyLayout_ = createPipelineLayout(device, sizeof(float), copySetLayout_);
+    copyLayout_ = createPipelineLayout(device, sizeof(CopyConstants), copySetLayout_);
+    glowLayout_ = createPipelineLayout(device, sizeof(GlowConstants), copySetLayout_);
     blocks_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT});
 
-    pipeline_ = createGraphicsPipeline(device, {
-        .vertexSpirv = kVertSpv,
-        .fragmentSpirv = kFragSpv,
-        .layout = layout_,
-        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
-        .vertexInput = {kBindings, kAttributes},
-        .depthTest = true,
-        .depthWrite = true,
-        .shaderVariant = 1, // (kDetail of reliefrock.glsl)
-    });
-    modelPipeline_ = createGraphicsPipeline(device, {
-        .vertexSpirv = kVertSpv,
-        .fragmentSpirv = kModelFragSpv,
-        .layout = layout_,
-        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
-        .vertexInput = {kBindings, kAttributes},
-        .depthTest = true,
-        .depthWrite = true,
-        .alphaBlend = true,
-        .premultipliedAlpha = true,
-    });
     shadowPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kCasterSpv,
         .layout = layout_,
@@ -210,8 +248,84 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
         .depthBiasSlope = 2.0f,
         .depthClamp = ctx.depthClampSupported(),
     });
+    createPipelines(ctx);
     setTarget(device, screenTarget_, srgb_);
-    logInfo("Ground in depth: {} samples per pixel, shadows {} x {}", (int)sampleCount_, kShadowSize, kShadowSize);
+}
+
+void ReliefRenderer::createShadow(const VulkanContext& ctx) {
+    const uint32_t size = quality_.shadows <= 1 ? 1024 : quality_.shadows == 2 ? 2048 : 4096;
+    if (size == shadowSize_) return;
+    shadowSize_ = size;
+    shadow_.destroy(ctx.device());
+    shadow_.create(ctx, depthFormat_, {size, size}, VK_SAMPLE_COUNT_1_BIT,
+                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+}
+
+void ReliefRenderer::createPipelines(const VulkanContext& ctx) {
+    VkDevice device = ctx.device();
+    for (VkPipeline p : {pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_}) vkDestroyPipeline(device, p, nullptr);
+    seenPipeline_ = shadePipeline_ = brightPipeline_ = gatherPipeline_ = VK_NULL_HANDLE;
+    sampleCount_ = std::min(mostSamples_, quality_.samples >= 4 ? VK_SAMPLE_COUNT_4_BIT : quality_.samples >= 2 ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
+    const int levels = quality_.shadows << 4 | (quality_.occlusion ? 1 << 8 : 0); // (kLevels of relief.frag)
+    pipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kVertSpv,
+        .fragmentSpirv = kFragSpv,
+        .layout = layout_,
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
+        .vertexInput = {kBindings, kAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+        .shaderVariant = levels | quality_.detail,
+    });
+    modelPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kVertSpv,
+        .fragmentSpirv = kModelFragSpv,
+        .layout = layout_,
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
+        .vertexInput = {kBindings, kAttributes},
+        .depthTest = true,
+        .depthWrite = true,
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
+        .shaderVariant = levels | (quality_.detail == 1 ? 0 : quality_.detail), // (their shadows get by with fewer lookups)
+    });
+    if (quality_.occlusion) {
+        seenPipeline_ = createGraphicsPipeline(device, {
+            .vertexSpirv = kVertSpv,
+            .layout = layout_,
+            .target = {.depth = depthFormat_},
+            .vertexInput = {kBindings, kAttributes},
+            .depthTest = true,
+            .depthWrite = true,
+        });
+        shadePipeline_ = createGraphicsPipeline(device, {
+            .vertexSpirv = kCopyVertSpv,
+            .fragmentSpirv = kShadeFragSpv,
+            .layout = layout_,
+            .target = {.color = kShadeFormat},
+            .shaderVariant = quality_.shadows > 3 ? 18 : 11,
+        });
+    }
+    if (quality_.bloom || quality_.shafts > 0) {
+        GraphicsPipelineDesc step{.vertexSpirv = kCopyVertSpv, .fragmentSpirv = kGlowFragSpv, .layout = glowLayout_, .target = {.color = kGlowFormat}, .shaderVariant = 0};
+        brightPipeline_ = createGraphicsPipeline(device, step);
+        step.shaderVariant = quality_.shafts > 1 ? 3 : 1;
+        gatherPipeline_ = createGraphicsPipeline(device, step);
+    }
+    logInfo("Ground in depth: {} samples per pixel, shadows {}, surfaces {}{}{}{}", (int)sampleCount_,
+            quality_.shadows > 0 ? std::to_string(shadowSize_) + " x " + std::to_string(shadowSize_) : "off", quality_.detail,
+            quality_.occlusion ? ", occlusion" : "", quality_.bloom ? ", bloom" : "", quality_.shafts > 0 ? ", light shafts" : "");
+}
+
+void ReliefRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality) {
+    const PictureQuality before = std::exchange(quality_, quality);
+    if (!ready_ || before == quality) return;
+    createShadow(ctx);
+    createPipelines(ctx);
+    for (Target& t : targets_) {
+        if (before.samples != quality.samples) t.extent = {}; // (made anew by the next picture)
+        dropExtras(ctx.device(), t);
+    }
 }
 
 void ReliefRenderer::uploadNoise(const VulkanContext& ctx, VkCommandBuffer cmd) {
@@ -266,7 +380,16 @@ void ReliefRenderer::setTarget(VkDevice device, const TargetFormat& target, bool
     screenTarget_ = target;
     srgb_ = srgb;
     if (!ready_) return;
-    vkDestroyPipeline(device, copyPipeline_, nullptr);
+    for (VkPipeline p : {copyPipeline_, glowPipeline_}) vkDestroyPipeline(device, p, nullptr);
+    glowPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kCopyVertSpv,
+        .fragmentSpirv = kGlowFragSpv,
+        .layout = glowLayout_,
+        .target = target,
+        .alphaBlend = true,
+        .premultipliedAlpha = true, // (without coverage: it only adds light)
+        .shaderVariant = 2,
+    });
     copyPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kCopyVertSpv,
         .fragmentSpirv = kCopyFragSpv,
@@ -289,8 +412,10 @@ void ReliefRenderer::destroy(VkDevice device) {
         t.samples.destroy(device);
         t.depth.destroy(device);
         t.picture.destroy(device);
+        dropExtras(device, t);
         t = {};
     }
+    shadowSize_ = 0;
     shadow_.destroy(device);
     vkDestroyImageView(device, noiseView_, nullptr);
     vkDestroyImage(device, noise_, nullptr);
@@ -298,9 +423,11 @@ void ReliefRenderer::destroy(VkDevice device) {
     destroyBuffer(device, noiseStaging_);
     noise_ = VK_NULL_HANDLE, noiseView_ = VK_NULL_HANDLE, noiseMemory_ = VK_NULL_HANDLE;
     noiseReady_ = false;
-    for (VkPipeline p : {pipeline_, shadowPipeline_, copyPipeline_, modelPipeline_}) vkDestroyPipeline(device, p, nullptr);
-    pipeline_ = shadowPipeline_ = copyPipeline_ = modelPipeline_ = VK_NULL_HANDLE;
-    for (VkPipelineLayout l : {layout_, copyLayout_}) vkDestroyPipelineLayout(device, l, nullptr);
+    for (VkPipeline* p : {&pipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &glowPipeline_}) {
+        vkDestroyPipeline(device, *p, nullptr);
+        *p = VK_NULL_HANDLE;
+    }
+    for (VkPipelineLayout l : {layout_, copyLayout_, glowLayout_}) vkDestroyPipelineLayout(device, l, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     for (VkDescriptorSetLayout l : {setLayout_, copySetLayout_, pictureSetLayout_}) vkDestroyDescriptorSetLayout(device, l, nullptr);
     for (VkSampler s : {shadowSampler_, copySampler_, noiseSampler_, pictureSampler_}) vkDestroySampler(device, s, nullptr);
@@ -322,10 +449,70 @@ void ReliefRenderer::resize(const VulkanContext& ctx, Target& t, VkExtent2D exte
     t.picture.create(ctx, kPictureFormat, extent, VK_SAMPLE_COUNT_1_BIT,
                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     t.extent = extent;
-    const VkDescriptorImageInfo image{copySampler_, t.picture.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t.copy, .dstBinding = 0, .descriptorCount = 1,
-                                     .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &image};
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    dropExtras(device, t);
+    showIn(device, t.copy, pictureSampler_, t.picture.view());
+}
+
+void ReliefRenderer::dropExtras(VkDevice device, Target& t) {
+    t.seen.destroy(device), t.shade.destroy(device), t.glow.destroy(device);
+    for (VkImageView view : {t.brightLevel, t.brightWhole}) vkDestroyImageView(device, view, nullptr);
+    vkDestroyImage(device, t.bright, nullptr);
+    vkFreeMemory(device, t.brightMemory, nullptr);
+    t.brightLevel = t.brightWhole = VK_NULL_HANDLE, t.bright = VK_NULL_HANDLE, t.brightMemory = VK_NULL_HANDLE;
+    t.half = t.quarter = {};
+    t.glowing = false;
+}
+
+void ReliefRenderer::resizeShade(const VulkanContext& ctx, Target& t) {
+    if (t.half.width) return; // (another size drops it: resize)
+    t.half = {(t.extent.width + 1) / 2, (t.extent.height + 1) / 2};
+    t.seen.create(ctx, depthFormat_, t.half, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                  VK_IMAGE_ASPECT_DEPTH_BIT);
+    t.shade.create(ctx, kShadeFormat, t.half, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                   VK_IMAGE_ASPECT_COLOR_BIT);
+    showIn(ctx.device(), t.seenSet, copySampler_, t.seen.view());
+}
+
+void ReliefRenderer::resizeGlow(const VulkanContext& ctx, Target& t) {
+    if (t.quarter.width) return;
+    t.quarter = {std::max((t.extent.width + 3) / 4, 1u << (kGlowLevels - 1)), std::max((t.extent.height + 3) / 4, 1u << (kGlowLevels - 1))};
+    VkDevice device = ctx.device();
+    const VkImageCreateInfo imageInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = kGlowFormat,
+        .extent = {t.quarter.width, t.quarter.height, 1},
+        .mipLevels = kGlowLevels,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    };
+    VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &t.bright));
+    VkMemoryRequirements req;
+    vkGetImageMemoryRequirements(device, t.bright, &req);
+    const VkMemoryAllocateInfo mai{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = req.size,
+        .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+    };
+    VK_CHECK(vkAllocateMemory(device, &mai, nullptr, &t.brightMemory));
+    VK_CHECK(vkBindImageMemory(device, t.bright, t.brightMemory, 0));
+    const std::pair<uint32_t, VkImageView*> views[] = {{1, &t.brightLevel}, {kGlowLevels, &t.brightWhole}};
+    for (const auto& [levels, view] : views) {
+        const VkImageViewCreateInfo viewInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = t.bright,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = kGlowFormat,
+            .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = levels, .layerCount = 1},
+        };
+        VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, view));
+    }
+    t.glow.create(ctx, kGlowFormat, t.quarter, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                  VK_IMAGE_ASPECT_COLOR_BIT);
+    showIn(device, t.brightSet, pictureSampler_, t.brightWhole);
+    showIn(device, t.glowSet, pictureSampler_, t.glow.view());
 }
 
 const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, const ReliefMesh& mesh) {
@@ -372,9 +559,9 @@ const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext&
 }
 
 bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer,
-                             VkExtent2D screen) {
+                             VkExtent2D screen, float scale) {
     Target& t = targets_[target];
-    t.drawn = false;
+    t.drawn = t.glowing = false;
     if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || (layer.relief->meshes.empty() && layer.relief->instances.empty()) || screen.width == 0 || screen.height == 0) return false;
     if (!ready_) init(ctx);
     if (!noiseReady_) uploadNoise(ctx, cmd);
@@ -382,10 +569,12 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     ++pictures_;
     const ReliefPicture& look = *layer.relief;
     const FlatQuad&      quad = layer.quads.front();
-    const ReliefView view(look, quad.x, quad.y, quad.w);
+    const ReliefView view(look, quad.x * scale, quad.y * scale, quad.w * scale);
     const float ppm = view.ppm, originX = view.originX, originY = view.originY;
     const bool  turned = look.yaw != 0 || look.pitch != 0;
-    pictureOf(ctx, nullptr);
+    const VkImageView white = pictureOf(ctx, nullptr).texture.view;
+    if (quality_.occlusion) resizeShade(ctx, t);
+    t.waterline = (originY - look.waterline * ppm) / (float)screen.height;
 
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);
@@ -430,7 +619,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const int lamps = (int)std::min(layer.lights.size(), (size_t)FlatLayer::kMaxLights);
     for (int i = 0; i < lamps; ++i) {
         const FlatLight& lamp = layer.lights[(size_t)i];
-        put(block.lampPlace[i], {(lamp.x - originX) / ppm, (originY - lamp.y) / ppm, lamp.radius / ppm}, lamp.strength);
+        put(block.lampPlace[i], {(lamp.x * scale - originX) / ppm, (originY - lamp.y * scale) / ppm, lamp.radius * scale / ppm}, lamp.strength);
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, 0);
     }
     // (turned, a side of the scene comes towards the eye)
@@ -452,7 +641,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     auto reach = [&](const Vec3& axis) { return std::abs(axis.x) * half.x + std::abs(axis.y) * half.y + std::abs(axis.z) * half.z; };
     auto stepped = [](float r) { return std::exp2(std::ceil(std::log2(std::max(r, 1.0f)) * 8) / 8); };
     const float wide = stepped(reach(sideways)), high = stepped(reach(upwards)), deep = reach(sun) + 40.0f;
-    const float texelX = 2 * wide / kShadowSize, texelY = 2 * high / kShadowSize;
+    const float texelX = 2 * wide / (float)shadowSize_, texelY = 2 * high / (float)shadowSize_;
     const float cx = std::floor(dot(middle, sideways) / texelX) * texelX, cy = std::floor(dot(middle, upwards) / texelY) * texelY;
     const float cz = dot(middle, sun);
     Mat4 toSun;
@@ -465,6 +654,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     row(2, sun, -0.5f / deep, 0.5f + 0.5f * cz / deep); // 0 = towards the sun
     toSun.m[15] = 1;
     block.shadow = toSun;
+    block.shape[0] = kSoftOver * 0.5f / deep, block.shape[1] = 1.15f;
     put(block.sunColor, beam, std::max(texelX, texelY));
 
     const VkBuffer blockBuffer = blocks_[(size_t)target].upload(ctx, frameSlot, std::as_bytes(std::span(&block, 1)));
@@ -472,6 +662,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const VkDescriptorBufferInfo bufferInfo{blockBuffer, 0, sizeof block};
     const VkDescriptorImageInfo  shadowInfo{shadowSampler_, shadow_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkDescriptorImageInfo  noiseInfo{noiseSampler_, noiseView_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo  shadeInfo{pictureSampler_, quality_.occlusion ? t.shade.view() : white, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo  depthsInfo{copySampler_, shadow_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkWriteDescriptorSet writes[] = {
         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 0, .descriptorCount = 1,
          .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bufferInfo},
@@ -479,6 +671,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &shadowInfo},
         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 2, .descriptorCount = 1,
          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &noiseInfo},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 3, .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &shadeInfo},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 4, .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &depthsInfo},
     };
     vkUpdateDescriptorSets(ctx.device(), (uint32_t)std::size(writes), writes, 0, nullptr);
 
@@ -492,7 +688,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         const float y = std::abs(dot(center, upwards) - cy) - (std::abs(upwards.x) * size.x + std::abs(upwards.y) * size.y + std::abs(upwards.z) * size.z);
         return x <= wide && y <= high;
     };
-    auto drawMeshes = [&](bool shadows) {
+    // shadows: seen from the sun; casters: without blades and small leaves
+    auto drawMeshes = [&](bool shadows, bool casters) {
         const PieceConstants unmoved;
         vkCmdPushConstants(cmd, layout_, kBothStages, 0, sizeof unmoved, &unmoved);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
@@ -503,17 +700,18 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             const VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.buffer.buffer, &offset);
             vkCmdBindIndexBuffer(cmd, gpu.buffer.buffer, gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
-            if (const uint32_t count = shadows ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+            if (const uint32_t count = casters ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
         }
     };
-    // Models and pieces, one draw each. rock: only the pieces of the rock (they are drawn like the ground), else the others
-    auto drawInstances = [&](bool shadows, bool rock) {
+    // Models and pieces, one draw each. rock: only the pieces of the rock (they are drawn like the ground), else the others;
+    // casters: all of them, without what throws no shadow
+    auto drawInstances = [&](bool shadows, bool casters, bool rock) {
         const ReliefMesh* bound = nullptr;
         const GpuPicture* shown = nullptr;
         for (const ReliefInstance& one : look.instances) {
-            if (!one.mesh || (!shadows && one.rock != rock) || one.tint[3] <= (shadows ? 0.5f : 0.0f)) continue;
+            if (!one.mesh || (!casters && one.rock != rock) || one.tint[3] <= (casters ? 0.5f : 0.0f)) continue;
             const ReliefMesh& mesh = *one.mesh;
-            const uint32_t all = shadows ? mesh.casters : (uint32_t)mesh.indices.size();
+            const uint32_t all = casters ? mesh.casters : (uint32_t)mesh.indices.size();
             if (one.first >= all) continue;
             const uint32_t count = one.count ? std::min(one.count, all - one.first) : all - one.first;
             const Vec3 at = (mesh.lo + mesh.hi) * 0.5f, size = (mesh.hi - mesh.lo) * 0.5f;
@@ -530,7 +728,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             std::copy(std::begin(one.tint), std::end(one.tint), pc.tint);
             std::copy(std::begin(one.cell), std::end(one.cell), pc.cell);
             pc.more[0] = one.glow, pc.more[1] = 1;
-            if (!shadows && !rock) {
+            if (!casters && !rock) {
                 const GpuPicture& picture = pictureOf(ctx, one.image);
                 pc.more[2] = picture.halfTexel[0], pc.more[3] = picture.halfTexel[1];
                 if (&picture != shown) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &picture.set, 0, nullptr);
@@ -566,17 +764,42 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     };
     const VkRenderingInfo shadowPass{
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea = {.extent = {kShadowSize, kShadowSize}},
+        .renderArea = {.extent = {shadowSize_, shadowSize_}},
         .layerCount = 1,
         .pDepthAttachment = &shadowDepth,
     };
     vkCmdBeginRendering(cmd, &shadowPass);
-    area({kShadowSize, kShadowSize});
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
-    drawMeshes(true), drawInstances(true, false);
+    if (quality_.shadows > 0) {
+        area({shadowSize_, shadowSize_});
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
+        drawMeshes(true, true), drawInstances(true, true, false);
+    }
     vkCmdEndRendering(cmd);
     barrier(cmd, shadow_.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+
+    if (quality_.occlusion) { // what the eye sees, small, and from it how open each place is
+        barrier(cmd, t.seen.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, kDepthStages, kDepthAccess);
+        VkRenderingAttachmentInfo seen = shadowDepth;
+        seen.imageView = t.seen.view();
+        seen.clearValue = {.depthStencil = {.depth = 0.0f}}; // (reversed: 0 = far away)
+        const VkRenderingInfo seenPass{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {.extent = t.half}, .layerCount = 1, .pDepthAttachment = &seen};
+        vkCmdBeginRendering(cmd, &seenPass);
+        area(t.half);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, seenPipeline_);
+        drawMeshes(false, true), drawInstances(false, true, false);
+        vkCmdEndRendering(cmd);
+        barrier(cmd, t.seen.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        beginImage(cmd, t.shade.image(), t.shade.view(), t.half);
+        area(t.half);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadePipeline_);
+        const VkDescriptorSet both[] = {set, t.seenSet};
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, both, 0, nullptr);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        endImage(cmd, t.shade.image());
+    }
 
     const bool several = sampleCount_ != VK_SAMPLE_COUNT_1_BIT;
     const VkPipelineStageFlags2 color = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -615,11 +838,11 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdBeginRendering(cmd, &pass);
     area(screen);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    drawMeshes(false);
+    drawMeshes(false, false);
     if (!look.instances.empty()) {
-        drawInstances(false, true);
+        drawInstances(false, false, true);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, modelPipeline_);
-        drawInstances(false, false);
+        drawInstances(false, false, false);
     }
     vkCmdEndRendering(cmd);
     barrier(cmd, t.picture.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -643,12 +866,83 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     return true;
 }
 
-void ReliefRenderer::draw(VkCommandBuffer cmd, int target) {
+void ReliefRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target) {
     const Target& t = targets_[target];
     if (!t.drawn) return;
-    const float srgb = srgb_ ? 1.0f : 0.0f;
+    const bool scaled = t.extent.width != screen.width || t.extent.height != screen.height;
+    const CopyConstants pc{srgb_ ? 1.0f : 0.0f, scaled ? 1.0f : 0.0f, {(float)screen.width, (float)screen.height}};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copyPipeline_);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copyLayout_, 0, 1, &t.copy, 0, nullptr);
-    vkCmdPushConstants(cmd, copyLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof srgb, &srgb);
+    vkCmdPushConstants(cmd, copyLayout_, kBothStages, 0, sizeof pc, &pc);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+}
+
+void ReliefRenderer::prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, int target, const Shine& shine) {
+    Target& t = targets_[target];
+    t.glowing = false;
+    if (!t.drawn || !brightPipeline_) return;
+    resizeGlow(ctx, t);
+    GlowConstants pc{};
+    pc.light[0] = shine.x, pc.light[1] = shine.y, pc.light[2] = shine.size, pc.light[3] = quality_.shafts > 0 ? shine.strength : 0.0f;
+    std::copy(std::begin(shine.color), std::end(shine.color), pc.color);
+    pc.color[3] = shine.time;
+    // By night every lamp glows, by day only what is brighter than sunlit stone
+    pc.bloom = quality_.bloom ? 0.42f - 0.14f * shine.daylight : 0.0f;
+    pc.threshold = 0.34f + 0.42f * shine.daylight;
+    pc.aspect = (float)t.extent.width / (float)t.extent.height;
+    pc.waterline = t.waterline;
+    const auto step = [&](VkPipeline pipeline, VkDescriptorSet from) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glowLayout_, 0, 1, &from, 0, nullptr);
+        vkCmdPushConstants(cmd, glowLayout_, kBothStages, 0, sizeof pc, &pc);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+    };
+    beginImage(cmd, t.bright, t.brightLevel, t.quarter);
+    step(brightPipeline_, t.copy);
+    // Each level from the one before
+    const auto turn = [&](uint32_t level, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
+                          VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess) {
+        barrier(cmd, t.bright, VK_IMAGE_ASPECT_COLOR_BIT, from, to, srcStage, srcAccess, dstStage, dstAccess, level);
+    };
+    constexpr VkPipelineStageFlags2 kBlit = VK_PIPELINE_STAGE_2_BLIT_BIT, kColor = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    turn(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kColor, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, kBlit,
+         VK_ACCESS_2_TRANSFER_READ_BIT);
+    VkOffset3D size{(int32_t)t.quarter.width, (int32_t)t.quarter.height, 1};
+    for (uint32_t level = 1; level < kGlowLevels; ++level) {
+        // (the frame before may still read this level)
+        turn(level, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, kColor | kBlit | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, kBlit,
+             VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        const VkOffset3D half{std::max(size.x / 2, 1), std::max(size.y / 2, 1), 1};
+        const VkImageBlit region{
+            .srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = level - 1, .layerCount = 1},
+            .srcOffsets = {{0, 0, 0}, size},
+            .dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = level, .layerCount = 1},
+            .dstOffsets = {{0, 0, 0}, half},
+        };
+        vkCmdBlitImage(cmd, t.bright, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t.bright, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+        turn(level, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kBlit, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBlit,
+             VK_ACCESS_2_TRANSFER_READ_BIT);
+        size = half;
+    }
+    for (uint32_t level = 0; level < kGlowLevels; ++level)
+        turn(level, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kBlit, VK_ACCESS_2_TRANSFER_READ_BIT,
+             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    beginImage(cmd, t.glow.image(), t.glow.view(), t.quarter);
+    step(gatherPipeline_, t.brightSet);
+    barrier(cmd, t.glow.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            kColor, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    t.glowing = true;
+}
+
+void ReliefRenderer::drawGlow(VkCommandBuffer cmd, VkExtent2D screen, int target) {
+    const Target& t = targets_[target];
+    if (!t.glowing) return;
+    GlowConstants pc{};
+    pc.light[0] = 1 / (float)screen.width, pc.light[1] = 1 / (float)screen.height;
+    pc.srgbTarget = srgb_ ? 1.0f : 0.0f;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, glowLayout_, 0, 1, &t.glowSet, 0, nullptr);
+    vkCmdPushConstants(cmd, glowLayout_, kBothStages, 0, sizeof pc, &pc);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }

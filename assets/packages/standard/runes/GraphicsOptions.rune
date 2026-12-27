@@ -10,7 +10,7 @@ variable "Anchor" number 5 in
 comment 1 20 20 1660 1000 4 "The settings of the graphics of a world as rows from Y on (34 units each)"
 node 1 event.run 40 60
 node 2 screen.setting 310 60
-value 2 "setting" "render_scale"
+value 2 "setting" "graphics_quality"
 value 2 "height" 30
 node 3 variable.get 310 240 "X"
 data 3 "value" 2 "x"
@@ -25,7 +25,7 @@ data 7 "value" 6 "a"
 data 6 "result" 2 "y"
 flow 1 "out" 2
 node 8 screen.setting 580 60
-value 8 "setting" "shader_detail"
+value 8 "setting" "render_scale"
 value 8 "height" 30
 node 9 variable.get 580 240 "X"
 data 9 "value" 8 "x"
@@ -40,7 +40,7 @@ data 13 "value" 12 "a"
 data 12 "result" 8 "y"
 flow 2 "out" 8
 node 14 screen.setting 850 60
-value 14 "setting" "antialiasing"
+value 14 "setting" "shader_detail"
 value 14 "height" 30
 node 15 variable.get 850 240 "X"
 data 15 "value" 14 "x"
@@ -55,7 +55,7 @@ data 19 "value" 18 "a"
 data 18 "result" 14 "y"
 flow 8 "out" 14
 node 20 screen.setting 1120 60
-value 20 "setting" "shadows"
+value 20 "setting" "antialiasing"
 value 20 "height" 30
 node 21 variable.get 1120 240 "X"
 data 21 "value" 20 "x"
@@ -70,7 +70,7 @@ data 25 "value" 24 "a"
 data 24 "result" 20 "y"
 flow 14 "out" 20
 node 26 screen.setting 1390 60
-value 26 "setting" "water_reflection"
+value 26 "setting" "shadows"
 value 26 "height" 30
 node 27 variable.get 1390 240 "X"
 data 27 "value" 26 "x"
@@ -85,7 +85,7 @@ data 31 "value" 30 "a"
 data 30 "result" 26 "y"
 flow 20 "out" 26
 node 32 screen.setting 310 540
-value 32 "setting" "clouds"
+value 32 "setting" "water_reflection"
 value 32 "height" 30
 node 33 variable.get 310 720 "X"
 data 33 "value" 32 "x"
@@ -100,7 +100,7 @@ data 37 "value" 36 "a"
 data 36 "result" 32 "y"
 flow 26 "out" 32
 node 38 screen.setting 580 540
-value 38 "setting" "light_shafts"
+value 38 "setting" "clouds"
 value 38 "height" 30
 node 39 variable.get 580 720 "X"
 data 39 "value" 38 "x"
@@ -115,7 +115,7 @@ data 43 "value" 42 "a"
 data 42 "result" 38 "y"
 flow 32 "out" 38
 node 44 screen.setting 850 540
-value 44 "setting" "bloom"
+value 44 "setting" "light_shafts"
 value 44 "height" 30
 node 45 variable.get 850 720 "X"
 data 45 "value" 44 "x"
@@ -130,7 +130,7 @@ data 49 "value" 48 "a"
 data 48 "result" 44 "y"
 flow 38 "out" 44
 node 50 screen.setting 1120 540
-value 50 "setting" "occlusion"
+value 50 "setting" "bloom"
 value 50 "height" 30
 node 51 variable.get 1120 720 "X"
 data 51 "value" 50 "x"
@@ -145,7 +145,7 @@ data 55 "value" 54 "a"
 data 54 "result" 50 "y"
 flow 44 "out" 50
 node 56 screen.setting 1390 540
-value 56 "setting" "color_grading"
+value 56 "setting" "occlusion"
 value 56 "height" 30
 node 57 variable.get 1390 720 "X"
 data 57 "value" 56 "x"

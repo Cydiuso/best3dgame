@@ -97,7 +97,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     hud_.init(ctx_);
     hud_.createPipelines(device, {.color = swapchain_.format()}); // into the swapchain image: no MSAA, no depth
     flat_.init(ctx_);
-    flat_.createPipelines(device, {.color = swapchain_.format(), .simpleShading = simpleShading_});
+    flat_.createPipelines(device, {.color = swapchain_.format()});
     createFrameResources();
 }
 
@@ -273,13 +273,17 @@ void Renderer::setSimpleShading(bool simple) {
     if (simple == simpleShading_) return;
     vkDeviceWaitIdle(ctx_.device());
     simpleShading_ = simple;
-    flat_.destroyPipelines(ctx_.device()); // (maps in 2D are drawn without the scene too)
-    flat_.createPipelines(ctx_.device(), {.color = swapchain_.format(), .simpleShading = simple});
     if (!sceneReady_) return;
     destroyPipelines();
     createPipelines();
     probe_.invalidate(); // the mirror image looks different afterwards
     logInfo("Shader detail: {}", simple ? "simple" : "full");
+}
+
+void Renderer::setPicture(const PictureQuality& quality) {
+    if (quality == flat_.quality()) return;
+    VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
+    flat_.setQuality(ctx_, quality);
 }
 
 float Renderer::renderScaleFactor() const {

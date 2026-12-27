@@ -14,6 +14,8 @@ layout(location = 5) in vec3 vRest;
 
 layout(set = 0, binding = 1) uniform sampler2DShadow uShadow;
 layout(set = 0, binding = 2) uniform sampler3D uNoise; // reliefNoise of ReliefData.h, repeating
+layout(set = 0, binding = 3) uniform sampler2D uShade; // reliefshade.frag: x how open a place is, y how far in front it lies (m)
+layout(set = 0, binding = 4) uniform sampler2D uDepths; // the same image as uShadow, its bare depths
 
 #ifdef MODELS
 layout(set = 1, binding = 0) uniform sampler2D uImage; // colors multiplied by their alpha
@@ -23,22 +25,54 @@ layout(location = 0) out vec4 outColor;
 
 const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3, kGloss = 4, kMetal = 5, kGlow = 6, kImage = 7;
 
+// The graphics levels (GraphicsPipelineDesc::shaderVariant, ReliefRenderer::levels): bits 0-3 how rich the surfaces are, 4-7 the
+// shadows (0 none, 1 and 2 an edge of one width, 3 a softer one, 4 sharp at the foot and wider the farther off what throws them),
+// 8 whether the joints are shaded
+layout(constant_id = 2) const int kLevels = 0x21;
+const int  kDetail = kLevels & 15, kShadows = (kLevels >> 4) & 15;
+const bool kShade = ((kLevels >> 8) & 1) != 0;
+
 #include "reliefrock.glsl"
 
 float sunlight(vec3 p, vec3 n) {
     vec4 s = relief.shadow * vec4(p + n * relief.sunColor.w * 1.6, 1.0);
     vec2 uv = s.xy * 0.5 + 0.5;
     if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))) || s.z > 1.0) return 1.0;
+    if (kShadows == 0) return 1.0;
     vec2 texel = 1.0 / vec2(textureSize(uShadow, 0));
     // A few soft lookups turned per pixel of the picture: a wide edge without bands
-    const int taps = kDetail == 0 ? 3 : kDetail == 1 ? 5 : 12;
+    const int taps = kShadows > 3 ? 16 : kShadows > 2 ? 12 : kDetail == 0 ? 3 : 5;
     float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
     float lit = 0.0;
+    if (kShadows > 3) { // how far off is what stands in the way? The farther, the wider the edge
+        float away = 0.0, found = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            float r = sqrt((float(i) + 0.5) / 8.0) * 14.0, a = float(i) * 2.399963 + turn;
+            float d = s.z - 0.0010 - textureLod(uDepths, uv + vec2(cos(a), sin(a)) * r * texel, 0.0).x;
+            if (d > 0.0) away += d, found += 1.0;
+        }
+        if (found == 0.0) return 1.0;
+        texel *= mix(0.55, 5.4, clamp(away / found / relief.shape.x, 0.0, 1.0));
+    }
     for (int i = 0; i < taps; ++i) {
         float r = sqrt((float(i) + 0.5) / float(taps)) * 2.4, a = float(i) * 2.399963 + turn;
         lit += texture(uShadow, vec3(uv + vec2(cos(a), sin(a)) * r * texel, s.z - 0.0008));
     }
     return lit / float(taps);
+}
+
+// How open this place is to the light around it, 0..1: the mean of the small image near it, of what lies about as deep
+float openness() {
+    vec3 p = vWorld;
+    if (relief.turnZ.w > 0.0) p.z = dot(relief.turnZ.xyz, vWorld - vec3(relief.turnX.w, relief.turnY.w, 0.0));
+    vec2 at = gl_FragCoord.xy / relief.eye.zw, texel = 1.0 / vec2(textureSize(uShade, 0));
+    float sum = 0.0, all = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        vec2 s = textureLod(uShade, at + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * texel, 0.0).xy;
+        float w = 1.0 / (0.02 + (s.y - p.z) * (s.y - p.z));
+        sum += s.x * w, all += w;
+    }
+    return sum / all;
 }
 
 // What a polished surface shows in this direction: the sky, a pale horizon, the dark ground
@@ -105,11 +139,19 @@ void main() {
     vec3 light = relief.sunColor.rgb * direct * lit;
     light += relief.sunColor.rgb * vec3(1.0, 1.05, 0.55) * (through * max(-facing, 0.0) * lit * 0.55);
     vec3 around = mix(relief.groundColor.rgb, relief.skyColor.rgb, 0.5 + 0.5 * n.y) + relief.skyColor.rgb * 0.25 * max(n.z, 0.0);
+    // Where stones meet, under a root, at the foot of a crate: less light from all around, and a little less of the sun
+    float open = kShade ? openness() : 1.0;
+    if (kShade) {
+        open *= open;
+        light *= mix(0.60, 1.0, open);
+        around *= mix(vec3(open), vec3(1.0), vec3(0.10, 0.13, 0.24)); // (what is left in the joints is blue)
+    }
     light += around * (0.30 + 0.70 * sky);
 #ifndef MODELS
     if (vKind == kRock) { // painted light: warm where it falls, cool and deep where it does not
         float shade = 1.0 - clamp(direct * lit * 1.3, 0.0, 1.0), under = smoothstep(0.15, -0.75, n.y);
-        light *= mix(vec3(1.10, 1.04, 0.95), vec3(0.76, 0.83, 1.06), shade) * (1.0 - 0.28 * under);
+        vec3 warm = kDetail > 1 ? vec3(1.19, 1.07, 0.92) : vec3(1.10, 1.04, 0.95), cool = kDetail > 1 ? vec3(0.70, 0.79, 1.06) : vec3(0.76, 0.83, 1.06);
+        light *= mix(warm, cool, shade) * (1.0 - 0.28 * under);
     }
 #endif
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)

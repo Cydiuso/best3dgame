@@ -61,8 +61,9 @@ def join(field):
 # The settings of the program by what they are for (keys of the node "Draw a setting")
 DISPLAY = ["language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume"]
 FIGURE = ["screen_shake", "minimap_turns"]  # ... of a game with a figure in a world (the pin "Extras" counts them)
-GRAPHICS = ["render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds", "light_shafts",
-            "bloom", "occlusion", "color_grading"]
+# (the color grading is only on the options page of the engine: ten rows are what fits)
+GRAPHICS = ["graphics_quality", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
+            "light_shafts", "bloom", "occlusion"]
 CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 
 # Rows of a page (from top to bottom):

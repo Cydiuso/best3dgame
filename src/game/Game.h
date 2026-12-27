@@ -99,7 +99,9 @@ struct GameOptions {
     int         compactHdr = -1;   // --hdr32 0|1: scene in 64/32 bits per pixel instead of by GPU (phone GPU: 32)
     int         coarse = -1;       // --vrs 0|1: shading per 2x2 pixels off/on instead of by GPU (phone GPU: on)
     int         prepass = -1;      // --prepass 0|1: depth prepass for the leaves off/on (measuring; otherwise on)
-    int         shading = -1;      // --shading 0|1: shader detail simple/full instead of the saved one
+    int         shading = -1;      // --shading 0|1|2: shader detail simple/full/rich instead of the saved one
+    int         quality = -1;      // --quality 0..3: all graphics levels at once (low, medium, high, very high)
+    int         plants = -1;       // --plants 0..3: how densely things grow on a ground in depth
     int         renderScale = -1;  // --render-scale PERCENT: render resolution 40..100, 0 = automatic (-1 = saved)
     int         bloom = -1;        // --bloom 0|1: bloom off/on instead of the saved setting
     int         ssao = -1;         // --ssao 0|1: ambient occlusion off/on instead of the saved one
@@ -532,6 +534,16 @@ private:
     void cycleLightShafts(int step = 1); // light shafts: off -> simple -> high
     void cycleRenderScale(int step = 1); // render resolution in fixed steps (kRenderScaleSteps)
     void cycleShading(int step = 1);     // shader detail: simple -> full
+    // One choice that sets the others: 0 low, 1 medium, 2 high, 3 very high; -1 = the player mixed their own
+    int  graphicsLevel() const;
+    void setGraphicsLevel(int level);
+    // A game drawn by a screen rune has no scene in 3D: its picture (a ground in depth, sea, sky) has levels of its own,
+    // which the same options show and change while such a game is on the screen
+    bool pictureShown() const;
+    void setPicture(const PictureQuality& picture); // applies and saves them
+    void applyPictureOptions();                     // (command line)
+    bool pictureSetting(std::string_view key, ScreenSettings::Shown* shown, int step); // as setting(), for these levels
+    int  pictureParts() const;                      // what of it the game on the screen draws: the options show no others
     // First start on an integrated GPU (no graphics settings saved): choose economical levels
     void chooseIntegratedGpuPreset();
     // Phone GPU, once (even if levels are already saved: marker "mobilepreset" in the settings): the lean path –
@@ -1009,6 +1021,9 @@ private:
     std::string         nameInput_;
     std::string         playerKey_; // recognizes this player again on servers (save state)
     int                 msaa_ = 4;  // requested antialiasing (samples per pixel: 1, 2, 4)
+    static constexpr float kPlantShares[] = {0.55f, 1.0f, 1.5f, 2.1f}; // of what the project strews (PictureQuality::plants)
+    PictureQuality      picture_;                   // the levels of a picture drawn by a screen rune (Renderer::setPicture)
+    bool                pictureSaved_ = false;      // ... chosen by the player (otherwise by GPU)
     ShadowMode          shadows_ = ShadowMode::Ray; // requested; without a ray-tracing GPU it becomes shadow maps
     bool                shadowsLow_ = false;        // shadow maps on "low" (smaller cascades)
     Reflections         reflections_ = Reflections::High; // requested level of the water reflection

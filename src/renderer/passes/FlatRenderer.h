@@ -26,7 +26,8 @@ class VulkanContext;
 // screen only the angle of the surface and the steps of the light (flat.frag).
 // The sea (kind Water) reads the island it stands around from a small image of it with mipmaps (Island, made in prepare
 // from the picture of the ReliefRenderer, or from the painted ground); sky and far water are not worked out where the
-// picture of a ground in depth hides them. Shader detail "simple" (TargetFormat::simpleShading) saves in water and clouds.
+// picture of a ground in depth hides them. PictureQuality (setQuality) says how richly ground, sea and sky are worked out - in
+// fewer pixels than the screen has, too: then sea and sky go into images of their own (Soft) and are enlarged with the ground.
 // The ground of pixels of a layer (FlatLayer::ground) is an image of its own per target and layer, copied up inside
 // the frame (prepare) when its version changes - never with the device waiting.
 class FlatRenderer {
@@ -41,6 +42,9 @@ public:
     // The pipeline depends on the target and is recreated when it changes
     void createPipelines(VkDevice device, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
+    // Other graphics levels: takes effect with the next picture (the GPU must have nothing to do)
+    void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
+    const PictureQuality& quality() const { return quality_; }
 
     // The layers of the overlay into the buffers of the target and their light images: once per frame and target,
     // outside of any pass, before the pass that draws them. sprites: the sprite atlas as it is now
@@ -89,12 +93,22 @@ private:
         VkRect2D        clip{};
         VkRect2D        reliefClip{}; // of the scene in depth
         VkDescriptorSet set = VK_NULL_HANDLE;
+        bool            soft = false; // sea or sky, drawn into an image of fewer pixels before
     };
     struct Target {
         VkBuffer quads = VK_NULL_HANDLE;
         Shown    layers[kMaxLayers];
         int      count = 0;
+        int      last = -1, glowOf = 0; // the last layer of the scene with a ground in depth, over which its glow lies; that ground
     };
+    // A layer of sea or sky at the render resolution (only while that is below 100 %)
+    struct Soft {
+        AttachmentImage image;
+        VkExtent2D      extent{};
+        VkDescriptorSet set = VK_NULL_HANDLE;
+    };
+    void drawSoft(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int index, VkExtent2D screen, VkExtent2D small);
+    void dropSoft(VkDevice device);
     // The light image of a layer of a target (RGBA16F, two fields side by side: flatlight.frag); it grows with the
     // view and is kept over the frames - commands run in order, so the next frame may write it again
     struct LightImage {
@@ -142,8 +156,14 @@ private:
     void ensureIsland(const VulkanContext& ctx, Island& island, VkExtent2D screen);
     void dropIsland(VkDevice device, Island& island);
     // Fills it from layer `ground` of what prepare took
-    void shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen);
+    void shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen, VkExtent2D small);
 
+    PictureQuality            quality_;
+    TargetFormat              target_; // of the screen
+    Soft                      softs_[kMaxTargets][kMaxLayers];
+    VkPipeline                softPipeline_ = VK_NULL_HANDLE;    // flat.frag into such an image
+    VkPipeline                enlargePipeline_ = VK_NULL_HANDLE; // it onto the screen (reliefcopy.frag)
+    VkPipelineLayout          enlargeLayout_ = VK_NULL_HANDLE;
     ReliefRenderer            relief_; // the ground in depth
     Island                    islands_[kMaxTargets];
     VkSampler                 islandSampler_ = VK_NULL_HANDLE; // (edge repeated, all levels)

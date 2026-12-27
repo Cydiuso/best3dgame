@@ -4,6 +4,7 @@
 #include "net/Content.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <sstream>
 #include <tuple>
@@ -141,9 +142,44 @@ const std::vector<CloudQuality> kCloudSteps = {CloudQuality::Low, CloudQuality::
 const std::vector<LightShafts>  kShaftSteps = {LightShafts::Off, LightShafts::Simple, LightShafts::High};
 // Render resolution in percent of the window size, "automatic" first (Renderer::kAutoRenderScale = 0)
 const std::vector<int>          kRenderScaleSteps = {Renderer::kAutoRenderScale, 40, 50, 60, 70, 80, 90, 100};
+const std::vector<int>          kPictureScaleSteps = {50, 60, 70, 80, 90, 100}; // of a picture drawn by a screen rune
 // Render resolution to the nearest level (file, command line)
 int snapRenderScale(int percent) {
     return percent == Renderer::kAutoRenderScale ? percent : std::clamp((percent + 5) / 10 * 10, 40, 100);
+}
+
+// "Graphics quality": the levels of a picture drawn by a screen rune, 0 low .. 3 very high. Measured on a Radeon 890M at
+// 2256 x 1504 (docs/testing/game.md has the times): medium is what it draws in good time for 60 pictures a second
+PictureQuality pictureLevel(int level) {
+    switch (std::clamp(level, 0, 3)) {
+    case 0: return {.scale = 70, .samples = 2, .shadows = 1, .detail = 0, .water = 0, .clouds = 0, .plants = 0};
+    case 1: return {};
+    case 2: return {.shadows = 3, .detail = 2, .water = 2, .clouds = 1, .shafts = 1, .bloom = true, .occlusion = true, .plants = 2};
+    default: return {.shadows = 4, .detail = 2, .water = 3, .clouds = 2, .shafts = 2, .bloom = true, .occlusion = true, .plants = 3};
+    }
+}
+
+// The same choice for a world in 3D: low = phones, medium = integrated GPUs, high = the defaults of the others. ray: ray-traced
+// shadows are worth it (an integrated GPU can have them, but takes 80 ms for them)
+struct WorldLevel {
+    int          msaa;
+    int          shadows; // ShadowLevel
+    Reflections  reflections;
+    CloudQuality clouds;
+    LightShafts  shafts;
+    bool         occlusion;
+    int          renderScale;
+    bool         simple;
+    bool operator==(const WorldLevel&) const = default;
+};
+WorldLevel worldLevel(int level, bool ray, int mostSamples) {
+    const int best = ray ? kShadowsRay : kShadowMaps, samples = std::min(4, mostSamples);
+    switch (std::clamp(level, 0, 3)) {
+    case 0: return {1, kShadowMapsLow, Reflections::Simple, CloudQuality::Low, LightShafts::Off, false, Renderer::kAutoRenderScale, true};
+    case 1: return {1, kShadowMapsLow, Reflections::Simple, CloudQuality::Low, LightShafts::Simple, true, Renderer::kAutoRenderScale, true};
+    case 2: return {samples, best, Reflections::High, CloudQuality::Medium, LightShafts::Simple, true, 100, false};
+    default: return {samples, best, Reflections::High, CloudQuality::High, LightShafts::High, true, 100, false};
+    }
 }
 const std::vector<DisplayMode>  kDisplaySteps = {DisplayMode::Windowed, DisplayMode::Borderless, DisplayMode::Fullscreen};
 const std::vector<int>          kBackgroundFpsSteps = {10, 30, 60, 0}; // 0 = like Max. FPS
@@ -252,6 +288,14 @@ bool Game::begin(const GameOptions& options) {
         // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
         else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
         else window_.create("best3dgame", options.testWidth, options.testHeight);
+        if (options.quality >= 0) { // (first: the flags of single levels below change it)
+            const WorldLevel level = worldLevel(options.quality, false, 4);
+            msaa_ = level.msaa, shadows_ = ShadowMode::Map, shadowsLow_ = level.shadows == kShadowMapsLow;
+            reflections_ = level.reflections, cloudQuality_ = level.clouds, shafts_ = level.shafts;
+            ambientOcclusion_ = level.occlusion, renderScale_ = level.renderScale, simpleShading_ = level.simple;
+            bloom_ = colorGrading_ = true;
+            graphicsSaved_ = shadingSaved_ = mobilePresetSaved_ = true; // (no choice by GPU)
+        }
         if (options.msaa > 0) msaa_ = options.msaa;
         if (options.shadows >= 0) {
             shadows_ = shadowModeFromSetting(options.shadows);
@@ -296,7 +340,12 @@ bool Game::begin(const GameOptions& options) {
             saveSettings();
         }
         if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
+        // (--quality: ray tracing only where it is worth it, which only the renderer knows)
+        if (options.quality >= 2 && options.shadows < 0 && renderer_.rayShadowsAvailable() && !renderer_.integratedGpu())
+            shadows_ = renderer_.setShadowMode(ShadowMode::Ray);
     }
+    if (!pictureSaved_) picture_ = pictureLevel(renderer_.mobilePath() ? 0 : renderer_.integratedGpu() ? 1 : 2);
+    applyPictureOptions();
     // The world before any game: only the title of a project has one behind it (its map or its landscape). The
     // engine's own menu shows none (game/Launcher.cpp) - until a game starts there is only the bare ground, which
     // costs nothing
@@ -4031,7 +4080,16 @@ void Game::loadSettings() {
             shadowsLow_ = shadowLowFromSetting(atoi(line.c_str() + 8));
             graphicsSaved_ = true;
         } else if (line.starts_with("renderscale=")) renderScale_ = snapRenderScale(atoi(line.c_str() + 12));
-        else if (line.starts_with("shading=")) {
+        else if (line.starts_with("picture=")) {
+            int v[10] = {};
+            size_t n = 0;
+            for (std::istringstream in2(line.substr(8)); n < std::size(v) && in2 >> v[n];) ++n;
+            if (n < std::size(v)) continue;
+            picture_ = {.scale = std::clamp(v[0], 50, 100), .samples = std::clamp(v[1], 1, 4), .shadows = std::clamp(v[2], 0, 4),
+                        .detail = std::clamp(v[3], 0, 2), .water = std::clamp(v[4], 0, 3), .clouds = std::clamp(v[5], 0, 2),
+                        .shafts = std::clamp(v[6], 0, 2), .bloom = v[7] != 0, .occlusion = v[8] != 0, .plants = std::clamp(v[9], 0, 3)};
+            pictureSaved_ = true;
+        } else if (line.starts_with("shading=")) {
             simpleShading_ = line.substr(8) == "0";
             shadingSaved_ = true;
         } else if (line.starts_with("mobilepreset=")) mobilePresetSaved_ = true;
@@ -4093,6 +4151,9 @@ void Game::saveSettings() const {
         << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
+    if (pictureSaved_) // (scale, samples, shadows, detail, water, clouds, shafts, bloom, occlusion, plants)
+        out << std::format("picture={} {} {} {} {} {} {} {} {} {}\n", picture_.scale, picture_.samples, picture_.shadows, picture_.detail,
+                           picture_.water, picture_.clouds, picture_.shafts, (int)picture_.bloom, (int)picture_.occlusion, picture_.plants);
     if (!language_.empty()) out << "language=" << language_ << "\n";
     out << bindings_.settingsText(); // keys the player changed (game/Bindings.h)
 }
@@ -4254,6 +4315,125 @@ void Game::cycleShading(int step) {
     simpleShading_ = step < 0; // two levels: simple on the left, full on the right (stop at the ends)
     renderer_.setSimpleShading(simpleShading_);
     saveSettings();
+}
+
+// --- Graphics quality ---
+
+int Game::graphicsLevel() const {
+    if (pictureShown()) {
+        for (int level = 0; level < 4; ++level)
+            if (picture_ == pictureLevel(level)) return level;
+        return -1;
+    }
+    const bool ray = renderer_.rayShadowsAvailable() && !renderer_.integratedGpu();
+    const WorldLevel now{msaa_, shadowLevel(), reflections_, cloudQuality_, shafts_, ambientOcclusion_, renderScale_, simpleShading_};
+    for (int level = 0; level < 4; ++level)
+        if (bloom_ && colorGrading_ && now == worldLevel(level, ray, renderer_.maxMsaaSamples())) return level;
+    return -1;
+}
+
+void Game::setGraphicsLevel(int level) {
+    if (pictureShown()) return setPicture(pictureLevel(level));
+    const WorldLevel to = worldLevel(level, renderer_.rayShadowsAvailable() && !renderer_.integratedGpu(), renderer_.maxMsaaSamples());
+    shadowsLow_ = to.shadows == kShadowMapsLow;
+    renderer_.setLowShadowDetail(shadowsLow_);
+    shadows_ = renderer_.setShadowMode(to.shadows == kShadowsRay ? ShadowMode::Ray : ShadowMode::Map);
+    msaa_ = renderer_.setMsaaSamples(to.msaa);
+    renderer_.setReflections(reflections_ = to.reflections);
+    renderer_.setCloudQuality(cloudQuality_ = to.clouds);
+    renderer_.setLightShafts(shafts_ = to.shafts);
+    renderer_.setSimpleShading(simpleShading_ = to.simple);
+    renderer_.setRenderScale(renderScale_ = to.renderScale);
+    renderer_.setBloom(bloom_ = true);
+    renderer_.setAmbientOcclusion(ambientOcclusion_ = to.occlusion);
+    renderer_.setColorGrading(colorGrading_ = true);
+    saveSettings();
+}
+
+bool Game::pictureShown() const {
+    if (screen_ == Screen::MainMenu) return bareTitle();
+    return screen_ == Screen::Playing && (worldSettings_.empty || flatMap() || screenView());
+}
+
+int Game::pictureParts() const { return (screen_ == Screen::MainMenu ? titleGraph_ : screenGraph_).pictureParts(); }
+
+void Game::setPicture(const PictureQuality& picture) {
+    picture_ = picture;
+    pictureSaved_ = true;
+    renderer_.setPicture(picture_);
+    screenGraph_.setPlants(kPlantShares[picture_.plants]);
+    titleGraph_.setPlants(kPlantShares[picture_.plants]);
+    saveSettings();
+}
+
+void Game::applyPictureOptions() {
+    const GameOptions& o = options_;
+    PictureQuality& p = picture_;
+    if (o.quality >= 0) p = pictureLevel(o.quality);
+    if (o.renderScale > 0) p.scale = std::clamp(o.renderScale, 50, 100);
+    if (o.msaa > 0) p.samples = o.msaa;
+    if (o.shadows >= 0) p.shadows = std::array{0, 4, 2, 1, 3}[(size_t)std::clamp(o.shadows, 0, 4)];
+    if (o.shading >= 0) p.detail = std::clamp(o.shading, 0, 2);
+    if (o.reflections >= 0) p.water = std::clamp(o.reflections, 0, 3);
+    if (o.cloudQuality >= 0) p.clouds = std::clamp(o.cloudQuality, 0, 2);
+    if (o.shafts >= 0) p.shafts = std::clamp(o.shafts, 0, 2);
+    if (o.bloom >= 0) p.bloom = o.bloom != 0;
+    if (o.ssao >= 0) p.occlusion = o.ssao != 0;
+    if (o.plants >= 0) p.plants = std::clamp(o.plants, 0, 3);
+    renderer_.setPicture(p);
+    screenGraph_.setPlants(kPlantShares[p.plants]);
+    titleGraph_.setPlants(kPlantShares[p.plants]);
+}
+
+// The settings of the graphics while a picture drawn by a screen rune is shown: under the same keys as those of a world in 3D, but
+// only what the picture has
+bool Game::pictureSetting(std::string_view key, ScreenSettings::Shown* shown, int step) {
+    PictureQuality next = picture_;
+    const auto levels = [&](const char* name, std::initializer_list<const char*> values, int& value) {
+        const int count = (int)values.size();
+        if (shown) *shown = {.label = std::string(tr(name)), .value = std::string(tr(values.begin()[std::clamp(value, 0, count - 1)])), .position = value, .count = count};
+        value = std::clamp(value + step, 0, count - 1);
+        return true;
+    };
+    const auto toggle = [&](const char* name, bool& value) {
+        if (shown) *shown = {.label = std::string(tr(name)), .isSwitch = true, .on = value};
+        if (step != 0) value = !value;
+        return true;
+    };
+    const auto known = [&] {
+        if (key == "plants" && (pictureParts() & ScreenGraph::PictureGround))
+            return levels(trKey("Plants"), {trKey("few##plants"), trKey("normal##plants"), trKey("dense##plants"), trKey("lush##plants")}, next.plants);
+        if (pictureParts() & (ScreenGraph::PictureSea | ScreenGraph::PictureGround | ScreenGraph::PictureSky)) {
+            if (key == "render_scale") {
+                const Steps at = positionIn(next.scale, kPictureScaleSteps);
+                if (shown) *shown = {.label = std::string(tr("Render resolution")), .value = std::format("{} %", next.scale), .position = at.index, .count = at.count};
+                next.scale = stepIn(next.scale, kPictureScaleSteps, step);
+                return true;
+            }
+        }
+        if (pictureParts() & ScreenGraph::PictureSea)
+            if (key == "water_reflection")
+                return levels(trKey("Water reflection"), {trKey("off"), trKey("simple"), trKey("high"), trKey("very high")}, next.water);
+        if (pictureParts() & ScreenGraph::PictureSky)
+            if (key == "clouds") return levels(trKey("Clouds"), {trKey("low"), trKey("medium"), trKey("high")}, next.clouds);
+        if (!(pictureParts() & ScreenGraph::PictureGround)) return false;
+        if (key == "shader_detail") return levels(trKey("Shader detail"), {trKey("simple"), trKey("full"), trKey("rich")}, next.detail);
+        if (key == "antialiasing") {
+            const std::vector<int> steps = msaaSteps();
+            const Steps at = positionIn(next.samples, steps);
+            if (shown) *shown = {.label = std::string(tr("Antialiasing")), .value = next.samples > 1 ? std::format("{}x MSAA", next.samples) : std::string(tr("off")), .position = at.index, .count = at.count};
+            next.samples = stepIn(next.samples, steps, step);
+            return true;
+        }
+        if (key == "shadows") return levels(trKey("Shadows"), {trKey("off"), trKey("low"), trKey("medium"), trKey("high"), trKey("very high")}, next.shadows);
+        if (key == "light_shafts" && (pictureParts() & ScreenGraph::PictureSky)) return levels(trKey("Light shafts"), {trKey("off"), trKey("simple"), trKey("high")}, next.shafts);
+        if (key == "bloom") return toggle(trKey("Bloom"), next.bloom);
+        if (key == "occlusion") return toggle(trKey("Occlusion"), next.occlusion);
+        return false;
+    };
+    if (!known()) return false;
+    if (step != 0 && next != picture_) setPicture(next);
+    return true;
 }
 
 void Game::chooseIntegratedGpuPreset() {
@@ -4467,6 +4647,13 @@ void Game::runUiScript(int frame) {
     } else if (verb == "server") { // a line for the own server, as with --server: "server variable Wind 0"
         if (host_.isRunning()) host_.consoleLine(arg);
         else logInfo("UI script: \"{}\" - no server of its own is running", step);
+    } else if (verb == "setting") { // setting KEY N: an option of the program N steps up (or down), as a click on its arrows
+        std::string key;
+        int steps = 1;
+        std::istringstream(arg) >> key >> steps;
+        ScreenSettings::Shown shown;
+        if (!setting(key, nullptr, steps)) logInfo("UI script: no setting \"{}\" here", key);
+        else if (setting(key, &shown, 0)) logInfo("UI script: {} = {}", key, shown.isSwitch ? (shown.on ? "on" : "off") : shown.value);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));
     } else {

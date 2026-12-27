@@ -5,8 +5,8 @@
 // (1 = 0.5 m); b distance to the gap or the stone that stands out of it (1 = 1 m); a from the lower to the upper side of
 // its stone. vExtra: light of the sky, the angle of the long axis of the stone (1 = 180 degrees), its random number
 
-// How rich the rock is painted: 0 plain, 1 with hatching and stains, 2 also with fine grain and scratches
-layout(constant_id = 2) const int kDetail = 1; // (GraphicsPipelineDesc::shaderVariant)
+// How rich the rock is painted: 0 plain, 1 with hatching and stains, 2 also with fine grain, chips and lichen (kDetail:
+// relief.frag)
 
 // Smooth noise with a lattice spacing of 1: four independent values, 0..1
 vec4 noises(vec3 p) {
@@ -66,6 +66,20 @@ vec3 rockAlbedo(vec3 p, vec4 rock, vec3 extra, float burnt, inout vec3 n, inout 
     color *= 1.0 - 0.38 * soft * soft;
     sky *= 1.0 - 0.45 * soft;
 
+    // Seen from near: chips broken out of the edges, a network of hair cracks, spots of pale lichen on what lies open
+    vec3 grain = vec3(0.0);
+    if (kDetail > 1) {
+        vec4 fine = noises(p * vec3(5.2, 6.4, 5.2) + random * 40.0), small = noises(p * vec3(12.5, 14.0, 12.5));
+        float near = smoothstep(0.075, 0.015, pixel); // (gone where it would only be noise)
+        grain = (vec3(fine.xy, small.z) - 0.5) * near;
+        float hair = 1.0 - smoothstep(0.010, 0.045, abs(fine.z - 0.5) + 0.20 * smoothstep(0.35, 0.65, broad.x));
+        color *= 1.0 - 0.34 * hair * near * (1.0 - torn);
+        float chip = smoothstep(0.62, 0.74, fine.w) * (1.0 - smoothstep(0.05, 0.30, edge));
+        color *= 1.0 + near * (0.16 * (small.x - 0.5) + 0.34 * chip * lightUp);
+        float spots = smoothstep(0.60, 0.72, small.w * 0.55 + fine.x * 0.45) * smoothstep(0.48, 0.66, broad.w) * sky * (1.0 - torn);
+        color = mix(color, mix(color, vec3(dot(color, vec3(0.333))), 0.35) * vec3(1.34, 1.31, 1.02), 0.38 * spots * near);
+    }
+
     // Moss, sand or snow: over what lies open, thinning out at its rim in flecks
     float fleck = 0.6 * broad.y + 0.4 * strokes.y;
     float cover = smoothstep(0.34, 0.60, grown * 1.15 + (fleck - 0.5) * 0.60) * (1.0 - burnt);
@@ -78,5 +92,6 @@ vec3 rockAlbedo(vec3 p, vec4 rock, vec3 extra, float burnt, inout vec3 n, inout 
     wax = damp * 0.30 * smoothstep(0.35, 0.80, strokes.x); // (in streaks: a whole flat face would flash)
     // Planes chiselled by hand are never quite flat
     if (kDetail > 0) n = normalize(n + (vec3(broad.zw, strokes.w) - 0.5) * vec3(0.30, 0.30, 0.18) * (1.0 - 0.6 * cover));
+    if (kDetail > 1) n = normalize(n + grain * vec3(0.42, 0.42, 0.20) * (1.0 - 0.5 * cover));
     return color;
 }

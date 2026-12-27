@@ -575,25 +575,28 @@ void Game::drawOptionsPage(const MenuArea& a) {
     };
 
     if (optionsTab_ == 0) {
-        const std::string scale = renderScale_ == Renderer::kAutoRenderScale
-                                      ? trf("automatic ({} %)", renderer_.effectiveRenderScale())
-                                      : std::format("{} %", renderScale_);
-        if (int d = row(tr("Render resolution"), scale, optionSteps(Option::RenderScale))) cycleRenderScale(d);
-        if (int d = row(tr("Shader detail"), simpleShading_ ? tr("simple") : tr("full"), optionSteps(Option::Shading)))
-            cycleShading(d);
-        if (int d = row(tr("Antialiasing"), msaaValue(), optionSteps(Option::Msaa))) cycleMsaa(d);
-        if (int d = row(tr("Shadows"), shadowsValue(), optionSteps(Option::Shadows))) cycleShadows(d);
-        if (int d = row(tr("Water reflection"), reflectionsValue(), optionSteps(Option::Reflections))) cycleReflections(d);
-        if (int d = row(tr("Clouds"), cloudQualityValue(), optionSteps(Option::Clouds))) cycleCloudQuality(d);
-        if (int d = row(tr("Light shafts"), lightShaftsValue(), optionSteps(Option::Shafts))) cycleLightShafts(d);
-        // Post-processing: three switches in one row (at 130 % not everything fits into the panel otherwise)
-        const float gapX = 6 * s, toggleW = (w - 2 * gapX) / 3;
-        if (ui_.checkbox(tr("Bloom"), bloom_, x, cy, toggleW, bh)) togglePostEffect(bloom_);
-        if (ui_.checkbox(tr("Occlusion"), ambientOcclusion_, x + toggleW + gapX, cy, toggleW, bh))
-            togglePostEffect(ambientOcclusion_);
-        if (ui_.checkbox(tr("Color grading"), colorGrading_, x + 2 * (toggleW + gapX), cy, toggleW, bh))
-            togglePostEffect(colorGrading_);
-        cy += bh + 4 * s; // (no hint below: at 130 % the panel is full here)
+        // What applies to the game on the screen (setting): a world in 3D has other levels than a picture drawn by a screen rune
+        static constexpr const char* kRows[] = {"graphics_quality", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection",
+                                                "clouds", "light_shafts", "plants"};
+        static constexpr const char* kSwitches[] = {"bloom", "occlusion", "color_grading"};
+        ScreenSettings::Shown shown;
+        std::vector<std::pair<const char*, ScreenSettings::Shown>> rows, switches;
+        for (const char* key : kRows)
+            if (setting(key, &shown, 0)) rows.emplace_back(key, shown);
+        for (const char* key : kSwitches)
+            if (setting(key, &shown, 0)) switches.emplace_back(key, shown);
+        // (a large interface has room for fewer: the rows draw together instead of running over the panel)
+        const float count = (float)(rows.size() + (switches.empty() ? 0 : 1)), space = a.y + a.h - m - cy;
+        const float each = std::min(bh + 4 * s, count > 0 ? space / count : 0), high = std::min(bh, each - 2 * s);
+        for (const auto& [key, of] : rows) {
+            if (const int d = ui_.choice(of.label, of.value, x, cy, w, high, of.position, of.count)) setting(key, nullptr, d);
+            cy += each;
+        }
+        // Post-processing: the switches in one row
+        const float gapX = 6 * s, toggleW = (w - (float)(switches.size() - 1) * gapX) / (float)std::max(switches.size(), (size_t)1);
+        for (size_t i = 0; i < switches.size(); ++i)
+            if (ui_.checkbox(switches[i].second.label, switches[i].second.on, x + (float)i * (toggleW + gapX), cy, toggleW, high)) setting(switches[i].first, nullptr, 1);
+        if (rows.empty()) note(tr("The picture of this game is simple: there is nothing to choose for its graphics."));
     } else if (optionsTab_ == 1) {
         // Language: every language under its own name; applies at once
         {
@@ -1420,7 +1423,23 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
             minimapTurns_ = !minimapTurns_;
             saveSettings();
         });
-    // --- graphics of the world
+    // --- graphics: one choice for all of them, then those of the picture a screen rune draws or of the world in 3D
+    if (key == "graphics_quality") {
+        if (pictureShown() && !pictureParts()) return false; // (a game of plain pictures has nothing to choose)
+        static constexpr const char* kNames[] = {trKey("low"), trKey("medium"), trKey("high"), trKey("very high")};
+        const int level = graphicsLevel(), count = (int)std::size(kNames);
+        // (an own mixture stands beside the levels: any step leads back to one of them)
+        return levels(tr("Graphics quality"), level < 0 ? tr("custom##graphics") : tr(kNames[level]), {level, level < 0 ? 0 : count},
+                      [&](int d) {
+                          const int to = level < 0 ? (d < 0 ? 1 : 2) : std::clamp(level + d, 0, count - 1);
+                          if (to != level) setGraphicsLevel(to);
+                      });
+    }
+    if (pictureShown()) {
+        static constexpr std::string_view kWorldKeys[] = {"render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
+                                                          "light_shafts", "bloom", "occlusion", "color_grading", "plants"};
+        if (std::ranges::find(kWorldKeys, key) != std::end(kWorldKeys)) return pictureSetting(key, shown, step);
+    }
     if (key == "render_scale")
         return levels(tr("Render resolution"),
                       renderScale_ == Renderer::kAutoRenderScale ? trf("automatic ({} %)", renderer_.effectiveRenderScale())
@@ -2345,7 +2364,7 @@ void Game::drawHud(const Camera& camera) {
                 // (pictures of test runs always show all of it: the same command gives the same picture)
                 const bool wait = !groundBodyShown_ || (options_.maxFrames > 0 && !options_.screenshotPath.empty());
                 groundBodyShown_ = true;
-                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait);
+                return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); }, wait, kPlantShares[picture_.plants]);
             };
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;

@@ -23,7 +23,11 @@ layout(set = 0, binding = 5) uniform sampler2D over;
 // The island the water stands around, small, with mipmaps (FlatRenderer Island; layer.island.w)
 layout(set = 0, binding = 6) uniform sampler2D island;
 
-layout(constant_id = 1) const bool kSimple = false; // shader detail "simple" (TargetFormat::simpleShading)
+// The graphics levels of sea and sky (GraphicsPipelineDesc::shaderVariant, FlatRenderer::createPipelines): bits 0-3 the sea
+// (0 no mirror image and no depth in the waves, 1 simple, 2 finer waves and a clearer mirror image, 3 finer still), 4-7 the
+// clouds (0 low, 1 medium, 2 high)
+layout(constant_id = 2) const int kLevels = 1;
+const int kSea = kLevels & 15, kSky = kLevels >> 4;
 
 #define FLAT_LAYER_BINDING 1
 #include "flat.glsl"
@@ -161,7 +165,9 @@ vec4 lattice(vec2 p) {
 vec4 latticeAt(ivec2 cell) { return texelFetch(seaWaves, ivec3(cell & 127, 3), 0); }
 
 // The picture of a ground in depth will lie over this pixel and hide it: nothing to work out here
-bool hidden() { return layer.island.z > 0.5 && texelFetch(over, ivec2(gl_FragCoord.xy), 0).a > 0.997; }
+bool hidden() {
+    return layer.island.z > 0.5 && texelFetch(over, ivec2(gl_FragCoord.xy / layer.island.xy * vec2(textureSize(over, 0))), 0).a > 0.997;
+}
 
 vec3 linearOf(vec3 c) { return pow(max(c, vec3(0)), vec3(2.2)); }
 
@@ -245,7 +251,7 @@ vec4 clouds(out vec3 starlight) {
     p.y += (lattice(p / vec2(310, 400) + vec2(3.1, 1.7)).w - 0.5) * mix(60.0, 125.0, swirl);
     if (swirl > 0.0) p = rolledUp(p, swirl);
     vec2 scale = vec2(330.0, mix(118.0, 62.0, swirl)), bank = p / scale + vec2(18.5, 6.7);
-    vec2 bulk = cloudMass(bank, t, kSimple ? 3 : 4);
+    vec2 bulk = cloudMass(bank, t, kSky < 1 ? 3 : 4);
     float mass = bulk.y;
     float edge = 0.575 - (cover - 0.42) * 0.55;
     float dense = smoothstep(edge - 0.05, edge + mix(0.11, 0.17, swirl), mass);
@@ -254,6 +260,7 @@ vec4 clouds(out vec3 starlight) {
     // Bright where the cloud thins towards the light: from below when it stands low, a silver rim around the moon
     vec2 key = toLight / sqrt(2500.0 + away * away);
     float slope = cloudMass(bank + 16.0 * key / scale, t, 2).x - bulk.x;
+    if (kSky > 1) slope = mix(slope, cloudMass(bank + 9.0 * key / scale, t, 4).y - mass, 0.45); // (its small billows have a lit side too)
     float rim = clamp(0.50 - 5.0 * slope - 1.5 * (mass - edge - 0.12), 0.0, 1.0);
     rim += swirl * 0.5 * (lattice(vec2(p.x / 420.0 + 3.0, p.y / 13.0)).y - 0.5); // (strokes along the band)
     float glow = exp(-away * away / 90000.0) * (0.35 + 0.3 * evening);
@@ -274,10 +281,10 @@ vec4 clouds(out vec3 starlight) {
 const float kSeaTile[3] = float[3](89.0, 23.0, 5.3); // m, SeaWaves::kMeters
 const vec2  kSeaTurn[3] = vec2[3](vec2(1.0, 0.0), vec2(0.940, 0.342), vec2(0.921, -0.390)); // cos, sin: hides that they repeat
 const float kSeaFocal = 420.0; // units: how wide the view over the water is
-const float kSeaSoft = 2.6;    // pixels: waves of less are not drawn but make the surface rough
+const float kSeaSoft = kSea > 2 ? 1.7 : kSea > 1 ? 2.1 : 2.6;    // pixels: waves of less are not drawn but make the surface rough
 const float kSeaWide = 0.62;  // waves are drawn out along the shore: long lying swells instead of slanting furrows
 const float kSeaCrest = 0.62;  // m, the highest crests
-const float kSeaLong = kSimple ? 3.0 : 8.0; // how much longer than wide the patch of water of a pixel may be when it is read
+const float kSeaLong = kSea < 2 ? 3.0 : 8.0; // how much longer than wide the patch of water of a pixel may be when it is read
 
 float seaHeight(vec2 p, float perMetre) { // perMetre: the width (m) that is seen as one
     float h = 0.0;
@@ -562,8 +569,8 @@ vec4 ocean(out vec3 glow) {
     float y = max(vUv.y, 0.7);
     float away = kSeaFocal * eye / y, crest = kSeaCrest * strength;
     float reach = away * crest / eye; // (that much nearer or farther it may meet them)
-    if (crest * kSeaFocal / away * pixelsPerUnit > 0.7) {
-        const int steps = kSimple ? 5 : 11;
+    if (kSea > 0 && crest * kSeaFocal / away * pixelsPerUnit > 0.7) {
+        const int steps = kSea < 2 ? 5 : 11;
         float near = max(away - reach, 0.05 * away), stride = (away + reach - near) / float(steps), before = near, over = 1.0, seen = away / kSeaFocal / pixelsPerUnit;
         for (int i = 0; i <= steps; ++i) {
             float z = near + stride * float(i);
@@ -579,7 +586,7 @@ vec4 ocean(out vec3 glow) {
     vec2 place = vec2(middle + vUv.x * away / kSeaFocal, away);
     // (seen as wide as two to three pixels: ripples hardly larger than one would weave a pattern of tiny boxes)
     float pixel = kSeaSoft * (front ? 1.0 : 2.1) * away / (kSeaFocal * pixelsPerUnit), rough; // (behind the island calmer still)
-    vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, 3, rough) * strength;
+    vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, kSea > 0 ? 3 : 2, rough) * strength;
     rough = rough * strength * strength + 0.0012;
     vec2 slope = wave.yz;
     // Gusts run over the water with the wind: dull patches of fine ripples
@@ -625,17 +632,17 @@ vec4 ocean(out vec3 glow) {
             float metres = max(shore, 0.0) / ppm, gone = max(shoreAway - away, 0.0) * ppm;
             // The foot of the rock shows through the water: red is swallowed first, then green and blue
             vec3 left = exp(-metres * vec3(1.9, 0.85, 0.70));
+            // (light falls through the water in front of it, right up to the bright bottom of the shallows)
+            body += through * (0.34 * mirrors * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
             vec2 bend = vec2(-slope.x, 0.4 * slope.y) * min(12.0, 5.0 + low) * pixelsPerUnit / layer.island.xy;
             vec4 foot = mirrors * islandAt(here + bend, 6.0 + 0.4 * low * pixelsPerUnit);
             foot.rgb = mix(foot.rgb, vec3(dot(foot.rgb, vec3(0.3, 0.6, 0.1))), 0.5); // (its colours fade in the water)
-            // (light falls through the water in front of it, right up to the bright bottom of the shallows)
-            body += through * (0.34 * mirrors * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
             body = body * (1.0 - foot.a * left) + foot.rgb * mix(vec3(0.45, 0.65, 1.1), vec3(0.75, 1.05, 1.0), day) * left;
             // ... and the island stands on its head in it, broken by the waves
             // (the ripples blur it, only the larger waves bend it: broken into specks it would flicker)
             vec2 shift = clamp(-0.9 * slope * gone, vec2(-60), vec2(60));
             vec2 image = here + vec2(shift.x, -2.0 * low - 1.0 + min(shift.y, low)) * pixelsPerUnit / layer.island.xy;
-            vec4 stone = islandAt(image, (5.0 + 0.34 * low + gone * spread) * pixelsPerUnit);
+            vec4 stone = kSea > 0 ? islandAt(image, ((kSea > 2 ? 2.2 : kSea > 1 ? 3.2 : 5.0) + (kSea > 1 ? 0.20 : 0.34) * low + (kSea > 1 ? 0.6 : 1.0) * gone * spread) * pixelsPerUnit) : vec4(0);
             sky = sky * (1.0 - 0.9 * mirrors * stone.a) + 0.9 * mirrors * stone.rgb;
         }
     }

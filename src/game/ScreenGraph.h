@@ -55,7 +55,7 @@ public:
         "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake",
         "mouse_sensitivity", "mouse_vertical",
         "minimap_turns", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
-        "light_shafts", "bloom", "occlusion", "color_grading", "ai_chat"};
+        "light_shafts", "bloom", "occlusion", "color_grading", "graphics_quality", "plants", "ai_chat"};
     struct Shown {
         std::string label, value; // translated: the name of the setting and what is chosen
         bool        isSwitch = false, on = false; // a switch (checkbox) instead of levels
@@ -348,6 +348,8 @@ public:
     // are left out
     void load(const ScreenStyle& style, const ScreenSprites* sprites = nullptr);
     void clear();
+    // How much of what a rune strews over a ground in depth is shown, 1 = as it says (a graphics option of the player)
+    void setPlants(float share) { plants_ = share; }
     bool active() const { return !vm_.program().entries.empty(); }
     // What the game itself draws into the picture are parts a screen rune shows (node "Show a part of the built-in
     // HUD"; numbers as there): the game draws those the graph asked for in the last draw(). The runes "Hud" and
@@ -418,6 +420,9 @@ public:
     // The title screen of the project (event "Draw the title screen"), for a game started with the project alone: drawn
     // like the menu, with the same pages, colors, buttons and settings (drawTitle instead of draw() and drawMenu())
     bool hasTitle() const { return hasTitle_; }
+    // What of a picture with graphics levels (PictureQuality) it can draw: the bits of PicturePart
+    enum PicturePart { PictureGround = 1, PictureSea = 2, PictureSky = 4 };
+    int  pictureParts() const { return pictureParts_; }
     void drawTitle(const Frame& frame, Overlay& overlay, Ui& ui);
     // Between the title and the match (event "Draw the loading screen"), with the variables of the title. share: loaded
     // of the content of the server (0..1, -1 = unknown), joining: a game of others
@@ -543,6 +548,8 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    float                      plants_ = 1; // (setPlants)
+    int                        pictureParts_ = 0;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown
     std::unordered_map<std::string, ReliefModel> models_;    // by file name, as "Draw model in depth" asked for them

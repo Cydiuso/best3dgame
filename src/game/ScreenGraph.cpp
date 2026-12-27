@@ -365,6 +365,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    pictureParts_ = 0;
     debris_ = {};
     effect_ = {};
     edit_.reset();
@@ -420,6 +421,12 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     if (!errors.empty()) return;
     logInfo("Screen rune \"{}\": graph with {} nodes, {} scripts -> {} words of bytecode", style.name, style.graph.nodes.size(),
             style.scripts.scripts.size(), program.code.size());
+    const auto uses = [&](std::string_view node) {
+        return std::ranges::any_of(style.graph.nodes, [&](const LogicNode& n) { return n.type == node; }) ||
+               std::ranges::any_of(style.scripts.scripts, [&](const ScriptSet::Source& s) { return s.text.find(node) != std::string::npos; });
+    };
+    pictureParts_ = (uses("screen.ground_relief") ? PictureGround : 0) | (uses("screen.water") ? PictureSea : 0) |
+                    (uses("screen.clouds") ? PictureSky : 0);
     for (const std::string& text : program.texts) { // colors are typed as "#RRGGBB" or "RRGGBB"
         double value = 0;
         const std::string hex = text.size() == 6 ? "#" + text : text;
@@ -1793,7 +1800,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const ReliefModel* model = scene_ && !drewDebris_ ? modelOf(f, in[0], texts) : nullptr; // (once a picture: before the fragments)
         if (!model || !model->body) break;
         ReliefStrewer::Kind kind{.mesh = model->body, .place = (ReliefStrewer::Place)std::max((int)number(in[1], 1, 5), 1)};
-        kind.density = number(in[2], 0, 20), kind.smallest = number(in[3], 0.05, 20), kind.largest = std::max(number(in[4], 0.05, 20), kind.smallest);
+        kind.density = number(in[2], 0, 20) * plants_, kind.smallest = number(in[3], 0.05, 20), kind.largest = std::max(number(in[4], 0.05, 20), kind.smallest);
         kind.seed = (int)number(in[5], 0, 16777216), kind.clusters = number(in[6], 0, 1);
         strewer_.add(std::move(kind));
         break;

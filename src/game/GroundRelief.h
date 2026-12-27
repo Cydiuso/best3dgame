@@ -38,9 +38,11 @@ public:
     };
     using ModelSource = std::function<ModelData(const std::string& file)>;
 
-    // Up to date with the ground as far as it is built. wait: only return when all of it is (pictures of test runs)
+    // Up to date with the ground as far as it is built. wait: only return when all of it is (pictures of test runs).
+    // growth: how much of what grows is built, 1 = as the look says (a graphics option: another one builds the tiles anew bit by
+    // bit, and the ground forgets nothing)
     const std::vector<std::shared_ptr<const ReliefMesh>>& update(const PixelGround& ground, const Look& look,
-                                                                 const ModelSource& models, bool wait);
+                                                                 const ModelSource& models, bool wait, float growth = 1);
     // Before another ground takes the place of this one
     void clear();
 
@@ -84,5 +86,6 @@ private:
     Look     look_;
     uint64_t changes_ = 0;
     int      width_ = 0, height_ = 0;
+    float    growth_ = 1;
     bool     pending_ = false;
 };

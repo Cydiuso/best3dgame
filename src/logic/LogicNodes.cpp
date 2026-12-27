@@ -1582,7 +1582,7 @@ std::vector<NodeDef> buildCatalog() {
                "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, screen_shake, minimap_turns, "
                "mouse_sensitivity, mouse_vertical, "
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
-               "occlusion, color_grading; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "
+               "occlusion, color_grading, graphics_quality (one choice that sets the others), plants; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "
                "(empty = the one of the game, translated). Only in \"Draw the menu\"."),
         action("screen.pointer", "Mouse pointer", "Screen", LogicFn::ScreenPointer,
                {{"hidden", "Hide cursor", T::Bool}}, {},

@@ -1116,8 +1116,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                corners carry what the shader paints with: distance to the edge of the face and to the gap, angle and random
                number of the stone, light of the sky (40 directions, over the lattice near by and the mask further out),
                how much grows there or how freshly it is torn. reliefrock.glsl therefore needs only two or three lookups
-               into a noise table; its constant kDetail (shaderVariant: 0 plain, 1 usual, 2 with fine grain) also sets the
-               samples of the sun shadow. What was solid when the client first saw the ground and is gone now shows
+               into a noise table; kDetail says how rich it is (0 plain, 1 usual, 2 with hair cracks, chips and lichen). What was solid when the client first saw the ground and is gone now shows
                torn rock (GroundRelief::Whole); as with the debris, who joins later sees old rock there. On open ground
                lies a carpet with blades, and strands hang from it over the edge. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
                passes/ReliefRenderer: a depth and color target of its own with 4x MSAA and a sun shadow map of 2048
@@ -1136,6 +1135,18 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it. The
                random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
                They stand evenly or in clusters (its pin). At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
+               Graphics levels: a picture drawn by a screen rune has its own set (PictureQuality in passes/ReliefRenderer.h, saved
+               as `picture=` in settings.txt) under the same options as a world in 3D: while such a game is on the screen,
+               Game::setting shows and changes this set (pictureShown, pictureSetting), and only what the game draws
+               (ScreenGraph::pictureParts: ground, sea, sky). Medium is the usual picture; Game::pictureLevel names all four levels.
+               Render resolution makes ground, sea and sky smaller (FlatRenderer::drawSoft; reliefcopy.frag enlarges the ground
+               with sharp edges), figures, texts and HUD stay as fine as the screen. Shader detail, shadows and occlusion are
+               bits of one constant (kLevels in relief.frag; sea and sky: kLevels in flat.frag). Shadows: 1024, 2048 or 4096
+               wide, on "very high" sharp at the foot of what throws them and wider the farther off it is. Occlusion: from
+               the depth of a pass of its own, half as large (reliefshade.frag), read by relief.frag. Bloom and light shafts:
+               a quarter as large, from the finished ground and what covers the sky, only added at the end (reliefglow.frag).
+               Plants multiply the density of blades, leaves and strewn models (the pieces are built anew, like after another
+               template). On the lower levels these passes and their images do not exist.
                Models have a share of their own (kMaxModels, 4096 a frame) beside the parts of the HUD (kMaxDraws). Those the
                content of a match names are read ahead on other threads behind the loading screen (Game::readModelsAhead).
                The light: sun or moon of the sky of the layer; a low sun is strong and orange and glows on after it has set,
@@ -1215,8 +1226,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (ScreenSettings, implemented by Game::setting in GameUi.cpp: one place per key says what the row
                shows and what a step does – language, display_mode, vsync, max_fps, background_fps,
                interface_size, volume, screen_shake, minimap_turns, render_scale, shader_detail, antialiasing,
-               shadows, water_reflection, clouds, light_shafts, bloom, occlusion, color_grading, ai_chat for the
-               host); a change is applied after the graph (takeSettingSteps), also one of "Change a setting" - with
+               shadows, water_reflection, clouds, light_shafts, bloom, occlusion, color_grading, plants, graphics_quality (sets all of them, Game::setGraphicsLevel),
+               ai_chat for the host; what the game on the screen does not have does not exist); a change is applied after the graph (takeSettingSteps), also one of "Change a setting" - with
                "Value of a setting" (switch, on, position, count) a rune draws a control of its own: the options of a game are the
                choice of its project – a game on the screen shows no shadows. "Session" tells online/hosting/
                players/ping, a text names "{world}", "{port}", "{internet}", "{network}", "{code}" (what friends of a host

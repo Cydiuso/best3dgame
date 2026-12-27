@@ -70,6 +70,11 @@ $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --cam 700 4
 # --render-scale P (render resolution 40..100 %, 0 = automatic: scene ~0.75 MPixel, upscaled + sharpened),
 # --reflections 0|1|2 (water reflection off/simple/high), --cloud-quality 0|1|2 (clouds low/medium/high),
 # --shafts 0|1|2 (light shafts off/simple/high; in the morning --time 8 look against the sun)
+# --quality 0|1|2|3 sets all of them at once (low/medium/high/very high; single flags change it), as the option
+# "Graphics quality" does. A picture drawn by a screen rune (ground in depth, sea, sky) has levels of its own under the same
+# flags: --render-scale 50..100, --aa, --shadows (off/very high/medium/low/high), --shading 0|1|2 (simple/full/rich),
+# --reflections 0..3 (its sea), --cloud-quality, --shafts, --bloom, --ssao and --plants 0..3 (few/normal/dense/lush). Without
+# saved levels: medium on an integrated GPU, high on others. The log line "Ground in depth: N samples ..." names what is drawn
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
 # one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
 $B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
@@ -207,7 +212,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   terrain nodes, grass tufts, props); --fullscreen measures in borderless fullscreen instead of the 1280x720 window
   (`--windowed` opens a normal start in a window whatever the settings say - the editor passes it for "In a window");
   with --render-scale 40 against 100 it shows whether something depends on pixels or on geometry. --shading 0|1:
-  shader detail simple/full (specialization constant kSimpleShading; terrain with its own compact path simpleTerrain
+  shader detail simple/full (2 = rich, only a ground in depth; specialization constant kSimpleShading; terrain with its own compact path simpleTerrain
   – large shaders with arrays per material become ~5x slower on phone GPUs; trees from 120 m as an image). On an
   integrated GPU without saved graphics levels (so also in every test run) the game chooses economical levels
   (Game::chooseIntegratedGpuPreset: shadow maps low, reflection simple, clouds low, without MSAA, render resolution
@@ -256,7 +261,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `key-down K` and `key-up K` (holds a key in between: walking, flying), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`
   (split a left click into separate steps for holds and drags), `wheel-at X Y N` (the pointer there and the
-  mouse wheel N notches, + = up). At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
+  mouse wheel N notches, + = up), `setting KEY N` (an option of the program N steps up, or down with -N, at once and without a
+  menu: `setting graphics_quality 1` during a match; the keys: LogicNodes.cpp, "Draw a setting"). At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
   saved in test runs:
   `$B/best3dgame --frames 80 --menu --page options --ui "prev Clouds; click Display; click Max. FPS; type 90"`
 - Building a situation instead of waiting for it: the step `server LINE` runs a line in the console of the own server

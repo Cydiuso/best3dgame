@@ -16,6 +16,22 @@
 
 class VulkanContext;
 
+// How richly a picture drawn by a screen rune is worked out: a ground in depth, the sea and the sky behind it (the graphics
+// options for such a game: game/Game.h). Levels ascend by cost; the values here are the level "Medium"
+struct PictureQuality {
+    int  scale = 100;       // percent of the target per edge; what the interface draws stays sharp
+    int  samples = 4;       // 1, 2 or 4 per pixel of the scene in depth
+    int  shadows = 2;       // 0 none, 1 small depth image, 2 medium, 3 large, 4 sharp at the foot and softer with the distance
+    int  detail = 1;        // of the surfaces, 0..2 (kDetail of relief.frag)
+    int  water = 1;         // 0..3 (kSea of flat.frag)
+    int  clouds = 0;        // 0..2 (kSky of flat.frag)
+    int  shafts = 0;        // shafts of a low sun or the moon: 0 none, 1 simple, 2 finer
+    bool bloom = false;     // what shines spreads softly
+    bool occlusion = false; // dark joints between the stones
+    int  plants = 1;        // how densely things grow, 0..3 (for who builds the scene: the renderer does not read it)
+    bool operator==(const PictureQuality&) const = default;
+};
+
 // Draws the ground of pixels of a layer in depth (FlatLayer::relief, renderer/overlay/ReliefData.h) in the place of its
 // painted picture: a depth image of the sun, then the picture as large as the screen with a depth buffer of its own and
 // four samples per pixel (prepare, before the pass of the screen), laid over the layers behind it in its turn (draw).
@@ -25,14 +41,27 @@ class VulkanContext;
 class ReliefRenderer {
 public:
     static constexpr int      kMaxTargets = 5;    // as FlatRenderer
-    static constexpr uint32_t kShadowSize = 2048; // pixels per edge of the depth image of the sun
+
+    // Other levels: what depends on them is made anew (the GPU must have nothing to do)
+    void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
 
     void destroy(VkDevice device);
     // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
     void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
     // Returns whether draw() has a picture to show
-    bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer, VkExtent2D screen);
-    void draw(VkCommandBuffer cmd, int target); // (the scissor is set)
+    // screen: size of the picture made, scale: its pixels per pixel of the target (what the layer counts in)
+    bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, int target, const FlatLayer& layer, VkExtent2D screen, float scale);
+    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target); // over the target, which is as large as `screen` (the scissor is set)
+    // The light the picture throws around itself (options "Bloom" and "Light shafts"): after prepare, and laid over the layers in
+    // front of it when all are drawn
+    struct Shine {
+        float x = 0, y = 0, size = 0; // sun or moon: share of the picture (y down), of its height
+        float strength = 0;           // of the shafts; 0: none
+        float color[3] = {1, 1, 1};   // linear
+        float daylight = 1, time = 0;
+    };
+    void prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, int target, const Shine& shine);
+    void drawGlow(VkCommandBuffer cmd, VkExtent2D screen, int target);
     // What prepare() made for this target, to be read by fragment shaders: as large as the screen, colours multiplied by
     // their coverage
     VkImageView pictureView(int target) const { return targets_[target].picture.view(); }
@@ -48,6 +77,19 @@ private:
         VkExtent2D      extent{};
         VkDescriptorSet copy = VK_NULL_HANDLE;
         bool            drawn = false;
+        // Occlusion: what the eye sees, half as wide and high, and how open it is to the light (reliefshade.frag)
+        AttachmentImage seen, shade;
+        VkExtent2D      half{};
+        VkDescriptorSet seenSet = VK_NULL_HANDLE;
+        // Bloom and shafts: what shines (with mipmaps) and what comes of it, a quarter as wide and high (reliefglow.frag)
+        VkImage         bright = VK_NULL_HANDLE;
+        VkDeviceMemory  brightMemory = VK_NULL_HANDLE;
+        VkImageView     brightLevel = VK_NULL_HANDLE, brightWhole = VK_NULL_HANDLE; // the first level, all
+        AttachmentImage glow;
+        VkExtent2D      quarter{};
+        VkDescriptorSet brightSet = VK_NULL_HANDLE, glowSet = VK_NULL_HANDLE;
+        float           waterline = 1;  // share of the height
+        bool            glowing = false;
     };
     struct GpuPicture { // a picture on models, with a descriptor set of its own
         ModelRenderer::GpuTexture texture;
@@ -59,6 +101,11 @@ private:
     void init(const VulkanContext& ctx);
     const GpuPicture& pictureOf(const VulkanContext& ctx, const TextureRef& image); // null: a white pixel
     void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
+    void createPipelines(const VulkanContext& ctx); // those that depend on the levels
+    void createShadow(const VulkanContext& ctx);
+    void resizeShade(const VulkanContext& ctx, Target& target);
+    void resizeGlow(const VulkanContext& ctx, Target& target);
+    void dropExtras(VkDevice device, Target& target);
     const GpuMesh& meshOf(const VulkanContext& ctx, const ReliefMesh& mesh);
 
     bool                  ready_ = false;
@@ -66,7 +113,13 @@ private:
     VkFormat              depthFormat_ = VK_FORMAT_UNDEFINED;
     TargetFormat          screenTarget_;
     bool                  srgb_ = true;
+    PictureQuality        quality_;
+    VkSampleCountFlagBits mostSamples_ = VK_SAMPLE_COUNT_1_BIT;
     AttachmentImage       shadow_;
+    uint32_t              shadowSize_ = 0; // pixels per edge of the depth image of the sun
+    VkPipeline            seenPipeline_ = VK_NULL_HANDLE, shadePipeline_ = VK_NULL_HANDLE;
+    VkPipeline            brightPipeline_ = VK_NULL_HANDLE, gatherPipeline_ = VK_NULL_HANDLE, glowPipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout      glowLayout_ = VK_NULL_HANDLE;
     void uploadNoise(const VulkanContext& ctx, VkCommandBuffer cmd); // the first time
     VkImage               noise_ = VK_NULL_HANDLE; // reliefNoise
     VkDeviceMemory        noiseMemory_ = VK_NULL_HANDLE;

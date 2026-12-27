@@ -71,7 +71,8 @@
 //   --fly                 start flying (like F4; with --walk fly in the view direction, --view sets the pitch)
 //   --equip ID,ID,...     equip or unequip these items (IDs from src/rules/Equipment.cpp; 28 = torch)
 //   --aa 1|2|4            antialiasing (MSAA) for this start, 1 = off
-//   --shadows 0|1|2|3     shadows for this start: off, ray tracing, shadow maps, shadow maps low
+//   --shadows 0|1|2|3|4   shadows for this start: off, ray tracing, shadow maps, shadow maps low (a ground in depth: off,
+//                         very high, medium, low, high)
 //   --reflections 0|1|2   water reflection for this start: off, simple (probe only), high (SSR + probe)
 //   --cloud-quality 0|1|2 detail level of the clouds for this start: low, medium, high
 //   --shafts 0|1|2        light shafts for this start: off, simple (screen space), high (+ volumetric)
@@ -80,7 +81,10 @@
 //   --hdr32 0|1           compute the scene in 64 or 32 bits per pixel (otherwise by GPU: 32 on phone GPUs)
 //   --vrs 0|1             shading per 2x2 pixels off/on (otherwise by GPU: on with phone GPUs that support it)
 //   --prepass 0|1         depth prepass for the leaves off/on (for measuring; otherwise on)
-//   --shading 0|1         shader detail for this start: simple (weak GPUs, phone), full
+//   --shading 0|1|2       shader detail for this start: simple (weak GPUs, phone), full, rich (only a ground in depth)
+//   --quality 0..3        all graphics levels at once for this start: low, medium, high, very high (the flags of single
+//                         ones change it afterwards)
+//   --plants 0..3         how densely things grow on a ground in depth for this start: few, normal, dense, lush
 //   --skip A,B,...        do not draw these object kinds, to measure their share of the GPU time: sky, trees,
 //                         far, props, figures, grass, terrain, water, particles, hud (output "GPU per section")
 //   --fullscreen          test run in borderless fullscreen instead of a 1280x720 window (performance at screen res.)
@@ -344,6 +348,10 @@ int runGame(const std::vector<std::string>& args) {
             options.prepass = atoi(arg(++i));
         } else if (strcmp(a, "--shading") == 0) {
             options.shading = atoi(arg(++i));
+        } else if (strcmp(a, "--quality") == 0) {
+            options.quality = atoi(arg(++i));
+        } else if (strcmp(a, "--plants") == 0) {
+            options.plants = atoi(arg(++i));
         } else if (strcmp(a, "--fullscreen") == 0) {
             options.fullscreen = true;
         } else if (strcmp(a, "--windowed") == 0) {

@@ -327,9 +327,14 @@ public:
 
     // Shader detail: "simple" leaves out expensive details in the pixel shaders (terrain: fine noise layers, flowers,
     // rock structure, at most two ground materials; softer shadow edges with fewer lookups). Large-scale colors,
-    // textures and light stay. Changing recreates the pipelines (waits for the GPU)
+    // textures and light stay. Changing recreates the pipelines (waits for the GPU). (Pictures of a screen rune: setPicture)
     bool simpleShading() const { return simpleShading_; }
     void setSimpleShading(bool simple);
+
+    // Pictures a screen rune draws: a ground in depth, the sea and the sky (ReliefRenderer, FlatRenderer). Their levels are
+    // others than those of a world in 3D: there is no scene. Changing them waits for the GPU
+    const PictureQuality& picture() const { return flat_.quality(); }
+    void                  setPicture(const PictureQuality& quality);
 
     int validationErrorCount() const { return ctx_.validationErrorCount(); }
     // Performance display: GPU time of the last finished frame (ms, from timestamps; < 0 = not measurable) and how long
