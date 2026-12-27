@@ -114,6 +114,10 @@ void main() {
         float fall = (1.0 - reach) * (1.0 - reach);
         light += relief.lampColor[i].rgb * (relief.lampPlace[i].w * fall * 1.6 * (0.25 + 0.75 * max(dot(n, normalize(to)), 0.0)));
     }
+#ifndef MODELS
+    // A body is brightest at its top and grows heavier towards the water: that ties its many stones together
+    light *= mix(0.66, 1.06, smoothstep(0.0, 13.0, vWorld.y - relief.heights.z));
+#endif
     vec3 color = albedo * light;
     if (gloss + metal > 0.0) { // lacquer and polished metal: the sky in it, a clear highlight, a rim that stands out
         vec3 r = reflect(-view, n), half1 = normalize(l + view);
@@ -128,7 +132,7 @@ void main() {
     vec3 h = normalize(l + view);
     color += relief.sunColor.rgb * lit * wax * pow(max(dot(n, h), 0.0), 40.0) * 0.5;
     float graze = pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 3.0);
-    color += relief.skyColor.rgb * graze * (0.05 + 0.12 * wax) * sky;
+    color += relief.skyColor.rgb * graze * (0.05 + 0.12 * wax + 0.40 * gloss) * sky; // (a dark ball in front of dark rock)
     // A low sun draws a bright seam around what stands against it
     float low = 1.0 - abs(2.0 * relief.sunDirection.w - 1.0);
     color += relief.sunColor.rgb * graze * low * 0.16 * lit * smoothstep(-0.35, 0.35, facing) * sky;
@@ -136,7 +140,7 @@ void main() {
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
     color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);
     // ... and what stands far out, a ship or a rock in the sea, fades into the distance
-    color = mix(color, relief.haze.rgb, 0.88 * (1.0 - exp(-max(-vWorld.z - relief.extent.x - 4.0, 0.0) / 90.0)));
+    color = mix(color, relief.haze.rgb, 0.82 * (1.0 - exp(-max(-vWorld.z - relief.extent.x - 4.0, 0.0) / 90.0)));
     color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, relief.cover.w), 0.0); // saturation
     // Bright places roll off instead of clipping
     color = color * (1.0 + color * 0.10) / (1.0 + color * 0.32);

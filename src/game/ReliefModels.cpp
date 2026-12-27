@@ -227,7 +227,7 @@ void addChunk(ReliefMesh& mesh, const Vec3& at, const Vec3& half, bool grown, Ra
                                              {ReliefVertex::Rock, 255, random, random}});
                 };
                 for (const int i : {a, b, c}) corner(points[i], 0);
-                corner(middle, size / around); // (twice the area over the sides: the radius of the circle inside)
+                corner(middle, 2.4f * size / around); // (more than the circle inside: the pale edges of a small lump are narrow)
                 for (const uint32_t i : {0u, 1u, 3u, 1u, 2u, 3u, 2u, 0u, 3u}) mesh.indices.push_back(first + i);
             }
 }
