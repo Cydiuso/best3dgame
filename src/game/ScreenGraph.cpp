@@ -28,6 +28,7 @@ constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize; // pixels per edge of
 // alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines; a game in 2D whose screen
 // rune draws 64 figures in layers with their names more than 600)
 constexpr int kMaxDraws = 1600;
+constexpr int kMaxModels = 4096; // models in depth in a frame: their own share, so a crowded scene never costs the HUD its parts
 
 void controlBox(Overlay& overlay, float x, float y, float w, float h, float radius,
                 uint32_t fill, uint32_t border, float edge) {
@@ -579,6 +580,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = false;
+    modelsShown_ = 0;
     scorched_.clear();
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
@@ -1688,7 +1690,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             const float down = (float)sprites_->height(), across = (float)sprites_->pixels().size() / down; // texels of the atlas
             film = {.x = (int)std::lround(sheet->u0 * across), .y = (int)std::lround(sheet->v0 * down),
                     .w = (int)std::lround((sheet->u1 - sheet->u0) * across), .h = (int)std::lround((sheet->v1 - sheet->v0) * down),
-                    .columns = (int)number(in[10], 1, 64), .rows = (int)number(in[11], 1, 64), .rate = number(in[12], 0, 120)};
+                    .columns = std::max((int)number(in[10], 1, 64), 1), .rows = std::max((int)number(in[11], 1, 64), 1), .rate = number(in[12], 0, 120)};
         }
         drawFire(*overlay_, f, left, top, w, h, strength, number(in[5], -1e7, 1e7), number(in[7], -1e6, 1e6), number(in[8], -1, 1), film);
         note(left, top, w, h);
@@ -1788,9 +1790,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
     case LogicFn::ScreenModel: drawModel(f, in, texts); break;
     case LogicFn::ScreenGroundScatter: { // model, place, density, smallest, largest, seed
-        const ReliefModel* model = scene_ ? modelOf(f, in[0], texts) : nullptr;
+        const ReliefModel* model = scene_ && !drewDebris_ ? modelOf(f, in[0], texts) : nullptr; // (once a picture: before the fragments)
         if (!model || !model->body) break;
-        ReliefStrewer::Kind kind{.mesh = model->body, .place = (ReliefStrewer::Place)(int)number(in[1], 1, 5)};
+        ReliefStrewer::Kind kind{.mesh = model->body, .place = (ReliefStrewer::Place)std::max((int)number(in[1], 1, 5), 1)};
         kind.density = number(in[2], 0, 20), kind.smallest = number(in[3], 0.05, 20), kind.largest = std::max(number(in[4], 0.05, 20), kind.smallest);
         kind.seed = (int)number(in[5], 0, 16777216);
         strewer_.add(std::move(kind));
@@ -1818,7 +1820,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
         if (sprite.width <= 0) break; // (no such image: load() said so in the log)
         // A sprite sheet: the picture "frame" of a grid of columns x rows (1 = top left, row by row; outside: the last)
-        const int columns = (int)number(in[10], 1.0, 64.0), rows = (int)number(in[11], 1.0, 64.0);
+        const int columns = std::max((int)number(in[10], 1.0, 64.0), 1), rows = std::max((int)number(in[11], 1.0, 64.0), 1);
         const int frame = std::clamp((int)number(in[12], 1.0, 4096.0), 1, columns * rows) - 1;
         const float du = (sprite.u1 - sprite.u0) / (float)columns, dv = (sprite.v1 - sprite.v0) / (float)rows;
         float u0 = sprite.u0 + du * (float)(frame % columns), v0 = sprite.v0 + dv * (float)(frame / columns);
@@ -1913,7 +1915,7 @@ const ReliefModel* ScreenGraph::modelOf(const Frame& f, double text, std::span<c
 
 void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const std::string> texts) {
     // model, x, y, z, size, yaw, pitch, roll, mirror, squash, squash direction, stretch, image, columns, rows, frame, color, glow, opacity
-    const ReliefModel* found = scene_ && ++drawn_ <= kMaxDraws ? modelOf(f, in[0], texts) : nullptr;
+    const ReliefModel* found = scene_ && ++modelsShown_ <= kMaxModels ? modelOf(f, in[0], texts) : nullptr;
     if (!found) return;
     const ReliefModel& model = *found;
     constexpr float kDegree = 0.017453293f;
@@ -1940,7 +1942,8 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
     if (!model.picture) return;
     shown.mesh = model.picture;
     shown.image = in[12] >= 0 && in[12] < (double)texts.size() ? pictureFor(texts[(size_t)in[12]]) : nullptr;
-    const int columns = (int)number(in[13], 1, 64), rows = (int)number(in[14], 1, 64);
+    // (number: 0 for what is none)
+    const int columns = std::max((int)number(in[13], 1, 64), 1), rows = std::max((int)number(in[14], 1, 64), 1);
     const int frame = std::clamp((int)number(in[15], 1, 4096), 1, columns * rows) - 1;
     shown.cell[2] = 1.0f / (float)columns, shown.cell[3] = 1.0f / (float)rows;
     shown.cell[0] = (float)(frame % columns) * shown.cell[2], shown.cell[1] = (float)(frame / columns) * shown.cell[3];

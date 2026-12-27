@@ -853,7 +853,8 @@ void FlatRenderer::shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameS
                 VK_ACCESS_2_TRANSFER_READ_BIT, level, 1);
         if (last) break;
         barrier(cmd, island.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                first ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_2_BLIT_BIT, 0, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                // (the frame before may still read this level: every one waits for the drawing that began this picture)
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, 0, VK_PIPELINE_STAGE_2_BLIT_BIT,
                 VK_ACCESS_2_TRANSFER_WRITE_BIT, level + 1, 1);
         const VkOffset3D half{std::max(size.x / 2, 1), std::max(size.y / 2, 1), 1};
         const VkImageBlit region{

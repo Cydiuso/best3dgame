@@ -442,7 +442,7 @@ std::vector<std::string> screenModelNames(const ScreenStyle& style) {
     };
     for (const std::string& text : style.scriptTexts) add(text);
     for (const LogicNode& node : style.graph.nodes)
-        if (node.type == "screen.model" && !node.values.empty()) add(node.values[0].text);
+        if ((node.type == "screen.model" || node.type == "screen.ground_scatter") && !node.values.empty()) add(node.values[0].text);
     return names;
 }
 
@@ -459,9 +459,9 @@ std::vector<std::string> screenImageNames(const ScreenStyle& style) {
                 if (const TemplateTable::Value* v = t.find(text); v && v->image) add(v->text);
     }
     for (const LogicNode& node : graph.nodes) {
-        const bool fire = node.type == "screen.fire";
-        if (!fire && node.type != "screen.image" && node.type != "screen.image_frame") continue;
-        const size_t input = fire ? 9 : 0; // the file
+        const bool fire = node.type == "screen.fire", model = node.type == "screen.model";
+        if (!fire && !model && node.type != "screen.image" && node.type != "screen.image_frame") continue;
+        const size_t input = fire ? 9 : model ? 12 : 0; // the file
         if (node.values.size() > input) add(node.values[input].text);
     }
     // ... and those its templates name, where a node asks for that property (its input 1)

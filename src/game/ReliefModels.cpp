@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
+#include "core/Log.h"
 #include "math/Random.h"
 
 namespace {
@@ -85,7 +87,10 @@ void placeRelief(ReliefInstance& instance, const ReliefPose& pose) {
 
 void ReliefStrewer::strewOver(ReliefPicture& scene) {
     if (kinds_.empty()) return;
-    uint64_t all = (uint64_t)(int64_t)std::lround(scene.waterline * 100);
+    // (rising water does not strew everything anew at every step: only what grows at the waterline follows it closely)
+    const bool  shore = std::ranges::any_of(kinds_, [](const Kind& k) { return k.place == Waterline; });
+    const float steps = shore ? 0.25f : 4.0f, waterline = std::floor(std::clamp(scene.waterline, -1e6f, 1e6f) / steps) * steps;
+    uint64_t all = (uint64_t)(int64_t)std::lround(waterline * 4);
     const auto mix = [&](uint64_t value) { all = Random(all ^ value * 0x9E3779B97F4A7C15ull).next(); };
     for (const Kind& k : kinds_) {
         mix(k.mesh->number), mix((uint64_t)k.place), mix((uint64_t)(k.density * 1000)), mix((uint64_t)k.seed);
@@ -95,7 +100,7 @@ void ReliefStrewer::strewOver(ReliefPicture& scene) {
     const size_t pieces = scene.meshes.size();
     for (size_t i = 0; i < pieces; ++i) {
         Built& of = built_[scene.meshes[i]->number];
-        if (of.kinds != all) of.kinds = all, of.mesh = strewn(*scene.meshes[i], scene.waterline);
+        if (of.kinds != all) of.kinds = all, of.mesh = strewn(*scene.meshes[i], waterline);
         of.unused = 0;
         if (of.mesh) scene.meshes.push_back(of.mesh);
     }
@@ -105,13 +110,14 @@ void ReliefStrewer::strewOver(ReliefPicture& scene) {
 
 std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, float waterline) const {
     constexpr size_t kMost = 400;     // plants on one piece of rock
+    constexpr size_t kMostCorners = 400000; // ... and their vertices: a detailed model strewn densely stays affordable
     constexpr float  kTall = 0.75f;   // m: what is higher does not hide the figures in the plane ...
     constexpr float  kBehind = -1.1f; // ... it stands behind this z
     constexpr float  kCasts = 0.8f;   // m: what is smaller throws no shadow
     auto out = std::make_shared<ReliefMesh>();
     std::vector<uint32_t> still; // the triangles that throw none come last
     size_t count = 0;
-    for (size_t t = 0; t + 2 < rock.indices.size() && count < kMost; t += 3) {
+    for (size_t t = 0; t + 2 < rock.indices.size() && count < kMost && out->vertices.size() < kMostCorners; t += 3) {
         const ReliefVertex* v[3];
         for (size_t q = 0; q < 3; ++q) v[q] = &rock.vertices[rock.indices[t + q]];
         if (v[0]->extra[0] != ReliefVertex::Rock) continue;
@@ -141,7 +147,7 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
             Random rng(cell(middle.x) * 73856093u ^ cell(middle.y) * 19349663u ^ cell(middle.z) * 83492791u ^ (uint64_t)(kind.seed * 977 + (int)k) << 40);
             rng.next();
             int times = (int)(twice * 0.5f * kind.density + rng.uniform());
-            for (; times > 0 && count < kMost; --times) {
+            for (; times > 0 && count < kMost && out->vertices.size() < kMostCorners; --times) {
                 float s = rng.uniform(), w = rng.uniform();
                 if (s + w > 1) s = 1 - s, w = 1 - w;
                 const Vec3 at = a + ab * s + ac * w;
@@ -182,6 +188,8 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
         }
     }
     if (!count) return nullptr;
+    if (static bool told = false; out->vertices.size() >= kMostCorners && !std::exchange(told, true))
+        logInfo("Strewn models: too many vertices on one piece of the ground, the rest is left out (fewer or simpler models)");
     out->casters = (uint32_t)out->indices.size();
     out->indices.insert(out->indices.end(), still.begin(), still.end());
     finish(*out);

@@ -375,7 +375,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
                              VkExtent2D screen) {
     Target& t = targets_[target];
     t.drawn = false;
-    if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || layer.relief->meshes.empty() || screen.width == 0 || screen.height == 0) return false;
+    if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || (layer.relief->meshes.empty() && layer.relief->instances.empty()) || screen.width == 0 || screen.height == 0) return false;
     if (!ready_) init(ctx);
     if (!noiseReady_) uploadNoise(ctx, cmd);
     resize(ctx, t, screen);

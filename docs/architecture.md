@@ -1093,7 +1093,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                a model of the project in place of each printed picture, cut where the picture is carved. A crater
                builds only the tiles around it, the old ones stay until then. The rock (game/ReliefRock) is made of
                convex stones with flat faces on a jittered lattice (Stone width, long axis along Slant of the stones):
-               a large layer in front, small ones between them, rows behind the plane, over a core that closes the gaps,
+               a large layer in front, small ones between them and along upright walls, rows behind the plane, over a core that closes the gaps,
                all cut by the distance to the edge of the mask, so the outline in the plane is that of the pixels. Dual
                contouring on a lattice of 0.25 m keeps their edges sharp; a corner is stored once per face. Every tile
                computes the stones that reach into it anew from its surroundings (reachOf): what decides about a stone may
@@ -1120,6 +1120,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.ground_scatter` strews small models over the rock (ReliefStrewer): the triangles of each piece of the
                body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it. The
                random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
+               At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
+               Models have a share of their own (kMaxModels, 4096 a frame) beside the parts of the HUD (kMaxDraws). Those the
+               content of a match names are read ahead on other threads behind the loading screen (Game::readModelsAhead).
+               The light: sun or moon of the sky of the layer; a low sun is strong and orange and glows on after it has set,
+               rock is darker towards the water, and what lies far back fades into the color of the air over the water
+               (ReliefPicture::air). FlatRenderer copies only the part of the picture that shows (reliefClip).
                `screen.ground_camera` turns the eye about a point of the plane, only then what lies in the plane leaves
                its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep

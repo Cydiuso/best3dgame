@@ -646,6 +646,7 @@ private:
     const Frame*               frame_ = nullptr; // while the graph runs
     Overlay*                   overlay_ = nullptr;
     int                        drawn_ = 0;
+    int                        modelsShown_ = 0; // in depth, of this frame
     Random                     rng_{0x48D0u};
     std::vector<Ui::WidgetInfo>* labels_ = nullptr;
 };

@@ -429,20 +429,29 @@ private:
         x0 -= reach, y0 -= reach, x1 += reach, y1 += reach;
         front(x0, y0, x1, y1, width * 1.22f, width * 0.80f, 1.0f, 0x1F3u);
         front(x0, y0, x1, y1, width * 0.80f, width * 0.62f, 0.55f, 0x8A5u);
+        // Smaller ones along upright walls: the core reaches the plane there and would show as a smooth pillar
+        const float beside = std::min(width * 0.62f + 1.4f, deep);
+        front(left - beside, low - beside, right + beside, high + beside, width * 0.40f, width * 0.27f, 0.30f, 0x6C1u, true);
         for (float z = -1.7f; z > -look_.depth; z -= 1.9f) behind(left - deep, low - deep, right + deep, high + deep, z, width);
     }
     float leaning(float x, float y) const { // the long axis of the blocks there (radians): one way, in places the other
         const float way = noise3({x * 0.055f + 3.3f, y * 0.07f, 40.5f});
         return radians(look_.lean) * (way > 0.36f ? 1.0f : -0.85f);
     }
-    void front(float x0, float y0, float x1, float y1, float stepX, float stepY, float size, uint32_t salt) {
+    void front(float x0, float y0, float x1, float y1, float stepX, float stepY, float size, uint32_t salt, bool walls = false) {
         for (int j = (int)std::floor(y0 / stepY); j <= (int)std::floor(y1 / stepY); ++j)
             for (int i = (int)std::floor(x0 / stepX); i <= (int)std::floor(x1 / stepX); ++i) {
                 Dice dice{hashOf(i, j, (int)salt)};
                 const float x = ((float)i + ((j & 1) ? 0.5f : 0.0f) + dice(0.12f, 0.88f)) * stepX, y = ((float)j + dice(0.15f, 0.85f)) * stepY;
+                if (walls) {
+                    const float edge = plan_.at(plan_.edge, x, y);
+                    if (edge < 0.1f || edge > 1.6f) continue;
+                    const Vec3 inwards = plan_.slope(x, y, 0.4f);
+                    if (std::abs(inwards.x) < 0.75f) continue;
+                }
                 const float grown = dice();
                 const float a = look_.plates * size * lerp(0.68f, 1.30f, grown * grown), b = a * dice(0.44f, 0.64f);
-                const float out = size < 1 ? dice(-0.75f, -0.05f) : dice(0.10f, 1.0f); // how far it stands out
+                const float out = walls ? dice(0.0f, 0.55f) : size < 1 ? dice(-0.75f, -0.05f) : dice(0.10f, 1.0f); // how far it stands out
                 const float turn = leaning(x, y) + radians(dice(-13.0f, 13.0f)), tip = dice(-0.16f, 0.16f);
                 const Vec3 u = normalize(Vec3{std::cos(turn), std::sin(turn), tip}), v = normalize(cross({0, 0, 1}, u)), w = cross(u, v);
                 const float top = 0.25f + look_.bulge * 0.25f + (look_.bulge * 0.35f + look_.roughness * 0.95f) * out;
