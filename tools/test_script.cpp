@@ -667,6 +667,32 @@ on("timer", function()
 end)
 )";
 
+// A script of the rules is none for the screen, except it says "--!shared": then each side has its own copy
+void sharedByBoth() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / std::format("b3d-test-shared-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    write(dir / "project.txt", "name \"Test\"\nmode \"Test\"\nfeatures\nphase \"Match\" attack\nrune \"Rules\"\nscreen \"Hud\"\nassets 1\n");
+    write(dir / "templates.txt", "");
+    write(dir / "runes/Numbers.luau", "--!shared\nreturn { lives = 3 }\n");
+    write(dir / "runes/Own.luau", "return { lives = 4 }\n");
+    write(dir / "runes/Rules.luau", "local Numbers = use \"Numbers\"\nvar \"Lives\" { value = 0 }\non(\"match_start\", function() Lives = Numbers.lives end)\n");
+    write(dir / "runes/Hud.luau", "--!screen\nlocal Numbers = use \"Numbers\"\non(\"screen.frame\", function() screen.box(Numbers.lives, 1) end)\n");
+    write(dir / "runes/Wrong.luau", "--!screen\nlocal Own = use \"Own\"\n");
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    check(project.has_value(), "loads: " + error);
+    for (const char* path : {"Rules", "Hud"}) {
+        std::vector<LogicError> errors;
+        project->compileRune(*project->findRune(path), errors);
+        check(errors.empty(), std::string("shared, ") + path + ": " + (errors.empty() ? "" : plainText(errors[0].text)));
+    }
+    std::vector<LogicError> errors;
+    project->compileRune(*project->findRune("Wrong"), errors);
+    check(!errors.empty(), "a script of the rules is not for the screen");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
 void together() {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / std::format("b3d-test-together-{}", std::chrono::steady_clock::now().time_since_epoch().count());
@@ -978,6 +1004,7 @@ int main(int count, char** arguments) {
     templates();
     projects();
     together();
+    sharedByBoth();
     timing();
     drawing();
     index();

@@ -2618,7 +2618,8 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources,
         if (std::ranges::find(done, path) != done.end()) continue; // (each once, also when runes use each other)
         done.push_back(path);
         const Rune* part = findRune(path);
-        if (!part || part->kind != rune.kind || (part->isScript() && !scripts)) continue; // (missing or of another kind: the editor says so)
+        if (!part || (part->isScript() && !scripts)) continue; // (missing: the editor says so)
+        if (part->kind != rune.kind && !(part->isScript() && scriptHead(part->script).shared)) continue; // (of another kind)
         const std::vector<std::string> uses = usesOf(*part);
         open.insert(open.end(), uses.begin(), uses.end());
         if (part->isScript()) {

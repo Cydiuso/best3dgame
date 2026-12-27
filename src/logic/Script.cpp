@@ -1674,6 +1674,8 @@ ScriptHead scriptHead(std::string_view source) {
         if (!words.empty() && words[0] == "screen") {
             head.screen = true;
             head.pointer = std::ranges::find(words, "pointer") != words.end();
+        } else if (!words.empty() && words[0] == "shared") {
+            head.shared = true;
         }
         source.remove_prefix(std::min(end + 1, source.size()));
     }

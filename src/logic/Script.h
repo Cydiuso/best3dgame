@@ -77,6 +77,7 @@ struct ScriptCode {
 struct ScriptHead {
     bool screen = false;  // "--!screen": it draws the screen
     bool pointer = false; // "--!screen pointer": with a mouse pointer (ScreenStyle::pointer)
+    bool shared = false;  // "--!shared": plain data and helpers, the rules and the screen may both use it
 };
 ScriptHead scriptHead(std::string_view source);
 // Every text written in a source, each once, in their order

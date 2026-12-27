@@ -193,6 +193,8 @@ end)
   an export with "Trigger custom event" or "Call a function of a script". A name belongs to runes or to a script, not both.
 - An event with values must not be triggered again while it still runs (from an export it called): both would share its values.
 - Names in `use`, `export` and `call` must be written as fixed texts, because they are read without running the script.
+- Rules and screen are two programs. A script whose first line is `--!shared` may be used by both: a table of numbers, helpers
+  that only calculate. Each side has a copy of its own, and it can call only what both sides know (`template.*`, `math.*`).
 - Shared helpers that need no game (`Common.owned`) belong into the returned table, what runes call into an `export`.
 
 ## Writing in the editor
