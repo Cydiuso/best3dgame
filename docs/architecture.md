@@ -1201,6 +1201,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                on a light panel. It applies to both fitted and wrapped text without changing text metrics.
                For changes such as a drag, screen.send_button sends the same event without a hit area.
                Both nodes share one outgoing slot per frame, with the last event taking priority.
+               screen.send_text sends a text the same way without a field (event.text_submitted, one per frame).
+               screen.save_value and {save_letters ...} with place 0 read what this computer keeps for new worlds of
+               the project (Game::keptValue), during a match only if the player has the project themselves
+               (playedProject_): with both a guest brings the looks they set up at home.
                In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
                network event without drawing a box. A graph can use these for a custom control, for example
                passing a slider position as its button number. The rules still validate that number.
