@@ -3011,8 +3011,9 @@ bool Game::pauseMenuVisible() const {
 
 bool Game::singlePlayerPaused() const {
     // A hosted multiplayer world keeps running even before a second player connects. A button of the menu that the rules
-    // must hear of lets a match alone run on until they have answered
-    return (mode_ == Mode::Local || (hostSolo_ && uiTime_ >= runsUntil_)) && pauseMenuVisible();
+    // must hear of lets a match alone run on until they have answered. Behind the loading screen nothing pauses, also with
+    // the mouse free (another window in front): it waits for what the server still has to say
+    return !awaitsMatch() && (mode_ == Mode::Local || (hostSolo_ && uiTime_ >= runsUntil_)) && pauseMenuVisible();
 }
 
 void Game::updatePlaying(float dt, double now) {
