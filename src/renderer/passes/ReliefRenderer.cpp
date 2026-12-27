@@ -166,6 +166,7 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
+        .shaderVariant = 1, // (kDetail of reliefrock.glsl)
     });
     shadowPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kCasterSpv,
@@ -347,8 +348,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     put(block.skyColor, above, look.time);
     put(block.groundColor, below, std::clamp(look.wind, -1.0f, 1.0f));
     put(block.rock, look.rock, look.brightness);
-    put(block.rockLow, look.rockLow, 0);
-    put(block.groove, look.groove, 0);
+    put(block.rockLow, look.rockLow, look.strata);
+    put(block.groove, look.groove, look.edges);
     put(block.wet, look.wet, 0);
     put(block.cover, look.cover, look.saturation);
     put(block.coverDry, look.coverDry, 0);
