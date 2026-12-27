@@ -11,4 +11,4 @@ struct GroundStamp {
     uint8_t frame = 0;     // one-based, in reading order
     bool operator==(const GroundStamp&) const = default;
 };
-inline constexpr int kGroundStamps = 24;
+inline constexpr int kGroundStamps = 40;

@@ -209,16 +209,26 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         };
         if (!look_.models.empty() && !ground.brush().mask.empty()) {
             if (stamps_ != ground.prints()) {
-                for (Tile& t : prints_)
-                    if (t.job.valid()) t.job.wait();
-                prints_.clear();
-                stamps_ = ground.prints();
+                // The pictures printed before stay as they are: one that is added during a match (something is built) must not
+                // make the others vanish until they are done again
+                const std::span<const GroundStamp> now = ground.prints();
+                const size_t kept = (size_t)(std::ranges::mismatch(stamps_, now).in1 - stamps_.begin());
+                for (size_t i = kept; i < prints_.size(); ++i)
+                    if (prints_[i].job.valid()) prints_[i].job.wait();
+                prints_.resize(kept);
+                stamps_.assign(now.begin(), now.end());
                 prints_.resize(stamps_.size());
-                for (Tile& t : prints_) t.awaited = whole_wanted_;
+                for (size_t i = kept; i < prints_.size(); ++i) prints_[i].awaited = whole_wanted_;
                 auto covers = std::make_shared<Covers>();
                 const int foot = (int)std::lround(kFoot * (float)ground.pixelsPerMeter());
-                for (const GroundStamp& p : stamps_) {
+                size_t old = 0; // in covers_, which leaves out those without a model
+                for (size_t i = 0; i < stamps_.size(); ++i) {
+                    const GroundStamp& p = stamps_[i];
                     if (!modelOf(p)) continue; // (without a model it is rock like the rest)
+                    if (i < kept && old < covers_->size() && (*covers_)[old].stamp == p) {
+                        covers->push_back((*covers_)[old++]);
+                        continue;
+                    }
                     const int wide = std::abs((int)p.width);
                     Cover cover{.stamp = p, .own = std::vector<uint8_t>((size_t)wide * p.height)};
                     for (int r = 0; r < p.height - foot; ++r)

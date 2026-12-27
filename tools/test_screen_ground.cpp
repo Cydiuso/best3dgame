@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -730,6 +731,35 @@ void bodyInDepth() {
     check(count(true, ReliefVertex::Model) == 3 && asked == std::vector<std::string>{"Thing1.glb"}, "the model of its frame, read once");
     const size_t under = count(true, ReliefVertex::Rock), instead = count(false, ReliefVertex::Rock);
     check(instead > 100 && under < instead / 2, "no model: rock instead of nothing"); // (with one only its foot is rock)
+
+    // One more picture during a match: the models of the others stay in every picture until it is done
+    {
+        PixelGround built = printed;
+        GroundRelief body;
+        auto triangle = [&](const std::string&) {
+            ModelData model;
+            model.vertices.resize(3);
+            model.vertices[0].position = {-0.4f, 0.2f, 0}, model.vertices[1].position = {0.4f, 0.2f, 0}, model.vertices[2].position = {0, 1, 0};
+            model.indices = {0, 1, 2};
+            model.parts.emplace_back();
+            model.parts.back().indexCount = 3;
+            return model;
+        };
+        auto models = [&](bool wait) {
+            size_t n = 0;
+            for (const auto& mesh : body.update(built, named, triangle, wait))
+                for (const ReliefVertex& v : mesh->vertices) n += v.extra[0] == ReliefVertex::Model;
+            return n;
+        };
+        check(models(true) == 3, "one model stands");
+        check(built.print(1.2f, 0.5f, 2, 2, 2, false) > 0, "another is built");
+        size_t least = 99;
+        for (int i = 0; i < 200; ++i) {
+            least = std::min(least, models(false));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(least == 3 && models(true) == 6, "the first one never vanishes meanwhile");
+    }
 
     // Rock that was there before the picture stays rock, also after a crater has taken the top off it
     PixelGround hill;
