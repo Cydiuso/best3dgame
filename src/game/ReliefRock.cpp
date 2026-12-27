@@ -760,15 +760,19 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
         const float inwards = p.z > 0.2f ? (p.z - 0.2f) * 0.6f : 0.0f; // (the rim is slanted: so much of it lies under open air)
         const float fringe = look.overhang * (0.55f + 3.6f * std::pow(noise3({p.x * 0.55f, 5.1f, p.z * 0.5f}), 2.0f));
         const float hangs = p.z > -0.4f && fringe > 0.05f ? 1 - smoothstep(fringe * 0.6f, fringe, above - inwards) : 0.0f;
-        const float upwards = corners[(size_t)corner].out.y;
+        const Vec3  out = corners[(size_t)corner].out;
+        const float upwards = out.y;
         const float ledge = smoothstep(0.55f, 0.73f, noise3({p.x * 0.35f, p.y * 0.5f, 60.5f})) * smoothstep(0.30f, 0.55f, upwards) * std::min(look.overhang * 1.5f, 1.0f);
         const float top = smoothstep(0.42f, 0.72f, upwards) * (above < 1.2f || p.z < -0.3f ? 1.0f : ledge);
-        const float grows = std::max({top, hangs * smoothstep(-0.55f, 0.0f, upwards), ledge}) * (1 - smoothstep(0.15f, 0.6f, torn));
-        const float light = openness(p, corners[(size_t)corner].out);
+        // (over the edge towards the eye, but not down a wall seen from the side: there it would only be a line)
+        const float open = std::max(smoothstep(-0.55f, 0.0f, upwards) * smoothstep(0.15f, 0.5f, out.z), smoothstep(0.1f, 0.45f, upwards));
+        const float grows = std::max({top, hangs * open, ledge}) * (1 - smoothstep(0.15f, 0.6f, torn));
+        const float light = openness(p, out);
         // The carpet lies on the rock, thick in front, not in the plane itself: there the balls stand
-        const float thick = 0.22f * std::min(look.overhang * 2, 1.0f) * smoothstep(0.35f, 0.8f, grows) * smoothstep(0.1f, 0.5f, p.z);
-        p = p + corners[(size_t)corner].out * thick;
-        ReliefVertex v = vertexOf(p, n, 0, 0, ReliefVertex::Rock, light, block ? block->angle : 0.18f, block ? block->random : 0.5f);
+        const float thick = std::min(0.12f + 0.32f * look.overhang, 0.45f) * smoothstep(0.35f, 0.8f, grows) * smoothstep(0.1f, 0.5f, p.z);
+        p = p + out * thick;
+        // (soft and round, where the rock below has flat faces)
+        ReliefVertex v = vertexOf(p, normalize(n + (out - n) * (0.85f * smoothstep(0.35f, 0.8f, grows))), 0, 0, ReliefVertex::Rock, light, block ? block->angle : 0.18f, block ? block->random : 0.5f);
         v.color[0] = unorm(torn > 0.01f && grows < 0.02f ? 0.5f - 0.5f * torn : 0.5f + 0.5f * grows);
         v.color[1] = unorm(rims.edge / kEdgeReach);
         v.color[2] = unorm(rims.gap / kGapReach);
@@ -831,6 +835,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
         const uint32_t seed = hashOf((int)std::lround(middle.x * 192), (int)std::lround(middle.y * 192), (int)std::lround(middle.z * 192));
         auto strew = [&](float perArea, uint32_t salt, auto&& add) {
             const float count = area * perArea * covered;
+            if (count <= 0) return;
             const int   whole = (int)(count + unit(mix(seed ^ salt)));
             for (int n = 0; n < whole; ++n) {
                 const uint32_t s = mix(seed ^ (salt + (uint32_t)n * 977u));

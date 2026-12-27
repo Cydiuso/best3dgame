@@ -1089,11 +1089,22 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the surviving terrain. They share the ground layer and have no gameplay collisions.
                Joining after the cut skips the local burst because the intact mask is unavailable.
                `screen.ground_relief` right after `screen.ground` shows that ground as a solid body instead of its
-               painting. game/GroundRelief builds it on other threads from the mask of the rules in tiles of 8 x 8 m
-               (surface nets over the distance to the edge, so the outline in the plane is that of the pixels; stone
-               plates and grooves from a noise table; blades and leaves on open edges; a model of the project in place of
-               each printed picture, cut where the picture is carved). A crater builds only the tiles around it, the old
-               ones stay until then. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
+               painting. game/GroundRelief builds it on other threads from the mask of the rules in tiles of 8 x 8 m, with
+               a model of the project in place of each printed picture, cut where the picture is carved. A crater
+               builds only the tiles around it, the old ones stay until then. The rock (game/ReliefRock) is made of
+               convex stones with flat faces on a jittered lattice (Stone width, long axis along Slant of the stones):
+               a large layer in front, small ones between them, rows behind the plane, over a core that closes the gaps,
+               all cut by the distance to the edge of the mask, so the outline in the plane is that of the pixels. Dual
+               contouring on a lattice of 0.25 m keeps their edges sharp; a corner is stored once per face. Every tile
+               computes the stones that reach into it anew from its surroundings (reachOf): what decides about a stone may
+               only look as far as every tile sees, otherwise a seam opens (test_screen_ground looks for holes). The
+               corners carry what the shader paints with: distance to the edge of the face and to the gap, angle and random
+               number of the stone, light of the sky (40 directions, over the lattice near by and the mask further out),
+               how much grows there or how freshly it is torn. reliefrock.glsl therefore needs only two or three lookups
+               into a noise table; its constant kDetail (shaderVariant: 0 plain, 1 usual, 2 with fine grain) also sets the
+               samples of the sun shadow. What was solid when the client first saw the ground and is gone now shows
+               torn rock (GroundRelief::Whole); as with the debris, who joins later sees old rock there. On open ground
+               lies a carpet with blades, and strands hang from it over the edge. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
                passes/ReliefRenderer: a depth and color target of its own with 4x MSAA and a sun shadow map of 2048
                (blades and leaves receive shadows and cast none), then copied in place of the ground quad with its
                lamps, burnt places and the shimmer of the water. The eye looks at the plane of the map at a right angle:
@@ -1113,7 +1124,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep
                the material of the place they came from, and the triangles of models in clusters.
-               The body costs 4 to 7 ms at 1920 x 1080 on an integrated GPU, a painted ground 0.1.
+               An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
+               and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
                On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
                of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
                Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along

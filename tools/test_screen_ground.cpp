@@ -633,6 +633,69 @@ void bodyInDepth() {
         for (const ReliefVertex& v : mesh->vertices)
             if (v.extra[0] == ReliefVertex::Rock && std::abs(v.position.z) < 0.2f)
                 check(std::hypot(v.position.x - 60, v.position.y - 10) > 1.2f, "and is open");
+    // Below 0.5 of red the rock is freshly broken: at the crater, and nowhere before it
+    auto broken = [](const std::vector<std::shared_ptr<const ReliefMesh>>& meshes, bool near) {
+        size_t n = 0;
+        for (const auto& mesh : meshes)
+            for (const ReliefVertex& v : mesh->vertices)
+                n += v.extra[0] == ReliefVertex::Rock && v.color[0] < 90 && (std::hypot(v.position.x - 60, v.position.y - 10) < 4) == near;
+        return n;
+    };
+    GroundRelief whole;
+    PixelGround dug = ground; // (it was never seen whole)
+    check(broken(before, true) + broken(before, false) == 0 && broken(after, false) == 0, "rock nobody has torn open is old");
+    check(broken(whole.update(dug, look, none, true), true) == 0, "so is a crater from before the first look");
+    // What a large part of the ground was added to still settles for a moment; then a crater shows torn rock
+    for (int i = 0; i < 60; ++i) relief.update(ground, look, none, false);
+    ground.carve(60, 10, 2.5f);
+    check(broken(relief.update(ground, look, none, true), true) > 20, "a crater shows fresh rock");
+
+    // Boulders, their gaps and the seams between the pieces: from the front no ray passes where the ground is solid
+    PixelGround island;
+    island.detail = 2;
+    island.resize(384, 256);
+    for (int c = 0; c < 384; ++c)
+        for (int r = 0; r < 256; ++r) {
+            const float x = (float)c / 8, y = 32 - (float)r / 8; // m
+            const float surface = 19 + 6 * std::sin(x * 0.3f) + 2 * std::sin(x * 1.1f);
+            const bool  cave = std::hypot(x - 14, (y - 10) * 1.3f) < 4 || std::hypot(x - 34, y - 13) < 3;
+            if (y > 3 && y < surface && !cave) island.setMaterial(c, r, 1);
+        }
+    GroundRelief boulders;
+    GroundRelief::Look coarse = look;
+    coarse.plates = 3.4f, coarse.blades = 0, coarse.leaves = 0;
+    constexpr int kWide = 384, kHigh = 256;
+    std::vector<uint8_t> seen((size_t)kWide * kHigh);
+    for (const auto& mesh : boulders.update(island, coarse, none, true))
+        for (size_t t = 0; t < mesh->indices.size(); t += 3) {
+            Vec3 p[3]; // in pixels of the ground
+            for (int q = 0; q < 3; ++q) {
+                const Vec3 at = mesh->vertices[mesh->indices[t + (size_t)q]].position;
+                p[q] = {at.x * 8, (32 - at.y) * 8, 0};
+            }
+            const int x0 = std::max((int)std::min({p[0].x, p[1].x, p[2].x}) - 1, 0), x1 = std::min((int)std::max({p[0].x, p[1].x, p[2].x}) + 1, kWide - 1);
+            const int y0 = std::max((int)std::min({p[0].y, p[1].y, p[2].y}) - 1, 0), y1 = std::min((int)std::max({p[0].y, p[1].y, p[2].y}) + 1, kHigh - 1);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    bool plus = true, minus = true;
+                    for (int q = 0; q < 3; ++q) {
+                        const Vec3& a = p[q];
+                        const Vec3& b = p[(q + 1) % 3];
+                        const float side = (b.x - a.x) * ((float)y + 0.5f - a.y) - (b.y - a.y) * ((float)x + 0.5f - a.x);
+                        plus &= side >= -1e-3f, minus &= side <= 1e-3f;
+                    }
+                    if (plus || minus) seen[(size_t)(y * kWide + x)] = 1;
+                }
+        }
+    size_t holes = 0;
+    for (int y = 0; y < kHigh; ++y)
+        for (int x = 0; x < kWide; ++x) {
+            bool inside = !seen[(size_t)(y * kWide + x)];
+            for (int j = -2; j <= 2 && inside; ++j)
+                for (int i = -2; i <= 2 && inside; ++i) inside = island.solid(x + i, y + j);
+            holes += inside;
+        }
+    check(holes == 0, "nothing shows through the boulders");
 
     // A printed picture becomes its model; one without a model stays rock
     PixelGround printed;

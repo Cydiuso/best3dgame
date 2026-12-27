@@ -77,6 +77,6 @@ vec3 rockAlbedo(vec3 p, vec4 rock, vec3 extra, float burnt, inout vec3 n, inout 
     color = mix(color, color * relief.wet.rgb, damp);
     wax = damp * 0.30 * smoothstep(0.35, 0.80, strokes.x); // (in streaks: a whole flat face would flash)
     // Planes chiselled by hand are never quite flat
-    if (kDetail > 0) n = normalize(n + (vec3(broad.zw, strokes.w) - 0.5) * vec3(0.30, 0.30, 0.18));
+    if (kDetail > 0) n = normalize(n + (vec3(broad.zw, strokes.w) - 0.5) * vec3(0.30, 0.30, 0.18) * (1.0 - 0.6 * cover));
     return color;
 }

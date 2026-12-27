@@ -129,7 +129,6 @@ void GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
     held_ = held;
     // An island is made of many large pieces, which may come over several pictures; what players build is small
     if ((float)added * ground.pixelSize() * ground.pixelSize() > 8) making_ = kMaking;
-    logInfo("DBG remember fresh {} added {} making {}", fresh, added, making_);
     next->rows = solid_;
     if (!fresh && making_ == 0)
         for (size_t i = 0; i < solid_.size(); ++i) next->rows[i] |= whole_->rows[i];
