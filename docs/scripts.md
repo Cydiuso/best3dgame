@@ -88,7 +88,19 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 - What a template of the project says (e.g. a type "weapon" of its own): `template.property("Drill", "damage")` is a number,
   `template.text("Drill", "launch" .. n)` a text or the file of an image, without a property the name.
   `template.link("Truck", "gun")` is the other template that field names (`nil`: none). `template.number("weapon", 2)` is
-  the second weapon (`nil` beyond the last), `template.count("weapon")` how many there are, `template.place("Drill")` its place. These texts work in every function. Unlike the other functions these may stand at the top of a script: templates do not change during a match.
+  the second weapon (`nil` beyond the last), `template.count("weapon")` how many there are, `template.place("Drill")` its place. These texts work in every function. Unlike the other functions these may stand at the top of a script.
+- **Values of templates can change while the match runs** (changed in the editor that plays it, or by the server API `template`). A
+  function that reads a value when it needs it has the new one at once - rules, screen, camera and character, for every player. What a
+  script has read before stays: a `local` at the top, a number worked out from one, the health of an enemy that is there already.
+  The top of a script runs again when the match begins anew. A script that keeps copies can take them again in an event -
+  `on("templates_changed", function() ... end)` in the rules, `on("screen.templates_changed", ...)` in the screen (nothing can be drawn in it):
+
+  ```lua
+  local damage
+  local function read() damage = template.property("Drill", "damage") end
+  read()
+  on("templates_changed", read)
+  ```
 - **Texts given to the engine must be written in the script or come from a template**: `sound.play("a" .. n)` is an error, because
   the texts of a match have fixed numbers. Numbers and names go into a text with the marks of the node (`"{} points"`).
 - Places and vectors are the vectors of Luau: `vector.create(x, y, z)`, metres, y is up. A place ignores y and comes back
@@ -212,7 +224,7 @@ end)
   line; a click opens it there. All of them stand below the script.
 - **Changing the screen while playing**: saving (Ctrl+S) puts changed screen scripts into the running match (played in the
   editor, not in a window of its own). What the rules have told stays, variables of the screen begin anew; images and
-  button names that are new come with the next start - as do changed rules.
+  button names that are new come with the next start - as do changed rules. Values of templates act without saving (above).
 
 ## Errors and limits
 

@@ -1,0 +1,8 @@
+# best3dgame project for tests: values of templates that change in the running match (docs/testing/projects.md). Without a
+# world: its rules say every change into the log of the server, its screen shows the values
+name "Live"
+screen "Hud"
+mode "Live"
+features
+phase "Run" setup
+rune "Rules"

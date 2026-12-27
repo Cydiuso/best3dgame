@@ -256,7 +256,9 @@ bool Server::changeTemplates(std::span<const TemplateChange> changes, std::strin
     addTemplateTexts(*table, logicTexts_);
     for (LogicVm& vm : logics_) vm.setTemplates(table, logicTexts_);
     characterGraphs_.setTemplates(table);
-    fireLogic(LogicEvent::TemplatesChanged); // (heard in this tick)
+    // (once for all changes until the rules run next: without players they rest)
+    if (std::ranges::find(logicQueue_, LogicEvent::TemplatesChanged, &PendingEvent::event) == logicQueue_.end())
+        fireLogic(LogicEvent::TemplatesChanged);
     for (const TemplateChange& change : taken)
         serverLog("Templates: \"{}\" of \"{}\" is now {}", change.property, change.name, change.text.empty() ? std::format("{}", change.value) : change.text);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
