@@ -323,6 +323,9 @@ public:
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
         std::function<const FlatGroundImage&(int, bool, bool, std::span<const GroundScorch>)> ground;
+        // That image as it was composed last (may be left out): enough while a ground in depth hides it - composing a new
+        // map takes 50 ms and more
+        std::function<const FlatGroundImage&()> groundBefore;
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
@@ -570,6 +573,9 @@ private:
     float                      plants_ = 1; // (setPlants)
     int                        pictureParts_ = 0;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
+    bool                           bodyShown_ = false; // the picture before showed a ground in depth
+    struct Painting { int material; bool mapped, coverBases; };
+    std::optional<Painting>        unpainted_; // the painted ground of this picture, left as it was under the one in depth
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown
     std::unordered_map<std::string, ReliefModel> models_;    // by file name, as "Draw model in depth" asked for them
     std::unordered_map<std::string, TextureRef>  pictures_;  // images on them

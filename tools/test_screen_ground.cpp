@@ -883,13 +883,16 @@ void modelsInDepth() {
     for (int i = 0; i < 90; ++i)
         body->vertices.push_back({{39.0f + 0.02f * (float)i, 9.5f + (float)(i % 3) * 0.05f, 0}, {}, {}, {ReliefVertex::Model, 255, 255, 0}}), body->indices.push_back((uint32_t)i);
     body->lo = {39, 9.5f, 0}, body->hi = {41, 9.6f, 0}, body->number = nextReliefNumber();
-    const std::vector<std::shared_ptr<const ReliefMesh>> bodies{body};
+    const std::vector<std::shared_ptr<const ReliefMesh>> bodies{body}, none;
+    bool built = true;
+    int  painted = 0;
     const std::vector<uint8_t> pixel{15, 30, 60, 255};
     FlatGroundImage image{&pixel, 1, 1, 8};
     ScreenGraph::Frame frame;
     frame.terrain = &ground;
-    frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return image; };
-    frame.groundBody = [&](const GroundRelief::Look&) -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return bodies; };
+    frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return ++painted, image; };
+    frame.groundBefore = [&]() -> const FlatGroundImage& { return image; };
+    frame.groundBody = [&](const GroundRelief::Look&) -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return built ? bodies : none; };
     int loaded = 0;
     frame.model = [&](const std::string& file) { return ++loaded, file == "Thing.glb" ? data : ModelData{}; };
     ScreenGraph screen;
@@ -935,6 +938,11 @@ flow 6 "out" 7
     check(before && before->instances.size() == 2 && loaded == 2, "a model of two parts, a missing one is left out");
     check(before->instances[1].tint[3] == 0.5f && before->instances[1].cell[0] == 0.25f && before->instances[1].cell[1] == 0.5f, "a cell of its picture");
     check(std::abs(before->yaw - 60 * 0.017453293f) < 1e-5f && before->pivotX == 40, "the eye turns within limits");
+    check(painted == 1 && draw(0) && draw(0) && painted == 1, "under a ground in depth the painted one is not composed again");
+    built = false;
+    check(!draw(0) && painted == 2 && !draw(0) && painted == 3, "without it the painted one is up to date in the same picture");
+    built = true;
+    check(draw(0) && painted == 4 && draw(0) && painted == 4, "and rests again");
 
     ReliefDebris pieces;
     ReliefPicture scene;

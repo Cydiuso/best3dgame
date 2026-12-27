@@ -116,6 +116,8 @@ public:
     // scorched: the burnt places; a new or a missing one composes anew only what lies around it
     const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0,
                                  bool mapped = false, bool coverBases = false, std::span<const GroundScorch> scorched = {});
+    // The image as update made it last (rgba null: never): enough where a ground in depth hides it
+    const FlatGroundImage& last() const { return image_; }
     // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
     uint32_t colorAt(int col, int row) const;
 

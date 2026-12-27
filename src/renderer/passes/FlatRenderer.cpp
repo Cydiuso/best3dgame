@@ -779,9 +779,10 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         const VkDescriptorImageInfo lightInfo{.sampler = sampler, .imageView = needsMap ? light.view : sprites,
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo bufferInfo{.buffer = data, .offset = 0, .range = VK_WHOLE_SIZE};
-        // Its ground of pixels (or the see-through one: the binding is never empty)
-        if (layer.ground.rgba) updateGround(ctx, cmd, grounds_[t][i], layer.ground, groundStaging_[(size_t)(t * kMaxLayers + i)], frameSlot);
-        const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = layer.ground.rgba ? grounds_[t][i].view : noGround_.view,
+        // Its ground of pixels (or the see-through one: the binding is never empty; a ground in depth stands in its place)
+        const bool painted = layer.ground.rgba && !layer.relief;
+        if (painted) updateGround(ctx, cmd, grounds_[t][i], layer.ground, groundStaging_[(size_t)(t * kMaxLayers + i)], frameSlot);
+        const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = painted ? grounds_[t][i].view : noGround_.view,
                                                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo overInfo{.sampler = sampler, .imageView = hidden ? relief_.pictureView(t) : noGround_.view,
                                              .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

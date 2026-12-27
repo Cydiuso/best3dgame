@@ -1169,6 +1169,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
                and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
+               Under the body the painted image rests (Frame::groundBefore: composing a new map takes 50 ms); it is
+               brought up to date in the same picture when the body is missing. What a new body leaves behind on the
+               GPU is freed a few pieces per picture (kFreed).
                On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
                of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
                Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along

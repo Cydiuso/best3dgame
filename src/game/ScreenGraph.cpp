@@ -365,6 +365,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    bodyShown_ = false;
     pictureParts_ = 0;
     debris_ = {};
     effects_.clear();
@@ -618,6 +619,14 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     endAreas();
+    bodyShown_ = scene_ != nullptr;
+    // The ground in depth did not come after all: the painted one is seen, and must be up to date
+    if (FlatLayer* land = overlay.groundFlat(); unpainted_ && land && !land->relief) {
+        const FlatGroundImage old = land->ground;
+        land->ground = frame.ground(unpainted_->material, unpainted_->mapped, unpainted_->coverBases, scorched_);
+        land->ground.fillScale = old.fillScale, land->ground.relief = old.relief, land->ground.blendTiles = old.blendTiles;
+    }
+    unpainted_.reset();
     if (scene_) strewer_.strewOver(*scene_, frame.waitForScene);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
@@ -1773,7 +1782,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
-        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0, in[17] != 0, scorched_);
+        const Painting painting{(int)number(in[6], 0, 255), in[7] > 0, in[17] != 0};
+        if (bodyShown_ && f.groundBefore && f.groundBefore().rgba) {
+            layer.ground = f.groundBefore();
+            unpainted_ = painting;
+        } else {
+            layer.ground = f.ground(painting.material, painting.mapped, painting.coverBases, scorched_);
+        }
         if (in[7] > 0 && layer.ground.fillW > 0 && layer.ground.fillH > 0) {
             layer.ground.fillScale = number(in[7], 0.125, 8);
             layer.ground.relief = number(in[8], 0, 4);

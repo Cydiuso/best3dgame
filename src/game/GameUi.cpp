@@ -2393,6 +2393,7 @@ void Game::drawHud(const Camera& camera) {
             frame.ground = [this](int material, bool mapped, bool coverBases, std::span<const GroundScorch> scorched) -> const FlatGroundImage& {
                 return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched);
             };
+            frame.groundBefore = [this]() -> const FlatGroundImage& { return groundLook_.last(); };
             frame.model = [this](const std::string& file) { return groundModel(file); };
             frame.groundBody = [this, testPicture, loading](const GroundRelief::Look& look)
                 -> const std::vector<std::shared_ptr<const ReliefMesh>>& {

@@ -48,6 +48,7 @@ constexpr VkFormat kGlowFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 constexpr uint32_t kGlowLevels = 5;
 constexpr float    kSoftOver = 4.0f;                         // m: from what stands so far off a shadow is as soft as it gets
 constexpr uint64_t kKeep = DynamicBuffer::kMaxSlots + 2;     // pictures until a mesh nobody shows is freed
+constexpr int      kFreed = 3;                              // of those at most, per picture
 
 // must match the block Relief of relief.glsl (std140)
 struct ReliefBlock {
@@ -913,11 +914,14 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     t.drawn = true;
 
-    // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more
+    // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more.
+    // A few per picture: freeing one takes about half a millisecond, and another map leaves a hundred of them behind
+    int freed = 0;
     std::erase_if(meshes_, [&](auto& entry) {
-        if (entry.second.used + kKeep * kMaxTargets >= pictures_) return false;
+        if (freed >= kFreed || entry.second.used + kKeep * kMaxTargets >= pictures_) return false;
         const bool shown = std::ranges::any_of(look.meshes, [&](const auto& m) { return m->number == entry.first; });
         if (shown) return false; // (only out of the view: it stays)
+        ++freed;
         destroyBuffer(ctx.device(), entry.second.buffer);
         return true;
     });
