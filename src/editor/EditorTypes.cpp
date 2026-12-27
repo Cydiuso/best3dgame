@@ -200,7 +200,9 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
             playButton(text, x + w - h, y, h);
             room -= h;
         }
-        overlay_->text(x + 4 * S, y + 4 * S, fitText(text, room, S), th().textDim, S); // (too long for a cell: the form has it)
+        float left = x + 4 * S;
+        if (def.kind == PropertyKind::Image && !text.empty() && drawImageThumb(text, x, y, h, h)) left += h, room -= h;
+        overlay_->text(left, y + 4 * S, fitText(text, room, S), th().textDim, S); // (too long for a cell: the form has it)
     }
 }
 

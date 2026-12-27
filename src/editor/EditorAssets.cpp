@@ -1554,7 +1554,10 @@ void Editor::drawAssets() {
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
                                ((uint32_t)tmpl->value("color", 0x8A8A8A) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
-            } else if (tmpl && tmpl->base == "material") { // (a material: its tint, and the picture it names)
+            } else if (tmpl && tmpl->base == "material" && !tmpl->text("color_map").empty() &&
+                       drawImageThumb(tmpl->text("color_map"), cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic)) {
+                // (a material with a picture of the project: that picture)
+            } else if (tmpl && tmpl->base == "material") { // (else: its tint, and the picture it names)
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
                                ((uint32_t)tmpl->value("tint", 0xFFFFFF) << 8) | 0xFF); // (0xRRGGBB -> RGBA)

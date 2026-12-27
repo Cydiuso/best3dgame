@@ -2123,6 +2123,11 @@ void Editor::drawTemplatesWorkspace() {
                 p.text = chosen;
                 projectChanged();
             }
+            // A small picture beside the row; a click looks at it large
+            if (const float tx = x + fieldW + 8 * S; !p.text.empty() && drawImageThumb(p.text, tx, y, rowH, rowH) &&
+                                                     in.mouseX() >= tx && in.mouseX() < tx + rowH && in.mouseY() >= y &&
+                                                     in.mouseY() < y + rowH && in.wasMouseClicked())
+                openMediaView(std::string(kImagesFolder) + "/" + p.text);
             hover(y);
             y += rowH + gap;
             continue;

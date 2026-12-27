@@ -1574,7 +1574,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                runes, scripts, scenes and pixel pictures behind "Used by", the question before deleting and renaming.
                Renaming and deleting work on the file at once and are not undone: renaming saves what it changed and
                starts the history anew. A name a script puts together at run time is not found. Files a built-in example
-               brings can only be looked at.
+               brings can only be looked at. The same thumbnails stand beside every image field of a template (a click opens
+               the large view), in the image cells of the table of a type and on the card of a material.
                Assets of the project itself (ProjectAsset::key/data): a prefab (kPrefabKey; "Save as a prefab" in the menu
                of a row or "+ New": the selected objects with everything below them as the text of a small scene,
                file runes/PATH.prefab; placing puts copies into the scene – they are not linked) and a model file
