@@ -261,6 +261,8 @@ public:
     // Everything a world is drawn with (pipelines, targets): otherwise made when the first one is asked for, which
     // takes some tenths of a second
     void prepareScene() { createScene("a title"); }
+    // The ground in depth of a game that ends or makes way for another map
+    void releaseGroundInDepth() { flat_.releaseGroundInDepth(ctx_.device()); }
     // ... ahead of time, a part with every call (HudRenderer::stageSprites)
     bool stageScreenSprites(std::span<const uint32_t> rgba, int height) { return hud_.stageSprites(ctx_, rgba, height); }
     void dropStagedScreenSprites() { hud_.dropStagedSprites(ctx_.device()); }

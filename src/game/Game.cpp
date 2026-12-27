@@ -1219,6 +1219,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     sceneBlocks_.clear();
     ground_ = {};
     groundRelief_.clear();
+    renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
     player_.setGround(nullptr);
@@ -1260,6 +1261,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     groundRelief_.clear();
+    renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)

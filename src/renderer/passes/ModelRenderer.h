@@ -81,6 +81,10 @@ public:
     // Texture with all mipmaps (also for ReliefRenderer)
     static GpuTexture createTexture(const VulkanContext& ctx, int width, int height, std::span<const uint8_t> pixels, VkFormat format);
     static void       destroyTexture(VkDevice device, GpuTexture& texture);
+    // The same without waiting for the GPU: the copy is recorded into cmd (outside a pass of rendering). staging holds
+    // the pixels and has to live until cmd has run
+    static GpuTexture recordTexture(const VulkanContext& ctx, VkCommandBuffer cmd, int width, int height,
+                                    std::span<const uint8_t> pixels, VkFormat format, GpuBuffer& staging);
 
 private:
     static constexpr int kTextures = 3; // base color, normal map, ORM (bindings 0, 1, 2 in model.frag)

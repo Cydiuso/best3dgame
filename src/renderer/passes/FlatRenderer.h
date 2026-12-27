@@ -37,6 +37,7 @@ public:
     static constexpr int kMaxLayers = 7; // editor, clouds, distant water, ground, two of fires, near water
 
     void init(const VulkanContext& ctx);
+    void releaseGroundInDepth(VkDevice device) { relief_.release(device); } // (ReliefRenderer::release)
     void destroy(VkDevice device);
     // The pipeline depends on the target and is recreated when it changes
     void createPipelines(VkDevice device, const TargetFormat& target);

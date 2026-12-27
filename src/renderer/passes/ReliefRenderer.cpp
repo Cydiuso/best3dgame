@@ -283,6 +283,8 @@ void ReliefRenderer::destroy(VkDevice device) {
     meshes_.clear();
     for (auto& [id, picture] : images_) ModelRenderer::destroyTexture(device, picture.texture);
     images_.clear();
+    for (auto& [at, buffer] : staged_) destroyBuffer(device, buffer);
+    staged_.clear();
     for (DynamicBuffer& b : blocks_) b.destroy(device);
     blocks_.clear();
     for (Target& t : targets_) {
@@ -347,19 +349,41 @@ const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, 
     return gpu;
 }
 
-const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext& ctx, const TextureRef& image) {
+void ReliefRenderer::release(VkDevice device) {
+    if (!ready_ || (meshes_.empty() && std::ranges::none_of(targets_, [](const Target& t) { return t.extent.width != 0; }))) return;
+    VK_CHECK(vkDeviceWaitIdle(device));
+    for (auto& [number, mesh] : meshes_) destroyBuffer(device, mesh.buffer);
+    meshes_.clear();
+    std::erase_if(images_, [&](auto& entry) {
+        if (!entry.first) return false; // (the white pixel stays)
+        ModelRenderer::destroyTexture(device, entry.second.texture);
+        vkFreeDescriptorSets(device, pool_, 1, &entry.second.set);
+        return true;
+    });
+    for (auto& [picture, buffer] : staged_) destroyBuffer(device, buffer);
+    staged_.clear();
+    for (Target& t : targets_) {
+        t.samples.destroy(device);
+        t.depth.destroy(device);
+        t.picture.destroy(device);
+        t.extent = {};
+            t.drawn = false;
+    }
+}
+
+const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image) {
     const uint64_t id = image ? image->id : 0;
     if (const auto known = images_.find(id); known != images_.end()) {
         known->second.used = pictures_;
         return known->second;
     }
-    if (images_.size() >= kMaxPictures) return pictureOf(ctx, nullptr); // (the white pixel is made first)
+    if (images_.size() >= kMaxPictures) return pictureOf(ctx, cmd, nullptr); // (the white pixel is made first)
     constexpr uint8_t kWhite[] = {255, 255, 255, 255};
     GpuPicture& made = images_[id];
     made.used = pictures_;
-    // (waits for the GPU once: the first time a picture is shown)
-    made.texture = image ? ModelRenderer::createTexture(ctx, image->width, image->height, image->pixels, kPictureFormat)
-                         : ModelRenderer::createTexture(ctx, 1, 1, kWhite, kPictureFormat);
+    staged_.emplace_back(pictures_, GpuBuffer{});
+    made.texture = image ? ModelRenderer::recordTexture(ctx, cmd, image->width, image->height, image->pixels, kPictureFormat, staged_.back().second)
+                         : ModelRenderer::recordTexture(ctx, cmd, 1, 1, kWhite, kPictureFormat, staged_.back().second);
     if (image) made.halfTexel[0] = 0.5f / (float)image->width, made.halfTexel[1] = 0.5f / (float)image->height;
     const VkDescriptorSetAllocateInfo info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = pool_,
                                            .descriptorSetCount = 1, .pSetLayouts = &pictureSetLayout_};
@@ -385,7 +409,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const ReliefView view(look, quad.x, quad.y, quad.w);
     const float ppm = view.ppm, originX = view.originX, originY = view.originY;
     const bool  turned = look.yaw != 0 || look.pitch != 0;
-    pictureOf(ctx, nullptr);
+    // New pictures of models are copied here, before the passes
+    pictureOf(ctx, cmd, nullptr);
+    for (const ReliefInstance& one : layer.relief->instances)
+        if (one.mesh && !one.rock && one.image) pictureOf(ctx, cmd, one.image);
 
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);
@@ -531,7 +558,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             std::copy(std::begin(one.cell), std::end(one.cell), pc.cell);
             pc.more[0] = one.glow, pc.more[1] = 1;
             if (!shadows && !rock) {
-                const GpuPicture& picture = pictureOf(ctx, one.image);
+                const GpuPicture& picture = pictureOf(ctx, cmd, one.image); // (made above)
                 pc.more[2] = picture.halfTexel[0], pc.more[3] = picture.halfTexel[1];
                 if (&picture != shown) vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &picture.set, 0, nullptr);
                 shown = &picture;
@@ -634,7 +661,12 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         destroyBuffer(ctx.device(), entry.second.buffer);
         return true;
     });
-    std::erase_if(images_, [&](auto& entry) { // (a picture stays longer: loading it waits for the GPU)
+    std::erase_if(staged_, [&](auto& entry) {
+        if (entry.first + kKeep * kMaxTargets >= pictures_) return false;
+        destroyBuffer(ctx.device(), entry.second);
+        return true;
+    });
+    std::erase_if(images_, [&](auto& entry) { // (a picture stays longer: the same one often comes back)
         if (!entry.first || entry.second.used + 3000 >= pictures_) return false;
         ModelRenderer::destroyTexture(ctx.device(), entry.second.texture);
         vkFreeDescriptorSets(ctx.device(), pool_, 1, &entry.second.set);

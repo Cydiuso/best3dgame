@@ -369,6 +369,15 @@ void ModelRenderer::release(VkDevice device, MaterialUse& use) {
 // Mipmaps: every level half the size, filtered on the GPU
 ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx, int imageWidth, int imageHeight,
                                                        std::span<const uint8_t> pixels, VkFormat format) {
+    GpuBuffer  staging;
+    GpuTexture texture;
+    ctx.immediateSubmit([&](VkCommandBuffer cmd) { texture = recordTexture(ctx, cmd, imageWidth, imageHeight, pixels, format, staging); });
+    destroyBuffer(ctx.device(), staging);
+    return texture;
+}
+
+ModelRenderer::GpuTexture ModelRenderer::recordTexture(const VulkanContext& ctx, VkCommandBuffer cmd, int imageWidth, int imageHeight,
+                                                       std::span<const uint8_t> pixels, VkFormat format, GpuBuffer& staging) {
     VkDevice device = ctx.device();
     GpuTexture texture;
     const uint32_t width = (uint32_t)imageWidth, height = (uint32_t)imageHeight;
@@ -407,14 +416,14 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
     };
     VK_CHECK(vkCreateImageView(device, &view, nullptr, &texture.view));
 
-    GpuBuffer staging = createBuffer(ctx, pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    staging = createBuffer(ctx, pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     void* mapped = nullptr;
     VK_CHECK(vkMapMemory(device, staging.memory, 0, VK_WHOLE_SIZE, 0, &mapped));
     memcpy(mapped, pixels.data(), pixels.size());
     vkUnmapMemory(device, staging.memory);
 
-    ctx.immediateSubmit([&](VkCommandBuffer cmd) {
+    {
         imageBarrier(cmd, texture.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mips,
                      VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         const VkBufferImageCopy copy{
@@ -447,8 +456,7 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
                      mips - 1, 1, VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT,
                      VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                      VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    });
-    destroyBuffer(device, staging);
+    }
     return texture;
 }
 
