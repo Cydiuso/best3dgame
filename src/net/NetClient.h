@@ -27,6 +27,9 @@ public:
                  Faction faction, double now);
     // Developer option: requested start point (sent along with the connect)
     void requestSpawn(float x, float z, float yaw, float y = -1e9f); // (y: the feet no lower - a floor of a map)
+    // The server runs in this program (server/HostedServer.h): it answers for sure, but packing the content of a large
+    // project may take a slow computer longer than a player waits for a server elsewhere
+    void setOwnServer(bool own) { ownServer_ = own; }
     // Signs off from the server
     void disconnect();
 
@@ -74,6 +77,7 @@ private:
     std::string error_;
     std::string addressText_;
     ConnectMsg  connectMsg_;
+    bool        ownServer_ = false;
     double      connectStarted_ = 0;
     double      lastConnectSent_ = 0;
     double      lastReceived_ = 0;

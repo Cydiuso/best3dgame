@@ -11,6 +11,7 @@ namespace {
 constexpr double kConnectRetry = 0.5;   // s between connect attempts
 constexpr double kConnectTimeout = 6.0; // s until giving up
 constexpr double kServerTimeout = 6.0;  // s without a packet -> connection lost
+constexpr double kOwnServerTimeout = 60.0; // s, both of them, if the server runs in this program
 constexpr double kKeepAlive = 0.25;     // s between inputs of sendInput sparse when nothing changes (ping, timeout)
 constexpr double kContentRetry = 0.4;   // s until a requested content chunk is requested again
 constexpr int    kContentWindow = 32;   // at most this many chunks in flight at once (38 KB: fits into the
@@ -145,20 +146,20 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             contentSeconds_ = now - contentStarted_;
             status_ = Status::Connected;
             messages.push_back(std::move(pendingWelcome_));
-        } else if (now - lastReceived_ > kServerTimeout) {
+        } else if (now - lastReceived_ > (ownServer_ ? kOwnServerTimeout : kServerTimeout)) {
             fail(trKey("Lost the connection to the server (while loading the map)."));
         } else {
             requestContent(now);
         }
     } else if (status_ == Status::Connecting) {
-        if (now - connectStarted_ > kConnectTimeout) {
+        if (now - connectStarted_ > (ownServer_ ? kOwnServerTimeout : kConnectTimeout)) {
             fail(packText("No answer from {}. Is best3dgame_server running there and is the UDP port open?",
                              server_.toString()));
         } else if (now - lastConnectSent_ > kConnectRetry) {
             lastConnectSent_ = now;
             send(connectMsg_);
         }
-    } else if (now - lastReceived_ > kServerTimeout) {
+    } else if (now - lastReceived_ > (ownServer_ ? kOwnServerTimeout : kServerTimeout)) {
         fail(trKey("Lost the connection to the server."));
     }
 }
