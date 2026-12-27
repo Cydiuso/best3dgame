@@ -235,7 +235,8 @@ public:
             int         players = 0;
         };
         std::span<const Save> saves;
-        // A saved variable of the rules in the saved world at a place (from 1), by its name and entry (from 1); 0 = none
+        // A saved variable of the rules in the saved world at a place (from 1), by its name and entry (from 1); 0 = none.
+        // Place 0: what this computer keeps for new worlds of the project (WorldStore::loadKept), also during a match
         std::function<double(int place, std::string_view name, int entry)> saveValue;
         // The games of the project found in the own network (title screen: nodes "Games in the network", "Game in the
         // network"; {game} of a text): address - what joins it, info - what its rules tell

@@ -1176,18 +1176,35 @@ void Game::readTitleSaves() {
         if (info.projectNamed && info.project == titleProject_) // (an older world without one is no save of it)
             titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
     titleSaveValues_.clear();
+    keptValues_.reset();
 }
 
 // What the rules saved in the world at this place of the list (read when it is first asked for)
+namespace {
+double entryOf(const std::unordered_map<std::string, double>& values, std::string_view name, int entry) {
+    auto found = values.find(std::format("{}[{}]", name, entry));
+    if (found == values.end() && entry == 1) found = values.find(std::string(name));
+    return found == values.end() ? 0.0 : found->second;
+}
+} // namespace
+
+// What the rules of the project keep on this computer for new worlds
+double Game::keptValue(const std::string& project, std::string_view name, int entry) {
+    if (!keptValues_) {
+        keptValues_.emplace();
+        for (auto& [key, value] : WorldStore::loadKept(project)) keptValues_->emplace(std::move(key), value);
+    }
+    return entryOf(*keptValues_, name, entry);
+}
+
 double Game::titleSaveValue(int place, std::string_view name, int entry) {
+    if (place == 0) return keptValue(titleProject_, name, entry);
     if (place < 1 || place > (int)titleSaves_.size()) return 0;
     auto [world, fresh] = titleSaveValues_.try_emplace(place);
     if (fresh)
         for (auto& [key, value] : WorldStore::savedVariables(hostWorldPath(titleSaves_[(size_t)place - 1].name)))
             world->second.emplace(std::move(key), value);
-    auto found = world->second.find(std::format("{}[{}]", name, entry));
-    if (found == world->second.end() && entry == 1) found = world->second.find(std::string(name));
-    return found == world->second.end() ? 0.0 : found->second;
+    return entryOf(world->second, name, entry);
 }
 
 // Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune),
@@ -2696,6 +2713,7 @@ void Game::updateNetwork(double now) {
             ContentPack& pack = unpacked->pack;
             std::optional<Scene>& map = unpacked->map;
             playedProject_ = pack.project;
+            keptValues_.reset(); // (the title may have read them before a match changed them)
             shownProject_ = welcome->world.isMatch() ? welcome->project : std::string();
             shownSettings_.clear();
             for (size_t at = 0; at < pack.settings.size();) { // lines NAME=NUMBER

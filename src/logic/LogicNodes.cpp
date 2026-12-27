@@ -1183,6 +1183,12 @@ std::vector<NodeDef> buildCatalog() {
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}}, {},
                "Sends a named button event during play without drawing a button. Use it on input changes. "
                "Only the last button event in a frame is sent. The rules must validate the number and player."),
+        action("screen.send_text", "Send text event", "Screen", LogicFn::ScreenSendText,
+               {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
+                {"number1", "Number 1", T::Number}, {"number2", "Number 2", T::Number}}, {},
+               "Sends a text during play as if the player had typed it into a field of this name: the rules get the event "
+               "\"Player submitted text\". Placeholders are filled in first, e.g. {save_letters NAME COUNT}. Up to 32 "
+               "Latin-1 letters, one text per frame (the first). The rules must validate it."),
         action("screen.button", "Draw button", "Screen", LogicFn::ScreenButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
@@ -1511,7 +1517,9 @@ std::vector<NodeDef> buildCatalog() {
               "What a saved variable of the rules is in the saved world at this place of \"Saved worlds\" (0 = it has none "
               "of that name; entry: of a list) - e.g. to show whose turn it is before the match goes on. {save_letters "
               "NAME COUNT} in a text writes so many entries of a list of that world as letters: its numbers are the place "
-              "and the first entry. Only on the title screen."),
+              "and the first entry. Only on the title screen - but place 0 is what this computer keeps for new worlds of the "
+              "project, also during a match of a project every player has (\"content installed\"): e.g. the looks a guest "
+              "brings along."),
         action("screen.copy", "Copy a text", "Menu", LogicFn::ScreenCopy, {{"text", "Text", T::Text}}, {},
                "Puts the text into the clipboard, with its placeholders filled in - e.g. {code} or {internet} for friends."),
         action("screen.text_field", "Draw a text field", "Menu", LogicFn::ScreenTextField,

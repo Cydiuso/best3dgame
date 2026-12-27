@@ -364,6 +364,7 @@ enum class LogicFn : uint16_t {
     ScreenSendButton,         // name, number -> the same single action channel as a clicked button
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels
     InputLetter,              // position -> character code in the submitted text
+    ScreenSendText,           // name, number, text, number 1, number 2 -> the event of a submitted text, without a field
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     ScreenSound,              // sound (project WAV), loudness, speed, side: local HUD effect

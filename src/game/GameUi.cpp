@@ -2402,6 +2402,11 @@ void Game::drawHud(const Camera& camera) {
             };
             frame.groundComing = [this]() -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return groundRelief_.coming(); };
         }
+        // (only a project whose files are the same as those here - no rune of a stranger reads what this computer keeps)
+        if (!playedProject_.empty())
+            frame.saveValue = [this](int place, std::string_view name, int entry) {
+                return place == 0 ? keptValue(playedProject_, name, entry) : 0.0;
+            };
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         const bool editing = screenGraph_.editing();

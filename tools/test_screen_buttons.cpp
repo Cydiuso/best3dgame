@@ -354,6 +354,36 @@ flow 4 "false" 5
     };
     check(!leaves(.7f, false) && !leaves(.2f, true) && leaves(.7f, true), "share and joining reach the rune");
 }
+
+// A text sent without a field: what this computer keeps (place 0) goes to the rules as letters
+void sending() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.send_text 200 0
+value 2 "name" "Bring"
+value 2 "number" 7
+value 2 "text" "{save_letters Names 5}"
+value 2 "number1" 0
+value 2 "number2" 3
+flow 1 "out" 2
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    ScreenGraph::Frame frame;
+    frame.width = 1280, frame.height = 720, frame.scale = 1;
+    frame.saveValue = [](int place, std::string_view name, int entry) {
+        constexpr double kKept[] = {0, 0, 'O', 0xDF, 'e', 0, 'x'}; // (a letter beyond ASCII, then the end of the name)
+        return place == 0 && name == "Names" && entry >= 1 && entry <= 7 ? kKept[entry - 1] : 0.0;
+    };
+    screen.draw(frame, overlay);
+    const auto sent = screen.takeSubmission();
+    check(sent.has_value() && sent->field == 0 && sent->number == 7 && sent->letters == "O\xDF" "e", "the kept name is sent, one byte per letter");
+    check(!screen.takeSubmission(), "once per picture");
+}
 } // namespace
 
 int main() {
@@ -364,5 +394,6 @@ int main() {
     numbered();
     scrolling();
     loading();
+    sending();
     std::puts("Buttons, values and loading screen of a screen rune OK");
 }

@@ -1030,6 +1030,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenSendButton:
         if (!menu_) sendButton();
         break;
+    case LogicFn::ScreenSendText: { // name, number, text, two numbers for its placeholders
+        const int field = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
+        if (menu_ || field < 0 || submission_ || !(in[2] >= 0 && (size_t)in[2] < texts.size())) break;
+        const double numbers[2] = {in[3], in[4]};
+        std::string letters; // one byte per letter (Latin-1), as a field sends them
+        const std::string text = filled(shown_[(size_t)in[2]], numbers, f, fields_, values_);
+        for (size_t pos = 0; pos < text.size() && letters.size() < kMaxFieldLetters;)
+            if (const char32_t c = nextCodepoint(text, pos); isFieldLetter(c)) letters.push_back((char)(unsigned char)c);
+        submission_ = Submission{(uint16_t)field, (int16_t)number(in[1], -32000, 32000), std::move(letters)};
+        break;
+    }
     case LogicFn::ScreenHealth:
         out[0] = f.health;
         out[1] = f.maxHealth;

@@ -418,7 +418,8 @@ void ScreenStyle::addScript(std::string path, std::string text) {
 std::vector<std::string> screenButtonNames(const ScreenStyle& style) {
     std::vector<std::string> names;
     for (const LogicNode& node : style.graph.nodes) {
-        if ((node.type != "screen.button" && node.type != "screen.send_button" && node.type != "screen.edit_text") || node.values.empty()) continue;
+        if ((node.type != "screen.button" && node.type != "screen.send_button" && node.type != "screen.send_text" &&
+             node.type != "screen.edit_text") || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the name)
         if (name.empty()) continue; // (a button the screen rune itself reacts to: an entry of its menu)
         if (std::ranges::find(names, name) == names.end()) names.push_back(name);
