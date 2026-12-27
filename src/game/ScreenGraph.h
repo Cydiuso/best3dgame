@@ -71,7 +71,8 @@ protected:
 };
 
 // The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kSpriteAtlasSize wide and as
-// high as its rows need (up to 12288 rows or the limit of the GPU, then the largest images are halved)
+// high as its rows need (up to 16384 rows or the limit of the GPU; then half as wide again, then the largest images are
+// halved)
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
 // rune names (they come with the content of the server; the editor reads its folder "images").
 // Images larger than 3840 pixels are halved until they fit.
@@ -95,15 +96,16 @@ public:
     void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
                int imageLimit = 12288);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
-    // The atlas as RGBA bytes, height() rows (empty before build())
+    // The atlas as RGBA bytes, height() rows of width() pixels (empty before build())
     const std::vector<uint32_t>& pixels() const { return pixels_; }
+    int width() const { return width_; }
     int height() const { return height_; }
     size_t count() const { return sprites_.size(); }
 
 private:
     std::vector<std::pair<std::string, Sprite>>  sprites_;
     std::vector<uint32_t>                        pixels_;
-    int                                          height_ = 0;
+    int                                          width_ = 0, height_ = 0;
 };
 
 // The graph of the screen rune of the project (rules/PlayStyle.h ScreenStyle::graph), executed on the client: for every
@@ -404,10 +406,14 @@ public:
     struct AudioCue {
         std::string_view sound;
         float loudness = 0;
-        float speed = 1; // (music only)
+        float speed = 1;
+        float side = 0;  // -1 left .. 1 right (effects only)
     };
+    static constexpr size_t kMostCues = 8; // effects of one picture, loops at a time
     AudioCue music() const { return music_; }
-    AudioCue effect() const { return effect_; }
+    std::span<const AudioCue> effects() const { return effects_; }
+    AudioCue effect() const { return effects_.empty() ? AudioCue{} : effects_.back(); } // (the last one: tests of projects)
+    std::span<const AudioCue> loops() const { return loops_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -531,7 +537,8 @@ private:
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
-    AudioCue                   music_, effect_;
+    AudioCue                   music_;
+    std::vector<AudioCue>      effects_, loops_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
     int                        valuesUpdate_ = -1; // number of the update shown last

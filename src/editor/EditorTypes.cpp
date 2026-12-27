@@ -195,7 +195,14 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
         overlay_->rect(x + line, y + line, w - 2 * line, h - 2 * line, ((uint32_t)p->value << 8) | 0xFF);
     } else {
         const std::string text = p->text;
-        overlay_->text(x + 4 * S, y + 4 * S, fitText(text, w - 8 * S, S), th().textDim, S); // (too long for a cell: the form has it)
+        float room = w - 8 * S;
+        if (def.kind == PropertyKind::Sound && !text.empty()) {
+            playButton(text, x + w - h, y, h);
+            room -= h;
+        }
+        float left = x + 4 * S;
+        if (def.kind == PropertyKind::Image && !text.empty() && drawImageThumb(text, x, y, h, h)) left += h, room -= h;
+        overlay_->text(left, y + 4 * S, fitText(text, room, S), th().textDim, S); // (too long for a cell: the form has it)
     }
 }
 

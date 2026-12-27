@@ -172,7 +172,12 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
     auto out = std::make_shared<ReliefMesh>();
     std::vector<uint32_t> still; // the triangles that throw none come last
     size_t count = 0;
-    for (size_t t = 0; t + 2 < rock.indices.size() && count < kMost && out->vertices.size() < kMostCorners; t += 3) {
+    bool full = false; // something did not fit any more
+    const auto roomFor = [&](const ReliefMesh& mesh) {
+        return out->vertices.size() + mesh.vertices.size() <= kMostCorners &&
+               out->indices.size() + still.size() + mesh.indices.size() <= kMostCorners * 3;
+    };
+    for (size_t t = 0; t + 2 < rock.indices.size() && count < kMost; t += 3) {
         const ReliefVertex* v[3];
         for (size_t q = 0; q < 3; ++q) v[q] = &rock.vertices[rock.indices[t + q]];
         if (v[0]->extra[0] != ReliefVertex::Rock) continue;
@@ -199,12 +204,13 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
             if (!fits || middle.y < waterline - 0.8f) continue;
             // The same triangle gets the same plants, whatever became of the others
             const auto cell = [](float m) { return (uint64_t)(int64_t)std::lround(m * 256); };
-            Random rng(cell(middle.x) * 73856093u ^ cell(middle.y) * 19349663u ^ cell(middle.z) * 83492791u ^ (uint64_t)(kind.seed * 977 + (int)k) << 40);
+            Random rng(cell(middle.x) * 73856093u ^ cell(middle.y) * 19349663u ^ cell(middle.z) * 83492791u ^ ((uint64_t)(int64_t)kind.seed * 977 + k) << 40);
             rng.next();
             // In clusters: twice as many where they stand and none between them
             const float away = (float)(kind.seed % 97) * 1.7f, near1 = smoothstep(0.44f, 0.62f, relief::noiseAt({middle.x * 0.20f + away, middle.y * 0.20f, away + 5.0f}));
             int times = (int)(twice * 0.5f * kind.density * (1 + kind.clusters * (2.2f * near1 - 1)) + rng.uniform());
-            for (; times > 0 && count < kMost && out->vertices.size() < kMostCorners; --times) {
+            for (; times > 0 && count < kMost; --times) {
+                if (!roomFor(*kind.mesh)) { full = true; break; }
                 float s = rng.uniform(), w = rng.uniform();
                 if (s + w > 1) s = 1 - s, w = 1 - w;
                 const Vec3 at = a + ab * s + ac * w;
@@ -245,7 +251,7 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
         }
     }
     if (!count) return nullptr;
-    if (static std::atomic<bool> told = false; out->vertices.size() >= kMostCorners && !told.exchange(true))
+    if (static std::atomic<bool> told = false; full && !told.exchange(true))
         logInfo("Strewn models: too many vertices on one piece of the ground, the rest is left out (fewer or simpler models)");
     out->casters = (uint32_t)out->indices.size();
     out->indices.insert(out->indices.end(), still.begin(), still.end());

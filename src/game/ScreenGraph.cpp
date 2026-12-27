@@ -23,7 +23,7 @@
 #include "world/PixelGround.h"
 
 namespace {
-constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize; // pixels per edge of the images of a screen rune
+constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize; // usual width of the images of a screen rune (pixels)
 // Texts, bars and boxes per frame: a loop that draws without end stops here (the HUD of the package "Standard"
 // alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines; a game in 2D whose screen
 // rune draws 64 figures in layers with their names more than 600)
@@ -366,13 +366,14 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 
 void ScreenGraph::clear() {
     debris_ = {};
-    effect_ = {};
+    effects_.clear();
     edit_.reset();
     submission_.reset();
     sent_.reset();
     abortTold_ = false;
     for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
     music_ = {};
+    loops_.clear();
     vm_ = LogicVm();
     values_ = {};
     valueParts_.clear();
@@ -564,12 +565,13 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
-    effect_ = {};
+    effects_.clear();
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
     pointerHidden_ = pointsAtButton_ = false;
     music_ = {};
+    loops_.clear();
     if (!active()) return;
     if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
     overlay_ = &overlay;
@@ -810,6 +812,7 @@ void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
 
 void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
     music_ = {};
+    loops_.clear();
     if (!hasTitle_) return;
     things_.clear(); // (the title stands alone: no draw() before it)
     parts_ = placed_ = usual_ = 0;
@@ -1560,12 +1563,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenLanguage:
         out[0] = in[0] >= 0 && (size_t)in[0] < texts.size() && texts[(size_t)in[0]] == currentLanguage();
         break;
+    case LogicFn::ScreenMusic:
+        music_ = {};
+        if (in[0] >= 0 && in[0] < (double)texts.size()) music_ = {texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2)};
+        break;
     case LogicFn::ScreenSound:
-    case LogicFn::ScreenMusic: {
-        auto& cue = fn == LogicFn::ScreenMusic ? music_ : effect_;
-        cue = {};
-        if (in[0] >= 0 && in[0] < (double)texts.size())
-            cue = {texts[(size_t)in[0]], number(in[1], 0, 1), fn == LogicFn::ScreenMusic ? number(in[2], 0.5, 2) : 1.0f};
+    case LogicFn::ScreenLoop: {
+        if (!(in[0] >= 0 && in[0] < (double)texts.size())) break;
+        const bool loop = fn == LogicFn::ScreenLoop;
+        const AudioCue cue{texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2), loop ? 0.0f : number(in[3], -1, 1)};
+        std::vector<AudioCue>& cues = loop ? loops_ : effects_;
+        // A loop asked for twice sounds once, as said last (a menu over the HUD); a ninth sound is left out
+        const auto known = loop ? std::ranges::find(cues, cue.sound, &AudioCue::sound) : cues.end();
+        if (known != cues.end()) *known = cue;
+        else if (cues.size() < kMostCues) cues.push_back(cue);
         break;
     }
     case LogicFn::GroundProbe: {
@@ -1883,7 +1894,7 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     if (!sprite || sprite->width <= 0 || sprites_->pixels().empty()) return made;
     ModelTexture texture{.width = sprite->width, .height = sprite->height};
     texture.pixels.resize((size_t)texture.width * (size_t)texture.height * 4);
-    const int left = (int)std::lround(sprite->u0 * kAtlas), top = (int)std::lround(sprite->v0 * (float)sprites_->height());
+    const int left = (int)std::lround(sprite->u0 * (float)sprites_->width()), top = (int)std::lround(sprite->v0 * (float)sprites_->height());
     // Colors times alpha in linear light: the smaller sizes then have no dark seam around what is cut out
     std::array<float, 256> light;
     for (int i = 0; i < 256; ++i) {
@@ -1893,7 +1904,7 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     const auto stored = [](float c) { return (uint8_t)std::lround(255 * (c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f)); };
     for (int y = 0; y < texture.height; ++y)
         for (int x = 0; x < texture.width; ++x) {
-            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)kAtlas + (size_t)(left + x)];
+            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)sprites_->width() + (size_t)(left + x)];
             uint8_t* to = &texture.pixels[((size_t)y * (size_t)texture.width + (size_t)x) * 4];
             for (int c = 0; c < 3; ++c) to[c] = from[3] == 255 ? from[c] : stored(light[from[c]] * (float)from[3] / 255.0f);
             to[3] = from[3];
@@ -1955,6 +1966,7 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr int kMaxAtlasHeight = 16384; // 256 MiB
+constexpr int kWideAtlas = 6144;        // ... of a project whose images need more than that (384 MiB at most)
 
 // Half the size (mean of 2 x 2)
 ImageFile halved(ImageFile image) {
@@ -2036,7 +2048,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         const size_t out = std::erase_if(images, [&](Loaded& loaded) {
             const ImageFile& image = loaded.image;
             auto shelf = std::ranges::find_if(shelves, [&](Shelf row) {
-                return row.height >= image.height && row.x + image.width + 1 <= kAtlas;
+                return row.height >= image.height && row.x + image.width + 1 <= width_;
             });
             if (shelf == shelves.end()) {
                 if (height_ + image.height + 2 > maxHeight) {
@@ -2060,6 +2072,9 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         });
         return out == 0 && height_ <= maxHeight;
     };
+    // Many large images get a wider atlas first, where the GPU can hold it
+    width_ = kAtlas;
+    if (maxHeight == kMaxAtlasHeight && !arrange(false)) width_ = kWideAtlas;
     // A GPU with smaller textures gets the largest images at half the size (with their normal maps, which must match)
     // before any image is missing
     while (!arrange(false)) {
@@ -2074,14 +2089,14 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         for (Loaded& loaded : images)
             if (loaded.name == name || loaded.name == normals) loaded.image = halved(std::move(loaded.image));
     }
-    pixels_.assign((size_t)kAtlas * (size_t)height_, 0u);
+    pixels_.assign((size_t)width_ * (size_t)height_, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
-        return Sprite{(float)x0 / kAtlas, (float)y0 / (float)height_, (float)(x0 + w) / kAtlas, (float)(y0 + h) / (float)height_, w, h};
+        return Sprite{(float)x0 / (float)width_, (float)y0 / (float)height_, (float)(x0 + w) / (float)width_, (float)(y0 + h) / (float)height_, w, h};
     };
     for (const Loaded& loaded : images) {
         const ImageFile& image = loaded.image;
         for (int row = 0; row < image.height; ++row)
-            std::memcpy(&pixels_[(size_t)(loaded.y + row) * kAtlas + (size_t)loaded.x],
+            std::memcpy(&pixels_[(size_t)(loaded.y + row) * (size_t)width_ + (size_t)loaded.x],
                         &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
         sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
         sprites_.back().second.frames = std::max(1, image.frames);

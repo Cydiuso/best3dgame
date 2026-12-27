@@ -252,6 +252,9 @@ public:
     bool takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
     // Color images for the UI (Overlay::image): RGBA bytes, HudRenderer::kImageAtlasSize² large; waits for the GPU
     void uploadUiImages(std::span<const uint32_t> rgba) { hud_.uploadImages(ctx_, rgba); }
+    void uploadUiImageRows(std::span<const uint32_t> rgba, int top, int rows) {
+        hud_.queueImageRows(ctx_, rgba, (uint32_t)top, (uint32_t)rows);
+    }
     // The images a screen rune draws (Overlay::sprite; game/ScreenGraph.h ScreenSprites): the same size; waits for the GPU
     int imageLimit() const {
         VkPhysicalDeviceProperties gpu{};

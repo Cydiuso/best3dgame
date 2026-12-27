@@ -26,13 +26,19 @@ GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsag
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
         .flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
     };
-    const VkMemoryAllocateInfo allocInfo{
+    VkMemoryAllocateInfo allocInfo{
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .pNext = (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) ? &flagsInfo : nullptr,
         .allocationSize = req.size,
         .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, memoryProperties, preferredProperties),
     };
-    VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &b.memory));
+    VkResult got = vkAllocateMemory(device, &allocInfo, nullptr, &b.memory);
+    // The memory one would like best may be small (256 MB of the GPU's own that the processor sees): the usual one then
+    if (got == VK_ERROR_OUT_OF_DEVICE_MEMORY && preferredProperties) {
+        allocInfo.memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, memoryProperties);
+        got = vkAllocateMemory(device, &allocInfo, nullptr, &b.memory);
+    }
+    VK_CHECK(got);
     VK_CHECK(vkBindBufferMemory(device, b.buffer, b.memory, 0));
     return b;
 }

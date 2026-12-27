@@ -83,7 +83,7 @@ void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkIma
 
 // Upload a whole image from a buffer and make it readable (undefined or already readable before)
 void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, const void* data, VkDeviceSize bytes,
-                      bool wasReadable, uint32_t height = 0) {
+                      bool wasReadable, uint32_t height = 0, uint32_t top = 0) { // top: the first row written
     VkDevice device = ctx.device();
     GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -108,6 +108,7 @@ void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, co
         vkCmdPipelineBarrier2(cmd, &dep1);
         const VkBufferImageCopy region{
             .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+            .imageOffset = {0, (int32_t)top, 0},
             .imageExtent = {size, height ? height : size, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
@@ -146,7 +147,7 @@ void HudRenderer::init(const VulkanContext& ctx) {
     createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, sprites_, spritesMemory_, spritesView_);
     uploadWholeImage(ctx, sprites_, 1, &clear, sizeof(clear), false);
     imagesFull_ = false;
-    spritesHeight_ = 0;
+    spritesWidth_ = spritesHeight_ = 0;
 
     // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
     const VkSamplerCreateInfo samplerInfo{
@@ -263,6 +264,7 @@ void HudRenderer::uploadFont(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 }
 
 void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+    queuedTop_ = queuedBottom_ = 0; // (all of it goes up now)
     const uint32_t binding = 1;
     bool&          full = imagesFull_;
     VkImage&        image = images_;
@@ -306,22 +308,23 @@ void HudRenderer::dropStagedSprites(VkDevice device) {
 }
 
 bool HudRenderer::stageSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
-    constexpr uint32_t kRowsAtOnce = 2048; // 32 MB
-    if (height < 1 || rgba.size() != (size_t)kSpriteAtlasSize * (size_t)height) return true; // (nothing to stage)
+    if (height < 1 || rgba.empty() || rgba.size() % (size_t)height != 0) return true; // (nothing to stage)
+    const uint32_t width = (uint32_t)(rgba.size() / (size_t)height);
+    const uint32_t kRowsAtOnce = std::max(1u, (32u << 20) / (width * 4)); // 32 MB
     VkDevice device = ctx.device();
-    if (stagedSource_ != rgba.data() || stagedHeight_ != (uint32_t)height) {
+    if (stagedSource_ != rgba.data() || stagedWidth_ != width || stagedHeight_ != (uint32_t)height) {
         dropStagedSprites(device);
-        createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kSpriteAtlasSize, staged_, stagedMemory_, stagedView_, (uint32_t)height);
-        stagedSource_ = rgba.data(), stagedHeight_ = (uint32_t)height;
+        createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, width, staged_, stagedMemory_, stagedView_, (uint32_t)height);
+        stagedSource_ = rgba.data(), stagedWidth_ = width, stagedHeight_ = (uint32_t)height;
     }
     if (stagedRows_ == stagedHeight_) return true;
     const uint32_t rows = std::min(kRowsAtOnce, stagedHeight_ - stagedRows_);
-    const VkDeviceSize bytes = (VkDeviceSize)kSpriteAtlasSize * rows * 4;
+    const VkDeviceSize bytes = (VkDeviceSize)width * rows * 4;
     GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     void* mapped = nullptr;
     VK_CHECK(vkMapMemory(device, staging.memory, 0, bytes, 0, &mapped));
-    std::memcpy(mapped, rgba.data() + (size_t)stagedRows_ * kSpriteAtlasSize, (size_t)bytes);
+    std::memcpy(mapped, rgba.data() + (size_t)stagedRows_ * width, (size_t)bytes);
     vkUnmapMemory(device, staging.memory);
     const bool first = stagedRows_ == 0, last = stagedRows_ + rows == stagedHeight_;
     ctx.immediateSubmit([&](VkCommandBuffer cmd) {
@@ -340,7 +343,7 @@ bool HudRenderer::stageSprites(const VulkanContext& ctx, std::span<const uint32_
         const VkBufferImageCopy region{
             .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
             .imageOffset = {0, (int32_t)stagedRows_, 0},
-            .imageExtent = {kSpriteAtlasSize, rows, 1},
+            .imageExtent = {width, rows, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, staged_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -353,28 +356,74 @@ bool HudRenderer::stageSprites(const VulkanContext& ctx, std::span<const uint32_
     return stagedRows_ == stagedHeight_;
 }
 
+void HudRenderer::queueImageRows(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t top, uint32_t rows) {
+    if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize || rows == 0 || top + rows > kImageAtlasSize) return;
+    if (!imagesFull_) return uploadImages(ctx, rgba); // (still the one texel)
+    queuedImages_ = rgba;
+    queuedTop_ = queuedBottom_ > queuedTop_ ? std::min(queuedTop_, top) : top;
+    queuedBottom_ = std::max(queuedBottom_, top + rows);
+}
+
+void HudRenderer::recordImageRows(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot) {
+    if (queuedBottom_ <= queuedTop_) return;
+    const std::span<const uint32_t> part = queuedImages_.subspan((size_t)queuedTop_ * kImageAtlasSize,
+                                                                 (size_t)(queuedBottom_ - queuedTop_) * kImageAtlasSize);
+    const VkBuffer rows = imageStaging_.upload(ctx, frameSlot, std::as_bytes(part));
+    const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+    // The first barrier waits for the pictures on their way, which still read the atlas
+    VkImageMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .image = images_,
+        .subresourceRange = range,
+    };
+    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                      .pImageMemoryBarriers = &barrier};
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    const VkBufferImageCopy region{
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageOffset = {0, (int32_t)queuedTop_, 0},
+        .imageExtent = {kImageAtlasSize, queuedBottom_ - queuedTop_, 1},
+    };
+    vkCmdCopyBufferToImage(cmd, rows, images_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    queuedTop_ = queuedBottom_ = 0;
+}
+
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
-    if (height < 1 || rgba.size() != (size_t)kSpriteAtlasSize * (size_t)height) return;
+    if (height < 1 || rgba.empty() || rgba.size() % (size_t)height != 0) return;
+    const uint32_t width = (uint32_t)(rgba.size() / (size_t)height);
     VkDevice device = ctx.device();
     VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
-    const bool staged = stagedSource_ == rgba.data() && stagedHeight_ == (uint32_t)height && stagedRows_ == stagedHeight_;
+    const bool staged = stagedSource_ == rgba.data() && stagedWidth_ == width && stagedHeight_ == (uint32_t)height &&
+                        stagedRows_ == stagedHeight_;
     if (!staged) dropStagedSprites(device);
-    if (!staged && (uint32_t)height == spritesHeight_) {
-        uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
+    if (!staged && width == spritesWidth_ && (uint32_t)height == spritesHeight_) {
+        uploadWholeImage(ctx, sprites_, width, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
         return;
     }
-    // Another height (the first sprites, another project): the atlas anew, as high as its rows
+    // Another size (the first sprites, another project): the atlas anew
     vkDestroyImageView(device, spritesView_, nullptr);
     vkDestroyImage(device, sprites_, nullptr);
     vkFreeMemory(device, spritesMemory_, nullptr);
-    spritesHeight_ = (uint32_t)height;
+    spritesWidth_ = width, spritesHeight_ = (uint32_t)height;
     if (staged) {
         sprites_ = std::exchange(staged_, VK_NULL_HANDLE), spritesMemory_ = std::exchange(stagedMemory_, VK_NULL_HANDLE);
         spritesView_ = std::exchange(stagedView_, VK_NULL_HANDLE);
         dropStagedSprites(device); // (only its note of what it held)
     } else {
-        createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kSpriteAtlasSize, sprites_, spritesMemory_, spritesView_, spritesHeight_);
-        uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
+        createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, width, sprites_, spritesMemory_, spritesView_, spritesHeight_);
+        uploadWholeImage(ctx, sprites_, width, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
     }
     const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = spritesView_,
                                      .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -405,6 +454,7 @@ void HudRenderer::destroy(VkDevice device) {
     dropStagedSprites(device);
     for (DynamicBuffer& b : buffers_) b.destroy(device);
     fontStaging_.destroy(device);
+    imageStaging_.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
