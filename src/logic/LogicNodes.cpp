@@ -1271,7 +1271,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"}}, {},
                "A light on the pixel ground, for this picture. Run it after Draw pixel ground (with a Fill scale) and "
                "before the foreground water, which mirrors it. Position and radius in metres of the map, strength 0 "
-               "to 8. Beyond 16 lights the nearest ones become one."),
+               "to 8. Beyond 24 lights the nearest ones become one."),
         action("screen.fire", "Draw fire", "Screen", LogicFn::ScreenFire,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 160}, {"anchor", "Anchor", T::Number, 5}, {"time", "Time", T::Number},

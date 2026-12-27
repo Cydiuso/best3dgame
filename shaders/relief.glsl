@@ -15,8 +15,8 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 eyePlace;     // xyz: where the eye is in the scene (m)
     vec4 shape;        // x: how much of the depth image of the sun 4 m are, y: how far around a place its light is taken away (m)
     vec4 scorched[48]; // x, y, radius (m), strength
-    vec4 lampPlace[16]; // x, y (m), reach (m), strength
-    vec4 lampColor[16];
+    vec4 lampPlace[24]; // x, y (m), reach (m), strength
+    vec4 lampColor[24];
 } relief;
 
 // A model or a loose piece (the ground itself: unmoved)

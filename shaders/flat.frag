@@ -552,7 +552,8 @@ vec4 ocean(out vec3 glow) {
         heaped = shore + (run * 0.55 * wide + 0.62 * pile * heaps(x - 0.12 * sin(0.4 * t), 1.05, 87, t)) * ppm * mix(0.45, 1.0, land);
         start -= 0.05 * ppm * wide;
     }
-    float coverage = max(smoothstep(0.0, 1.6, vUv.y), min(mist, 1.0));
+    // (the far water comes out of the mist little by little: were it closed right below the horizon, a line would show there)
+    float coverage = mix(min(mist, 1.0), 1.0, smoothstep(0.0, mix(1.6, 0.22 * height, min(mist, 1.0)), vUv.y));
     if (front) coverage *= smoothstep(start, feather, max(edge, heaped));
     // The water throws light upwards: soft patches on the rock close above it, a breath of haze over the rest
     float above = max(-shore, 0.0) / ppm;
@@ -596,7 +597,9 @@ vec4 ocean(out vec3 glow) {
     }
     vec2 place = vec2(middle + vUv.x * away / kSeaFocal, away);
     // (seen as wide as two to three pixels: ripples hardly larger than one would weave a pattern of tiny boxes)
-    float pixel = kSeaSoft * (front ? 1.0 : 2.1) * away / (kSeaFocal * pixelsPerUnit), rough; // (behind the island calmer still)
+    // (behind the island calmer still. In front of it it starts just as calm: on the open sea the two passes meet without a line)
+    float calmer = front ? mix(2.1, 1.0, smoothstep(0.0, 7.0 * ppm, vUv.y - height)) : 2.1;
+    float pixel = kSeaSoft * calmer * away / (kSeaFocal * pixelsPerUnit), rough;
     vec4 wave = seaSurface(place, pixel, pixel * kSeaFocal / y, kSea > 0 ? 3 : 2, rough) * strength;
     rough = rough * strength * strength + 0.0012;
     vec2 slope = wave.yz;
@@ -633,8 +636,8 @@ vec4 ocean(out vec3 glow) {
         if (layer.cave.w > 0.0) {
             // (in front of the island its edges waver with the waves and grow soft with the depth)
             vec2 from = front ? line + vec2(0.55 * (lattice(vec2(place.x * 0.5, place.y * 0.35)).y - 0.5) * low + 3.0 * slope.x * ppm, 0) * pixelsPerUnit / layer.island.xy : here;
-            float inside = max(smoothstep(0.25, 0.80, islandAt(from - 2.4 * down, (front ? 5.0 : 3.0) * metre).a),
-                               smoothstep(0.30, 0.72, islandAt(from - 6.0 * down, 9.0 * metre).a));
+            float inside = max(smoothstep(0.12, 0.85, islandAt(from - 2.4 * down, (front ? 8.0 : 6.0) * metre).a),
+                               smoothstep(0.18, 0.80, islandAt(from - 6.0 * down, 12.0 * metre).a));
             inside *= front ? exp(-low / (2.6 * ppm)) * (1.0 - 0.6 * land * exp(-low / ppm)) : smoothstep(13.0, 1.0, (height - vUv.y) / ppm);
             cave = linearOf(layer.cave.rgb) * (layer.cave.w * inside * (0.45 + 0.75 * thin + 0.6 * max(slope.y, 0.0)));
         }
@@ -644,7 +647,9 @@ vec4 ocean(out vec3 glow) {
             // The foot of the rock shows through the water: red is swallowed first, then green and blue
             vec3 left = exp(-metres * vec3(1.9, 0.85, 0.70));
             // (light falls through the water in front of it, right up to the bright bottom of the shallows)
-            body += through * (0.34 * mirrors * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
+            // (only where there is rock: on the open sea it would draw the waterline as an edge)
+            float beside = smoothstep(0.02, 0.55, islandAt(line - 0.5 * down, 7.0 * metre).a);
+            body += through * (0.34 * beside * mirrors * exp(-0.55 * metres) * (0.6 + 0.8 * thin));
             vec2 bend = vec2(-slope.x, 0.4 * slope.y) * min(12.0, 5.0 + low) * pixelsPerUnit / layer.island.xy;
             vec4 foot = mirrors * islandAt(here + bend, 6.0 + 0.4 * low * pixelsPerUnit);
             foot.rgb = mix(foot.rgb, vec3(dot(foot.rgb, vec3(0.3, 0.6, 0.1))), 0.5); // (its colours fade in the water)
