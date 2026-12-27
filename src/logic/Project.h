@@ -565,6 +565,9 @@ struct Project {
     // under its name for the time it is set (the game's server runs in the editor's process). nullopt clears it.
     // Thread-safe (the server thread reads it)
     static void setInMemory(std::optional<Project> project);
+    // ... its screen runes and translations as they are in this project now, the rest stays: the screen was changed while
+    // it is played (Game::reloadScreen), and the next world of the same game shall begin with it
+    static void setScreensInMemory(const Project& project);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
     // Everything that gets saved as one text (project.txt, templates, folders, every rune). The editor compares it to
