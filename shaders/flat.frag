@@ -666,13 +666,15 @@ vec4 ocean(out vec3 glow) {
 
     // The sun or the moon on the waves, and in front of the island every fire and flash
     if (high > 0.0) {
-        float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, pixel * kSeaFocal / y) * high;
+        // (it comes out of the mist little by little: full at once it would begin with a straight edge at the horizon)
+        float risen = high * (front ? 1.0 : smoothstep(0.0, 0.16 * height, vUv.y));
+        float lane = lightPath(vec2(vUv.x - layer.sky.x, y), place, pixel, pixel * kSeaFocal / y) * risen;
         // (the rim of a stroke in the colour of the light, its middle nearly white)
         vec3 hot = linearOf(mix(vec3(0.90, 0.95, 1.0), mix(vec3(1.0, 0.97, 0.82), vec3(1.0, 0.90, 0.62), sunset), max(day, sunset)));
         water = mix(water, mix(beam, 1.25 * hot, smoothstep(0.20, 0.70, lane)), 0.96 * smoothstep(0.0, 0.70, lane));
         // (between the strokes the water is lit as well)
         float broad = (vUv.x - layer.sky.x) / (1.1 * max(layer.look.x, 24.0) + 0.34 * y);
-        water += beam * (0.13 * high * exp(-broad * broad));
+        water += beam * (0.13 * risen * exp(-broad * broad));
     }
     if (front) {
         for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
