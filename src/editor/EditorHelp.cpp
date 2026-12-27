@@ -43,6 +43,13 @@ std::vector<HelpSection> helpSections() {
           trKey("F: look at it, Ctrl+S: save")})
         scene.lines.push_back(tr(text));
     sections.push_back(std::move(scene));
+    HelpSection scripts{tr("Scripts"), {}};
+    addParts(scripts.lines, tr(kHintScript));
+    for (const char* text : {trKey("Ctrl+T: functions of all scripts, Ctrl+P: open a script, Ctrl+G: to a line"), trKey("F4: next place of the search in all scripts"),
+                             trKey("Shift+F12: every use of a name"), trKey("Alt+Up/Down: move lines, Ctrl+D: double, Ctrl+Shift+K: delete"),
+                             trKey("Ctrl+# or Ctrl+/: comment on or off")})
+        scripts.lines.push_back(tr(text));
+    sections.push_back(std::move(scripts)); // (below the scene)
     HelpSection assets{tr("Asset browser"), {}};
     addParts(assets.lines, tr(kHintAssetCards));
     addParts(assets.lines, tr(kHintAssetTree));
@@ -82,7 +89,7 @@ void Editor::drawHelp() {
     const float w = std::min(W - 40 * S, 980 * S), columnW = (w - 3 * pad) * 0.5f;
     auto heightOf = [&](const HelpSection& section) { return titleH + (float)section.lines.size() * rowH + gap; };
     float left = 0, right = 0;
-    for (size_t i = 0; i < sections.size(); ++i) (i == 0 ? left : right) += heightOf(sections[i]);
+    for (size_t i = 0; i < sections.size(); ++i) (i < 2 ? left : right) += heightOf(sections[i]);
     const float headH = 40 * S, h = std::min(H - 30 * S, headH + std::max(left, right) + pad);
     const float x = std::round((W - w) * 0.5f), y = std::round((H - h) * 0.5f);
     overlay_->rect(0, 0, W, H, 0x00000080); // the editor behind it steps back
@@ -95,7 +102,7 @@ void Editor::drawHelp() {
     overlay_->text(x + w - pad - Overlay::textWidth(close, S), y + (headH - Overlay::lineHeight(S)) * 0.5f, close, th().textDim, S);
     float columnY[2] = {y + headH + pad * 0.7f, y + headH + pad * 0.7f};
     for (size_t i = 0; i < sections.size(); ++i) {
-        const int   column = i == 0 ? 0 : 1;
+        const int   column = i < 2 ? 0 : 1;
         const float cx = x + pad + (float)column * (columnW + pad);
         float&      cy = columnY[column];
         if (cy + titleH > y + h - 6 * S) continue; // (a low window: what does not fit is left out)

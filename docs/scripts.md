@@ -195,6 +195,20 @@ end)
 - Names in `use`, `export` and `call` must be written as fixed texts, because they are read without running the script.
 - Shared helpers that need no game (`Common.owned`) belong into the returned table, what runes call into an `export`.
 
+## Writing in the editor
+
+- **Suggestions** open while typing (or with Ctrl+Space): functions of the engine with their values, events, variables, local
+  names, what another script returns (`Common.`), and inside a text what belongs there - images, sounds, templates, scripts,
+  events. Tab or Enter takes one, Esc closes the list. Above a call its values are named, at the right stands what the name
+  at the caret is: the comment above a function (or behind a value) is its help.
+- **Finding**: F12 or Ctrl+click goes to where a name was made, in another script too, Alt+Left back; Shift+F12 lists
+  every use. Ctrl+Shift+O: functions of the script, Ctrl+T: of all, Ctrl+P: open a script, Ctrl+G: to a line,
+  Ctrl+Shift+F: a text in all scripts (F4: next place), Ctrl+F, F3 and Ctrl+H: find and replace here. A right click lists them.
+- **Lines**: Ctrl+# (or Ctrl+/) comment, Alt+Up/Down move, Ctrl+D or Shift+Alt+Up/Down double, Ctrl+Shift+K delete, Tab and Shift+Tab
+  indent; Enter keeps the indent and closes a block with `end`.
+- **Mistakes while playing**: when a script fails in a match played in the editor (or runs too long), a strip names file and
+  line; a click opens it there. All of them stand below the script.
+
 ## Errors and limits
 
 - Mistakes in the source keep the script from running; the server log names script and line (the editor names the script if it is another part), the players are told that

@@ -2,19 +2,19 @@
 //
 // The tab of a script (runes/NAME.luau) shows its text (editor/ui/CodeEdit) instead of a canvas; on the right stand the
 // events and functions of the engine to look up and to insert, below the mistakes with their lines. While someone types
+// (what is offered for the names while typing: EditorScriptNames.cpp)
 // only this script is compiled, after a short pause; the rest of the project follows when the keyboard leaves the text,
 // and before saving and playing (flushScript). Undo inside the text is its own; the undo of the editor has a step
 // whenever the typing rests.
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <format>
-#include <unordered_map>
 
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
 #include "editor/EditorLogicDetail.h"
+#include "editor/ui/EditorHints.h"
 #include "editor/ui/EditorLayout.h"
 #include "logic/LogicNodes.h"
 #include "logic/Script.h"
@@ -25,43 +25,6 @@ using namespace logic_ui;
 namespace {
 constexpr double kCompileAfter = 0.5; // s without a change
 constexpr double kStepAfter = 2.0;    // ... until it is a step of undo and can be saved by itself
-
-// What the engine offers to scripts: a line of scriptReference() each
-struct ScriptWord {
-    std::string    key, line; // "enemy.nearest" or the name of an event; the line with the values
-    const NodeDef* def = nullptr;
-    bool           event = false;
-};
-const std::vector<ScriptWord>& scriptWords(bool screen) {
-    auto read = [](NodeDomain side) {
-        std::vector<ScriptWord> words;
-        const std::string       text = scriptReference(side);
-        for (size_t at = 0; at < text.size();) {
-            const size_t end = std::min(text.find('\n', at), text.size());
-            ScriptWord   word{.line = text.substr(at, end - at)};
-            at = end + 1;
-            word.event = word.line.starts_with("on \"");
-            word.key = word.event ? word.line.substr(4, word.line.find('"', 4) - 4) : word.line.substr(0, word.line.find('('));
-            word.def = word.event ? findNodeDef("event." + word.key) : nullptr;
-            if (!word.def) word.def = findNodeDef(word.key);
-            if (word.def) words.push_back(std::move(word));
-        }
-        return words;
-    };
-    static const std::vector<ScriptWord> rules = read(NodeDomain::Match), drawing = read(NodeDomain::Screen);
-    return screen ? drawing : rules;
-}
-const ScriptWord* scriptWord(std::string_view key, bool event, bool screen) {
-    static const auto numbers = [] { // (asked for every word of every line drawn)
-        std::array<std::unordered_map<std::string_view, const ScriptWord*>, 4> all;
-        for (const bool side : {false, true})
-            for (const ScriptWord& word : scriptWords(side)) all[word.event + 2 * side].try_emplace(word.key, &word);
-        return all;
-    }();
-    const auto& known = numbers[event + 2 * screen];
-    const auto  it = known.find(key);
-    return it == known.end() ? nullptr : it->second;
-}
 
 std::string pinNames(const std::vector<PinDef>& pins) {
     std::string names;
@@ -104,6 +67,7 @@ void Editor::scriptTyped(const CodeEdit& code) {
     scriptCompile_ = true;
     scriptTypedAt_ = time_;
     scriptTypedIn_ = runeOpen_;
+    scriptIndex_.update(runeOpen_, code.text());
     if (scriptTouched_.insert(runeOpen_).second) std::erase_if(scriptFaults_, [&](const auto& fault) { return fault.path == runeOpen_; });
 }
 
@@ -127,12 +91,16 @@ void Editor::drawScriptWorkspace() {
     x1 = W - std::round(size_[LogicRight] * S);
     y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
 
+    indexScripts();
+    updateScriptPicker(); // (before the text and everything beside it: it takes their input)
     const Input& in = window_->input();
     CodeEdit&    code = openCode();
     const Rune*  shown = project_.findRune(runeOpen_);
     const bool   screen = shown && shown->kind == RuneKind::Screen;
     const bool   readOnly = runeOpen_.starts_with(kPackageMark), ctrl = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU);
     const bool   had = code.focused();
+    if (scriptKeys(code) && (scriptJump_ || !scriptRune_.empty())) window_->input().swallowFrame();
+    const bool taken = !readOnly && updateScriptHelp(code), listed = scriptHelp_.path == runeOpen_ && scriptHelp_.open;
 
     // The text first: its number among the widgets stays the same whatever stands beside it
     std::vector<CodeEdit::Note> notes;
@@ -144,13 +112,29 @@ void Editor::drawScriptWorkspace() {
         }
     for (const LogicWatchProblem& fault : scriptFaults_)
         if (fault.path == runeOpen_ && fault.line > 0) notes.push_back({fault.line, trf("While playing: {}", faultText(fault))});
-    const float bar = rowH + 2 * gap;
+    const float bar = (codeReplaceShown_ && !readOnly ? 2 : 1) * (rowH + gap) + gap;
+    std::pair<size_t, size_t> link; // with Ctrl held the name under the mouse is underlined
+    if (ctrl && !dividerBusy())
+        if (const auto under = code.placeUnder(in.mouseX(), in.mouseY()))
+            if (scriptIndex_.findAt(runeOpen_, *under)) {
+                const ScriptPlace place = scriptPlace(code.text(), *under);
+                size_t            end = *under;
+                while (end < code.text().size() && (std::isalnum((unsigned char)code.text()[end]) || code.text()[end] == '_')) ++end;
+                link = {place.from, end};
+            }
     const bool  changed = code.draw({.ui = *ui_, .overlay = *overlay_, .input = in, .window = *window_, .theme = th(), .x = 0,
                                      .y = top + bar, .w = x1, .h = y1 - top - bar, .scale = S, .time = (float)time_, .notes = notes,
-                                     .known = [screen](std::string_view name) { return scriptWord(name, false, screen) != nullptr; }, .readOnly = readOnly});
+                                     .known = [screen](std::string_view name) { return scriptWord(name, false, screen) != nullptr; }, .readOnly = readOnly,
+                                     .marked = codeFind_, .link = link, .whole = scriptReadable, .keysTaken = listed}) || taken;
     if (changed) scriptTyped(code);
+    refreshScriptHelp(code, changed);
+    if (const auto at = code.takeLinkClick()) goToDefinition(code, *at);
+    if (in.wasRightClicked() && !drawingWindow_ && code.placeUnder(in.mouseX(), in.mouseY())) {
+        if (!code.selected()) code.select(*code.placeUnder(in.mouseX(), in.mouseY()), *code.placeUnder(in.mouseX(), in.mouseY()));
+        openScriptMenu(code, readOnly);
+    }
     if (code.focused()) {
-        if (in.wasKeyPressed(VK_ESCAPE)) ui_->focus(-1);
+        if (in.wasKeyPressed(VK_ESCAPE) && !std::exchange(scriptHelp_.escape, false)) ui_->focus(-1);
         if (ctrl && in.wasKeyPressed('S')) saveAll();
         if (in.wasKeyPressed(VK_F1 + 4) && !game_) {
             flushScript();
@@ -158,7 +142,8 @@ void Editor::drawScriptWorkspace() {
             return;
         }
     }
-    if (ctrl && in.wasKeyPressed('F')) {
+    if (ctrl && (in.wasKeyPressed('F') || (in.wasKeyPressed('H') && !readOnly)) && !in.isKeyHeld(VK_SHIFT)) {
+        codeReplaceShown_ = in.wasKeyPressed('H') || (codeReplaceShown_ && !code.focused());
         if (const std::string chosen = code.selectedText(); !chosen.empty() && chosen.find('\n') == std::string::npos) codeFind_ = chosen;
         codeFindFocus_ = true;
     }
@@ -184,15 +169,38 @@ void Editor::drawScriptWorkspace() {
         if (!code.find(codeFind_, !(back || (next && in.isKeyHeld(VK_SHIFT)))) && !codeFind_.empty()) say(trf("\"{}\" is not in this script", codeFind_));
     }
     bx += 2 * (buttonW + gap) + gap;
+    if (!codeFind_.empty()) { // "3 of 17"
+        const auto [at, count] = code.foundAt(codeFind_);
+        const std::string places = count == 0 ? tr("not there") : at > 0 ? trf("{} of {}", at, count) : std::to_string(count);
+        bx += overlay_->text(bx, top + gap + (rowH - Overlay::lineHeight(S)) * 0.5f, places, count ? th().textDim : th().error, S) + 2 * gap;
+    }
+    if (codeReplaceShown_ && !readOnly) {
+        const float       ry = top + 2 * gap + rowH;
+        const std::string one = tr("Replace"), all = tr("Replace all");
+        const float       w1 = Overlay::textWidth(one, S, FontStyle::Bold) + 20 * S, w2 = Overlay::textWidth(all, S, FontStyle::Bold) + 20 * S;
+        const bool        entered = ui_->textField(tr("Replace with"), codeReplace_, 200, pad, ry, findW, rowH);
+        if (ui_->button(one, pad + findW + gap, ry, w1, rowH) || entered) {
+            const unsigned before = code.revision();
+            if (!code.replaceFound(codeFind_, codeReplace_) && !codeFind_.empty()) say(trf("\"{}\" is not in this script", codeFind_));
+            if (code.revision() != before) scriptTyped(code);
+        }
+        if (ui_->button(all, pad + findW + 2 * gap + w1, ry, w2, rowH)) {
+            const int count = code.replaceAll(codeFind_, codeReplace_);
+            if (count > 0) scriptTyped(code);
+            say(count > 0 ? trn("{} place replaced", "{} places replaced", count) : trf("\"{}\" is not in this script", codeFind_));
+        }
+    }
     const std::string where = trf("Line {}, column {}", code.line() + 1, code.column() + 1);
     if (const float w = Overlay::textWidth(where, S); bx + w < x1 - pad)
-        overlay_->text(x1 - pad - w, top + (bar - Overlay::lineHeight(S)) * 0.5f, where, th().textDim, S);
+        overlay_->text(x1 - pad - w, top + gap + (rowH - Overlay::lineHeight(S)) * 0.5f, where, th().textDim, S);
 
     drawScriptWords(code, x1, top, W - x1, bottom - top, readOnly);
     if (problems) drawScriptProblems(0, y1, x1, bottom - y1);
+    drawScriptHelp(code);
+    drawScriptPicker();
 
     hint_ = readOnly ? tr("A script of a package: it can be read here, not changed")
-                     : tr("Ctrl+Z / Ctrl+Y: undo, redo  ·  Tab: indent  ·  Ctrl+F, F3: find  ·  F5: play");
+                     : tr(kHintScript);
     if (!logicErrors_.empty()) {
         figures_ = trn("{} error in the script - it does not run like this", "{} errors in the script - it does not run like this",
                        (long long)logicErrors_.size());
@@ -236,6 +244,7 @@ void Editor::drawScriptProblems(float x, float y, float w, float h) {
 std::string Editor::faultText(const LogicWatchProblem& fault) { return trText(fault.text); }
 
 void Editor::updateScripts() {
+    if (!scriptRune_.empty()) openRune(std::exchange(scriptRune_, {}));
     if (scriptJump_) {
         const ScriptSpot spot = *std::exchange(scriptJump_, std::nullopt);
         if (const Rune* rune = project_.findRune(spot.path); rune && rune->isScript()) {
@@ -360,13 +369,26 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
     overlay_->rect(x0, y, w0, line, th().border);
     y += gap;
     const std::string at = code.wordAtCaret();
-    const ScriptWord* told = hot ? hot : scriptWord(at, false, screen) ? scriptWord(at, false, screen) : scriptWord(at, true, screen);
+    const std::string& means = scriptHelp_.path == runeOpen_ ? scriptHelp_.told.engine : at; // (what a local stands for)
+    const ScriptWord* told = hot                                  ? hot
+                             : scriptWord(means, false, screen)   ? scriptWord(means, false, screen)
+                             : scriptHelp_.told.title.empty()     ? (scriptWord(at, false, screen) ? scriptWord(at, false, screen) : scriptWord(at, true, screen))
+                                                                  : nullptr;
     overlay_->setClip(x0, y, w0, y0 + h0 - y);
     if (told) {
         overlay_->text(x, y, fitText(tr(told->def->name), w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
         y += wrappedText(*overlay_, x, y, w, told->line, th().text, S * 0.9f) + gap;
         if (told->def->help) wrappedText(*overlay_, x, y, w, tr(told->def->help), th().textDim, S * 0.9f);
+    } else if (const ScriptHelp::Told& name = scriptHelp_.told; scriptHelp_.path == runeOpen_ && !name.title.empty()) { // made in a script
+        overlay_->text(x, y, fitText(name.title, w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
+        y += 22 * S;
+        if (!name.line.empty()) y += wrappedText(*overlay_, x, y, w, name.line, th().text, S * 0.9f) + gap;
+        if (!name.where.empty()) {
+            overlay_->text(x, y, fitPath(name.where, w, S * 0.9f), th().textDim, S * 0.9f);
+            y += 20 * S;
+        }
+        if (!name.help.empty()) wrappedText(*overlay_, x, y, w, name.help, th().textDim, S * 0.9f);
     } else {
         wrappedText(*overlay_, x, y, w, tr("Click: insert a function at the caret, an event at the end. The word at the caret is explained here."), th().textDim, S * 0.9f);
     }
@@ -393,7 +415,8 @@ std::vector<std::string> Editor::offeredFunctions() const {
 }
 
 // script PATH: opens it, new if there is none · script-type TEXT (\n = new line) · script-line N · script-insert KEY ·
-// script-search TEXT · script-find TEXT · script-undo · script-log
+// script-search TEXT · script-find TEXT · script-undo · script-log · names and lists: see the steps below and
+// docs/testing/editor.md
 bool Editor::runScriptScript(const std::vector<std::string>& w) {
     if (w[0] == "script" && w.size() > 1) {
         if (!project_.findRune(w[1])) {
@@ -419,6 +442,8 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
         for (size_t at = 0; (at = text.find("\\n", at)) != std::string::npos; ++at) text.replace(at, 2, "\n");
         code.insert(text);
         scriptTyped(code);
+        code.takeKeyboard();
+        scriptHelp_.step = true;
     } else if (w[0] == "script-line" && w.size() > 1) {
         code.goTo(std::atoi(w[1].c_str()) - 1);
     } else if (w[0] == "script-search") {
@@ -426,6 +451,52 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
     } else if (w[0] == "script-find" && w.size() > 1) {
         codeFind_ = w[1];
         logInfo("Editor: \"{}\" {}", codeFind_, code.find(codeFind_, true) ? std::format("found in line {}", code.line() + 1) : "not found");
+    } else if (w[0] == "script-caret" && w.size() > 2) { // script-caret LINE COLUMN, from 1 (or LINE TEXT: behind this text)
+        const size_t start = code.startOf(std::atoi(w[1].c_str()) - 1), found = code.text().find(w[2], start);
+        const size_t at = std::isdigit((unsigned char)w[2][0]) ? start + (size_t)std::atoi(w[2].c_str()) - 1 : found == std::string::npos ? start : found + w[2].size();
+        code.select(at, at);
+    } else if (w[0] == "script-suggest") { // Ctrl+Space, script-suggest TEXT: takes this one of the open list
+        if (w.size() < 2) {
+            scriptHelp_.asked = true;
+        } else {
+            const auto at = std::ranges::find(scriptHelp_.list, w[1], &ScriptChoice::label);
+            if (!scriptHelp_.open || at == scriptHelp_.list.end()) logInfo("Editor script: \"{}\" is not offered", w[1]);
+            else takeSuggestion(code, (size_t)(at - scriptHelp_.list.begin())), scriptTyped(code);
+        }
+    } else if (w[0] == "script-suggestions") { // into the log
+        logInfo("Editor: {} suggestions{}", scriptHelp_.open ? scriptHelp_.list.size() : 0, scriptHelp_.callee.empty() ? "" : " in " + scriptHelp_.callee);
+        for (size_t i = 0; scriptHelp_.open && i < std::min(scriptHelp_.list.size(), (size_t)12); ++i) logInfo("  {} ({})", scriptHelp_.list[i].label, scriptHelp_.list[i].values);
+    } else if (w[0] == "script-definition") {
+        goToDefinition(code, code.caret());
+    } else if (w[0] == "script-back" || w[0] == "script-forward") {
+        scriptGoBack(w[0] == "script-forward");
+    } else if (w[0] == "script-list" && w.size() > 1) { // script-list functions|all|scripts|line|text [TEXT]
+        const auto kind = w[1] == "functions" ? ScriptPicker::Functions : w[1] == "all" ? ScriptPicker::AllFunctions : w[1] == "scripts" ? ScriptPicker::Scripts
+                          : w[1] == "line" ? ScriptPicker::Line : ScriptPicker::Everywhere;
+        openScriptPicker(kind, w.size() > 2 ? w[2] : std::string());
+        logInfo("Editor: {} in the list", scriptPicker_.rows.size());
+    } else if (w[0] == "script-list-take") { // ... the chosen row, or row N from 1
+        takeScriptRow(w.size() > 1 ? std::atoi(w[1].c_str()) - 1 : scriptPicker_.index);
+    } else if (w[0] == "script-next") { // F4
+        stepScriptHit(1);
+    } else if (w[0] == "script-replace" && w.size() > 2) { // script-replace TEXT WITH: every place in this script
+        codeFind_ = w[1], codeReplace_ = w[2], codeReplaceShown_ = true;
+        logInfo("Editor: {} places replaced", code.replaceAll(codeFind_, codeReplace_));
+        scriptTyped(code);
+    } else if (w[0] == "script-lines" && w.size() > 1) { // script-lines comment|up|down|double|delete: the lines of the selection
+        if (w[1] == "comment") code.comment();
+        else if (w[1] == "up" || w[1] == "down") code.moveLines(w[1] == "up" ? -1 : 1);
+        else if (w[1] == "double") code.doubleLines(true);
+        else if (w[1] == "delete") code.deleteLines();
+        scriptTyped(code);
+    } else if (w[0] == "script-menu") { // a right click at the caret
+        const auto [x, y] = code.pixelOf(code.caret());
+        openScriptMenu(code, runeOpen_.starts_with(kPackageMark));
+        popupX_ = x, popupY_ = y + code.lineHeight();
+    } else if (w[0] == "script-where") {
+        logInfo("Editor: \"{}\", line {}, column {}: {}", runeOpen_, code.line() + 1, code.column() + 1, code.text().substr(code.startOf(code.line()), code.text().find('\n', code.startOf(code.line())) - code.startOf(code.line())));
+    } else if (w[0] == "script-save") { // Ctrl+S
+        saveAll();
     } else if (w[0] == "script-undo") {
         code.undo();
         scriptTyped(code);

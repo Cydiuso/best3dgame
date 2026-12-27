@@ -5,6 +5,7 @@
 #include "logic/LogicProgram.h"
 #include "logic/Project.h"
 #include "logic/Script.h"
+#include "logic/ScriptIndex.h"
 
 #include <algorithm>
 #include <chrono>
@@ -801,12 +802,169 @@ end)
     std::printf("An event over 64 entries: rune %.2f us, script %.2f us; a loop over 64 locals %.2f us; to start a script %.0f us\n",
                 asRune, asScript, plain, begin);
 }
+
+// What the editor knows about the sources (logic/ScriptIndex.h). A "|" in a source is the caret
+void index() {
+    const std::string common = "local Common = { TEAMS = 4 }\n"
+                               "local now = { status = 0, -- what happens\n turn = 1 }\n"
+                               "Common.now = now\n"
+                               "-- The number of a ball\n-- in its team\n"
+                               "function Common.member(team, k)\n    return team * k\nend\n"
+                               "now.late = true\n"
+                               "return Common\n";
+    const std::string state = "var \"Health\" { size = 64 }\nvar \"Turn\" -- counts up\n";
+    ScriptIndex       all;
+    std::string       own;
+    size_t            caret = 0;
+    ScriptSurroundings around{.variables = {"OfRune"}, .events = {{"Spend", "coins"}}, .paths = {"Rules/Common", "Rules/State"}};
+    around.names = [](const NodeDef* def, size_t pin, const std::string&) -> std::vector<std::string> {
+        if (!def) return {"images/sun.png"};
+        return std::string_view(def->in[pin].key) == "sound" ? std::vector<std::string>{"Horn", "Drum"} : std::vector<std::string>{std::string(def->key) + ":" + def->in[pin].key};
+    };
+    auto write = [&](std::string text) {
+        caret = text.find('|');
+        text.erase(caret, 1);
+        own = text;
+        const ScriptIndex::Source sources[] = {{"Rules/Common", common}, {"Rules/State", state}, {"Rules/Own", own}, {"Screen", "--!screen\nvar \"Page\"", true}};
+        all.update(sources);
+    };
+    auto choices = [&](std::string text, bool wanted = false) {
+        write(std::move(text));
+        return all.choices("Rules/Own", scriptPlace(own, caret), caret, wanted, around);
+    };
+    auto offers = [&](std::string text, std::string_view first, std::string_view insert = {}) {
+        const std::string before = text;
+        const auto        list = choices(std::move(text));
+        check(!list.empty() && list[0].label == first && (insert.empty() || list[0].insert == insert),
+              std::format("\"{}\" offers {} - it offers {} ({})", before, first, list.empty() ? "nothing" : list[0].label, list.empty() ? "" : list[0].insert));
+        return list[0];
+    };
+    auto hides = [&](std::string text, std::string_view label) {
+        const std::string before = text;
+        check(std::ranges::none_of(choices(std::move(text)), [&](const ScriptChoice& c) { return c.label == label; }), std::format("\"{}\" does not offer {}", before, label));
+    };
+    const std::string use = "local Common = use \"Rules/Common\"\nuse \"Rules/State\"\n";
+    // Names of this source: only where they are known
+    offers("local health = 3\nlocal x = hea|", "health");
+    hides("do local health = 3 end\nlocal x = hea|", "health");
+    hides("local health = hea|", "health");
+    offers("local function win(player, points)\n    return poi|\nend", "points");
+    check(offers("-- Ends it\nlocal function win(player) end\nwi|", "win", "win()").help == "Ends it", "the comment above a function");
+    check(offers("-- --- Ends ---\nlocal function win(player) end\nwi|", "win").help.empty(), "a headline is no comment");
+    offers("on('enemy_def|')", "enemy_defeated");
+    offers("local function win(player) end\nwi|(1)", "win", "win");
+    hides("local hea|", "health");
+    hides("-- hea|", "health");
+    // Of other scripts: the fields of what they return, also through names that stand for others
+    check(offers(use + "Common.me|", "member", "member()").help == "The number of a ball in its team", "the comment of a function elsewhere");
+    offers(use + "Common.|\nlocal later = 1", "member");
+    offers(use + "local now = Common.now\nif now.st|", "status");
+    offers(use + "local now = Common.now\nif now.la|", "late");
+    offers(use + "local member = Common.member\nmem|", "member", "member()");
+    offers(use + "Hea|", "Health");
+    offers("OfR|", "OfRune");
+    hides(use + "Pag|", "Page");
+    // The engine: libraries, functions, the values of one by their names, names of the project in texts
+    offers("sou|", "sound");
+    offers("sound.pl|", "play");
+    offers("local s = sound\ns.pla|", "play");
+    offers("math.fl|", "floor", "floor()");
+    offers("sound.play(who, \"Ho|\")", "Horn");
+    offers("sound.play({ sound = \"Dr|\" })", "Drum");
+    offers("sound.play({ sou|", "sound", "sound = ");
+    offers("local play = sound.play\nplay(who, \"|\")", "Drum");
+    offers("draw(\"ima|\")", "images/sun.png");
+    offers("on(\"enemy_def|\")", "enemy_defeated");
+    check(choices("on(\"enemy_defeated\", { |").size() >= 1, "the filters of an event");
+    offers("local C = use \"Rules/Co|", "Rules/Common");
+    offers("trigger(\"Sp|", "Spend");
+    check(choices("local a = 1\n|").empty() && !choices("local a = 1\n|", true).empty(), "nothing typed: only when asked for");
+    check(choices("local n = 12|").empty(), "a number is no name");
+    // Which call the caret stands in
+    auto call = [&](std::string text) {
+        write(std::move(text));
+        return scriptPlace(own, caret).call;
+    };
+    check(call("f(a, g(1, 2), |").callee == "f" && call("f(a, g(1, 2), |").value == 2, "the third value");
+    check(call("f(a, (1 + |").callee == "f" && call("f(a, (1 + |").value == 1, "inside brackets of arithmetic");
+    check(call("f(function() if a then b() end end, |").value == 1, "behind a function");
+    check(call("f(function() local x = |").callee.empty(), "inside a function");
+    check(call("Draw.box({ x = 1, y = |").byName && call("Draw.box({ x = 1, y = |").key == "y", "a value by its name");
+    // Where a name was made
+    auto made = [&](std::string text) {
+        write(std::move(text));
+        const ScriptIndex::Found f = all.findAt("Rules/Own", caret);
+        return f.engine.empty() ? std::format("{}:{}", f.path, f.symbol ? f.symbol->line + 1 : 0) : f.engine;
+    };
+    check(made("local a = 1\nprint(|a)") == "Rules/Own:1", "a local");
+    check(made(use + "Common.mem|ber(1, 2)") == "Rules/Common:7", "a function of another script: " + made(use + "Common.mem|ber(1, 2)"));
+    check(made(use + "local member = Common.member\nmem|ber(1, 2)") == "Rules/Common:7", "... under another name");
+    check(made(use + "Tu|rn += 1") == "Rules/State:2", "a variable");
+    check(made("use \"Rules/St|ate\"") == "Rules/State:0", "a script");
+    check(made("sound.pl|ay(who, \"Horn\")") == "sound.play", "the engine");
+    const auto hits = all.search("MEMBER", true, 10);
+    check(hits.size() == 1 && hits[0].path == "Rules/Common" && hits[0].line == 6 && hits[0].column == 16, "searching");
+    // Every basic word is there when a script runs
+    std::string every = "local _\n";
+    for (const ScriptBasic& b : scriptBasics())
+        if (std::string_view(b.key) != "players") every += std::format("_ = {}\n", b.key);
+    Script(every + "on(\"match_start\", function() end)");
+}
+
+// The names of a large project: what a key press costs (a folder with scripts as the argument --index)
+void indexTiming(const std::filesystem::path& folder) {
+    std::vector<std::pair<std::string, std::string>> files;
+    for (const auto& file : std::filesystem::recursive_directory_iterator(folder)) {
+        if (file.path().extension() != ".luau") continue;
+        std::stringstream text;
+        text << std::ifstream(file.path(), std::ios::binary).rdbuf();
+        std::string path = std::filesystem::relative(file.path(), folder).replace_extension().generic_string(), all = text.str();
+        std::erase(all, '\r');
+        files.emplace_back(std::move(path), std::move(all));
+    }
+    auto ms = [](auto&& what) {
+        const auto start = std::chrono::steady_clock::now();
+        what();
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    ScriptIndex                      all;
+    std::vector<ScriptIndex::Source> sources;
+    size_t                           lines = 0;
+    for (const auto& [path, text] : files) sources.push_back({path, text, scriptHead(text).screen}), lines += (size_t)std::ranges::count(text, '\n');
+    const double read = ms([&] { all.update(sources); }), again = ms([&] { all.update(sources); });
+    const auto&  longest = *std::ranges::max_element(files, {}, [](const auto& f) { return f.second.size(); });
+    std::string  text = longest.second;
+    double       typed = 0, offered = 0, signature = 0;
+    size_t       most = 0;
+    for (int i = 0; i < 100; ++i) {
+        const size_t at = text.find('\n', text.size() * (size_t)i / 100);
+        std::string  changed = text;
+        changed.insert(at, " Common.m");
+        const size_t caret = at + 9;
+        typed = std::max(typed, ms([&] { all.update(longest.first, changed); }));
+        ScriptPlace place;
+        signature = std::max(signature, ms([&] { place = scriptPlace(changed, caret); }));
+        offered = std::max(offered, ms([&] { most = std::max(most, all.choices(longest.first, place, caret, false, {}).size()); }));
+        changed.insert(at, " e");
+        all.update(longest.first, changed);
+        place = scriptPlace(changed, at + 2);
+        offered = std::max(offered, ms([&] { most = std::max(most, all.choices(longest.first, place, at + 2, false, {}).size()); }));
+    }
+    const double searched = ms([&] { all.search("function", true, 10000); });
+    std::printf("%zu scripts, %zu lines: read in %.1f ms, looked through in %.2f ms, searched in %.1f ms; a key in \"%s\" (%zu bytes) at most "
+                "%.2f ms to read, %.2f ms for its place, %.2f ms for up to %zu suggestions\n",
+                files.size(), lines, read, again, searched, longest.first.c_str(), text.size(), typed, signature, offered, most);
+}
 } // namespace
 
 int main(int count, char** arguments) {
     if (count > 1 && std::string_view(arguments[1]) == "--functions") { // (the list docs/scripts.md speaks of)
         std::fputs(scriptReference().c_str(), stdout);
         std::printf("\n--!screen\n%s", scriptReference(NodeDomain::Screen).c_str());
+        return 0;
+    }
+    if (count > 2 && std::string_view(arguments[1]) == "--index") { // --index FOLDER: how long the editor needs for these scripts
+        indexTiming(arguments[2]);
         return 0;
     }
     variables();
@@ -822,5 +980,6 @@ int main(int count, char** arguments) {
     together();
     timing();
     drawing();
+    index();
     std::puts("Scripts OK");
 }

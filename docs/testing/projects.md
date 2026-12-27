@@ -49,7 +49,8 @@ gather, plant, detail, race, figure ...; in a template tab: open its tab),
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
 template - with OF_TYPE only templates of that type),
 `script PATH [screen]` (opens a script, new if there is none; `screen`: one that draws the screen), `script-type "TEXT"` (`\\n` = new line), `script-line N`, `script-find
-TEXT`, `script-search TEXT` (the list at the right), `script-undo`, `script-log` (lines, rules, mistakes),
+TEXT`, `script-search TEXT` (the list at the right), `script-undo`, `script-save` (Ctrl+S), `script-log` (lines, rules, mistakes),
+the steps for names, lists and mistakes of a script stand in [editor.md](editor.md) "Scripts",
 `type-page table|fields` and `type-column N` (what stands beside the form; the server API `templates [TYPE]` names the
 values a server uses), `property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
 reach, attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; structure:

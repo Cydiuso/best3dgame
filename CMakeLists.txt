@@ -293,6 +293,7 @@ set(COMMON_SOURCES
   src/logic/LogicWatch.cpp
   src/logic/LogicProgram.h
   src/logic/Script.cpp # scripts (Luau) as an alternative to a rune of the rules
+  src/logic/ScriptIndex.cpp # the names in their sources, for the editor
   src/logic/Script.h
   src/logic/ScreenLayout.cpp
   src/logic/ScreenLayout.h
@@ -816,7 +817,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
                src/editor/EditorLogicSuggest.cpp src/editor/EditorLogicSelect.cpp src/editor/EditorLogicComments.cpp src/editor/EditorAssets.cpp src/editor/EditorSceneFiles.cpp src/editor/EditorRecovery.cpp src/editor/EditorHelp.cpp src/editor/ui/EditorHints.h src/editor/EditorPrefabs.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/ui/EditorPopup.cpp src/editor/ui/EditorDropList.cpp src/editor/EditorPlay.cpp
-               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp src/editor/EditorScript.cpp src/editor/ui/CodeEdit.cpp src/editor/ui/CodeEdit.h
+               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp src/editor/EditorScript.cpp src/editor/EditorScriptNames.cpp src/editor/ui/CodeEdit.cpp src/editor/ui/CodeEdit.h
                src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})

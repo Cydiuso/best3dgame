@@ -1478,6 +1478,10 @@ void Editor::runScript(int frame) {
             if (mode == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
         return;
     }
+    if (cmd == "help") { // as F1: the overview of keys and mouse
+        helpOpen_ = !helpOpen_;
+        return;
+    }
     if (!scene_) return;
     if (cmd == "tree-menu" || cmd == "rename-object") { // the right click menu of a row; the field of "Rename" (F2)
         uint32_t id = 0;
@@ -1510,10 +1514,6 @@ void Editor::runScript(int frame) {
             e->color = (uint8_t)std::clamp((int)parent, 0, kEntityColors);
             changed_ = true;
         }
-        return;
-    }
-    if (cmd == "help") { // as F1: the overview of keys and mouse
-        helpOpen_ = !helpOpen_;
         return;
     }
     if (cmd == "snap") { // snap 0|1 [METRES [DEGREES]]: the setting of the strip above the scene

@@ -161,3 +161,24 @@ faces away from the wall. Move and rotate the instance and verify that the light
 Select the lens by clicking it. Enter a hex color and set the reach to zero to switch off the lamp.
 Save, reopen, restore the reach and check the color. An ordinary point light has a small cross in the
 editor. This marker must be absent in game.
+
+## Scripts
+
+The tab of a script (docs/scripts.md) is opened with `script PATH`; the steps that type, find and log stand in
+[projects.md](projects.md). For names, lists and mistakes there are:
+
+- `script-caret LINE COLUMN` (both from 1) or `script-caret LINE TEXT` (behind this text), `script-where` (rune, line, column
+  and the line into the log).
+- `script-suggest` (Ctrl+Space), `script-suggestions` (what is offered, into the log), `script-suggest NAME` (takes this one).
+  `script-type "..."` opens the list by itself, like typing. A quote cannot be written in a step: use `'`.
+- `script-definition` (F12), `script-back`, `script-forward` (Alt+Left, Alt+Right), `script-menu` (right click at the caret).
+- `script-list functions|all|scripts|line|text [TEXT]` (Ctrl+Shift+O, Ctrl+T, Ctrl+P, Ctrl+G, Ctrl+Shift+F),
+  `script-list-take [N]` (the chosen row or row N), `script-next` (F4: the next place of the last search).
+- `script-replace TEXT WITH` (every place of this script), `script-lines comment|up|down|double|delete`.
+- `script-fault` (a click on the strip that names an error of the running match), `script-problem N` (row N of the list
+  below the script).
+
+A mistake while playing: put one into a copy of a project, then
+`--script "play-start map; play-mode editor; play; wait 100; script-fault; wait 10"`.
+What the editor knows of names is tested without a window: `test_script`; `test_script --index FOLDER` measures one key
+press in the largest script of a folder.
