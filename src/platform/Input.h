@@ -44,11 +44,11 @@ public:
     bool textFieldClicked() const { return frameClicked_; } // allow changing fields while text mode blocks gameplay
     bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // left button pressed
     bool wasMouseReleased() const { return frameReleased_; }               // left button released
-    bool isMouseDown() const { return !textMode_ && !swallowed_ && mouseDown_; } // left button held
+    bool isMouseDown() const { return !textMode_ && !mouseHidden_ && mouseDown_; } // left button held
     bool wasRightClicked() const { return !textMode_ && frameRightClicked_; }
     // (the middle button and the side buttons "back" and "forward" of a mouse are keys: wasKeyPressed(VK_MBUTTON /
     // VK_XBUTTON1 / VK_XBUTTON2))
-    bool isRightMouseDown() const { return !textMode_ && !swallowed_ && rightDown_; } // right button held (editor camera)
+    bool isRightMouseDown() const { return !textMode_ && !mouseHidden_ && rightDown_; } // right button held (editor camera)
     // Mouse wheel in the current frame: notches (positive = rotated away from the user)
     float wheel() const { return frameWheel_; }
 
@@ -86,8 +86,8 @@ public:
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
-    float mouseX() const { return swallowed_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
-    float mouseY() const { return swallowed_ ? -100000.0f : mouseY_ - originY_; }
+    float mouseX() const { return mouseHidden_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
+    float mouseY() const { return mouseHidden_ ? -100000.0f : mouseY_ - originY_; }
     // The mouse counts from this corner of the window (the editor shows the game in a section of its window: for the
     // time the game reads the input, its mouse counts from the corner of that section). 0, 0 = the window
     void setOrigin(float x, float y) {
@@ -98,11 +98,17 @@ public:
     // no pressed keys for the rest of the frame – so nothing below the menu reacts. The menu reads its input before.
     void swallowFrame() {
         swallowed_ = true;
+        swallowMouse();
         framePressed_.fill(false);
-        frameClicked_ = frameReleased_ = frameRightClicked_ = false;
-        frameWheel_ = 0;
         frameText_.clear();
         framePadPressed_.fill(false);
+    }
+    // Only the mouse: something small lies above the rest where the pointer is, while the keyboard goes on below
+    void swallowMouse() {
+        mouseHidden_ = true;
+        frameClicked_ = frameReleased_ = frameRightClicked_ = false;
+        frameWheel_ = 0;
+        framePressed_[0x04] = framePressed_[0x05] = framePressed_[0x06] = false; // middle and side buttons (VK_MBUTTON ...)
     }
     // Text typed in this frame (UTF-8, without control characters)
     const std::string& typedText() const { return frameText_; }
@@ -139,7 +145,7 @@ public:
 
     // --- called by the window ---
     void beginFrame() {
-        swallowed_ = false;
+        swallowed_ = mouseHidden_ = false;
         frameDx_ = pendingDx_;
         frameDy_ = pendingDy_;
         pendingDx_ = pendingDy_ = 0;
@@ -274,6 +280,7 @@ private:
     bool        pointer_ = false;
     bool        textMode_ = false;
     bool        swallowed_ = false; // swallowFrame: until the next frame
+    bool        mouseHidden_ = false; // ... and swallowMouse
     float       pendingDx_ = 0, pendingDy_ = 0;
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;

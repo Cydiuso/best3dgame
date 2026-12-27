@@ -195,6 +195,7 @@ void Editor::drawTabWindows() {
         ui_->newFrame();
         overlay_->clear();
         noteInput();
+        updateScriptPicker();
         updateDropList();
         updateKeyWait();
         ui_->begin(*overlay_, window_->input(), *window_, s(), (float)time_);

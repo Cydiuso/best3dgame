@@ -1748,7 +1748,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                and of the screen: path, line, text) to the editor, which leads to the line (Editor::updateScripts).
                Saving gives a changed screen to the running match (Editor::applyScreenScripts, Game::reloadScreen,
                ScreenGraph::reload: compiled first, with errors the old one goes on; buttons keep the numbers the
-               server counts them by); rules begin anew with the next start;
+               server counts them by; the title screen of the project is changed the same way, and Project::setScreensInMemory gives
+               it to the next world of the same game); rules begin anew with the next start of the game;
                fixed values in the inspector on the right (nothing selected: name and use of
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the

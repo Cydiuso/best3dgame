@@ -1191,10 +1191,19 @@ void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
             logInfo("Texts of the project: neither the game nor the screen has a text \"{}\"", text.english);
 }
 
-bool Game::reloadScreen(const ScreenStyle& style) {
-    if (title_ && titleGraph_.active()) titleGraph_.reload(style, {}); // (the same rune before a match)
-    // The names of the buttons stay those of the match: the server counts them in the rune it began with
-    return !playStyles_.screen.empty() && screenGraph_.active() && screenGraph_.reload(style, screenButtonNames(playStyles_.screen));
+Game::ScreenReload Game::reloadScreen(const Project& project) {
+    const Rune* rune = project.findRune(project.screenRune);
+    const bool  playing = screen_ == Screen::Playing, onTitle = title_ && screen_ == Screen::MainMenu;
+    if (!rune || rune->kind != RuneKind::Screen || !(playing ? !playStyles_.screen.empty() : onTitle)) return ScreenReload::Nothing;
+    const ScreenStyle style = project.screenStyle(*rune);
+    if (onTitle && !items_) { // (the match before took its items along: the rune may name some, as in the title at the start)
+        items_ = Project::itemCatalogOf(project.templates);
+        useItems(items_);
+    }
+    // In a match the names of the buttons stay those it began with: the server counts them in that rune
+    if (playing && !screenGraph_.reload(style, screenButtonNames(playStyles_.screen))) return ScreenReload::Errors;
+    if (title_ && !titleGraph_.reload(style, screenButtonNames(style)) && onTitle) return ScreenReload::Errors; // (the same rune)
+    return ScreenReload::Applied;
 }
 
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the

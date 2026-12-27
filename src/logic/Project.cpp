@@ -1791,6 +1791,19 @@ void Project::setInMemory(std::optional<Project> project) {
     inMemory = std::move(project);
 }
 
+void Project::setScreensInMemory(const Project& project) {
+    const std::lock_guard lock(inMemoryMutex);
+    if (!inMemory || inMemory->name != project.name) return;
+    std::erase_if(inMemory->runes, [&](const Rune& old) { return old.kind == RuneKind::Screen && !project.findRune(old.path); });
+    for (const Rune& rune : project.runes) {
+        if (rune.kind != RuneKind::Screen) continue;
+        const auto old = std::ranges::find(inMemory->runes, rune.path, &Rune::path);
+        if (old != inMemory->runes.end()) *old = rune;
+        else inMemory->runes.push_back(rune);
+    }
+    inMemory->languages = project.languages;
+}
+
 std::optional<Project> Project::builtin(std::string_view name) {
     struct Example {
         std::string_view name;

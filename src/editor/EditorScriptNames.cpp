@@ -518,10 +518,16 @@ void Editor::scriptPickerRect(float& x, float& y, float& w, float& h) const {
     h = (kPickHeadH + 6 + kPickRowH * std::clamp((float)scriptPicker_.rows.size(), 1.0f, std::max(std::min((float)kPickRows, most), 1.0f))) * S;
 }
 
-// First in the workspace: it takes mouse and keys, then hides them from everything below
+// First in the frame, like a menu: it takes mouse and keys, then hides them from everything below - the keys of the
+// editor (undo, F5, F1) and the widget that has the keyboard too
 void Editor::updateScriptPicker() {
     ScriptPicker& p = scriptPicker_;
-    if (p.kind == ScriptPicker::None || p.window != window_) return;
+    if (p.kind == ScriptPicker::None || p.window != window_ || optionsOpen_ || helpOpen_ || popupOpen_) return;
+    const Rune* rune = project_.findRune(runeOpen_);
+    if (page_ != Page::Editor || workspace_ != Workspace::Logic || !rune || !rune->isScript()) { // (another tab came to the front)
+        p.kind = ScriptPicker::None;
+        return;
+    }
     Input&      in = window_->input();
     const float S = s(), rowH = kPickRowH * S;
     float       x, y, w, h;

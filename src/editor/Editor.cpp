@@ -1296,7 +1296,7 @@ void Editor::runScript(int frame) {
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
     // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
     // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
-    // press enter|esc|tab (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
+    // press enter|esc|tab|up|down|pageup|pagedown|f1|f5 (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
     if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
         cmd == "wheel-at" || cmd == "type" || cmd == "press") {
         Input& input = window_->input();
@@ -1314,7 +1314,8 @@ void Editor::runScript(int frame) {
         } else {
             std::string key;
             in >> key;
-            const int code = key == "enter" ? VK_RETURN : key == "esc" ? VK_ESCAPE : key == "tab" ? VK_TAB : 0;
+            const int code = key == "enter" ? VK_RETURN : key == "esc" ? VK_ESCAPE : key == "tab" ? VK_TAB : key == "up" ? VK_UP : key == "down" ? VK_DOWN
+                             : key == "pageup" ? VK_PRIOR : key == "pagedown" ? VK_NEXT : key == "f1" ? VK_F1 : key == "f5" ? VK_F1 + 4 : 0;
             if (code) {
                 input.onKey(code, true);
                 input.onKey(code, false);
@@ -1963,6 +1964,7 @@ int Editor::run(const EditorOptions& options) {
         followProjectName();
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
+        updateScriptPicker(); // ... the list over a script (before F1, F5, Ctrl+Z ... of the editor)
         updateHelp();  // ... and so does the overview of keys and mouse (F1)
         updateMediaView(); // ... and the large view of an image or sound
         updatePopup(); // likewise a context menu

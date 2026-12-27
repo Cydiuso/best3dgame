@@ -569,8 +569,8 @@ void CodeEdit::keys(const Frame& f) {
     if (!alt && in.wasKeyPressed(VK_RIGHT)) sideways(selected && !shift ? high() : step(caret_, true));
     if (!alt && !f.keysTaken && in.wasKeyPressed(VK_UP)) vertical(-1);
     if (!alt && !f.keysTaken && in.wasKeyPressed(VK_DOWN)) vertical(1);
-    if (in.wasKeyPressed(VK_PRIOR)) vertical(-std::max(rows_ - 1, 1));
-    if (in.wasKeyPressed(VK_NEXT)) vertical(std::max(rows_ - 1, 1));
+    if (!f.keysTaken && in.wasKeyPressed(VK_PRIOR)) vertical(-std::max(rows_ - 1, 1));
+    if (!f.keysTaken && in.wasKeyPressed(VK_NEXT)) vertical(std::max(rows_ - 1, 1));
     if (in.wasKeyPressed(VK_HOME)) { // first to the text of the line, then to its edge
         const size_t start = starts_[(size_t)lineAt(caret_)];
         const size_t text = start + std::min(lineText(lineAt(caret_)).find_first_not_of(" \t"), lineText(lineAt(caret_)).size());

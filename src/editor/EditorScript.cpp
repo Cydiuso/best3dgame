@@ -56,6 +56,20 @@ CodeEdit& Editor::codeOf(const std::string& path) {
     return code;
 }
 
+// Another project: what was open, looked for and wrong in the scripts of the one before
+void Editor::forgetScripts() {
+    codes_.clear();
+    scriptPending_ = scriptCompile_ = false;
+    scriptBack_.clear(), scriptForward_.clear();
+    scriptJump_.reset(), scriptRune_.clear();
+    scriptPicker_ = {}, scriptHelp_ = {};
+    scriptIndexOf_.clear(); // (read anew)
+    scriptTouched_.clear();
+    LogicWatch::problems(scriptFaultsSeen_, scriptFaults_); // (what it still tells is of that match)
+    scriptFaults_.clear();
+    scriptFaultsKnown_ = 0;
+}
+
 // Takes over what was typed: into the project right away, compiled after a pause
 void Editor::scriptTyped(const CodeEdit& code) {
     Rune* rune = project_.findRune(runeOpen_);
@@ -92,7 +106,6 @@ void Editor::drawScriptWorkspace() {
     y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
 
     indexScripts();
-    updateScriptPicker(); // (before the text and everything beside it: it takes their input)
     const Input& in = window_->input();
     CodeEdit&    code = openCode();
     const Rune*  shown = project_.findRune(runeOpen_);
@@ -269,7 +282,7 @@ void Editor::updateScripts() {
     const bool over = !in.isMouseCaptured() && in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + h;
     scriptFaultHot_ = !over ? 0 : in.mouseX() >= x + w - h ? 2 : 1;
     const bool clicked = in.wasMouseClicked();
-    if (over) in.swallowFrame();
+    if (over) in.swallowMouse(); // (whoever writes a script goes on typing)
     if (!clicked || !over) return;
     const LogicWatchProblem fault = scriptFaults_[scriptFaultsKnown_];
     if (scriptFaultHot_ == 2) scriptFaultsKnown_ = scriptFaults_.size();
@@ -285,13 +298,18 @@ void Editor::applyScreenScripts() {
     const Rune* screen = project_.findRune(project_.screenRune);
     if (screens.empty() || !screen || screen->kind != RuneKind::Screen) return;
     Clock clock;
-    if (!game_->reloadScreen(project_.screenStyle(*screen))) return say(tr("Saved. The match keeps its screen: the new one does not run"), 6);
+    switch (game_->reloadScreen(project_)) {
+    case Game::ScreenReload::Nothing: return say(tr("Saved. The new screen comes with the next start of the game"), 6);
+    case Game::ScreenReload::Errors: return say(tr("Saved. The game keeps its screen: the new one does not run"), 6);
+    case Game::ScreenReload::Applied: break;
+    }
+    Project::setScreensInMemory(project_); // (another world of this game, and its title, begin with it too)
     for (const std::string& path : screens) {
         scriptTouched_.erase(path);
         LogicWatch::forgetProblems(path);
     }
-    logInfo("Editor: {} scripts of the screen changed in the running match, in {:.0f} ms", screens.size(), clock.tick() * 1000.0f);
-    say(rules.empty() ? tr("Saved, and the match shows the new screen") : tr("Saved. The match shows the new screen, changed rules with the next start"), 4);
+    logInfo("Editor: {} scripts of the screen changed in the running game, in {:.0f} ms", screens.size(), clock.tick() * 1000.0f);
+    say(rules.empty() ? tr("Saved, and the game shows the new screen") : tr("Saved. The game shows the new screen, changed rules with the next start"), 4);
 }
 
 void Editor::scriptFaultRect(float& x, float& y, float& w, float& h) const {
