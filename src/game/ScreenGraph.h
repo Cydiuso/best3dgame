@@ -323,6 +323,7 @@ public:
         std::function<const FlatGroundImage&(int, bool, bool, std::span<const GroundScorch>)> ground;
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
+        bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
@@ -444,6 +445,8 @@ public:
     // figure, the equipment), like the menu with buttons of the interface. A rune with it draws the recipes there
     // itself: the game leaves its own out. takeCraft(): the recipe a "Craft" asked for (from 1)
     bool hasCharacter() const { return hasCharacter_; }
+    // What grows on the ground in depth is still being strewn (the loading screen waits for it)
+    bool sceneBusy() const { return strewer_.busy(); }
     void drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<int> takeCraft() { return std::exchange(craft_, std::nullopt); }
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }

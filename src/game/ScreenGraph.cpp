@@ -618,7 +618,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     endAreas();
-    if (scene_) strewer_.strewOver(*scene_);
+    if (scene_) strewer_.strewOver(*scene_, frame.waitForScene);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
     moveKeyFocus(frame);
@@ -1744,7 +1744,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             number(in[9], .05, 8), number(in[10], .05, 8)};
         if (scene_ && !drewDebris_ && f.terrain) { // (in depth: real pieces)
             drewDebris_ = true;
-            strewer_.strewOver(*scene_); // (what grows there is thrown with it)
+            strewer_.strewOver(*scene_, f.waitForScene); // (what grows there is thrown with it)
             reliefDebris_.throwInto(*scene_, *f.terrain, hit);
             break;
         }

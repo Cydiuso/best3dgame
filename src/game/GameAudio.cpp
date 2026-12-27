@@ -407,13 +407,18 @@ void GameAudio::addTitleSound(const std::string& file, std::span<const uint8_t> 
     if (auto sound = projectSound(file, bytes)) titleSounds_[file.substr(0, file.size() - 4)] = std::move(sound);
 }
 
-void GameAudio::useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files) {
+GameAudio::Sounds GameAudio::decodeSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files) {
+    Sounds sounds;
+    for (const auto& [file, bytes] : files)
+        if (auto sound = projectSound(file, bytes)) sounds[file.substr(0, file.size() - 4)] = std::move(sound);
+    return sounds;
+}
+
+void GameAudio::useProjectSounds(Sounds sounds) {
     music({}, 0, false);
     for (auto& [name, sound] : projectSounds_)
         if (sound.use_count() > 1) retiredSounds_.push_back(std::move(sound));
-    projectSounds_.clear();
-    for (const auto& [file, bytes] : files)
-        if (auto sound = projectSound(file, bytes)) projectSounds_[file.substr(0, file.size() - 4)] = std::move(sound);
+    projectSounds_ = std::move(sounds);
     if (!projectSounds_.empty()) logInfo("Sounds of the project: {}", projectSounds_.size());
 }
 

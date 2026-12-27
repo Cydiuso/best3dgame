@@ -1112,7 +1112,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.ground_relief` right after `screen.ground` shows that ground as a solid body instead of its
                painting. game/GroundRelief builds it on other threads from the mask of the rules in tiles of 8 x 8 m, with
                a model of the project in place of each printed picture, cut where the picture is carved. A crater
-               builds only the tiles around it, the old ones stay until then. The rock (game/ReliefRock) is made of
+               builds only the tiles around it, the old ones stay until then; a mostly new ground or another look builds
+               all of it in the background (a new look at most twice a second) and swaps it as a whole, with what grows on
+               it. Behind a loading screen the screen rune runs unseen (Game::hudUnseen_) until the body is there. The rock (game/ReliefRock) is made of
                convex stones with flat faces on a jittered lattice (Stone width, long axis along Slant of the stones):
                a large layer in front, small ones between them and along upright walls, rows behind the plane, over a core that closes the gaps,
                all cut by the distance to the edge of the mask, so the outline in the plane is that of the pixels. Dual
@@ -1127,7 +1129,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                lies a carpet with blades, and strands hang from it over the edge. FlatRenderer hands the ReliefPicture of the layer (overlay/ReliefData.h) to
                passes/ReliefRenderer: a depth and color target of its own with 4x MSAA and a sun shadow map of 2048
                (blades and leaves receive shadows and cast none), then copied in place of the ground quad with its
-               lamps, burnt places and the shimmer of the water. The eye looks at the plane of the map at a right angle:
+               lamps, burnt places and the shimmer of the water. A body that stands still (no time, wind, models or change: a small
+               picture of a map in a menu) is drawn once and only copied after that. The eye looks at the plane of the map at a right angle:
                what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
                shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
                shots know the mask only.
@@ -1255,9 +1258,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Game::setting, titleSettings_/titleOptions_). A title may draw its own loading screen (event "Draw the loading
                screen", LogicEvent::ScreenLoading): Game::drawLoadingScreen runs it in the graph of the title while
                connecting, before a hosted start blocks the picture (titleStart_ waits three pictures) and until the
-               rules have told their first values (Game::awaitsMatch, 2 s at most) and a ground of pixels is as the server
+               rules have told their first values (Game::awaitsMatch, 2 s at most), a ground of pixels in depth is built
+               (8 s at most) and a ground of pixels is as the server
                has it (Game::awaitGround asks for its revisions with an empty GroundRequestMsg, 8 s at most) – until then the renderer keeps the
-               images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
+               images of the title (screenSpritesWait_; those of the match go to the GPU a part with every picture,
+               Renderer::stageScreenSprites). So that the loading screen keeps moving, the content of a server is unpacked
+               on another thread (Game::unpackMatch: files, map, templates, rules, sounds, images of the screen; what the
+               server sends meanwhile waits), and what a world is drawn with is made when the title opens. "Delete a saved world" leaves a world alone that a running
                server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
                (Game::titleMap_, loadTitleWorld: as --scene loads it; pickMenuSpot looks from its first start
                point, from the side for a jump and run: titleSide_; without a map its landscape, titleWorldSettings_), a map in 2D has nothing behind it. A project

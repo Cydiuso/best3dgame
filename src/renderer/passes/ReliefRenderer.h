@@ -46,6 +46,9 @@ public:
     void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
 
     void destroy(VkDevice device);
+    // Frees what the ground last shown holds: meshes, pictures of models, targets as large as the screen (another map or
+    // game follows, or none). Waits for the GPU if there is something to free
+    void release(VkDevice device);
     // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
     void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
     // Returns whether draw() has a picture to show
@@ -73,6 +76,7 @@ private:
         uint64_t  used = 0; // the last picture it was in
     };
     struct Target {
+        uint64_t still = 0; // what its picture was drawn from, if nothing in it moved (0: something did)
         AttachmentImage samples, depth, picture;
         VkExtent2D      extent{};
         VkDescriptorSet copy = VK_NULL_HANDLE;
@@ -99,7 +103,8 @@ private:
     };
     static constexpr uint32_t kMaxPictures = 64; // more of them at once: those show the first one
     void init(const VulkanContext& ctx);
-    const GpuPicture& pictureOf(const VulkanContext& ctx, const TextureRef& image); // null: a white pixel
+    // null: a white pixel. A new one is copied to the GPU by cmd, which must be outside a pass of rendering then
+    const GpuPicture& pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image);
     void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
     void createPipelines(const VulkanContext& ctx); // those that depend on the levels
     void createShadow(const VulkanContext& ctx);
@@ -137,4 +142,5 @@ private:
     std::unordered_map<uint64_t, GpuMesh> meshes_;
     std::unordered_map<uint64_t, GpuPicture> images_; // by ModelTexture::id
     uint64_t              pictures_ = 0;
+    std::vector<std::pair<uint64_t, GpuBuffer>> staged_; // pixels on their way to the GPU, with the picture they left in
 };

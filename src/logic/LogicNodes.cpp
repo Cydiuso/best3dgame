@@ -1333,7 +1333,10 @@ std::vector<NodeDef> buildCatalog() {
                "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
-               "images. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. Changing the shape builds everything anew."),
+               "images. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
+               "The shape of the body is Depth, Bulge, Stone width, Roughness, Slant of the stones, Overhang, Blades, Blade height "
+               "and color, Leaves and their color, Models and Model height: another value there builds all of it anew in the "
+               "background (the old one stays until then, at most twice a second). The other values change at once."),
         action("screen.model", "Draw model in depth", "Screen", LogicFn::ScreenModel,
                {{"model", "Model", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number},
                 {"size", "Size", T::Number, 1}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}, {"roll", "Roll", T::Number},

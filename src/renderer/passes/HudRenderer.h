@@ -41,6 +41,11 @@ public:
     // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
     // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
     // (height rows of rgba.size() / height pixels: the atlas is as large as the sprites need)
+    // The same atlas ahead of time, a part with every call, into an image of its own: uploadSprites() of the same
+    // pixels then only swaps the two (256 MB at once would hold a picture back for a tenth of a second). True when all
+    // of it is there. The pixels must stay as they are until then; dropStagedSprites() when they do not
+    bool stageSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height);
+    void dropStagedSprites(VkDevice device);
     void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
@@ -83,6 +88,12 @@ private:
     VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
     VkImageView           spritesView_ = VK_NULL_HANDLE;
     bool                  imagesFull_ = false; // the image atlas has its full size (else one texel)
+    VkImage               staged_ = VK_NULL_HANDLE; // the next sprite atlas while it is filled
+    VkDeviceMemory        stagedMemory_ = VK_NULL_HANDLE;
+    VkImageView           stagedView_ = VK_NULL_HANDLE;
+    const uint32_t*       stagedSource_ = nullptr;
+    uint32_t              stagedHeight_ = 0, stagedRows_ = 0;
+    uint32_t              stagedWidth_ = 0;
     uint32_t              spritesWidth_ = 0, spritesHeight_ = 0; // of the sprite atlas (0: one texel)
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;

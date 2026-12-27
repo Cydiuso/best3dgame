@@ -17,6 +17,7 @@ namespace {
 
 constexpr float kFoot = 0.75f;   // m: the foot of a printed picture is rock, so it stands on something
 constexpr int   kMaking = 45;    // calls after a large part of the ground was added in which nothing counts as torn away
+constexpr auto  kLookGap = std::chrono::milliseconds(500); // a script that changes the look all the time: this often
 
 // Takes from the pixels of a picture those where rock was before it: in a column everything under solid ground that is not
 // drawn by a picture, down to the next air. Rock stays rock once found, so a crater on top of it changes nothing.
@@ -106,9 +107,10 @@ void GroundRelief::clear() {
     models_.clear();
     changes_ = 0, width_ = height_ = 0;
     pending_ = false;
+    whole_wanted_ = shownWhole_ = false;
 }
 
-void GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_t>& held) {
+bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_t>& held) {
     constexpr int kChunk = PixelGround::kChunk;
     const bool fresh = !whole_ || held_.size() != held.size();
     auto next = std::make_shared<Whole>();
@@ -127,32 +129,48 @@ void GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
         }
     }
     held_ = held;
+    const bool large = (float)added * ground.pixelSize() * ground.pixelSize() > 8;
     // An island is made of many large pieces, which may come over several pictures; what players build is small
-    if ((float)added * ground.pixelSize() * ground.pixelSize() > 8) making_ = kMaking;
+    if (large) making_ = kMaking, whole_wanted_ = true;
     next->rows = solid_;
     if (!fresh && making_ == 0)
         for (size_t i = 0; i < solid_.size(); ++i) next->rows[i] |= whole_->rows[i];
     whole_ = std::move(next);
+    return large;
 }
 
 const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const PixelGround& ground, const Look& look,
-                                                                          const ModelSource& models, bool wait) {
+                                                                          const ModelSource& models, bool wait, bool background) {
     if (ground.empty()) {
         clear();
         return meshes_;
     }
-    const bool fresh = !(look == look_) || width_ != ground.width() || height_ != ground.height();
+    const auto began = std::chrono::steady_clock::now();
+    // A ground of another size: nothing of the old body fits
+    const bool fresh = width_ != ground.width() || height_ != ground.height();
+    bool relook = false;
     if (fresh) {
         clear();
-        look_ = look, width_ = ground.width(), height_ = ground.height();
+        look_ = look, width_ = ground.width(), height_ = ground.height(), lookTaken_ = began;
         tiles_.resize((size_t)((width_ + kTile - 1) / kTile) * (size_t)((height_ + kTile - 1) / kTile));
+        whole_wanted_ = true;
+        firstAsked_ = began;
+    } else if (!(look == look_) && (wait || (!pending_ && began - lookTaken_ >= kLookGap))) {
+        // Another look (a script may change it in every picture): the old body stays until the new one is done, and
+        // that one is finished before the next is begun
+        if (look.models != look_.models || look.modelHeight != look_.modelHeight) {
+            for (Tile& t : prints_)
+                if (t.job.valid()) t.job.wait();
+            prints_.clear(), stamps_.clear(), models_.clear();
+            covers_ = std::make_shared<const Covers>();
+        }
+        look_ = look, lookTaken_ = began, ++lookCount_;
+        relook = whole_wanted_ = true;
     }
     const int across = (width_ + kTile - 1) / kTile, down = (height_ + kTile - 1) / kTile;
-    const auto began = std::chrono::steady_clock::now();
-    int started = 0;
     auto modelOf = [&](const GroundStamp& p) -> std::shared_ptr<const ModelData> { // null: there is none
-        if (look.models.empty()) return nullptr;
-        std::string file = look.models;
+        if (look_.models.empty()) return nullptr;
+        std::string file = look_.models;
         if (const size_t mark = file.find('#'); mark != std::string::npos) file.replace(mark, 1, std::to_string(p.frame));
         const auto known = models_.find(file);
         if (known != models_.end()) return known->second;
@@ -161,7 +179,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     };
 
     making_ = std::max(making_ - 1, 0);
-    if (fresh || changes_ != ground.changes()) {
+    bool begun = fresh || relook; // a build of the whole begins with this call
+    if (fresh || relook || changes_ != ground.changes()) {
         changes_ = ground.changes();
         pending_ = true;
         snapshot_.reset();
@@ -169,12 +188,12 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         std::vector<uint64_t> held((size_t)ground.chunkCount(), 1469598103934665603ull);
         for (size_t i = 0; i < held.size(); ++i)
             for (const uint64_t row : ground.chunkBits((int)i)) held[i] = (held[i] ^ row ^ row >> 29) * 1099511628211ull;
-        remember(ground, held);
+        begun |= remember(ground, held);
         for (size_t i = 0; i < held.size(); ++i) // (what was torn away shows in the rock beside it)
             for (int r = 0; r < PixelGround::kChunk; ++r) held[i] = (held[i] ^ whole_->rows[i * PixelGround::kChunk + (size_t)r]) * 1099511628211ull;
         // (only what a tile or picture sees of the chunks around it counts)
         auto stateOf = [&](int c0, int r0, int c1, int r1) {
-            uint64_t h = 1469598103934665603ull;
+            uint64_t h = 1469598103934665603ull ^ lookCount_ * 1099511628211ull;
             auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull, h ^= h >> 31; };
             for (int r = std::max(r0, 0) / PixelGround::kChunk; r <= std::min(r1, height_ - 1) / PixelGround::kChunk; ++r)
                 for (int c = std::max(c0, 0) / PixelGround::kChunk; c <= std::min(c1, width_ - 1) / PixelGround::kChunk; ++c)
@@ -186,13 +205,14 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 }
             return h | 1;
         };
-        if (!look.models.empty() && !ground.brush().mask.empty()) {
+        if (!look_.models.empty() && !ground.brush().mask.empty()) {
             if (stamps_ != ground.prints()) {
                 for (Tile& t : prints_)
                     if (t.job.valid()) t.job.wait();
                 prints_.clear();
                 stamps_ = ground.prints();
                 prints_.resize(stamps_.size());
+                for (Tile& t : prints_) t.awaited = whole_wanted_;
                 auto covers = std::make_shared<Covers>();
                 const int foot = (int)std::lround(kFoot * (float)ground.pixelsPerMeter());
                 for (const GroundStamp& p : stamps_) {
@@ -225,15 +245,20 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         for (int r = 0; r < down; ++r)
             for (int c = 0; c < across; ++c)
                 tiles_[(size_t)(r * across + c)].wanted = stateOf(c * kTile - reach, r * kTile - reach, (c + 1) * kTile + reach, (r + 1) * kTile + reach);
+        // What the whole waits for is fixed here: a ground that is edited all the time would never be done otherwise
+        if (begun)
+            for (std::vector<Tile>* list : {&tiles_, &prints_})
+                for (Tile& t : *list) t.awaited = t.shown != t.wanted, t.outdated = t.job.valid();
     }
     if (!pending_) return meshes_;
 
-    // Take what is done, start what is missing. The first build waits: there is nothing to show before it
+    // Take what is done, start what is missing
     const size_t limit = std::max(2u, std::thread::hardware_concurrency()) - 1;
-    const bool   all = wait || fresh || meshes_.empty();
-    bool changed = false;
+    const bool   all = wait || (meshes_.empty() && !background);
     do {
         size_t running = 0;
+        for (const std::vector<Tile>* list : {&tiles_, &prints_})
+            running += (size_t)std::ranges::count_if(*list, [](const Tile& t) { return t.job.valid(); });
         pending_ = false;
         auto pass = [&](std::vector<Tile>& list, auto&& build) {
             for (size_t i = 0; i < list.size(); ++i) {
@@ -241,26 +266,27 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 if (t.job.valid() && (all && running >= limit ? (t.job.wait(), true) : t.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
                     t.mesh = t.job.get();
                     t.shown = t.building;
-                    changed = true;
+                    if (!std::exchange(t.outdated, false)) t.awaited = false;
+                    changed_ = true;
+                    --running;
                 }
                 if (!t.job.valid() && t.shown != t.wanted && running < limit) {
                     if (!snapshot_) snapshot_ = std::make_shared<const PixelGround>(ground); // (it may be dug meanwhile)
                     t.building = t.wanted;
                     t.job = std::async(std::launch::async, build(i));
-                    ++started;
+                    ++running;
                 }
-                running += t.job.valid();
                 pending_ |= t.job.valid() || t.shown != t.wanted;
             }
         };
         pass(tiles_, [&](size_t i) {
-            return [ground = snapshot_, covers = covers_, whole = whole_, look, c = (int)i % across, r = (int)i / across] {
+            return [ground = snapshot_, covers = covers_, whole = whole_, look = look_, c = (int)i % across, r = (int)i / across] {
                 const int reach = reachOf(ground->pixelSize());
                 return buildTile(Mask(*ground, *covers, whole.get(), c * kTile - reach, r * kTile - reach, kTile + 2 * reach, kTile + 2 * reach), look, c, r);
             };
         });
         pass(prints_, [&](size_t i) {
-            return [ground = snapshot_, covers = covers_, look, model = modelOf(stamps_[i]), p = stamps_[i]] {
+            return [ground = snapshot_, covers = covers_, look = look_, model = modelOf(stamps_[i]), p = stamps_[i]] {
                 if (!model) return std::make_shared<const ReliefMesh>();
                 const int reach = (int)std::ceil(3 / ground->pixelSize()); // (a model may stand out over its picture)
                 return buildPrint(Mask(*ground, *covers, nullptr, p.x - reach, p.y - reach, std::abs((int)p.width) + 2 * reach, p.height + 2 * reach),
@@ -276,20 +302,26 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                     }
     } while (all && pending_);
     if (!pending_) snapshot_.reset();
-    if (changed) {
+    auto arrived = [](const Tile& t) { return !t.awaited || (!t.job.valid() && t.shown == t.wanted); };
+    const bool done = !pending_ || (whole_wanted_ && std::ranges::all_of(tiles_, arrived) && std::ranges::all_of(prints_, arrived));
+    const bool first = !shownWhole_ && done;
+    if (done) whole_wanted_ = false;
+    if (changed_ && !whole_wanted_) {
+        changed_ = false;
         meshes_.clear();
         for (const std::vector<Tile>* list : {&tiles_, &prints_})
             for (const Tile& t : *list)
                 if (t.mesh && !t.mesh->indices.empty()) meshes_.push_back(t.mesh);
     }
-    if (fresh) {
+    shownWhole_ |= first;
+    if (first) {
         size_t rock = 0, grown = 0, printed = 0; // triangles
         for (const Tile& t : tiles_)
             if (t.mesh) rock += t.mesh->casters / 3, grown += (t.mesh->indices.size() - t.mesh->casters) / 3;
         for (const Tile& t : prints_)
             if (t.mesh) printed += t.mesh->indices.size() / 3;
         logInfo("Ground in depth: {} pieces, triangles: rock {}, growth {}, models {}, built in {:.0f} ms", meshes_.size(), rock, grown, printed,
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - firstAsked_).count());
     }
     return meshes_;
 }

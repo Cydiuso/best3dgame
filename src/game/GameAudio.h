@@ -71,8 +71,11 @@ public:
     // at: from this place, otherwise right at the listener. false = no sound of that name
     // speed: 1 = as recorded; side: -1 left .. 1 right (both only for a sound without a place)
     bool named(std::string_view file, float gain, const Vec3* at = nullptr, float speed = 1, float side = 0);
-    // The match gets the server's WAVs. The local title keeps its own music across sessions.
-    void useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
+    using Sounds = std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>>; // names without ".wav"
+    // The match gets the server's WAVs. The local title keeps its own music across sessions. Decoding touches nothing
+    // of the audio and may run on any thread.
+    static Sounds decodeSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
+    void useProjectSounds(Sounds sounds);
     void addTitleSound(const std::string& file, std::span<const uint8_t> bytes);
     // speed: 1 = as recorded, faster is higher too; a running track glides to it
     void music(std::string_view sound, float gain, bool title, float speed = 1, float seconds = 0);
@@ -116,8 +119,7 @@ private:
         bool           heard = false;      // in the list of this frame
     };
     std::map<uint32_t, VehicleVoices> vehicles_;
-    using Sounds = std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>>;
-    Sounds projectSounds_, titleSounds_; // names without ".wav"
+    Sounds projectSounds_, titleSounds_;
     // The sound of this name; a script of a package names its own without the mark ("beep" for "@Pack/beep")
     static Sounds::const_iterator find(const Sounds& sounds, std::string_view name);
     // Keep a last reference while the mixer releases old voices. Free large samples on the game thread.
