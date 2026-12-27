@@ -1051,6 +1051,7 @@ void Game::drawNewWorldMenu() {
 // Connecting
 // ---------------------------------------------------------------------------
 void Game::drawLoadingScreen() {
+    loadingShown_ = true;
     const Input& input = window_.input();
     std::vector<std::string> actionKeys;
     ScreenGraph::Frame frame = screenFrame(actionKeys);

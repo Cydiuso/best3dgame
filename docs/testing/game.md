@@ -210,7 +210,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 
 - Hitches of a ground in depth: measure without `--screenshot`. A run with a screenshot waits in every picture until the
   dug ground is built (the same command gives the same picture), which looks like a hold of about 60 ms per explosion that
-  no player sees. "Slow frame" is logged in the second half of a run only.
+  no player sees. "Slow frame" is logged during the whole run, and "Slow part" names what of the main loop took more
+  than 8 ms (`SlowPart` in core/Log.h, test runs only). The "1 % low" of the display starts anew after a loading screen.
 
 - Test runs ignore the frame limit of the options. `--max-fps 60 --novsync` measures the game as a player with that limit has
   it; the line "Evenness" says how many frames took a quarter longer than usual.

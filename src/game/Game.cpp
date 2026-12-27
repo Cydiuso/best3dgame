@@ -481,6 +481,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // CPU time = frame time without the waiting for GPU and display in the last drawFrame
     fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
                   renderer_.gpuMilliseconds());
+    if (loadingShown_ || screen_ == Screen::Connecting) fps_.forgetHistory();
+    loadingShown_ = false;
     // (which one it was: what happened in the picture before is what took so long, see SlowPart)
     if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.034f)
         logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,

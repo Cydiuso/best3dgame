@@ -40,6 +40,9 @@ public:
         }
     }
 
+    // The "1 % low" starts anew: what came before was a loading screen, not the game
+    void forgetHistory() { next_ = filled_ = 0; }
+
     int   fps() const { return fps_; }
     int   lowFps() const { return lowFps_; }       // 1 % Low
     float frameMs() const { return frameMs_; }     // mean frame time
@@ -50,6 +53,7 @@ public:
 
 private:
     int computeLow() {
+        if (filled_ == 0) return fps_;
         sorted_.assign(history_.begin(), history_.begin() + filled_);
         const size_t worst = std::max<size_t>(1, sorted_.size() / 100);
         std::partial_sort(sorted_.begin(), sorted_.begin() + (long)worst, sorted_.end(), std::greater<float>());
