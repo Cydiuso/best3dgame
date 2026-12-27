@@ -350,6 +350,10 @@ public:
     // sprites: the images the graph may draw (already uploaded to the renderer); without them images and circles
     // are left out
     void load(const ScreenStyle& style, const ScreenSprites* sprites = nullptr);
+    // The rune was changed while it runs (played in the editor): the new one takes its place in the same match. What the
+    // rules have told stays, its own variables begin anew. buttons: the names the server knows the buttons by (those of
+    // the style the match began with; a new one says nothing to the rules). false: it has errors, the old one goes on
+    bool reload(const ScreenStyle& style, const std::vector<std::string>& buttons);
     void clear();
     bool active() const { return !vm_.program().entries.empty(); }
     // What the game itself draws into the picture are parts a screen rune shows (node "Show a part of the built-in
@@ -523,6 +527,7 @@ private:
         bool selected = true, seen = false, inList = false; // inList: in a cell of a list that scrolls
     };
     std::optional<Edit> edit_;
+    bool build(const ScreenStyle& style, const std::vector<std::string>& buttons, const ScreenSprites* sprites); // load, reload
     std::optional<Submission> submission_;
     // A line just submitted: its field shows it until the rules have answered (their list changes) or did not in time
     struct Sent {

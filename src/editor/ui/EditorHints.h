@@ -15,3 +15,6 @@ inline constexpr const char* kHintAssetCards =
 inline constexpr const char* kHintAssetTree =
     trKey("Click: show the folder  ·  arrow: fold  ·  right click: rename, move, delete  ·  drop a "
           "card on a folder: move it there");
+inline constexpr const char* kHintScript =
+    trKey("Ctrl+Space: suggestions  ·  F12 or Ctrl+click: where a name was made, Alt+Left: back  ·  Ctrl+Shift+O: functions  ·  "
+          "Ctrl+Shift+F: search in all scripts  ·  Ctrl+F, Ctrl+H, F3: find, replace  ·  right click: more");

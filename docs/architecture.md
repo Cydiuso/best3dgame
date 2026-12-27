@@ -502,8 +502,14 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                have, saved in front of them in templates.txt. Runes of every side read templates with the nodes of the
                category "Templates" (NodeKind::Table): the compiler puts the values into registers (LogicGraph::templates),
                so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields).
-               The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find) around
-               editor/ui/CodeEdit (lines, colors, keys, undo of its own; Ui::editArea gives it the keyboard).
+               The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find and
+               replace, the strip that names an error of a running match) around editor/ui/CodeEdit (lines, colors,
+               keys, bracket pairs, undo of its own; Ui::editArea gives it the keyboard). EditorScriptNames.cpp:
+               suggestions while typing, where a name was made, lists of functions, scripts and hits. What it knows of
+               names comes from logic/ScriptIndex (no window, tools/test_script.cpp): the outline of every script, read
+               with the parser of Luau that goes on behind mistakes, follows `use` and other names for a thing across
+               files. A key press reads only the script that is open (1 ms for 1000 lines); compiling waits half a
+               second after the last key.
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
@@ -1730,7 +1736,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                canvas while the game plays (the game runs on behind it without input and picture,
                Editor::updatePlayInEditor); a rune in its own window shows it next to the game. The numbers stay
                after the match until the graph is edited. Only the rules on the server so far (runes of the match, of
-               the map, of objects, behavior) – not the graphs of cameras, characters and HUDs;
+               the map, of objects, behavior) – not the graphs of cameras, characters and HUDs.
+               LogicWatch also carries the errors that ended an event (LogicWatch::problem, from the scripts of the rules
+               and of the screen: path, line, text) to the editor, which leads to the line (Editor::updateScripts).
+               Saving gives a changed screen to the running match (Editor::applyScreenScripts, Game::reloadScreen,
+               ScreenGraph::reload: compiled first, with errors the old one goes on; buttons keep the numbers the
+               server counts them by); rules begin anew with the next start;
                fixed values in the inspector on the right (nothing selected: name and use of
                the rune), variables of the rune on the left, compile errors red at the node and as a list below the canvas while there are any; templates with properties – the values on
                the left, next to them "Look" (color fields with suggestions, model from the folder models) and the

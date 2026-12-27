@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "game/GrassField.h"
 #include "game/SceneObjects.h"
 #include "logic/LogicWatch.h"
+#include "logic/ScriptIndex.h"
 #include "logic/Project.h"
 #include "models/PropModels.h"
 #include "platform/Clock.h"
@@ -765,7 +767,8 @@ private:
     void drawScriptWorkspace();
     void drawScriptWords(CodeEdit& code, float x, float y, float w, float h, bool readOnly);
     static std::string newScriptText(RuneKind kind);       // what a new one begins with
-    CodeEdit&   openCode();                    // of the script shown
+    CodeEdit&   codeOf(const std::string& path);
+    CodeEdit&   openCode() { return codeOf(runeOpen_); } // of the script shown
     void        scriptTyped(const CodeEdit& code);
     void        flushScript();                 // the project follows what was typed (before saving, playing, another tab)
     bool        writingScript() const;
@@ -776,9 +779,93 @@ private:
     bool        scriptPending_ = false, scriptCompile_ = false; // typed, but the project / this script is not compiled yet
     double      scriptTypedAt_ = -10;
     std::string scriptTypedIn_;                // its path (other windows show other scripts)
-    std::string codeFind_, codeSearch_;
+    std::string codeFind_, codeSearch_, codeReplace_;
+    bool        codeReplaceShown_ = false; // Ctrl+H: the second row of the bar above the text
     bool        codeFindFocus_ = false;
     float       codeWordsTop_ = 0;
+    // Into a script at a place, marked: at the start of the next frame (its tab opens, or its window comes to the front)
+    struct ScriptSpot {
+        std::string path;
+        int         line = 0, column = 0, length = 0; // from 0, bytes; length -1: the whole line
+    };
+    void goToScript(ScriptSpot spot) { scriptJump_ = std::move(spot); }
+    std::optional<ScriptSpot> scriptJump_;
+    // Errors that ended an event while a match ran in the editor (logic/LogicWatch.h): a strip above the workspace names
+    // the first one - a click opens the script there -, its tab marks the lines and lists them all. They stay after the
+    // match until the next one begins or that script is changed
+    void updateScripts();            // first in the frame: jumps, new errors, the strip takes its click
+    void drawScriptFault();          // the strip, above the workspace
+    void scriptFaultRect(float& x, float& y, float& w, float& h) const;
+    void drawScriptProblems(float x, float y, float w, float h);
+    std::vector<LogicWatchProblem> scriptFaults_;
+    uint64_t                       scriptFaultsSeen_ = 0;
+    size_t                         scriptFaultsKnown_ = 0;     // that many were closed: the strip waits for another one
+    std::set<std::string>          scriptTouched_;             // changed since the match began: its lines are others now
+    int                            scriptFaultHot_ = 0;        // under the mouse: 1 the strip, 2 its cross
+    // --- Names in scripts (EditorScriptNames.cpp, read by logic/ScriptIndex): suggestions while typing, the values of a
+    // call, where a name was made, and one list over the text to find functions, lines, scripts and any text in all scripts ---
+    ScriptIndex scriptIndex_;
+    uint64_t    scriptIndexRevision_ = ~0ull; // projectRevision_ it was read for, of which project
+    std::string scriptIndexOf_;
+    size_t      scriptIndexCount_ = 0;
+    void        indexScripts();
+    ScriptSurroundings scriptSurroundings(bool screen);
+    struct ScriptHelp {
+        std::string path;                       // the script all of it is about
+        unsigned    revision = ~0u;             // ... its text and the caret
+        size_t      caret = ~(size_t)0;
+        ScriptPlace place;
+        bool        open = false;               // the list is shown
+        bool        asked = false, quiet = false; // Ctrl+Space; something was just taken: no new list for it
+        bool        step = false;               // a step of a test script typed something
+        bool        stepped = false, escape = false; // the arrow keys chose; Esc closed something (it does not leave the text then)
+        std::vector<ScriptChoice> list;
+        int         index = 0;
+        float       scroll = 0, mouseX = 0, mouseY = 0;
+        bool        tip = false;                // the values of the call are shown
+        std::string callee;
+        std::vector<std::string> values;
+        struct Told {                           // the name at the caret, for the panel beside the text
+            std::string title, line, help, where, engine;
+        } told;
+    } scriptHelp_;
+    static constexpr float kListHelpH = 52, kPickHeadH = 30; // units
+    void refreshScriptHelp(CodeEdit& code, bool typed);
+    bool updateScriptHelp(CodeEdit& code);
+    void drawScriptHelp(const CodeEdit& code);
+    void scriptListRect(const CodeEdit& code, float& x, float& y, float& w, float& h) const;
+    void takeSuggestion(CodeEdit& code, size_t index);
+    void goToDefinition(CodeEdit& code, size_t at);
+    void noteScriptVisit();
+    void scriptGoBack(bool forward);
+    std::vector<ScriptSpot> scriptBack_, scriptForward_;
+    std::string             scriptRune_;        // a rune to open at the start of the next frame
+    struct ScriptPicker {
+        enum Kind { None, Functions, AllFunctions, Scripts, Line, Everywhere } kind = None;
+        struct Row {
+            std::string text, place;
+            ScriptSpot  spot;                   // line -1: only its tab
+        };
+        const Window*    window = nullptr;
+        std::string      text, searched;        // searched: the last text looked for in all scripts (F4 goes on with it)
+        bool             words = false;         // ... only as a whole name
+        TextEdit         edit;
+        std::vector<Row> rows;
+        int              index = 0;
+        float            scroll = 0, mouseX = 0, mouseY = 0;
+    } scriptPicker_;
+    void openScriptPicker(ScriptPicker::Kind kind, std::string text);
+    void findScriptRows();
+    void scriptPickerRect(float& x, float& y, float& w, float& h) const;
+    void updateScriptPicker();
+    void drawScriptPicker();
+    void takeScriptRow(int index);
+    void stepScriptHit(int by);
+    bool scriptKeys(CodeEdit& code);
+    std::string nameAtCaret(const CodeEdit& code) const;
+    void openScriptMenu(CodeEdit& code, bool readOnly);
+    void                           applyScreenScripts(); // after saving while a match runs in the editor
+    static std::string             faultText(const LogicWatchProblem& fault); // as shown, without its place
     void drawLogicCanvas(float x0, float y0, float x1, float y1);
     void drawLogicPalette(float x, float y, float w, float h);
     void drawLogicInspector(float x, float y, float w, float h);

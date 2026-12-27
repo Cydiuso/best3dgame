@@ -10,6 +10,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "logic/LogicFormula.h"
+#include "logic/LogicWatch.h"
 #include "logic/Script.h"
 
 const LogicProgram::Variable* LogicProgram::variable(std::string_view name) const {
@@ -943,6 +944,7 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
         stats_.instructions += (uint64_t)(kLogicBudget - std::max(steps.left, 0));
         if (!ended) {
             if (stats_.aborted++ < 5) logInfo("Logic: {}", plainText(abortText_));
+            if (!steps.told && LogicWatch::active()) LogicWatch::problem({.text = abortText_, .event = logicEventName(entry->event)});
         }
     }
     ++stats_.events;

@@ -21,6 +21,7 @@ bool isWord(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (unsigned char)c >= 0x80;
 }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
+char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
 bool continues(char c) { return ((unsigned char)c & 0xC0) == 0x80; } // (not the first byte of a character)
 
 constexpr std::string_view kKeywords[] = {"and",   "break", "continue", "do",  "else", "elseif", "end",    "export", "false", "for", "function",
@@ -238,6 +239,100 @@ void CodeEdit::insert(std::string_view text, int caretBack) {
     caret_ = anchor_ = caret_ - std::min((size_t)std::max(caretBack, 0), clean.size());
 }
 
+void CodeEdit::replaceAt(size_t from, size_t to, std::string_view with, int caretBack) {
+    from = std::min(from, text_.size()), to = std::clamp(to, from, text_.size());
+    replace(from, to, with);
+    caret_ = anchor_ = caret_ - std::min((size_t)std::max(caretBack, 0), with.size());
+}
+
+void CodeEdit::select(size_t from, size_t to) {
+    anchor_ = std::min(from, text_.size()), caret_ = std::min(to, text_.size());
+    const int line = lineAt(caret_);
+    if (line < (int)top_ || line >= (int)top_ + rows_ - 1) top_ = (float)std::max(line - rows_ / 3, 0);
+    wantedColumn_ = -1;
+    show_ = wantFocus_ = true;
+    joins_ = false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Whole lines
+// ---------------------------------------------------------------------------------------------------------------------
+std::pair<int, int> CodeEdit::chosenLines() const {
+    const int first = lineAt(low());
+    int       last = lineAt(high());
+    if (last > first && high() == starts_[(size_t)last]) --last; // (nothing of the last line is selected)
+    return {first, last};
+}
+
+void CodeEdit::replaceLines(int first, int last, const std::string& with, bool keep) {
+    const size_t from = starts_[(size_t)first], to = lineEnd(last);
+    if (with == std::string_view(text_).substr(from, to - from)) return;
+    const bool several = selected();
+    const int  line = lineAt(caret_), before = indentOf(line), column = columnOf(caret_);
+    replace(from, to, with);
+    if (!keep) return;
+    if (several) anchor_ = from;
+    else caret_ = anchor_ = posAt(line, std::max(column + indentOf(line) - before, 0));
+}
+
+void CodeEdit::comment() {
+    const auto [first, last] = chosenLines();
+    int  column = 1000;
+    bool all = true;
+    for (int i = first; i <= last; ++i) {
+        const std::string_view own = lineText(i);
+        const size_t           at = own.find_first_not_of(" \t");
+        if (at == std::string_view::npos) continue;
+        column = std::min(column, indentOf(i));
+        all = all && own.substr(at).starts_with("--");
+    }
+    if (column == 1000) return; // (only empty lines)
+    std::string changed;
+    for (int i = first; i <= last; ++i) {
+        const std::string_view own = lineText(i);
+        const size_t           at = std::min(own.find_first_not_of(" \t"), own.size());
+        if (at == own.size()) changed += own;
+        else if (all) changed += std::string(own.substr(0, at)) + std::string(own.substr(at + (own.substr(at).starts_with("-- ") ? 3 : 2)));
+        else {
+            const size_t in = posAt(i, column) - starts_[(size_t)i];
+            changed += std::string(own.substr(0, in)) + "-- " + std::string(own.substr(in));
+        }
+        if (i < last) changed += '\n';
+    }
+    const bool several = selected();
+    const int  line = lineAt(caret_), at = columnOf(caret_);
+    replaceLines(first, last, changed, true);
+    if (!several) caret_ = anchor_ = posAt(line, std::max(at + (at < column ? 0 : all ? -3 : 3), 0));
+}
+
+void CodeEdit::moveLines(int by) {
+    const auto [first, last] = chosenLines();
+    if (by == 0 || (by < 0 ? first == 0 : last + 1 >= lines())) return;
+    const size_t from = starts_[(size_t)first], caret = caret_ - std::min(caret_, from), anchor = anchor_ - std::min(anchor_, from);
+    const std::string moved = text_.substr(from, lineEnd(last) - from);
+    const std::string other(lineText(by < 0 ? first - 1 : last + 1));
+    if (by < 0) replace(starts_[(size_t)first - 1], lineEnd(last), moved + "\n" + other);
+    else replace(from, lineEnd(last + 1), other + "\n" + moved);
+    const size_t now = starts_[(size_t)(first + (by < 0 ? -1 : 1))];
+    caret_ = std::min(now + caret, text_.size()), anchor_ = std::min(now + anchor, text_.size());
+}
+
+void CodeEdit::doubleLines(bool below) {
+    const auto [first, last] = chosenLines();
+    const size_t      from = starts_[(size_t)first], caret = caret_, anchor = anchor_;
+    const std::string once = text_.substr(from, lineEnd(last) - from) + "\n";
+    replace(from, from, once);
+    caret_ = caret + (below ? once.size() : 0), anchor_ = anchor + (below ? once.size() : 0);
+}
+
+void CodeEdit::deleteLines() {
+    const auto [first, last] = chosenLines();
+    const int column = columnOf(caret_);
+    if (last + 1 < lines()) replace(starts_[(size_t)first], starts_[(size_t)last + 1], {});
+    else replace(first > 0 ? starts_[(size_t)first] - 1 : 0, text_.size(), {});
+    caret_ = anchor_ = posAt(std::min(first, lines() - 1), column);
+}
+
 void CodeEdit::append(std::string_view text, int caretBack) {
     size_t end = text_.size();
     while (end > 0 && (text_[end - 1] == '\n' || text_[end - 1] == ' ')) --end;
@@ -255,6 +350,15 @@ uint32_t CodeEdit::sourceColor(const EditorTheme& theme, int row) {
 
 void CodeEdit::typed(std::string_view text) {
     const bool selected = caret_ != anchor_;
+    // The ")" or the quote that is there already, because a suggestion brought it along
+    if (!selected && caret_ < text_.size() && text.size() == 1 && text_[caret_] == text[0] && (text[0] == ')' || text[0] == '"')) {
+        const std::string_view own = lineText(lineAt(caret_));
+        const auto             count = [&](char c) { return std::ranges::count(own, c); };
+        if (text[0] == ')' ? count('(') <= count(')') : count('"') % 2 == 0) {
+            moveTo(caret_ + 1, false);
+            return;
+        }
+    }
     replace(low(), high(), text, !selected && text != " ");
     // "end", "else", "until" and "}" at the beginning of a line go back to where their block began
     const int              line = lineAt(caret_);
@@ -270,22 +374,46 @@ void CodeEdit::typed(std::string_view text) {
     replace(starts_[(size_t)line], lineEnd(line), moved);
 }
 
-void CodeEdit::enter() {
+// The "end" (or bracket) of a block that a line opens: what is written for it
+static std::string blockEnd(std::string_view line) {
+    line = line.substr(0, line.find("--"));
+    while (!line.empty() && line.back() == ' ') line.remove_suffix(1);
+    if (line.ends_with("else") || line.ends_with("repeat")) return {};
+    std::string close = line.ends_with("{") ? "}" : line.ends_with("(") ? ")" : "end";
+    if (close != "end") line.remove_suffix(1);
+    std::string open; // brackets in front of it that are open too: on("...", function()
+    for (const char c : line)
+        if (c == '(') open += ')';
+        else if (c == '{') open += '}';
+        else if ((c == ')' || c == '}') && !open.empty()) open.pop_back();
+    return close + std::string(open.rbegin(), open.rend());
+}
+
+void CodeEdit::enter(const Frame& f) {
     const int              line = lineAt(low());
     const std::string_view before = std::string_view(text_).substr(starts_[(size_t)line], low() - starts_[(size_t)line]);
     int                    column = std::min(indentOf(line), columnOf(low()));
-    if (opensBlock(before)) column += kIndent;
+    const bool        opens = opensBlock(before), last = high() == lineEnd(line);
+    const std::string close = opens && last && f.whole ? blockEnd(before) : std::string();
+    if (opens) column += kIndent;
     replace(low(), high(), "\n" + std::string((size_t)column, ' '));
+    if (close.empty() || f.whole(text_)) return;
+    // The block is open: its end below, if that is all that was missing
+    const std::string end = "\n" + std::string((size_t)(column - kIndent), ' ') + close;
+    std::string       closed = text_;
+    closed.insert(caret_, end);
+    if (!f.whole(closed)) return;
+    const size_t caret = caret_;
+    replace(caret_, caret_, end);
+    caret_ = anchor_ = caret;
 }
 
 void CodeEdit::indent(bool back) {
-    const int first = lineAt(low());
-    int       last = lineAt(high());
-    if (!back && first == last) { // to the next step
+    if (!back && lineAt(low()) == lineAt(high())) { // to the next step
         replace(low(), high(), std::string((size_t)(kIndent - columnOf(low()) % kIndent), ' '));
         return;
     }
-    if (last > first && high() == starts_[(size_t)last]) --last; // (nothing of the last line is selected)
+    const auto [first, last] = chosenLines();
     std::string moved;
     for (int i = first; i <= last; ++i) {
         const std::string_view own = lineText(i);
@@ -308,22 +436,85 @@ void CodeEdit::goTo(int line) {
     joins_ = false;
 }
 
+// Every place of a text, large and small letters alike
+const std::vector<size_t>& CodeEdit::placesOf(std::string_view what) const {
+    if (places_.revision == revision_ && places_.what == what) return places_.at;
+    places_ = {revision_, std::string(what), {}};
+    if (what.empty()) return places_.at;
+    for (auto from = text_.begin();;) {
+        from = std::search(from, text_.end(), what.begin(), what.end(), [](char a, char b) { return lower(a) == lower(b); });
+        if (from == text_.end()) return places_.at;
+        places_.at.push_back((size_t)(from - text_.begin()));
+        from += (std::ptrdiff_t)what.size();
+    }
+}
+
 bool CodeEdit::find(std::string_view what, bool forward) {
-    if (what.empty()) return false;
-    auto lower = [](std::string_view text) {
-        std::string all(text);
-        for (char& c : all)
-            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
-        return all;
-    };
-    const std::string all = lower(text_), wanted = lower(what);
-    size_t            at = forward ? all.find(wanted, high()) : low() == 0 ? std::string::npos : all.rfind(wanted, low() - 1);
-    if (at == std::string::npos) at = forward ? all.find(wanted) : all.rfind(wanted);
-    if (at == std::string::npos) return false;
-    anchor_ = at, caret_ = at + wanted.size();
+    const std::vector<size_t>& at = placesOf(what);
+    if (at.empty()) return false;
+    size_t found = forward ? at.front() : at.back(); // (round the end)
+    if (forward) {
+        if (const auto next = std::ranges::lower_bound(at, high()); next != at.end()) found = *next;
+    } else if (const auto next = std::ranges::lower_bound(at, low()); next != at.begin()) {
+        found = *(next - 1);
+    }
+    anchor_ = found, caret_ = found + what.size();
     show_ = true;
     joins_ = false;
     return true;
+}
+
+std::pair<int, int> CodeEdit::foundAt(std::string_view what) const {
+    const std::vector<size_t>& at = placesOf(what);
+    const auto                 own = std::ranges::lower_bound(at, low());
+    const bool                 on = own != at.end() && *own == low() && high() - low() == what.size() && !what.empty();
+    return {on ? (int)(own - at.begin()) + 1 : 0, (int)at.size()};
+}
+
+bool CodeEdit::replaceFound(std::string_view what, std::string_view with) {
+    if (foundAt(what).first > 0) replace(low(), high(), with);
+    return find(what, true);
+}
+
+int CodeEdit::replaceAll(std::string_view what, std::string_view with) {
+    const std::vector<size_t> at = placesOf(what);
+    if (at.empty()) return 0;
+    std::string changed;
+    for (size_t i = 0; i < at.size(); ++i) {
+        const size_t from = at[i] + what.size(), to = i + 1 < at.size() ? at[i + 1] : from;
+        changed += std::string(with) + text_.substr(from, to - from);
+    }
+    replace(at.front(), at.back() + what.size(), changed); // (one step of undo)
+    return (int)at.size();
+}
+
+std::optional<std::pair<size_t, size_t>> CodeEdit::bracketPair() const {
+    if (brackets_.revision != revision_) {
+        brackets_ = {revision_, {}};
+        std::vector<size_t> open;
+        for (int i = 0; i < lines(); ++i) {
+            const size_t start = starts_[(size_t)i];
+            pieces(lineText(i), open_[(size_t)i], nullptr, [&](size_t from, size_t to, Token token) {
+                if (token != Token::Plain) return;
+                for (size_t at = start + from; at < start + to; ++at) {
+                    const char c = text_[at];
+                    if (c == '(' || c == '[' || c == '{') open.push_back(at);
+                    else if (c == ')' || c == ']' || c == '}') {
+                        if (open.empty() || text_[open.back()] != (c == ')' ? '(' : c == ']' ? '[' : '{')) continue;
+                        brackets_.pairs.emplace_back(open.back(), at);
+                        brackets_.pairs.emplace_back(at, open.back());
+                        open.pop_back();
+                    }
+                }
+            });
+        }
+        std::ranges::sort(brackets_.pairs);
+    }
+    for (const size_t at : {caret_, caret_ - 1}) { // (behind it counts too; 0 - 1 is none)
+        const auto pair = std::ranges::lower_bound(brackets_.pairs, at, {}, &std::pair<size_t, size_t>::first);
+        if (pair != brackets_.pairs.end() && pair->first == at) return *pair;
+    }
+    return std::nullopt;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -339,6 +530,7 @@ void CodeEdit::keys(const Frame& f) {
     const Input& in = f.input;
     // AltGr is Ctrl + Alt under Windows: it types { [ ] } @ \ on many keyboards
     const bool ctrl = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU), shift = in.isKeyHeld(VK_SHIFT);
+    const bool alt = in.isKeyHeld(VK_MENU) && !in.isKeyHeld(VK_CONTROL); // whole lines (and the editor goes back and forward)
     const bool selected = caret_ != anchor_;
     const auto step = [&](size_t pos, bool forward) { // one character, Ctrl: to the edge of the word
         if (forward) {
@@ -370,10 +562,13 @@ void CodeEdit::keys(const Frame& f) {
         wantedColumn_ = -1;
     };
     const size_t before = caret_, length = text_.size();
-    if (in.wasKeyPressed(VK_LEFT)) sideways(selected && !shift ? low() : step(caret_, false));
-    if (in.wasKeyPressed(VK_RIGHT)) sideways(selected && !shift ? high() : step(caret_, true));
-    if (in.wasKeyPressed(VK_UP)) vertical(-1);
-    if (in.wasKeyPressed(VK_DOWN)) vertical(1);
+    if (alt && !f.readOnly) {
+        if (const int by = in.wasKeyPressed(VK_UP) ? -1 : in.wasKeyPressed(VK_DOWN) ? 1 : 0) shift ? doubleLines(by > 0) : moveLines(by);
+    }
+    if (!alt && in.wasKeyPressed(VK_LEFT)) sideways(selected && !shift ? low() : step(caret_, false));
+    if (!alt && in.wasKeyPressed(VK_RIGHT)) sideways(selected && !shift ? high() : step(caret_, true));
+    if (!alt && !f.keysTaken && in.wasKeyPressed(VK_UP)) vertical(-1);
+    if (!alt && !f.keysTaken && in.wasKeyPressed(VK_DOWN)) vertical(1);
     if (in.wasKeyPressed(VK_PRIOR)) vertical(-std::max(rows_ - 1, 1));
     if (in.wasKeyPressed(VK_NEXT)) vertical(std::max(rows_ - 1, 1));
     if (in.wasKeyPressed(VK_HOME)) { // first to the text of the line, then to its edge
@@ -405,8 +600,11 @@ void CodeEdit::keys(const Frame& f) {
             const size_t from = low(), to = caret_ == anchor_ ? step(caret_, true) : high();
             replace(from, to, {});
         }
-        if (in.wasKeyPressed(VK_RETURN)) enter();
-        if (in.wasKeyPressed(VK_TAB)) indent(shift);
+        if (!f.keysTaken && in.wasKeyPressed(VK_RETURN)) enter(f);
+        if (!f.keysTaken && in.wasKeyPressed(VK_TAB)) indent(shift);
+        if (ctrl && in.wasKeyPressed(VK_OEM_2)) comment(); // Ctrl+# on a German keyboard, Ctrl+/ on an American one
+        if (ctrl && !shift && in.wasKeyPressed('D')) doubleLines(true);
+        if (ctrl && shift && in.wasKeyPressed('K')) deleteLines();
         if (!ctrl)
             if (const std::string& text = in.typedText(); !text.empty()) {
                 std::string clean;
@@ -426,6 +624,7 @@ bool CodeEdit::draw(const Frame& f) {
     const float  gutter = std::round((float)digits * charW + 2 * pad), textX = f.x + gutter + pad;
     const int    columns = std::max((int)((f.x + f.w - barW - textX) / charW), 1);
     rows_ = std::max((int)(f.h / lineH), 1);
+    textX_ = textX, textY_ = f.y, textW_ = f.x + f.w - barW - textX, textH_ = f.h, charW_ = charW, lineH_ = lineH;
 
     if (wantFocus_) f.ui.focus(f.ui.nextIndex());
     wantFocus_ = false;
@@ -447,9 +646,11 @@ bool CodeEdit::draw(const Frame& f) {
         const bool twice = f.time - lastClickAt_ < 0.4f && under() == caret_;
         lastClickAt_ = twice ? -10 : f.time;
         moveTo(under(), in.isKeyHeld(VK_SHIFT) && !twice);
+        const bool link = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU) && !twice;
+        if (link) linkClick_ = caret_;
         wantedColumn_ = -1;
         blinkFrom_ = f.time;
-        drag_ = !twice;
+        drag_ = !twice && !link;
         if (twice) {
             while (anchor_ > 0 && isWord(text_[anchor_ - 1])) --anchor_;
             while (caret_ < text_.size() && isWord(text_[caret_])) ++caret_;
@@ -479,7 +680,7 @@ bool CodeEdit::draw(const Frame& f) {
     const int caretLine = lineAt(caret_);
     for (int i = first; i < last; ++i) {
         const float y = f.y + (float)(i - first) * lineH;
-        const bool  broken = std::ranges::find(f.errorLines, i + 1) != f.errorLines.end();
+        const bool  broken = std::ranges::find(f.notes, i + 1, &Note::line) != f.notes.end();
         if (broken) f.overlay.rect(f.x, y, f.w - barW, lineH, (th.error & 0xFFFFFF00u) | 0x30);
         else if (i == caretLine && focused_) f.overlay.rect(f.x + gutter, y, f.w - gutter - barW, lineH, (th.textDim & 0xFFFFFF00u) | 0x20);
         const std::string number = std::to_string(i + 1);
@@ -487,6 +688,22 @@ bool CodeEdit::draw(const Frame& f) {
                        broken ? th.error : i == caretLine ? th.text : th.textDim, s, false, FontStyle::Mono);
     }
     f.overlay.setClip(f.x + gutter, f.y, f.w - gutter - barW, f.h);
+    const auto box = [&](size_t from, size_t to, uint32_t color, bool line) { // behind a part of one line
+        const int i = lineAt(from);
+        if (i < first || i >= last) return;
+        const float x = textX + (float)(columnOf(from) - left_) * charW, w = (float)(columnOf(to) - columnOf(from)) * charW, y = f.y + (float)(i - first) * lineH;
+        if (line) f.overlay.outline(x, y + 1, w, lineH - 2, std::max(1.0f, std::round(s)), color);
+        else f.overlay.rect(x, y, w, lineH, color);
+    };
+    if (!f.marked.empty()) {
+        const std::vector<size_t>& places = placesOf(f.marked);
+        const size_t               end = last < lines() ? starts_[(size_t)last] : text_.size() + 1;
+        for (auto at = std::ranges::lower_bound(places, starts_[(size_t)first]); at != places.end() && *at < end; ++at)
+            box(*at, *at + f.marked.size(), (th.accent & 0xFFFFFF00u) | 0x38, false);
+    }
+    if (focused_ && !selected())
+        if (const auto pair = bracketPair())
+            for (const size_t at : {pair->first, pair->second}) box(at, at + 1, th.accent, true);
     for (int i = first; i < last; ++i) {
         const float  y = f.y + (float)(i - first) * lineH;
         const size_t from = std::max(low(), starts_[(size_t)i]), to = std::min(high(), lineEnd(i));
@@ -496,6 +713,16 @@ bool CodeEdit::draw(const Frame& f) {
             f.overlay.rect(x0, y, x1 - x0, lineH, (th.accent & 0xFFFFFF00u) | (focused_ ? 0x60u : 0x30u));
         }
         drawLine(f, i, textX, y + s, charW, left_, columns);
+        if (const auto note = std::ranges::find(f.notes, i + 1, &Note::line); note != f.notes.end()) { // what is wrong, behind it
+            const float x = std::max(textX + (float)(columnOf(lineEnd(i)) - left_ + 3) * charW, textX);
+            f.overlay.text(x, y + s, note->text, th.error, s * 0.92f);
+        }
+    }
+    if (f.link.second > f.link.first) {
+        const int i = lineAt(f.link.first);
+        if (i >= first && i < last)
+            f.overlay.rect(textX + (float)(columnOf(f.link.first) - left_) * charW, f.y + (float)(i - first + 1) * lineH - 2 * s,
+                           (float)(columnOf(f.link.second) - columnOf(f.link.first)) * charW, std::max(1.0f, std::round(s)), th.accent);
     }
     if (focused_ && std::fmod(f.time - blinkFrom_, 1.0f) < 0.55f)
         f.overlay.rect(textX + (float)(columnOf(caret_) - left_) * charW, f.y + (float)(caretLine - first) * lineH + s,
@@ -506,9 +733,23 @@ bool CodeEdit::draw(const Frame& f) {
         f.overlay.rect(x, f.y, barW, f.h, th.panel);
         f.overlay.rect(x + 2 * s, f.y + top_ / all * f.h, barW - 4 * s, std::max((float)rows_ / all * f.h, 12 * s),
                        dragBar_ ? th.accent : th.border);
-        for (const int line : f.errorLines) f.overlay.rect(x, f.y + (float)(line - 1) / all * f.h, barW, 2 * s, th.error);
+        if (!f.marked.empty() && placesOf(f.marked).size() < 2000)
+            for (const size_t at : placesOf(f.marked)) f.overlay.rect(x, f.y + (float)lineAt(at) / all * f.h, barW, std::max(s, 1.0f), th.accent);
+        for (const Note& note : f.notes) f.overlay.rect(x, f.y + (float)(note.line - 1) / all * f.h, barW, 2 * s, th.error);
     }
     return revision_ != before;
+}
+
+std::pair<float, float> CodeEdit::pixelOf(size_t pos) const {
+    pos = std::min(pos, text_.size());
+    return {textX_ + (float)(columnOf(pos) - left_) * charW_, textY_ + (float)(lineAt(pos) - (int)top_) * lineH_};
+}
+
+std::optional<size_t> CodeEdit::placeUnder(float x, float y) const {
+    if (x < textX_ || x >= textX_ + textW_ || y < textY_ || y >= textY_ + textH_) return std::nullopt;
+    const int line = (int)((y - textY_) / lineH_) + (int)top_, column = (int)((x - textX_) / charW_) + left_;
+    if (line >= lines() || column >= columnOf(lineEnd(line))) return std::nullopt;
+    return posAt(line, column);
 }
 
 void CodeEdit::drawLine(const Frame& f, int line, float x, float y, float charW, int firstColumn, int columns) const {
