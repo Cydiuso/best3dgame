@@ -607,9 +607,11 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     Target& t = targets_[target];
     t.drawn = t.glowing = false;
     if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || (layer.relief->meshes.empty() && layer.relief->instances.empty()) || screen.width == 0 || screen.height == 0) return false;
+    SlowPart part("drawing: making the ground in depth ready");
     if (!ready_) init(ctx);
     if (!noiseReady_) uploadNoise(ctx, cmd);
     resize(ctx, t, screen);
+    part.next("drawing: new pictures of models");
     ++pictures_;
     const ReliefPicture& look = *layer.relief;
     const FlatQuad&      quad = layer.quads.front();
@@ -623,7 +625,9 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     if (quality_.occlusion) resizeShade(ctx, t);
     t.waterline = (originY - look.waterline * ppm) / (float)screen.height;
 
+    part.next("drawing: new pieces of the ground in depth");
     for (const auto& mesh : look.coming) meshOf(ctx, *mesh);
+    part.next("drawing: the ground in depth");
 
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);

@@ -907,7 +907,7 @@ private:
     RemotePlayers          remotes_;
     NetClient              net_;
     FpsCounter             fps_;
-    bool                   loadingShown_ = false; // the last picture was a loading screen (its time does not count as the game's)
+    int                    loadingPictures_ = 0; // so many more do not count for the "1 % low": loading screens, and the first after one
     Overlay                overlay_;
     Ui                     ui_;
     GameAudio              audio_;

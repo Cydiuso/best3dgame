@@ -931,7 +931,9 @@ void Renderer::drawFrame(const FrameData& frame) {
     }
 
     VK_CHECK(vkResetCommandBuffer(f.cmd, 0));
+    SlowPart part("drawing: the commands of the picture");
     recordCommands(f.cmd, imageIndex, frame);
+    part.next("drawing: handing it to the GPU");
 
     // One submit and one present for the main window and the further ones
     std::vector<VkSemaphoreSubmitInfo> waits, signals;
@@ -975,6 +977,7 @@ void Renderer::drawFrame(const FrameData& frame) {
         .pImageIndices = imageIndices.data(),
         .pResults = results.data(),
     };
+    part.next({});
     const WaitClock::time_point presentStart = WaitClock::now();
     vkQueuePresentKHR(ctx_.queue(), &present); // can block with VSync (the main window; the others never wait)
     waited += WaitClock::now() - presentStart;
