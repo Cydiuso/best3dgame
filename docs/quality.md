@@ -85,7 +85,8 @@ real time without screenshots or VSync. All automatic runs are hidden. Their tim
 offscreen work and can use a different GPU. For a requested display benchmark, add
 `--only perf --visible-perf`. This opens a window for each repetition. Compare only within
 the same mode and check the reported adapter before drawing conclusions about gameplay. The report lists each GPU,
-frame average and longest frame for the second half of a run. The default gate checks the
+frame average and longest frame for the second half of a run. Every frame of it above 34 ms is logged
+("Slow frame N: ..."); measure hitches without `--screenshot`, with it the game waits for the finished ground. The default gate checks the
 median of three averages against 16.67 ms and, if supplied, a matching baseline plus 15%.
 Change these via `--runs`, `--max-ms` and `--tolerance`. Compare spikes in the logs even
 when the median passes. A different GPU, resolution or benchmark recipe invalidates a

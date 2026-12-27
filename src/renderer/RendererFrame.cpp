@@ -150,6 +150,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     };
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
     if (sceneReady_) terrain_.recordUpdates(ctx_.device(), cmd); // rows of the terrain the editor has changed (before anything reads them)
+    hud_.uploadFont(ctx_, cmd, frameIndex_); // only what was newly rasterized (rare)
     gpuMarkCount_[frameIndex_] = 0;
     if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
     gpuMark(cmd, "start");
@@ -468,7 +469,7 @@ void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const 
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     if (frame.overlay)
-        recordOverlay(cmd, extent, *frame.overlay, 0, captureRequested_ && !captureUi_ ? &info : nullptr, swapchain_.image(imageIndex));
+        recordOverlay(cmd, extent, *frame.overlay, 0, captureRequested_ && !captureUi_ && captureSlot_ < 0 ? &info : nullptr, swapchain_.image(imageIndex));
     vkCmdEndRendering(cmd);
 }
 
@@ -554,7 +555,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     // (a picture without the UI - editor: thumbnails - is grabbed where the interface begins, also without one)
-    const bool capture = captureRequested_ && !captureUi_;
+    const bool capture = captureRequested_ && !captureUi_ && captureSlot_ < 0;
     if (frame.overlay && drawn(kSkipHud)) recordOverlay(cmd, extent, *frame.overlay, 0, capture ? &info : nullptr, image);
     else if (capture) recordOverlay(cmd, extent, Overlay{}, 0, &info, image);
     vkCmdEndRendering(cmd);

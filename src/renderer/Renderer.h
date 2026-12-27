@@ -246,7 +246,8 @@ public:
     // screen it still lies on top, e.g. a loading image. A map or a game in 2D is part of the overlay: up to
     // Overlay::markPicture it counts as the picture) or the whole window as it is shown (withUi).
     // takeCapture returns it as soon as it is there: RGBA bytes (sRGB-encoded as on the screen), rows from the top
-    void requestCapture(bool withUi = false) { captureRequested_ = true, captureUi_ = withUi; }
+    // later: it comes a few pictures afterwards, when the GPU is done with it anyway - nothing stands still for it
+    void requestCapture(bool withUi = false, bool later = false) { captureRequested_ = true, captureUi_ = withUi, captureLater_ = later; }
     bool canCapture() const { return swapchain_.canCopyFrom(); } // (not every surface lets its images be read)
     bool takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
     // Color images for the UI (Overlay::image): RGBA bytes, HudRenderer::kImageAtlasSize² large; waits for the GPU
@@ -571,7 +572,8 @@ private:
     float            sceneAspect() const;    // aspect ratio of the rectangle (projection)
 
     std::string      screenshotPath_;
-    bool                  captureRequested_ = false, captureUi_ = false, captureReady_ = false;
+    bool                  captureRequested_ = false, captureUi_ = false, captureLater_ = false, captureReady_ = false;
+    int                   captureSlot_ = -1; // the frame in flight that copies a picture which may come later
     std::vector<uint32_t> capture_;
     uint32_t              captureW_ = 0, captureH_ = 0;
     GpuBuffer        screenshotBuffer_; // only occupied during a capture

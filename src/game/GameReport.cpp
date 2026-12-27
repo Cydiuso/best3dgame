@@ -152,7 +152,7 @@ void Game::startReport() {
 // Every frame, also in the menus: the key, then the picture of the frame in which it was pressed, then a note about it
 // (the note comes after the picture, so it is not on it)
 void Game::updateReport() {
-    if (reportFolder_.empty() && window_.input().wasKeyPressed(VK_F1 + 7)) return startReport(); // F8
+    if (reportFolder_.empty() && pictureFile_.empty() && window_.input().wasKeyPressed(VK_F1 + 7)) return startReport(); // F8
     std::vector<uint32_t> rgba;
     uint32_t width = 0, height = 0;
     if (!reportFolder_.empty() && (renderer_.takeCapture(rgba, width, height) || !renderer_.canCapture())) {
@@ -183,8 +183,9 @@ void Game::updateProjectPicture() {
     std::vector<uint32_t> rgba;
     uint32_t width = 0, height = 0;
     if (!pictureFile_.empty()) {
+        if (!renderer_.takeCapture(rgba, width, height)) return; // (it comes a few pictures later)
         const fs::path file = std::exchange(pictureFile_, {});
-        if (renderer_.takeCapture(rgba, width, height) && view_.x + viewWidth() <= (int)width && view_.y + viewHeight() <= (int)height &&
+        if (view_.x + viewWidth() <= (int)width && view_.y + viewHeight() <= (int)height &&
             !writeProjectPicture(file, rgba.data(), (int)width, view_.x, view_.y, viewWidth(), viewHeight()))
             logInfo("Cannot write the picture of the project {}", pathToUtf8(file));
         return;
@@ -205,6 +206,6 @@ void Game::updateProjectPicture() {
     const fs::path file = autoProjectPicture(project);
     if (!fs::exists(projectDirFor(project) / "project.txt", ec) || !ownProjectPicture(project).empty()) return;
     if (!(title || screenView()) && fs::exists(file, ec)) return; // (the view of its scene, chosen in the editor)
-    renderer_.requestCapture();
+    renderer_.requestCapture(false, true);
     pictureFile_ = file;
 }

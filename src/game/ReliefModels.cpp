@@ -3,7 +3,10 @@
 #include "game/ReliefRock.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <future>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -99,12 +102,24 @@ void ReliefStrewer::strewOver(ReliefPicture& scene) {
     }
     for (auto& [number, of] : built_) ++of.unused;
     const size_t pieces = scene.meshes.size();
+    // A crater renews many pieces in one picture, a new island all of them, and each takes milliseconds: side by side
+    std::vector<std::pair<const ReliefMesh*, Built*>> open; // (references into the map stay valid when it grows)
     for (size_t i = 0; i < pieces; ++i) {
         Built& of = built_[scene.meshes[i]->number];
-        if (of.kinds != all) of.kinds = all, of.mesh = strewn(*scene.meshes[i], waterline);
+        if (of.kinds != all) of.kinds = all, open.emplace_back(scene.meshes[i].get(), &of);
         of.unused = 0;
-        if (of.mesh) scene.meshes.push_back(of.mesh);
     }
+    std::atomic<size_t> next = 0;
+    const auto work = [&] {
+        for (size_t i; (i = next++) < open.size();) open[i].second->mesh = strewn(*open[i].first, waterline);
+    };
+    std::vector<std::future<void>> helpers;
+    const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
+    for (size_t i = 1; i < std::min(open.size(), most); ++i) helpers.push_back(std::async(std::launch::async, work));
+    work();
+    for (std::future<void>& h : helpers) h.get();
+    for (size_t i = 0; i < pieces; ++i)
+        if (const Built& of = built_[scene.meshes[i]->number]; of.mesh) scene.meshes.push_back(of.mesh);
     std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4; });
     kinds_.clear();
 }
@@ -191,7 +206,7 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
         }
     }
     if (!count) return nullptr;
-    if (static bool told = false; out->vertices.size() >= kMostCorners && !std::exchange(told, true))
+    if (static std::atomic<bool> told = false; out->vertices.size() >= kMostCorners && !told.exchange(true))
         logInfo("Strewn models: too many vertices on one piece of the ground, the rest is left out (fewer or simpler models)");
     out->casters = (uint32_t)out->indices.size();
     out->indices.insert(out->indices.end(), still.begin(), still.end());

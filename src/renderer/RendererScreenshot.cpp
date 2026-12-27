@@ -44,7 +44,7 @@ void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageL
 
 void Renderer::saveScreenshot() {
     VkDevice device = ctx_.device();
-    VK_CHECK(vkQueueWaitIdle(ctx_.queue()));
+    if (captureSlot_ < 0) VK_CHECK(vkQueueWaitIdle(ctx_.queue())); // (else its picture is finished)
 
     const VkExtent2D extent = screenshotExtent_;
     const uint32_t w = extent.width, h = extent.height;
@@ -70,7 +70,7 @@ void Renderer::saveScreenshot() {
         captureRequested_ = false;
         captureReady_ = true;
     }
-    if (screenshotPath_.empty()) return;
+    if (screenshotPath_.empty() || captureSlot_ >= 0) return; // (a file asked for meanwhile gets a picture of its own)
 
     // 24-bit BMP, rows from bottom to top, padded to 4 bytes
     const uint32_t rowSize = (w * 3 + 3) & ~3u;

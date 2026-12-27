@@ -208,69 +208,57 @@ void HudRenderer::init(const VulkanContext& ctx) {
     vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
 
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
-    uploadFont(ctx); // white block for rectangles, so the atlas is never read undefined
+    // The white block for rectangles, so the atlas is never read undefined
+    ctx.immediateSubmit([&](VkCommandBuffer cmd) { uploadFont(ctx, cmd, 0); });
 }
 
-void HudRenderer::uploadFont(const VulkanContext& ctx) {
+void HudRenderer::uploadFont(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot) {
     int y0 = 0, y1 = 0;
     if (!uiFont().takeDirtyRows(y0, y1)) return;
-    VkDevice device = ctx.device();
-    VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
+    const uint32_t width = FontAtlas::kSize;
+    const size_t   bytes = (size_t)width * (size_t)(y1 - y0);
+    const VkBuffer rows = fontStaging_.upload(ctx, frameSlot, std::as_bytes(std::span(uiFont().pixels().data() + (size_t)y0 * width, bytes)));
 
-    const uint32_t     width = FontAtlas::kSize;
-    const VkDeviceSize bytes = (VkDeviceSize)width * (uint32_t)(y1 - y0);
-    GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    void* mapped = nullptr;
-    VK_CHECK(vkMapMemory(device, staging.memory, 0, bytes, 0, &mapped));
-    std::memcpy(mapped, uiFont().pixels().data() + (size_t)y0 * width, (size_t)bytes);
-    vkUnmapMemory(device, staging.memory);
-
-    const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+    // The first time the content is undefined: uploading everything is not needed then, the rest stays unread as long as
+    // no characters lie there. Later the first barrier waits for the pictures on their way, which still read the atlas
     const bool first = !atlasInitialized_;
-    ctx.immediateSubmit([&](VkCommandBuffer cmd) {
-        // The first time the content is undefined: uploading everything is not needed then, the rest stays unread as
-        // long as no characters lie there
-        const VkImageMemoryBarrier2 toTransfer{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask = first ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .srcAccessMask = VK_ACCESS_2_NONE,
-            .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-            .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .oldLayout = first ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .image = atlas_,
-            .subresourceRange = range,
-        };
-        const VkDependencyInfo dep1{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
-                                    .pImageMemoryBarriers = &toTransfer};
-        vkCmdPipelineBarrier2(cmd, &dep1);
-
-        const VkBufferImageCopy region{
-            .bufferOffset = 0,
-            .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
-            .imageOffset = {0, y0, 0},
-            .imageExtent = {width, (uint32_t)(y1 - y0), 1},
-        };
-        vkCmdCopyBufferToImage(cmd, staging.buffer, atlas_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-        const VkImageMemoryBarrier2 toShader{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .image = atlas_,
-            .subresourceRange = range,
-        };
-        const VkDependencyInfo dep2{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
-                                    .pImageMemoryBarriers = &toShader};
-        vkCmdPipelineBarrier2(cmd, &dep2);
-    });
+    const VkImageSubresourceRange range{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+    const VkImageMemoryBarrier2 toTransfer{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = first ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .srcAccessMask = VK_ACCESS_2_NONE,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .oldLayout = first ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .image = atlas_,
+        .subresourceRange = range,
+    };
+    const VkDependencyInfo before{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                  .pImageMemoryBarriers = &toTransfer};
+    vkCmdPipelineBarrier2(cmd, &before);
+    const VkBufferImageCopy region{
+        .bufferOffset = 0,
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageOffset = {0, y0, 0},
+        .imageExtent = {width, (uint32_t)(y1 - y0), 1},
+    };
+    vkCmdCopyBufferToImage(cmd, rows, atlas_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    const VkImageMemoryBarrier2 toShader{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .image = atlas_,
+        .subresourceRange = range,
+    };
+    const VkDependencyInfo after{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                 .pImageMemoryBarriers = &toShader};
+    vkCmdPipelineBarrier2(cmd, &after);
     atlasInitialized_ = true;
-    destroyBuffer(device, staging);
 }
 
 void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
@@ -349,6 +337,7 @@ void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
 
 void HudRenderer::destroy(VkDevice device) {
     for (DynamicBuffer& b : buffers_) b.destroy(device);
+    fontStaging_.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);

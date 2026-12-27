@@ -27,9 +27,9 @@ public:
     void createPipelines(VkDevice device, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
-    // Upload newly rasterized characters. Call before recording the frame; then waits for the GPU because running
-    // frames still read the atlas (only happens when a new font size is needed).
-    void uploadFont(const VulkanContext& ctx);
+    // Uploads newly rasterized characters as part of the picture being recorded, before anything of it is drawn: no
+    // waiting, since a new number or size of text comes up in the middle of a game
+    void uploadFont(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot);
     // Color images (Overlay::image): whole atlas kImageAtlasSize² as RGBA bytes (sRGB-encoded); waits for the GPU
     static constexpr uint32_t kImageAtlasSize = 2048;
     static constexpr uint32_t kSpriteAtlasSize = 4096;
@@ -83,6 +83,7 @@ private:
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
+    DynamicBuffer         fontStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
                                                    DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
                                                    DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},

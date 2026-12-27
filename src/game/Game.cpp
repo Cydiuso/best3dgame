@@ -440,6 +440,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         measuredTime_ += frameTime;
         ++measuredFrames_;
         longestFrame_ = std::max(longestFrame_, (double)frameTime);
+        // (which one it was: what happened in the picture before is what took so long)
+        if (frameTime > 0.034f)
+            logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
+                    (renderer_.lastWaitSeconds() + limiterWait_) * 1000.0f);
         if (renderer_.gpuMilliseconds() >= 0) {
             measuredGpu_ += renderer_.gpuMilliseconds();
             ++gpuFrames_;

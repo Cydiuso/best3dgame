@@ -876,9 +876,10 @@ void Renderer::drawFrame(const FrameData& frame) {
         if (shown.window >= 0 && shown.window < kMaxOverlayWindows && overlayWindows_[(size_t)shown.window])
             if (OverlayWindow& extra = *overlayWindows_[(size_t)shown.window]; extra.dirty && !extra.window->isMinimized())
                 extra.dirty = !extra.swapchain.recreate();
-    // The scene rectangle has a new size: create the targets anew as soon as it stays the same for a while
+    // The scene rectangle has a new size: create the targets anew as soon as it stays the same for a while (a game of
+    // screens does not draw into them, and would only stand still for it: the first picture of a world does it)
     if (const VkExtent2D wanted = sceneTargetSize();
-        sceneReady_ && (wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height)) {
+        sceneReady_ && !frame.screenOnly && (wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height)) {
         if (++sceneSettle_ >= kSceneSettleFrames) {
             VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
             destroyTargets();
@@ -888,8 +889,6 @@ void Renderer::drawFrame(const FrameData& frame) {
         sceneSettle_ = 0;
     }
 
-    hud_.uploadFont(ctx_); // only if new font sizes were rasterized (rare)
-
     VkDevice device = ctx_.device();
     FrameResources& f = frames_[frameIndex_];
     using WaitClock = std::chrono::steady_clock;
@@ -897,8 +896,9 @@ void Renderer::drawFrame(const FrameData& frame) {
     const WaitClock::time_point fenceStart = WaitClock::now();
     VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
     waited += WaitClock::now() - fenceStart;
-    // The frame of this slot is finished: read its timestamps (without waiting)
+    // The frame of this slot is finished: read its timestamps (without waiting), and the picture that was to come later
     readGpuMarks();
+    if (captureSlot_ == frameIndex_) saveScreenshot(), captureSlot_ = -1;
 
     uint32_t imageIndex = 0;
     const WaitClock::time_point acquireStart = WaitClock::now();
@@ -984,7 +984,10 @@ void Renderer::drawFrame(const FrameData& frame) {
     for (size_t i = 0; i < overlaysShown_.size(); ++i) // (a further window that cannot be presented to: anew, or not shown)
         if (results[i + 1] != VK_SUCCESS) overlaysShown_[i].window->dirty = true;
 
-    if (screenshotBuffer_.buffer) saveScreenshot();
+    if (screenshotBuffer_.buffer && captureSlot_ < 0) {
+        if (captureRequested_ && captureLater_ && screenshotPath_.empty()) captureSlot_ = frameIndex_;
+        else saveScreenshot();
+    }
 
     frameIndex_ = (frameIndex_ + 1) % kFramesInFlight;
 }
