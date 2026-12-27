@@ -1032,14 +1032,14 @@ void firesAndLight() {
     check(overlay.flats()[2].lights.empty() && overlay.flats()[2].shimmer == 0, "the far water does neither");
 
     std::vector<std::string> many{land};
-    for (int i = 0; i < 24; ++i) many.push_back("screen.light x " + std::to_string(i % 8) + " y 4 radius 2");
+    for (int i = 0; i < FlatLayer::kMaxLights + 8; ++i) many.push_back("screen.light x " + std::to_string(i % 12) + " y 4 radius 2");
     draw(many);
     check(overlay.flats()[0].lights.size() == (size_t)FlatLayer::kMaxLights, "lights are bounded");
     float strongest = 0;
     for (const FlatLight& l : overlay.flats()[0].lights) strongest = std::max(strongest, l.strength);
     check(strongest > 1 && strongest < 2, "a light too many makes neighbours one");
     many.resize(1);
-    for (int i = 0; i < 16; ++i) many.push_back("screen.light x 0." + std::to_string(10 + i) + " y 4 radius 2");
+    for (int i = 0; i < FlatLayer::kMaxLights; ++i) many.push_back("screen.light x 0." + std::to_string(10 + i) + " y 4 radius 2");
     many.push_back("screen.light x 8 y 2 radius 2");
     many.push_back("screen.light x 90 y 2 radius 2");
     draw(many);
