@@ -108,6 +108,7 @@ struct GameOptions {
     int         grading = -1;      // --grading 0|1: color grading off/on instead of the saved one
     int         postView = 0;      // --post-view 0|1|2: image normal / only ambient occlusion / only bloom
     std::string gradingExport;     // --grading-export FOLDER: save the color tables per mood as strips
+    int         maxFps = 0;        // --max-fps: the limit of pictures per second also in a test run (0: none there)
     bool        vsync = true;      // --novsync: do not limit the frame rate (measure performance)
     bool        hidden = false;    // --hidden: test run without a window on the screen
     bool        realTime = false;  // --realtime: real time per frame even with --screenshot instead of fixed 1/60 s (online
@@ -214,6 +215,7 @@ private:
     int    frames_ = 0;
     double measuredTime_ = 0;   // test mode: time of the second half of the frames (after settling)
     int    measuredFrames_ = 0;
+    std::vector<float> frameTimes_; // of the same frames (s)
     double longestFrame_ = 0;   // longest frame in it (stutters, e.g. while streaming)
     double measuredGpu_ = 0;    // GPU time in it (ms, timestamps), if measurable
     int    gpuFrames_ = 0;
@@ -692,6 +694,8 @@ private:
     // behind it
     ScreenGraph               titleGraph_;
     ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
+    uint64_t                  spritesInRenderer_ = 0; // ScreenSprites::key of the atlas the renderer holds, 0 = not known
+    void uploadSprites(const ScreenSprites& sprites); // ... into the renderer, unless it holds these already
     std::string               titleProject_;
     std::shared_ptr<const RaceCatalog> titleRaces_; // its races: the title may offer them before a world (wish race_)
     bool                      title_ = false, titleWorld_ = true;
@@ -1135,7 +1139,8 @@ private:
     // the welcome and what the server sends meanwhile wait until then (Game.cpp)
     struct MatchContent;
     struct Joining;
-    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number);
+    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number,
+                                                     ScreenSprites known);
     void                                 abandonJoining();
     std::shared_ptr<Joining>             joining_;
     std::vector<std::shared_ptr<Joining>> abandoned_; // left while unpacking: their threads still run

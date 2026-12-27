@@ -486,6 +486,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         measuredTime_ += frameTime;
         ++measuredFrames_;
         longestFrame_ = std::max(longestFrame_, (double)frameTime);
+        frameTimes_.push_back(frameTime);
         // (which one it was: what happened in the picture before is what took so long)
         if (frameTime > 0.034f)
             logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
@@ -604,10 +605,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         updatePlaying(dt, now_);
         if (screenSpritesWait_) awaitGround();
         // (the images of the match go to the GPU meanwhile, a part with every picture)
-        const bool spritesStaged = screenSpritesWait_ && renderer_.stageScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+        const bool spritesStaged = screenSpritesWait_ && (spritesInRenderer_ == screenSprites_.key()
+            || renderer_.stageScreenSprites(screenSprites_.pixels(), screenSprites_.height()));
         if (screenSpritesWait_ && spritesStaged && !awaitsMatch()) {
             screenSpritesWait_ = false;
-            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+            uploadSprites(screenSprites_);
         }
         Camera firstPerson = viewCamera();
         if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
@@ -1015,6 +1017,14 @@ int Game::end() {
         window_.destroy();
     }
 
+    if (isHeadless() && !frameTimes_.empty()) {
+        // How evenly the pictures come: a mean of 60 a second can hide that every third one takes twice as long
+        std::sort(frameTimes_.begin(), frameTimes_.end());
+        const auto share = [&](double part) { return frameTimes_[size_t(part * double(frameTimes_.size() - 1))]; };
+        const auto late = frameTimes_.end() - std::upper_bound(frameTimes_.begin(), frameTimes_.end(), share(0.5) * 1.25f);
+        logInfo("Evenness: half of the frames within {:.2f} ms, 99 % within {:.2f} ms, {} of {} a quarter longer than that half",
+                share(0.5) * 1000.0f, share(0.99) * 1000.0f, late, frameTimes_.size());
+    }
     if (isHeadless())
         logInfo("{} frames, {} validation errors, {:.2f} ms per frame (second half, longest {:.1f} ms), GPU {:.2f} ms",
                 frames_, validationErrors, measuredFrames_ ? measuredTime_ * 1000.0 / measuredFrames_ : 0.0,
@@ -1025,9 +1035,13 @@ int Game::end() {
 // ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
-// The models of the engine (models/ next to the program, from Blender: the bed ...) fill the first places of the
-// renderer (ModelId). Loaded once, before the first world that can show one - a world without a landscape never does.
-// Call it before the models of a project are uploaded: they stand behind these and would be dropped
+// The images of a screen rune, unless the renderer has exactly these (the match often draws those of the title)
+void Game::uploadSprites(const ScreenSprites& sprites) {
+    if (!embedded_ && sprites.key() != 0 && sprites.key() == spritesInRenderer_) return; // (the editor uploads its own in between)
+    renderer_.uploadScreenSprites(sprites.pixels(), sprites.height());
+    spritesInRenderer_ = embedded_ ? 0 : sprites.key();
+}
+
 // The title screen of a project: its screen rune as a match would get it, read here because no server is asked yet.
 void Game::loadTitle(const std::string& name) {
     std::string note;
@@ -1057,7 +1071,7 @@ void Game::loadTitle(const std::string& name) {
     titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
     if (title_) {
-        renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
+        uploadSprites(titleSprites_);
         // A title runs before any server sends its content. Only read WAVs named by nodes of music and loops.
         for (const std::string& file : projectSoundNames(project)) {
             const std::string stem = file.substr(0, file.size() - 4);
@@ -1262,6 +1276,9 @@ void Game::loadTitleWorld() {
     applyClockOptions(localClock_);
 }
 
+// The models of the engine (models/ next to the program, from Blender: the bed ...) fill the first places of the
+// renderer (ModelId). Loaded once, before the first world that can show one - a world without a landscape never does.
+// Call it before the models of a project are uploaded: they stand behind these and would be dropped
 void Game::useEngineModels() {
     if (engineModels_) return;
     engineModels_ = true;
@@ -2559,8 +2576,10 @@ void Game::leaveSession(std::string message, bool isError) {
     if (title_ && titleWorld_ && worldSettings_.empty) loadTitleWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     // ... with its images: the match put those of its content into the renderer
+    // (those of a match left while it loaded are half on the GPU: uploading anew lets go of them)
+    if (screenSpritesWait_ && screenSprites_.key() != spritesInRenderer_) spritesInRenderer_ = 0;
     screenSpritesWait_ = false;
-    if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
+    if (title_) uploadSprites(titleSprites_);
     recipes_.clear();
     gatherDefs_.clear();
     if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
@@ -2623,7 +2642,8 @@ void Game::abandonJoining() {
 }
 
 // Everything of a match that is only computing and reading files: it touches nothing of the game
-std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number) {
+std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number,
+                                                      ScreenSprites known) {
     auto made = std::make_unique<MatchContent>();
     ContentPack& pack = made->pack;
     std::optional<Scene>& map = made->map;
@@ -2656,7 +2676,7 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> conte
                 for (const std::string& file : material.images())
                     if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
         }
-        made->sprites.emplace().build(pack, flat, ofMaterials, imageLimit);
+        made->sprites.emplace().build(pack, flat, ofMaterials, imageLimit, &known);
     }
     return made;
 }
@@ -2690,7 +2710,8 @@ void Game::updateNetwork(double now) {
             // Content from the server (net/Content.h): templates of the project and, if it has one, the map
             if (!unpacked) {
                 std::vector<uint8_t> content(net_.content().begin(), net_.content().end());
-                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit(), ++lastJoin);
+                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit(), ++lastJoin,
+                                       titleSprites_);
                 if (waitForContent) unpacked = work.get();
                 else {
                     joining_ = std::make_shared<Joining>();
@@ -2785,9 +2806,9 @@ void Game::updateNetwork(double now) {
                 screenSprites_ = std::move(*unpacked->sprites);
                 // (the loading screen of a title still needs its own until the first picture of the match)
                 screenSpritesWait_ = title_ && titleGraph_.hasLoading();
-                if (!screenSpritesWait_)
-                    renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
-                if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
+                if (!screenSpritesWait_) uploadSprites(screenSprites_);
+                if (screenSprites_.count() > 0) logInfo("Screen rune: {} images{}", screenSprites_.count(),
+                                                        screenSprites_.key() == titleSprites_.key() ? ", those of the title" : "");
             }
             loadScreen(playStyles_.screen, &screenSprites_);
             player_.setScript(&characterGraphs_);
@@ -4816,9 +4837,9 @@ void Game::logUiWidgets() const {
 void Game::limitFrameRate(std::chrono::steady_clock::time_point frameStart) {
     using Clock = std::chrono::steady_clock;
     limiterWait_ = 0;
-    if (options_.maxFrames > 0) return; // test runs measure unthrottled
+    if (options_.maxFrames > 0 && options_.maxFps <= 0) return; // test runs measure unthrottled
     // In the background (without focus) a separate limit: saves power and heat while nobody is watching
-    const int fps = !window_.hasFocus() && backgroundFps_ > 0 ? backgroundFps_ : maxFps_;
+    const int fps = options_.maxFps > 0 ? options_.maxFps : !window_.hasFocus() && backgroundFps_ > 0 ? backgroundFps_ : maxFps_;
     if (fps <= 0) return;
     const Clock::time_point deadline = frameStart + std::chrono::nanoseconds(1'000'000'000LL / fps);
     const Clock::time_point start = Clock::now();

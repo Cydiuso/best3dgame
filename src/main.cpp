@@ -126,6 +126,7 @@
 
 #include "core/CommandLine.h"
 #include "core/Log.h"
+#include "core/System.h"
 #include "game/Game.h"
 #include "logic/Project.h"
 #include "net/Socket.h"
@@ -142,6 +143,7 @@ namespace {
 
 // args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
+    usePreciseWaiting(); // (the limit of the frame rate and the server of an own game wait by the millisecond)
     GameOptions options;
     float cameraFov = 0;
     const int argc = (int)args.size();
@@ -314,6 +316,8 @@ int runGame(const std::vector<std::string>& args) {
             options.sound = true;
         } else if (strcmp(a, "--audio-out") == 0) {
             options.audioOut = arg(++i);
+        } else if (strcmp(a, "--max-fps") == 0) { // the frame limit of the options, which test runs leave out otherwise
+            options.maxFps = atoi(arg(++i));
         } else if (strcmp(a, "--novsync") == 0) {
             options.vsync = false;
         } else if (strcmp(a, "--hidden") == 0) {

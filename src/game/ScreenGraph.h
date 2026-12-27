@@ -93,18 +93,25 @@ public:
     // longer fits are left out (the log names them). flatLooks: also the built-in looks of a map in 2D
     // (game/FlatView.h, "look:NAME"). skip: images among them that are not for the screen (those only a material of
     // the map names: textures of the renderer, and large)
+    // known: an atlas that may be the same one (the title of a game shows the images its match does). If it is, this one
+    // shares it: dozens of large images are not unpacked and kept twice
     void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
-               int imageLimit = 12288);
+               int imageLimit = 12288, const ScreenSprites* known = nullptr);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
     // The atlas as RGBA bytes, height() rows of width() pixels (empty before build())
-    const std::vector<uint32_t>& pixels() const { return pixels_; }
+    const std::vector<uint32_t>& pixels() const {
+        static const std::vector<uint32_t> none;
+        return pixels_ ? *pixels_ : none;
+    }
+    uint64_t key() const { return key_; } // of the images in it: the same for the same atlas, 0 before build()
     int width() const { return width_; }
     int height() const { return height_; }
     size_t count() const { return sprites_.size(); }
 
 private:
     std::vector<std::pair<std::string, Sprite>>  sprites_;
-    std::vector<uint32_t>                        pixels_;
+    std::shared_ptr<const std::vector<uint32_t>> pixels_; // (shared with the atlas it was `known` from)
+    uint64_t                                     key_ = 0;
     int                                          width_ = 0, height_ = 0;
 };
 

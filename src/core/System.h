@@ -14,6 +14,11 @@ struct LocalTime {
 };
 LocalTime localTime();
 
+// Once at the start of a program: waiting (sleepMilliseconds, a socket, a thread) then ends about on time. Without it Windows
+// wakes a waiting thread only every 15.6 ms: a frame limit of 60 gave 48 pictures a second, every third one twice as long, and
+// the ticks of a server came in pairs. Nothing to do on Linux.
+void usePreciseWaiting();
+
 void sleepMilliseconds(int ms);
 
 // Login name of the user (UTF-8), empty if unknown

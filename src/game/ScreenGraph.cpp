@@ -2083,8 +2083,49 @@ ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
 }
 } // namespace
 
-void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip, int imageLimit) {
+namespace {
+// Mixes bytes into a key, eight at a time: tens of megabytes of images in a few milliseconds
+uint64_t mixed(uint64_t key, const void* data, size_t size) {
+    const uint8_t* bytes = (const uint8_t*)data;
+    auto mix = [&](uint64_t word) {
+        key = (key ^ word) * 0x9E3779B97F4A7C15ull;
+        key ^= key >> 32;
+    };
+    mix(size);
+    for (; size >= 8; size -= 8, bytes += 8) {
+        uint64_t word;
+        std::memcpy(&word, bytes, 8);
+        mix(word);
+    }
+    uint64_t rest = 0;
+    std::memcpy(&rest, bytes, size);
+    mix(rest);
+    return key;
+}
+} // namespace
+
+void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip, int imageLimit,
+                          const ScreenSprites* known) {
     const int maxHeight = std::min(kMaxAtlasHeight, imageLimit);
+    std::vector<std::pair<std::string, ImageFile>> looks;
+    if (withFlatLooks) looks = flatLooks(pack.templates);
+    // What the atlas is made of, in an order that does not depend on that of the files
+    uint64_t key = mixed(1, &maxHeight, sizeof maxHeight);
+    std::vector<const ContentPack::File*> parts;
+    for (const ContentPack::File& file : pack.files)
+        if (isImageFileName(file.name) && std::ranges::find(skip, file.name) == skip.end()) parts.push_back(&file);
+    std::ranges::sort(parts, {}, [](const ContentPack::File* file) -> const std::string& { return file->name; });
+    for (const ContentPack::File* file : parts)
+        key = mixed(mixed(key, file->name.data(), file->name.size()), file->bytes.data(), file->bytes.size());
+    for (const auto& [name, image] : looks)
+        if (image.valid()) key = mixed(mixed(key, name.data(), name.size()), image.pixels.data(), image.pixels.size());
+    key = std::max<uint64_t>(key, 1);
+    if (known && known->key_ == key && known->pixels_) {
+        const ScreenSprites same = *known; // (it may be this one)
+        *this = same;
+        return;
+    }
+    key_ = key;
     const int maxSpriteSide = maxHeight < 8192 ? 2048 : 3840;
     sprites_.clear();
     // The images in rows ("shelves"), the tallest first. One pixel of room
@@ -2117,9 +2158,8 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         if (!loaded.image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", loaded.name);
         return !loaded.image.valid();
     });
-    if (withFlatLooks)
-        for (auto& [name, image] : flatLooks(pack.templates))
-            if (image.valid()) images.push_back({name, std::move(image)});
+    for (auto& [name, image] : looks)
+        if (image.valid()) images.push_back({name, std::move(image)});
     // Finds every image its place. Without room for all: false, or with leaveOut only those that fit remain
     auto arrange = [&](bool leaveOut) {
         std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) {
@@ -2176,20 +2216,21 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         for (Loaded& loaded : images)
             if (loaded.name == name || loaded.name == normals) loaded.image = halved(std::move(loaded.image));
     }
-    pixels_.assign((size_t)width_ * (size_t)height_, 0u);
+    auto pixels = std::make_shared<std::vector<uint32_t>>((size_t)width_ * (size_t)height_, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
         return Sprite{(float)x0 / (float)width_, (float)y0 / (float)height_, (float)(x0 + w) / (float)width_, (float)(y0 + h) / (float)height_, w, h};
     };
     for (const Loaded& loaded : images) {
         const ImageFile& image = loaded.image;
         for (int row = 0; row < image.height; ++row)
-            std::memcpy(&pixels_[(size_t)(loaded.y + row) * (size_t)width_ + (size_t)loaded.x],
+            std::memcpy(&(*pixels)[(size_t)(loaded.y + row) * (size_t)width_ + (size_t)loaded.x],
                         &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
         sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
         sprites_.back().second.frames = std::max(1, image.frames);
         sprites_.back().second.cells = image.cells;
         sprites_.back().second.pixelsOf = image.image;
     }
+    pixels_ = std::move(pixels);
     // Pictures with a normal map beside them (a map in 2D lights them with it) - one whose pixels are another image:
     // the normal map of that one
     for (auto& [name, sprite] : sprites_) {

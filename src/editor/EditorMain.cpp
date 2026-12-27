@@ -12,6 +12,7 @@
 #include "math/Math.h"
 
 int main() {
+    usePreciseWaiting();
     const std::vector<std::string> args = utf8Arguments();
     EditorOptions options;
     auto arg = [&](size_t i) -> const char* { return i < args.size() ? args[i].c_str() : ""; };

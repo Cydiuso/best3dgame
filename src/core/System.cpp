@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #include <cwctype>
 #include <windows.h>
+#include <timeapi.h> // (after windows.h)
 #else
 #include <fcntl.h>
 #include <pwd.h>
@@ -43,6 +44,8 @@ LocalTime localTime() {
     GetLocalTime(&t);
     return {t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond};
 }
+
+void usePreciseWaiting() { timeBeginPeriod(1); } // (Windows takes it back when the program ends)
 
 void sleepMilliseconds(int ms) { Sleep((DWORD)ms); }
 
@@ -205,6 +208,8 @@ LocalTime localTime() {
     localtime_r(&now, &t);
     return {t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec};
 }
+
+void usePreciseWaiting() {}
 
 void sleepMilliseconds(int ms) {
     timespec ts{.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};

@@ -212,6 +212,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   dug ground is built (the same command gives the same picture), which looks like a hold of about 60 ms per explosion that
   no player sees. "Slow frame" is logged in the second half of a run only.
 
+- Test runs ignore the frame limit of the options. `--max-fps 60 --novsync` measures the game as a player with that limit has
+  it; the line "Evenness" says how many frames took a quarter longer than usual.
 - The output names ms per frame (second half) and the GPU time (timestamps) – compare before/after a change.
   "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes).
   --skip sky,trees,far,props,figures,grass,terrain,water,particles leaves out object kinds (measure the share; also

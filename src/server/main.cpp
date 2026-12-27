@@ -113,6 +113,7 @@ int main() {
     SetConsoleCP(CP_UTF8);
 #endif
     setHeadless(true); // errors only in the console, no MessageBox
+    usePreciseWaiting();
 
     ServerConfig config;
     std::string world = kDefaultWorld;
