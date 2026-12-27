@@ -333,18 +333,19 @@ float lightPath(vec2 at, vec2 place, float across, float along) {
     float wide = 0.66 * max(layer.look.x, 24.0) + 0.24 * at.y;
     float near = exp(-at.x * at.x / (wide * wide));
     if (near < 0.03) return 0.0;
-    // The waves drawn out sideways (strokes instead of scales), the shorter ones the more: long swell would make patches
-    const float weights[3] = float[3](0.5, 1.0, 0.75);
-    vec2 p = place * vec2(0.40, 1.0) + vec2(37.0, 0.0);
+    // The long waves, drawn smaller than they are and out sideways: strokes instead of scales, and as slow as the swell. The
+    // short waves themselves would make it blink
+    const float weights[2] = float[2](1.0, 0.55), smaller[2] = float[2](7.5, 4.4);
+    vec2 p = place * vec2(0.33, 1.0) + vec2(37.0, 0.0);
     float facet = 0.0, all = 0.0, lost = 0.0;
     across = max(across, along / kSeaLong);
-    for (int i = 0; i < 3; ++i) {
-        float c = kSeaTurn[i].x, s = kSeaTurn[i].y, tile = kSeaTile[i], w = weights[i];
+    for (int i = 0; i < 2; ++i) {
+        float c = kSeaTurn[i].x, s = kSeaTurn[i].y, tile = kSeaTile[i] / smaller[i], w = weights[i];
         vec4 wave = textureGrad(seaWaves, vec3(vec2(c * p.x - s * p.y, s * p.x + c * p.y) / tile, i),
                                 vec2(c, s) * across / tile, vec2(-s, c) * along / tile);
         facet += w * (c * wave.z - s * wave.y);
         all += w * w * layer.seaLost[2 * i + 1].w;
-        lost += w * w * seaLost(i, max(across, along));
+        lost += w * w * seaLost(i, max(across, along) * smaller[i]);
     }
     float needed = mix(2.2, 0.0, near) + 0.25 * smoothstep(80.0, 420.0, at.y);
     return smoothstep(-1.0, 1.0, (facet * sqrt(2.0 / all) - needed) / (0.70 + 1.1 * sqrt(clamp(lost / all, 0.0, 1.0)))) * sqrt(near);

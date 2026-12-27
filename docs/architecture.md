@@ -268,7 +268,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                sky by the angle, lets light through thin crests and turns waves of less than about 2.6 pixels
                (`kSeaSoft`) into roughness (`seaLost`): drawn, they would weave a flickering pattern of tiny boxes. Sun and
                moon lay a broad path of lying strokes from the horizon to the viewer (`lightPath`), as wide as `light_size` and
-               wider towards the viewer; far away, where single waves are too small, it closes to an even shine. The waves
+               wider towards the viewer. Its pattern is that of the long waves drawn smaller, so it moves as slowly as the swell and does not blink; far away, where single waves are too small, it closes to an even shine. The waves
                are drawn out along the shore (`kSeaWide`), so no furrows run slanting through the picture.
                How rough, long, pointed and fast the waves are: the constants at the top of SeaWaves.cpp. What
                stands in the water comes from a small image of the ground (a quarter of the screen with mipmaps, binding 6,
