@@ -2628,13 +2628,13 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> conte
     ContentPack& pack = made->pack;
     std::optional<Scene>& map = made->map;
     std::string& problem = made->problem;
-    if (!content.empty() && !unpackContent(content, pack)) problem = "unknown format";
+    if (!content.empty() && !unpackContent(content, pack)) problem = trKey("unknown format");
     if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
         made->wrong = takeInstalledContent(pack, map);
         if (!made->wrong.empty()) return made;
     } else if (problem.empty() && !pack.scene.empty()) {
         map = Scene::parse(pack.scene, pack.heights, problem);
-        if (!map && problem.empty()) problem = "the map is unreadable";
+        if (!map && problem.empty()) problem = trKey("the map is unreadable");
     }
     if (!problem.empty()) return made;
     writeContentModels(pack, number);
