@@ -642,6 +642,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                                        (screen_ == Screen::Connecting && titleGraph_.hasLoading()));
     const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
     audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic, music.speed, frameSeconds_);
+    audio_.beginLoops();
+    if (playing || titleMusic)
+        for (const auto& loop : (playing ? screenGraph_ : titleGraph_).loops()) audio_.loop(loop.sound, loop.loudness, titleMusic, loop.speed);
+    audio_.endLoops(frameSeconds_);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
     audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.sunHours(),
                   rainAmount(clock_, serverTime, worldSeed_));
@@ -995,11 +999,11 @@ void Game::loadTitle(const std::string& name) {
     title_ = titleGraph_.hasTitle();
     if (title_) {
         renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
-        // A title runs before any server sends its content. Only read WAVs named by music nodes.
+        // A title runs before any server sends its content. Only read WAVs named by nodes of music and loops.
         for (const std::string& file : projectSoundNames(project)) {
             const std::string stem = file.substr(0, file.size() - 4);
             if (std::ranges::any_of(style.graph.nodes, [&](const LogicNode& node) {
-                    return node.type == "screen.music" && !node.values.empty() && node.values[0].text == stem;
+                    return (node.type == "screen.music" || node.type == "screen.loop") && !node.values.empty() && node.values[0].text == stem;
                 }) || std::ranges::find(style.scriptTexts, stem) != style.scriptTexts.end())
                 audio_.addTitleSound(file, projectFile(project, file));
         }

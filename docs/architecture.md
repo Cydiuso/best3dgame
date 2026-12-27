@@ -1156,7 +1156,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                The pressed and released outputs are edges of the left button and may both be true on a short tap.
                `secondary_pressed` reports a right press for one frame, including a tap that has already ended.
                All five button outputs are false without a pointer. Cancel a drag when the pointer becomes unavailable.
-               A HUD can trigger one local sound per frame with `screen.sound` without changing the music.
+               A HUD can trigger up to eight local sounds per frame with `screen.sound` (speed and side) without changing
+               the music, and keep up to eight loops going beside it with `screen.loop` (GameAudio::loop: they swell and
+               fade by one full loudness per second; the title has them too).
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
                Over a button (`screen.button`, also with `hit only`) the system cursor is a hand.

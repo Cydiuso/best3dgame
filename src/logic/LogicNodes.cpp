@@ -1207,9 +1207,15 @@ std::vector<NodeDef> buildCatalog() {
                "the buttons of \"Draw button\" while playing as in a menu - for a page of the screen on which nothing is "
                "played, e.g. a lobby. The keys still reach the actions of the character. The mouse takes over when it moves."),
         action("screen.sound", "HUD sound", "Screen", LogicFn::ScreenSound,
-               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1},
+                {"side", "Side", T::Number}}, {},
                "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "
-               "Only the last sound requested in each frame plays."),
+               "Up to eight sounds play per frame. Speed 0.5..2 plays it slower or faster (and lower or higher), Side -1 is left, 1 right."),
+        action("screen.loop", "Sound in the background", "Screen", LogicFn::ScreenLoop,
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
+               "Loop a WAV of the project (its name without .wav) beside the music: wind, surf, a fire. Run it in every frame as long as "
+               "it is to be heard; up to eight different ones sound at once. It swells and fades within about a second, also when its "
+               "loudness jumps."),
         action("screen.music", "Background music", "Screen", LogicFn::ScreenMusic,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
                "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "
@@ -1351,8 +1357,8 @@ std::vector<NodeDef> buildCatalog() {
                {}, "Every picture after \"Show the ground in depth\", before \"Draw ground fragments\": copies of a model stand all over the "
                "rock (up to 32 such nodes). Place: 1 on top, 2 hanging from below, 3 in the shade of caves and ledges, 4 at the waterline, "
                "5 on the front. Density is their number per square metre of such places, Size 1 = the metres of the file, whose foot (or "
-               "where it hangs from) is its origin. Clusters: 0 = evenly, 1 = only in clusters some metres across. They are built once with the ground and go away with a crater. What is taller than "
-               "0.75 m stands behind the figures."),
+               "where it hangs from) is its origin. Clusters: 0 = evenly, 1 = only in clusters some metres across. They are built with the ground and go away with a crater; a changed value "
+               "builds them all anew, so none of them may follow the time. On top (1) what is taller than 0.75 m stands behind the figures."),
         value("screen.depth_point", "Place in depth", "Screen", LogicFn::ScreenDepthPoint,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}},
               {{"screen_x", "Screen x", T::Number}, {"screen_y", "Screen y", T::Number}, {"scale", "Scale", T::Number}},

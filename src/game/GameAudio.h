@@ -69,12 +69,18 @@ public:
     void death(const Vec3& at, bool own);
     // A sound by its file name ("hit", "owl": SoundDef::file) – what the rules of a match play (node "Play sound");
     // at: from this place, otherwise right at the listener. false = no sound of that name
-    bool named(std::string_view file, float gain, const Vec3* at = nullptr);
+    // speed: 1 = as recorded; side: -1 left .. 1 right (both only for a sound without a place)
+    bool named(std::string_view file, float gain, const Vec3* at = nullptr, float speed = 1, float side = 0);
     // The match gets the server's WAVs. The local title keeps its own music across sessions.
     void useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
     void addTitleSound(const std::string& file, std::span<const uint8_t> bytes);
     // speed: 1 = as recorded, faster is higher too; a running track glides to it
     void music(std::string_view sound, float gain, bool title, float speed = 1, float seconds = 0);
+    // Loops beside the music (wind, surf): between beginLoops and endLoops those of this picture; they swell and fade,
+    // one that is not named any more fades out and ends
+    void beginLoops();
+    void loop(std::string_view sound, float gain, bool title, float speed);
+    void endLoops(float seconds);
     void uiClick();
     void uiHover();
 
@@ -119,6 +125,12 @@ private:
     Mixer::VoiceId musicVoice_ = 0;
     const SoundBuffer* musicBuffer_ = nullptr;
     float musicGain_ = 0, musicSpeed_ = 1;
+    struct Loop {
+        std::shared_ptr<const SoundBuffer> sound;
+        Mixer::VoiceId voice = 0;
+        float gain = 0, wanted = 0, speed = 1, wantedSpeed = 1;
+    };
+    std::vector<Loop> loops_;
 
     SoundBank            bank_;
     Mixer                mixer_;

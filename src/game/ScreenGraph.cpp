@@ -366,13 +366,14 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 
 void ScreenGraph::clear() {
     debris_ = {};
-    effect_ = {};
+    effects_.clear();
     edit_.reset();
     submission_.reset();
     sent_.reset();
     abortTold_ = false;
     for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
     music_ = {};
+    loops_.clear();
     vm_ = LogicVm();
     values_ = {};
     valueParts_.clear();
@@ -564,12 +565,13 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
-    effect_ = {};
+    effects_.clear();
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
     pointerHidden_ = pointsAtButton_ = false;
     music_ = {};
+    loops_.clear();
     if (!active()) return;
     if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
     overlay_ = &overlay;
@@ -810,6 +812,7 @@ void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
 
 void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
     music_ = {};
+    loops_.clear();
     if (!hasTitle_) return;
     things_.clear(); // (the title stands alone: no draw() before it)
     parts_ = placed_ = usual_ = 0;
@@ -1560,12 +1563,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenLanguage:
         out[0] = in[0] >= 0 && (size_t)in[0] < texts.size() && texts[(size_t)in[0]] == currentLanguage();
         break;
+    case LogicFn::ScreenMusic:
+        music_ = {};
+        if (in[0] >= 0 && in[0] < (double)texts.size()) music_ = {texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2)};
+        break;
     case LogicFn::ScreenSound:
-    case LogicFn::ScreenMusic: {
-        auto& cue = fn == LogicFn::ScreenMusic ? music_ : effect_;
-        cue = {};
-        if (in[0] >= 0 && in[0] < (double)texts.size())
-            cue = {texts[(size_t)in[0]], number(in[1], 0, 1), fn == LogicFn::ScreenMusic ? number(in[2], 0.5, 2) : 1.0f};
+    case LogicFn::ScreenLoop: {
+        if (!(in[0] >= 0 && in[0] < (double)texts.size())) break;
+        const bool loop = fn == LogicFn::ScreenLoop;
+        const AudioCue cue{texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2), loop ? 0.0f : number(in[3], -1, 1)};
+        std::vector<AudioCue>& cues = loop ? loops_ : effects_;
+        // A loop asked for twice sounds once, as said last (a menu over the HUD); a ninth sound is left out
+        const auto known = loop ? std::ranges::find(cues, cue.sound, &AudioCue::sound) : cues.end();
+        if (known != cues.end()) *known = cue;
+        else if (cues.size() < kMostCues) cues.push_back(cue);
         break;
     }
     case LogicFn::GroundProbe: {

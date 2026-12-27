@@ -403,10 +403,14 @@ public:
     struct AudioCue {
         std::string_view sound;
         float loudness = 0;
-        float speed = 1; // (music only)
+        float speed = 1;
+        float side = 0;  // -1 left .. 1 right (effects only)
     };
+    static constexpr size_t kMostCues = 8; // effects of one picture, loops at a time
     AudioCue music() const { return music_; }
-    AudioCue effect() const { return effect_; }
+    std::span<const AudioCue> effects() const { return effects_; }
+    AudioCue effect() const { return effects_.empty() ? AudioCue{} : effects_.back(); } // (the last one: tests of projects)
+    std::span<const AudioCue> loops() const { return loops_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -528,7 +532,8 @@ private:
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
-    AudioCue                   music_, effect_;
+    AudioCue                   music_;
+    std::vector<AudioCue>      effects_, loops_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
     int                        valuesUpdate_ = -1; // number of the update shown last

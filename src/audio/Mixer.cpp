@@ -127,7 +127,9 @@ void Mixer::apply(const Command& c) {
 void Mixer::targetGains(const Voice& v, float& left, float& right, float& lowpass) const {
     const float gain = v.params.gain * master_;
     if (!v.params.positional) {
-        left = right = gain * 0.7071f; // centered, same power as a sound panned fully to one side
+        // Centered: same power as a sound panned fully to one side
+        const float angle = (std::clamp(v.params.side, -1.0f, 1.0f) * 0.85f + 1.0f) * 0.25f * kPi;
+        left = gain * std::cos(angle), right = gain * std::sin(angle);
         lowpass = 1.0f;
         return;
     }
