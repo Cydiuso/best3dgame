@@ -416,6 +416,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     for (const ReliefInstance& one : layer.relief->instances)
         if (one.mesh && !one.rock && one.image) pictureOf(ctx, cmd, one.image);
 
+    for (const auto& mesh : look.coming) meshOf(ctx, *mesh);
+
     ReliefBlock block{};
     put(block.place, {originX, originY, ppm}, look.distance);
     block.eye[0] = look.eyeX, block.eye[1] = look.eyeY, block.eye[2] = (float)screen.width, block.eye[3] = (float)screen.height;

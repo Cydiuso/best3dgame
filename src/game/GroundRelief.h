@@ -46,6 +46,9 @@ public:
     const std::vector<std::shared_ptr<const ReliefMesh>>& update(const PixelGround& ground, const Look& look,
                                                                  const ModelSource& models, bool wait, bool background = false);
     bool ready() const { return shownWhole_; } // the body of this ground has been returned whole at least once
+    // Pieces of the body that takes the place of the shown one in some pictures: a few more with every update, so that
+    // not all of them (100 MB) go to the GPU in the one picture that shows them first
+    const std::vector<std::shared_ptr<const ReliefMesh>>& coming() const { return coming_; }
     // Before another ground takes the place of this one
     void clear();
 
@@ -81,6 +84,8 @@ private:
     std::vector<Tile> tiles_;  // of the rock
     std::vector<Tile> prints_; // one per printed picture
     std::vector<std::shared_ptr<const ReliefMesh>> meshes_; // of all, not the empty ones
+    std::vector<std::shared_ptr<const ReliefMesh>> coming_;
+    bool     handing_ = false; // a new whole is done and goes to the GPU piece by piece
     std::unordered_map<std::string, std::shared_ptr<const ModelData>> models_;
     std::vector<GroundStamp> stamps_;
     std::shared_ptr<const Covers> covers_ = std::make_shared<const Covers>(); // read by the builders

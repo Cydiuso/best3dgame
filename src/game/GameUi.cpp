@@ -2370,6 +2370,7 @@ void Game::drawHud(const Camera& camera) {
                 return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); },
                                             testPicture, loading);
             };
+            frame.groundComing = [this]() -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return groundRelief_.coming(); };
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
