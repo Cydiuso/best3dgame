@@ -1135,7 +1135,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.ground_scatter` strews small models over the rock (ReliefStrewer): the triangles of each piece of the
                body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it. The
                random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
-               At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
+               They stand evenly or in clusters (its pin). At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
                Models have a share of their own (kMaxModels, 4096 a frame) beside the parts of the HUD (kMaxDraws). Those the
                content of a match names are read ahead on other threads behind the loading screen (Game::readModelsAhead).
                The light: sun or moon of the sky of the layer; a low sun is strong and orange and glows on after it has set,

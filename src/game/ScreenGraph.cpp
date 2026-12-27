@@ -1794,7 +1794,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (!model || !model->body) break;
         ReliefStrewer::Kind kind{.mesh = model->body, .place = (ReliefStrewer::Place)std::max((int)number(in[1], 1, 5), 1)};
         kind.density = number(in[2], 0, 20), kind.smallest = number(in[3], 0.05, 20), kind.largest = std::max(number(in[4], 0.05, 20), kind.smallest);
-        kind.seed = (int)number(in[5], 0, 16777216);
+        kind.seed = (int)number(in[5], 0, 16777216), kind.clusters = number(in[6], 0, 1);
         strewer_.add(std::move(kind));
         break;
     }

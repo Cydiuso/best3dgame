@@ -106,6 +106,12 @@ void main() {
     light += relief.sunColor.rgb * vec3(1.0, 1.05, 0.55) * (through * max(-facing, 0.0) * lit * 0.55);
     vec3 around = mix(relief.groundColor.rgb, relief.skyColor.rgb, 0.5 + 0.5 * n.y) + relief.skyColor.rgb * 0.25 * max(n.z, 0.0);
     light += around * (0.30 + 0.70 * sky);
+#ifndef MODELS
+    if (vKind == kRock) { // painted light: warm where it falls, cool and deep where it does not
+        float shade = 1.0 - clamp(direct * lit * 1.3, 0.0, 1.0), under = smoothstep(0.15, -0.75, n.y);
+        light *= mix(vec3(1.10, 1.04, 0.95), vec3(0.76, 0.83, 1.06), shade) * (1.0 - 0.28 * under);
+    }
+#endif
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
     for (int i = 0; i < int(relief.extent.z); ++i) {
         vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;

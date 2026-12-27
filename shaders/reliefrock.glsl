@@ -48,7 +48,7 @@ vec3 rockAlbedo(vec3 p, vec4 rock, vec3 extra, float burnt, inout vec3 n, inout 
     float hatch = smoothstep(0.50, 0.78, strokes.x) - smoothstep(0.52, 0.82, strokes.y);
     color *= (1.0 + 0.27 * hatch) * mix(0.74, 1.20, smoothstep(-0.55, 0.85, n.y));
     // Torn open: paler, without the colors of the weather, in splinters
-    color = mix(color, (mix(relief.rock.rgb, vec3(dot(relief.rock.rgb, vec3(0.333))), 0.35) * (1.75 + 0.7 * (strokes.z - 0.5) + 0.35 * hatch) * mix(0.62, 1.15, smoothstep(-0.5, 0.8, n.y))), torn * 0.85);
+    color = mix(color, (mix(relief.rock.rgb, vec3(dot(relief.rock.rgb, vec3(0.333))), 0.35) * (1.42 + 0.7 * (strokes.z - 0.5) + 0.35 * hatch) * mix(0.62, 1.15, smoothstep(-0.5, 0.8, n.y))), torn * 0.85);
 
     // The edges are worn and pale, as if drawn with a dry brush; into the gaps it gets dark
     float width = 0.015 + 0.085 * strokes.z * strokes.z + 0.035 * broad.y;
@@ -58,7 +58,7 @@ vec3 rockAlbedo(vec3 p, vec4 rock, vec3 extra, float burnt, inout vec3 n, inout 
     color = mix(color, dot(color, vec3(0.30, 0.50, 0.20)) * vec3(0.98, 0.86, 1.38), night * 0.62);
     float halo = 1.0 - smoothstep(0.0, 0.42, edge);
     float lightUp = 0.55 + 0.45 * smoothstep(-0.5, 0.5, n.y); // (from below they shine less)
-    color *= 1.0 + relief.groove.w * lightUp * (0.95 * line * smoothstep(0.22, 0.75, 0.5 * strokes.w + 0.5 * broad.w) + 0.18 * halo * halo)
+    color *= 1.0 + relief.groove.w * lightUp * (1.0 - 0.6 * torn) * (0.95 * line * smoothstep(0.22, 0.75, 0.5 * strokes.w + 0.5 * broad.w) + 0.18 * halo * halo)
                        * mix(vec3(1.0), vec3(2.6, 1.15, 0.45), night);
     float crack = 1.0 - smoothstep(0.02, 0.09 + 0.07 * strokes.z + pixel, gap);
     float soft = 1.0 - smoothstep(0.0, 0.75, gap);

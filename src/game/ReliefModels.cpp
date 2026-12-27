@@ -1,5 +1,6 @@
 // Models and loose pieces in the scene of a ground in depth (see ReliefModels.h)
 #include "game/ReliefModels.h"
+#include "game/ReliefRock.h"
 
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,7 @@ void ReliefStrewer::strewOver(ReliefPicture& scene) {
     const auto mix = [&](uint64_t value) { all = Random(all ^ value * 0x9E3779B97F4A7C15ull).next(); };
     for (const Kind& k : kinds_) {
         mix(k.mesh->number), mix((uint64_t)k.place), mix((uint64_t)(k.density * 1000)), mix((uint64_t)k.seed);
-        mix((uint64_t)(k.smallest * 1000)), mix((uint64_t)(k.largest * 1000));
+        mix((uint64_t)(k.smallest * 1000)), mix((uint64_t)(k.largest * 1000)), mix((uint64_t)(k.clusters * 1000));
     }
     for (auto& [number, of] : built_) ++of.unused;
     const size_t pieces = scene.meshes.size();
@@ -146,7 +147,9 @@ std::shared_ptr<const ReliefMesh> ReliefStrewer::strewn(const ReliefMesh& rock, 
             const auto cell = [](float m) { return (uint64_t)(int64_t)std::lround(m * 256); };
             Random rng(cell(middle.x) * 73856093u ^ cell(middle.y) * 19349663u ^ cell(middle.z) * 83492791u ^ (uint64_t)(kind.seed * 977 + (int)k) << 40);
             rng.next();
-            int times = (int)(twice * 0.5f * kind.density + rng.uniform());
+            // In clusters: twice as many where they stand and none between them
+            const float away = (float)(kind.seed % 97) * 1.7f, near1 = smoothstep(0.44f, 0.62f, relief::noiseAt({middle.x * 0.20f + away, middle.y * 0.20f, away + 5.0f}));
+            int times = (int)(twice * 0.5f * kind.density * (1 + kind.clusters * (2.2f * near1 - 1)) + rng.uniform());
             for (; times > 0 && count < kMost && out->vertices.size() < kMostCorners; --times) {
                 float s = rng.uniform(), w = rng.uniform();
                 if (s + w > 1) s = 1 - s, w = 1 - w;

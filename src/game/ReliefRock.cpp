@@ -39,6 +39,10 @@ Vec3 noises(const Vec3& p) {
 }
 float noise3(const Vec3& p) { return noises(p).x; }
 
+} // namespace
+float noiseAt(const Vec3& p) { return noise3(p); }
+namespace {
+
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 // A row of random numbers from one
@@ -860,8 +864,10 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
             });
         }
         if (middle.z > -0.3f && out.z > 0.38f && look.leaves > 0) { // (on a wall seen from the side they are only lines)
-            strew(look.leaves * covered, 0xA7u, [&](const Vec3& p, uint32_t s) {
-                const float size = look.overhang * (0.60f + 2.2f * unit(mix(s + 29)) * unit(mix(s + 31)));
+            // (in places a thick curtain, elsewhere only a rim)
+            const float lip = lerp(0.85f, 1.85f, smoothstep(0.46f, 0.66f, noise3({middle.x * 0.24f, middle.y * 0.30f, 63.0f})));
+            strew(look.leaves * covered * lerp(0.9f, 1.35f, lip - 0.85f), 0xA7u, [&](const Vec3& p, uint32_t s) {
+                const float size = look.overhang * lip * (0.60f + 2.2f * unit(mix(s + 29)) * unit(mix(s + 31)));
                 addStrand(*mesh, p, out, look, s, light, std::max(size, 0.12f));
             });
             const float patch = smoothstep(0.45f, 0.65f, noise3({middle.x * 0.55f, middle.y * 0.3f, 21.0f}));

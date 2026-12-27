@@ -25,6 +25,8 @@ uint32_t mix(uint32_t h);
 uint32_t hashOf(int x, int y, int z);
 inline float unit(uint32_t h) { return (float)(h & 0xFFFFu) / 65535.0f; }
 
+float noiseAt(const Vec3& p); // smooth, with a lattice spacing of 1: 0..1
+
 // A window of the ground as the builders read it, made on their thread from a copy of the ground
 struct Mask {
     int   c0 = 0, r0 = 0, width = 0, height = 0; // pixels

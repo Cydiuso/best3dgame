@@ -44,6 +44,7 @@ public:
         float density = 0;               // per m2 of rock that is such a place
         float smallest = 1, largest = 1; // sizes (1 = the metres of the model)
         int   seed = 0;
+        float clusters = 0;              // 0 evenly .. 1 only in clusters some metres across
     };
     void add(Kind kind) { if (kind.mesh && kinds_.size() < 32) kinds_.push_back(std::move(kind)); }
     // Puts what was added since the last time into the scene
