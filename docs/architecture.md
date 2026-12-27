@@ -238,9 +238,15 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                The default negative daylight retains the fixed light. Supply the same daylight and the
                disc position to `screen.clouds` and `screen.water`. These nodes take seconds and screen
                offsets from the centre, with positive y down. Both accept `haze_tint` (RRGGBB, default
-               white) for daylight. Cloud drift moves two evolving noise fields. Their shared lattice
-               corners use integer coordinates before conversion to float. Keep the hash arithmetic
-               precise so adjacent cells agree even when the fractional part is near zero.
+               white) for daylight. Cloud drift moves the banks, their finer
+               octaves drift apart in time. Clouds and sea take their smooth noise from random numbers in a texture
+               (`lattice` in flat.frag: a fourth layer behind the tiles of the waves, four values per read, FlatRenderer
+               `seaNoise`), far cheaper than hashing and without seams.
+               `swirl` of the clouds (0..1, for the night) turns banks into long bands that roll up around a few places
+               (`rolledUp`), `stars` lets stars of two sizes twinkle behind them, `light_size` keeps the disc free of them.
+               Colours of the hour are texts of one RRGGBB or of three, "NIGHT DUSK DAY", blended by the daylight
+               (ScreenGraph.cpp `hourTone`): `lit_color` and `shade_color` of the clouds, `air_color` (what the sea
+               fades into) and `sky_color` (what it mirrors from overhead) of the water. Empty ones are built in.
                Draw the clouds over a clear sky, then distant scenery and water. Draw water again with
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
                camera x in metres, pixels per metre, time and lighting. Optional `wave_drift` is
@@ -255,24 +261,33 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                grows, up over the hills and down over the water.
                The sea is one plane of water in true perspective (flat.frag `ocean`; the eye stands horizon-to-waterline / pixels per metre above it,
                `kSeaFocal` says how wide it looks) with the waves of a real one: renderer/passes/SeaWaves adds up
-               thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 1 ms per
+               thousands of sine waves of a measured spectrum by an inverse Fourier transform on the CPU (about 0.7 ms per
                picture while water shows, once about 3 ms when the first 2D layer is drawn; it follows from time and wind alone, so every player sees the same). Three
                repeating tiles of 89, 23 and 5.3 m hold height, slopes and squeeze (FlatRenderer binding 4, RGBA16F
-               with mipmaps, uploaded per frame). The shader looks for the wave a pixel meets (12 steps), mirrors the
+               with mipmaps, uploaded per frame). The shader looks for the wave a pixel meets (11 steps, 5 in the simple shader detail), mirrors the
                sky by the angle, lets light through thin crests and turns waves of less than about 2.6 pixels
-               (`kSeaSoft`) into roughness (`seaLost`): drawn, they would weave a flickering pattern of tiny boxes. Sun or
-               moon glitter where facets of that roughness face them (`glitter`), at the place the picture shows them.
-               How rough, long, pointed and fast the waves are: the constants at the top of SeaWaves.cpp. The front
-               pass reuses the earlier ground mask and material in the translated ground rectangle for submerged rock
-               and the island's mirror image, bent by the larger waves and blurred by the small ones. Foam lies in
-               torn stretches where the water meets solid ground. The physics surface stays under game control. Each
+               (`kSeaSoft`) into roughness (`seaLost`): drawn, they would weave a flickering pattern of tiny boxes. Sun and
+               moon lay a broad path of lying strokes from the horizon to the viewer (`lightPath`), as wide as `light_size` and
+               wider towards the viewer; far away, where single waves are too small, it closes to an even shine. The waves
+               are drawn out along the shore (`kSeaWide`), so no furrows run slanting through the picture.
+               How rough, long, pointed and fast the waves are: the constants at the top of SeaWaves.cpp. What
+               stands in the water comes from a small image of the ground (a quarter of the screen with mipmaps, binding 6,
+               FlatRenderer `shrinkIsland`, flatisland.frag: from the picture of a ground in depth, or the painted one
+               drawn small), read blurred as needed (`islandAt`): the mirror image of the island, its foot seen through
+               the water, and where the shore is. `surf` (0 to 2) puts foam there: a rim that laps up the rock, heaps of
+               foam at some stretches and at corners, lace and threads that drift off, now and then a low wave that
+               breaks, a wet band above and from a wind of about 0.15 on spray. `cave_glow` (0 to 2) with `cave_color` lights
+               the water where rock hangs over it.
+               The physics surface stays under game control. Each
                screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light
                the water throws upwards: soft moving patches on the ground up to 5 m above it
                (additive, `glow` in flat.frag).
                `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
                make two neighbours one). The front water copies these lights and glitters with each,
-               so call it between the ground and that pass. Submerged rock is read at the corners of wide cells
-               and blended (`rockWash`): averaging the painting around each pixel leaves a weave of its grain.
+               so call it between the ground and that pass.
+               Pixels that a ground in depth will cover anyway are skipped in clouds and far water (`hidden`, binding 5:
+               its picture is finished before this pass). The shader detail of the game (specialization constant 1,
+               `kSimple`) sets the steps to the waves, how sharp far waves stay and the octaves of the clouds.
                `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64).
                FlatGroundLook chars its image there once, when a mark is new or gone, and composes only
                those areas anew; the ground itself and what is solid never change.

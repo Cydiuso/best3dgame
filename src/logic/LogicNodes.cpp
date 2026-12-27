@@ -1233,7 +1233,8 @@ std::vector<NodeDef> buildCatalog() {
                "ground\". Mist (0 to 1) lies over the horizon of the distant water, so that no line shows where it meets "
                "the background. Color of the air is what the water fades into towards the horizon, color of the sky "
                "what it mirrors from overhead, as your backdrop shows them: one color, or three with spaces between for night, "
-               "dusk and day (\"5a4f86 f2a06c bfdde6\"), blended by the daylight (empty: built in, from daylight and haze tint). Size of the light is the width of the sun or moon in screen units, its path on the water "
+               "dusk and day (\"5a4f86 f2a06c bfdde6\"), blended by the daylight (empty: built in, from daylight and haze "
+               "tint). Size of the light is the width of the sun or moon in screen units, its path on the water "
                "gets as wide. Foam at the shore (0 to 2) laps at the ground, with spray in a strong wind. Glow in caves (0 to "
                "2) lights the water below arches and overhangs of the pixel ground."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
