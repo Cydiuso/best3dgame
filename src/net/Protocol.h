@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 110; // 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
+constexpr uint16_t kProtocolVersion = 111; // 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -412,8 +412,8 @@ struct ProjectilesMsg {
 // into one packet (kMaxScreenBytes) goes in several: the parts of one update carry the same number, and the client
 // shows an update only once it has all of its parts (so what belongs together never tears). A list too long for the
 // rest of a packet is split: "first" says where its entries go
-constexpr int kMaxScreenValues = 64, kMaxScreenNameBytes = 24, kMaxScreenLists = 64, kMaxScreenListEntries = 1024;
-constexpr int kMaxScreenBytes = kMaxPacketSize - 32, kMaxScreenParts = 8;
+constexpr int kMaxScreenValues = 96, kMaxScreenNameBytes = 24, kMaxScreenLists = 96, kMaxScreenListEntries = 1024;
+constexpr int kMaxScreenBytes = kMaxPacketSize - 32, kMaxScreenParts = 12;
 struct ScreenMsg {
     struct Value {
         std::string name;
