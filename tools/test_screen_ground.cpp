@@ -207,6 +207,15 @@ void pictures() {
           "reloaded picture has same hole");
     store.close();
     fs::remove_all(path);
+    // One more picture from the server: only its place is painted again, not the whole ground
+    auto more = prints;
+    more.push_back(prints[0]);
+    more[1].x = more[1].y = 1;
+    const uint64_t before = ground.changes();
+    ground.setPrints(more);
+    const auto area = ground.changedSince(before);
+    check(ground.prints().size() == 2 && area.x0 == 1 && area.y0 == 1 && area.x1 == 1 + std::abs((int)more[1].width) &&
+              area.y1 == 1 + more[1].height, "one more picture changes its own place only");
     GroundMsg msg;
     msg.revisions.resize(kGroundRevisionsPerMsg, 17);
     msg.prints.resize(kGroundStamps, prints[0]);

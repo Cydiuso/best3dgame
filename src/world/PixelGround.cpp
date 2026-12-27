@@ -296,8 +296,16 @@ bool PixelGround::validPrint(const GroundStamp& p) const {
 void PixelGround::setPrints(std::span<const GroundStamp> prints) {
     if (prints.size() > kGroundStamps || std::ranges::equal(prints_, prints)) return;
     for (const auto& p : prints) if (!validPrint(p)) return;
+    // Only the pictures that are new or gone have to be painted: one more during a match must not cost the whole ground
+    const auto [was, now] = std::ranges::mismatch(prints_, prints);
+    Area a{width_, height_, 0, 0};
+    auto add = [&](const GroundStamp& p) {
+        a = {std::min(a.x0, (int)p.x), std::min(a.y0, (int)p.y), std::max(a.x1, p.x + std::abs((int)p.width)), std::max(a.y1, p.y + p.height)};
+    };
+    std::for_each(was, prints_.end(), add);
+    std::for_each(now, prints.end(), add);
     prints_.assign(prints.begin(), prints.end());
-    touch(0, 0, width_, height_);
+    touch(a.x0, a.y0, a.x1, a.y1);
 }
 
 int PixelGround::print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed) {
