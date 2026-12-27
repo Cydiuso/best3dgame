@@ -5,6 +5,7 @@
 #include <format>
 #include <map>
 #include <set>
+#include <unordered_set>
 #include <utility>
 
 #include "core/Log.h"
@@ -52,6 +53,11 @@ constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
 constexpr int      kMaxNativeInputs = 32, kMaxNativeOutputs = 8;
 constexpr int      kMaxCallValues = 48; // registers a call of a script passes in each direction (16 values of a signature)
 
+// What a table of a property holds for a template (LogicProgram::tables); v: the value, nullptr = it has no such property
+template <typename TextOf> double tableNumber(TableRead read, const TemplateTable::Value* v, TextOf&& textOf) {
+    return read == TableRead::Link ? (v ? v->link + 1.0 : 0) : read == TableRead::Number ? (v ? v->number : 0) : textOf();
+}
+
 class Compiler {
 public:
     Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
@@ -75,6 +81,7 @@ public:
             return {};
         }
         p_.nodeCount = (int)infos_.size();
+        p_.templates = g_.templates;
         return std::move(p_);
     }
 
@@ -490,6 +497,17 @@ private:
             for (const double value : values) newRegister(value);
         return it->second;
     }
+    // ... of a property of the templates: a table of its own even if another has the same numbers right now - its
+    // values may change while the program runs (LogicVm::setTemplates)
+    uint16_t tableOf(const std::vector<double>& values, TableRead read, const std::string& property, size_t templates) {
+        const bool texts = read == TableRead::Text; // (an entry for "no template" stands in front of the first and at the end)
+        for (const LogicProgram::TableOfTemplates& t : p_.tables)
+            if (t.read == (uint8_t)read && t.property == property) return (uint16_t)(t.first - (texts ? 1 : 0));
+        const uint16_t first = (uint16_t)p_.registers.size();
+        for (const double value : values) newRegister(value);
+        p_.tables.push_back({(uint8_t)read, (uint16_t)(first + (texts ? 1 : 0)), (uint16_t)templates, property});
+        return first;
+    }
 
     // What the templates of the project say: a table over all of them, read at the place of the one asked for
     void emitTable(const Info& info) {
@@ -525,9 +543,7 @@ private:
             for (const TemplateTable::Template& t : all) {
                 const TemplateTable::Value* v = t.find(name);
                 known |= v != nullptr;
-                values.push_back(read == TableRead::Link     ? (v ? v->link + 1.0 : 0)
-                                 : read == TableRead::Number ? (v ? v->number : 0)
-                                                           : textIndex(name.empty() ? std::string(shownName(t.name)) : v ? v->text : std::string()));
+                values.push_back(tableNumber(read, v, [&] { return textIndex(name.empty() ? std::string(shownName(t.name)) : v ? v->text : std::string()); }));
             }
             if (!known && read != TableRead::Number) error( // (a number: 0, as ever)
                     info, packText("No template has a property \"{}\"", name));
@@ -547,7 +563,9 @@ private:
             emit(LogicOp::Clamp, info.scratch, {place, constant(0), constant((double)values.size() - 1)});
             emit(LogicOp::Add, info.scratch, {info.scratch, constant(1)});
         }
-        emit(LogicOp::Entry, out, {tableOf(values), (uint32_t)values.size(), place});
+        const bool ofProperty = !byType && read != TableRead::Place;
+        emit(LogicOp::Entry, out, {ofProperty ? tableOf(values, read, name, std::min(all.size(), (size_t)0xFFD - 1)) : tableOf(values),
+                                   (uint32_t)values.size(), place});
         if (read == TableRead::Nth || read == TableRead::Link) emit(LogicOp::Sub, out, {out, constant(1)});
     }
 
@@ -906,6 +924,31 @@ void LogicVm::resetVariables() {
     registers_ = program_.registers;
     variablesChanged_ = true;
     startScript(); // (a new match: what the script kept in locals is gone too)
+}
+
+void addTemplateTexts(const TemplateTable& templates, std::vector<std::string>& texts) {
+    std::unordered_set<std::string_view> known(texts.begin(), texts.end());
+    std::vector<std::string>             fresh; // (views into texts: it grows afterwards)
+    for (const TemplateTable::Template& t : templates.templates)
+        for (const TemplateTable::Value& v : t.values)
+            if (!v.text.empty() && known.insert(v.text).second) fresh.push_back(v.text);
+    texts.insert(texts.end(), fresh.begin(), fresh.end());
+}
+
+void LogicVm::setTemplates(std::shared_ptr<const TemplateTable> templates, const std::vector<std::string>& texts) {
+    if (texts.size() > program_.texts.size()) program_.texts = texts;
+    const std::vector<TemplateTable::Template>& all = templates->templates;
+    for (const LogicProgram::TableOfTemplates& table : program_.tables)
+        for (size_t i = 0; i < table.count && i < all.size() && !(table.read == (uint8_t)TableRead::Text && table.property.empty()); ++i) {
+            const TemplateTable::Value* v = all[i].find(table.property);
+            const double value = tableNumber((TableRead)table.read, v, [&] {
+                return (double)(std::ranges::find(program_.texts, v ? v->text : std::string()) - program_.texts.begin());
+            });
+            // (the start values too: a match that begins anew has them)
+            registers_[table.first + i] = program_.registers[table.first + i] = value;
+        }
+    if (script_.state) script_.state->setTemplates(templates, texts);
+    program_.templates = std::move(templates);
 }
 
 // The script begins anew: its locals have their first values, its rules are registered

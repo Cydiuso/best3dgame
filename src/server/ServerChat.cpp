@@ -346,6 +346,42 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (const auto& [type, of] : names) types += std::format("{}{}:[{}]", types.empty() ? "" : ",", jsonString(type), of);
              return ok(std::format("\"types\":{{{}}}", types));
          }},
+        {"template", "TEMPLATE FIELD [VALUE]",
+         "A value of a template (names with spaces in quotes, FIELD by its key; which: command templates) - with VALUE it is "
+         "that one from now on in the running match, for its rules and for all players: a number, 0 or 1, a color #RRGGBB, "
+         "an option by its key, a text (the rest of the line; \"\" = empty). Not saved in the project. Who has read it already keeps "
+         "what it was: enemies that are there their health, a script its own copy (event \"templates_changed\"). What is built once "
+         "(the landscape, the box of a structure, camps) counts from the next start of the world",
+         [](Server& s, std::string& args, double) {
+             const std::string name = nextQuoted(args), field = nextQuoted(args);
+             const int index = s.project_.meantTemplate(name);
+             if (index < 0) return fail("No such template (names: command templates).");
+             const AssetTemplate& t = s.project_.templates[(size_t)index];
+             const TemplateProperty* p = t.find(field);
+             if (!p) return fail("The template has no such field (command templates TYPE shows them).");
+             const PropertyDef* def = nullptr;
+             if (const BaseTypeDef* type = t.def())
+                 for (const PropertyDef& d : type->properties)
+                     if (d.key == p->name) def = &d;
+             if (const size_t first = args.find_first_not_of(' '); first != std::string::npos) {
+                 std::string value = args.substr(first);
+                 if (value.size() > 1 && value.front() == '"' && value.back() == '"') value = value.substr(1, value.size() - 2);
+                 TemplateChange change{t.name, p->name, p->value, p->text};
+                 if (def && propertyHasText(def->kind)) {
+                     change.text = value;
+                 } else {
+                     const auto option = def ? std::ranges::find(def->options, value, &PropertyOption::key) : std::vector<PropertyOption>::const_iterator{};
+                     if (def && option != def->options.end()) change.value = (double)(option - def->options.begin());
+                     else if (!parseNumberText(value, change.value)) return fail("VALUE is no number (nor one of the options).");
+                     if (def) change.value = std::clamp(change.value, def->min, def->max);
+                 }
+                 std::string problem;
+                 if (!s.changeTemplates({&change, 1}, problem)) return fail(problem);
+             }
+             const TemplateProperty* now = s.project_.templates[(size_t)index].find(field);
+             return ok(std::format("\"template\":{},\"field\":{},\"value\":{}", jsonString(t.name), jsonString(now->name),
+                                   now->text.empty() && !(def && propertyHasText(def->kind)) ? std::format("{}", now->value) : jsonString(now->text)));
+         }},
         {"structures", "[TEMPLATE]",
          "The structures of the match (what the rules, the map and the players placed): id, name, template, place, "
          "health, owner (a player), built (by a player), how many enemies have the order to attack it - and how many "

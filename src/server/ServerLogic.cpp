@@ -163,17 +163,7 @@ void Server::loadProject() {
         projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
     resolveSettings();
-    // Items, recipes and gathering spots of the project (a project without such templates has none)
-    items_ = Project::itemCatalogOf(project_.templates);
-    useItems(items_);
-    races_ = Project::raceCatalogOf(project_.templates);
-    useRaces(races_);
-    figures_ = Project::figureCatalogOf(project_.templates);
-    useFigures(figures_);
-    factions_ = Project::factionCatalogOf(project_.templates, scene_ ? &*scene_ : nullptr);
-    useFactions(factions_);
-    recipes_ = Project::recipesOf(project_.templates);
-    gatherDefs_ = Project::gatherDefsOf(project_.templates);
+    takeCatalogs();
     serverLog("Game mode \"{}\": {} phases, {} runes, {} templates ({} items, {} recipes, {} kinds of gathering spots)",
               project_.mode.name, project_.mode.phases.size(), programs.size(), project_.templates.size(),
               items_->items.size(), recipes_.size(),
@@ -207,12 +197,71 @@ void Server::loadProject() {
     for (LogicVm& vm : logics_) vm.setWatched(LogicWatch::active());
     logicScopes_ = std::move(scopes);
     for (Client& c : clients_) c.screenDirty = true;
-    monsterDefs_ = project_.monsterDefs();
-    structureDefs_ = project_.structureDefs();
-    if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
     wave_ = templateWave(0);
     part.next("server: the content for the clients");
     buildContent(); // the clients get exactly these templates (and the map)
+}
+
+// Items, recipes and gathering spots of the project (a project without such templates has none), enemies, structures.
+// The catalogs are those of the calling thread: of the server's once it runs
+void Server::takeCatalogs() {
+    items_ = Project::itemCatalogOf(project_.templates);
+    useItems(items_);
+    races_ = Project::raceCatalogOf(project_.templates);
+    useRaces(races_);
+    figures_ = Project::figureCatalogOf(project_.templates);
+    useFigures(figures_);
+    factions_ = Project::factionCatalogOf(project_.templates, scene_ ? &*scene_ : nullptr);
+    useFactions(factions_);
+    recipes_ = Project::recipesOf(project_.templates);
+    gatherDefs_ = Project::gatherDefsOf(project_.templates);
+    monsterDefs_ = project_.monsterDefs();
+    structureDefs_ = project_.structureDefs();
+    if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
+}
+
+bool Server::changeTemplates(std::span<const TemplateChange> changes, std::string& problem) {
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<TemplateChange> taken;
+    problem.clear();
+    for (const TemplateChange& change : changes) {
+        const int index = project_.templateIndex(change.name);
+        const AssetTemplate* t = index < 0 ? nullptr : &project_.templates[(size_t)index];
+        const TemplateProperty* p = t ? t->find(change.property) : nullptr;
+        if (!p) {
+            problem = std::format("There is no value \"{}\" of a template \"{}\".", change.property, change.name);
+            continue;
+        }
+        if (p->value == change.value && p->text == change.text) continue;
+        const std::string where = std::format("\"{}\" of \"{}\"", p->name, t->name);
+        // (a file nobody has here - no client of this match has loaded it)
+        bool file = false;
+        if (const BaseTypeDef* type = t->def())
+            for (const PropertyDef& def : type->properties)
+                file |= def.key == p->name && (def.kind == PropertyKind::Image || def.kind == PropertyKind::Model);
+        if (!changesWhileRunning(*t, p->name) || change.text.size() > kMaxChangedText || p->name.size() > (size_t)kMaxPropertyBytes) {
+            problem = where + " counts from the next start of the world.";
+        } else if (file && !change.text.empty() && std::ranges::find(contentFiles_, change.text) == contentFiles_.end()) {
+            problem = std::format("{}: the file \"{}\" is not part of this match, it counts from the next start of the world.", where, change.text);
+        } else {
+            taken.push_back({t->name, p->name, change.value, change.text});
+            std::erase_if(templateChanges_, [&](const ChangedValue& c) { return c.index == index && c.property == p->name; });
+            templateChanges_.push_back({++templateRevision_, (uint16_t)index, p->name});
+        }
+    }
+    if (taken.empty()) return problem.empty();
+    applyTemplateChanges(project_.templates, taken);
+    takeCatalogs();
+    const std::shared_ptr<const TemplateTable> table = Project::templateTableOf(project_.templates);
+    addTemplateTexts(*table, logicTexts_);
+    for (LogicVm& vm : logics_) vm.setTemplates(table, logicTexts_);
+    characterGraphs_.setTemplates(table);
+    fireLogic(LogicEvent::TemplatesChanged); // (heard in this tick)
+    for (const TemplateChange& change : taken)
+        serverLog("Templates: \"{}\" of \"{}\" is now {}", change.property, change.name, change.text.empty() ? std::format("{}", change.value) : change.text);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if (ms > 4) serverLog("Templates: taking them over took {:.1f} ms", ms);
+    return problem.empty();
 }
 
 void Server::resolveSettings() {

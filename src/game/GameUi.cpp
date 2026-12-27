@@ -1201,7 +1201,9 @@ Game::ScreenReload Game::reloadScreen(const Project& project) {
     const Rune* rune = project.findRune(project.screenRune);
     const bool  playing = screen_ == Screen::Playing, onTitle = title_ && screen_ == Screen::MainMenu;
     if (!rune || rune->kind != RuneKind::Screen || !(playing ? !playStyles_.screen.empty() : onTitle)) return ScreenReload::Nothing;
-    const ScreenStyle style = project.screenStyle(*rune);
+    ScreenStyle style = project.screenStyle(*rune);
+    // (the templates of the match, not those of now: a new one or another order would give all others wrong numbers)
+    if (const auto& running = playing ? matchTable_ : titleTable_) style.graph.templates = running;
     if (onTitle && !items_) { // (the match before took its items along: the rune may name some, as in the title at the start)
         items_ = Project::itemCatalogOf(project.templates);
         useItems(items_);

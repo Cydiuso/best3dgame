@@ -196,6 +196,9 @@ public:
     // (ScreenGraph::reload). Nothing: neither shows a screen of the project, Errors: the old one goes on
     enum class ScreenReload { Nothing, Applied, Errors };
     ScreenReload reloadScreen(const Project& project);
+    // Values of templates that are other ones in the editor now: to the server of the match, which hands them to all
+    // players, and to the title screen of the project. now: all templates of the running game with these values
+    void changeTemplates(std::span<const TemplateChange> changes, const std::shared_ptr<const TemplateTable>& now);
 
 private:
     // Own window and renderer (the program) or those of the editor; declared first: everything below may use them
@@ -270,6 +273,14 @@ private:
     static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     PlayerRigs playerRigs_;
+    std::map<std::string, int> modelNumbers_; // the loaded model files of the match and their ModelId
+    void giveModelNumbers();
+    // The templates of the running match as they are now: they came with its content, values may change (onTemplates)
+    std::vector<AssetTemplate>           matchTemplates_;
+    std::shared_ptr<const TemplateTable> matchTable_, titleTable_; // ... as the runes read them; of the title: null until one changes
+    uint32_t                             templatesKnown_ = 0;       // TemplatesMsg::revision
+    void takeCatalogs(const Scene* map);
+    void onTemplates(const TemplatesMsg& msg);
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
     std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects

@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 111; // 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
+constexpr uint16_t kProtocolVersion = 112; // 112: values of templates changed in the running match; 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -82,6 +82,7 @@ enum class MessageType : uint8_t {
     ChatSend = 4,
     ContentRequest = 5,
     GroundRequest = 6,
+    TemplatesKnown = 7,
     // Server -> Client
     Welcome = 10,
     Reject = 11,
@@ -103,6 +104,7 @@ enum class MessageType : uint8_t {
     Screen = 27,
     Props = 28,
     Structures = 29,
+    Templates = 30,
 };
 
 // ---------------------------------------------------------------------------
@@ -188,6 +190,11 @@ struct ChatSendMsg {
 struct ContentRequestMsg {
     uint32_t first = 0;
     uint8_t  count = 1; // at most kContentChunksPerRequest
+};
+
+// Which changes of templates this client has (TemplatesMsg::revision): the server repeats them until then
+struct TemplatesKnownMsg {
+    uint32_t revision = 0;
 };
 
 struct WelcomeMsg {
@@ -469,6 +476,22 @@ struct GroundMsg {
 // Bytes a chunk takes in a GroundMsg (the server fills a message up to kGroundChunkBytes)
 size_t groundChunkBytes(const GroundMsg::Chunk& chunk);
 
+// Values of templates that are other ones than in the content the clients downloaded: changed while the match runs
+// (Server::changeTemplates). Every client gets all changes since the start in their order, so one that joins later has
+// them too; repeated until it says that it has them (TemplatesKnownMsg). None as long as nobody changes a template
+constexpr int kMaxTemplatesBytes = 1300, kMaxPropertyBytes = 64;
+struct TemplatesMsg {
+    struct Value {
+        uint16_t    index = 0; // of the template, as in the content
+        std::string property;
+        double      value = 0;
+        std::string text;      // at most kMaxChangedText (logic/Project.h)
+        int bytes() const { return 2 + 1 + (int)property.size() + 8 + 2 + (int)text.size(); }
+    };
+    uint32_t           revision = 0; // the client has everything up to this one with it
+    std::vector<Value> values;       // together at most kMaxTemplatesBytes
+};
+
 struct GroundRequestMsg {
     std::vector<uint16_t> chunks; // at most kGroundRequestChunks; none: asks for the revisions of all chunks
 };
@@ -480,11 +503,11 @@ struct ContentMsg {
 };
 
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg,
-                                   GroundRequestMsg>;
+                                   GroundRequestMsg, TemplatesKnownMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
                                    FellingMsg, MatchMsg, MonstersMsg, ResourcesMsg, ChatMsg, LogsMsg,
                                    ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, ScreenMsg, PropsMsg, StructuresMsg,
-                                   GroundMsg>;
+                                   GroundMsg, TemplatesMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

@@ -44,6 +44,15 @@ void CharacterGraphs::load(const PlayStyles& styles, std::vector<std::string>* r
     }
 }
 
+void CharacterGraphs::setTemplates(const std::shared_ptr<const TemplateTable>& templates) {
+    for (Character& c : characters_) {
+        if (c.vm.program().entries.empty()) continue;
+        std::vector<std::string> texts = c.vm.program().texts;
+        addTemplateTexts(*templates, texts);
+        c.vm.setTemplates(templates, texts);
+    }
+}
+
 LogicVm::Stats CharacterGraphs::stats() const {
     LogicVm::Stats all;
     for (const Character& c : characters_) {

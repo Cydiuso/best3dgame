@@ -1508,6 +1508,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
         for (const std::string& file : map->modelFiles())
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
     projectModelFiles_.clear();
+    modelNumbers_.clear();
     contentModelNames_.clear();
     modelsAhead_.reset(); // (those of the match before)
     if (pack.files.empty() && files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
@@ -1552,22 +1553,23 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     checkRig(playerRigs_.fallback);
     for (int& base : playerRigs_.byPick) checkRig(base);
     projectModelCount_ = models.size();
-    for (MonsterDef& def : monsterDefs_)
-        for (size_t i = 0; i < files.size(); ++i)
-            if (def.style.model == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
-                def.style.modelIndex = (int)((size_t)ModelId::Count + i);
-    for (StructureDef& def : structureDefs_)
-        for (size_t i = 0; i < files.size(); ++i)
-            if (def.structure && def.model == files[i] && !models[i].empty() &&
-                renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
-                def.modelIndex = (int)((size_t)ModelId::Count + i);
-    // Gathering spots and items with a model file of their own (an item: in the hand of a figure)
-    auto loaded = [&](const std::string& file) {
-        for (size_t i = 0; i < files.size(); ++i)
-            if (!file.empty() && file == files[i] && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
-                return (int)((size_t)ModelId::Count + i);
-        return -1;
+    for (size_t i = 0; i < files.size(); ++i)
+        if (!files[i].empty() && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+            modelNumbers_.emplace(files[i], (int)((size_t)ModelId::Count + i));
+    giveModelNumbers();
+}
+
+// Which loaded model the file is that a template of the match names
+void Game::giveModelNumbers() {
+    const auto loaded = [&](const std::string& file) {
+        const auto it = modelNumbers_.find(file);
+        return it == modelNumbers_.end() ? -1 : it->second;
     };
+    for (MonsterDef& def : monsterDefs_)
+        if (const int model = loaded(def.style.model); model >= 0) def.style.modelIndex = model;
+    for (StructureDef& def : structureDefs_)
+        if (const int model = def.structure ? loaded(def.model) : -1; model >= 0) def.modelIndex = model;
+    // Gathering spots and items with a model file of their own (an item: in the hand of a figure)
     for (GatherDef& def : gatherDefs_) def.modelIndex = loaded(def.model);
     if (items_ && std::ranges::any_of(items_->items, [](const ItemDef& item) { return !item.model.empty(); })) {
         auto own = std::make_shared<ItemCatalog>(*items_); // (the catalog is shared and fixed: a copy with the numbers)
@@ -2700,6 +2702,57 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> conte
     return made;
 }
 
+// Enemies, structures, items, recipes and gathering spots of the match: what its templates say (a project without
+// items and a server without content have none: an empty project gets nothing of another one)
+void Game::takeCatalogs(const Scene* map) {
+    const std::vector<AssetTemplate>& templates = matchTemplates_;
+    monsterDefs_.assign(1, MonsterDef{});
+    structureDefs_.clear();
+    if (!templates.empty()) {
+        monsterDefs_ = Project::monsterDefsOf(templates);
+        structureDefs_ = Project::structureDefsOf(templates);
+    }
+    items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
+    useItems(items_);
+    races_ = Project::raceCatalogOf(templates);
+    useRaces(races_);
+    figures_ = Project::figureCatalogOf(templates);
+    useFigures(figures_);
+    factions_ = Project::factionCatalogOf(templates, map);
+    useFactions(factions_);
+    recipes_ = Project::recipesOf(templates);
+    gatherDefs_ = Project::gatherDefsOf(templates);
+}
+
+// Values of templates changed in the running match (Server::changeTemplates): the own copy of them, what is made of
+// it, and the runes and scripts of the characters, cameras and the screen
+void Game::onTemplates(const TemplatesMsg& msg) {
+    if (msg.revision > templatesKnown_) {
+        std::vector<TemplateChange> changes;
+        for (const TemplatesMsg::Value& v : msg.values)
+            if (v.index < matchTemplates_.size()) changes.push_back({matchTemplates_[v.index].name, v.property, v.value, v.text});
+        templatesKnown_ = msg.revision;
+        if (applyTemplateChanges(matchTemplates_, changes)) {
+            takeCatalogs(scene_ ? &*scene_ : nullptr);
+            giveModelNumbers();
+            if (world_) buildCamps();
+            matchTable_ = Project::templateTableOf(matchTemplates_);
+            playStyles_.screen.graph.templates = matchTable_;
+            characterGraphs_.setTemplates(matchTable_);
+            cameraGraphs_.setTemplates(matchTable_);
+            screenGraph_.setTemplates(matchTable_);
+            logInfo("Templates: {} values changed in the running match", changes.size());
+        }
+    }
+    net_.sendTemplatesKnown(templatesKnown_);
+}
+
+void Game::changeTemplates(std::span<const TemplateChange> changes, const std::shared_ptr<const TemplateTable>& now) {
+    host_.changeTemplates(changes);
+    titleTable_ = now;
+    if (title_) titleGraph_.setTemplates(now);
+}
+
 void Game::updateNetwork(double now) {
     const auto status = net_.status();
     if (status != NetClient::Status::Connecting && status != NetClient::Status::Connected) return;
@@ -2763,28 +2816,14 @@ void Game::updateNetwork(double now) {
                     shownSettings_.push_back({line.substr(0, equals), std::atof(line.c_str() + equals + 1)});
                 at = end + 1;
             }
-            monsterDefs_.assign(1, MonsterDef{});
-            structureDefs_.clear();
-            const std::vector<AssetTemplate>& templates = unpacked->templates;
-            if (!templates.empty()) {
-                monsterDefs_ = Project::monsterDefsOf(templates);
-                structureDefs_ = Project::structureDefsOf(templates);
-            }
-            // Items, recipes and gathering spots of the project: what its templates say (a project without items
-            // and a server without content have none: an empty project gets nothing of another one)
-            items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
-            useItems(items_);
+            matchTemplates_ = std::move(unpacked->templates);
+            matchTable_ = Project::templateTableOf(matchTemplates_);
+            templatesKnown_ = 0;
+            const std::vector<AssetTemplate>& templates = matchTemplates_;
+            takeCatalogs(map ? &*map : nullptr);
             plants_ = Project::plantCatalogOf(templates); // (before the world: it grows from them)
             useLandscape(templates, pack.landscape, {}); // (the model files come with the content)
-            races_ = Project::raceCatalogOf(templates);
-            useRaces(races_);
-            figures_ = Project::figureCatalogOf(templates);
-            useFigures(figures_);
-            factions_ = Project::factionCatalogOf(templates, map ? &*map : nullptr);
-            useFactions(factions_);
             if (world_) buildCamps(); // (the banners have the colors of the factions of the project)
-            recipes_ = Project::recipesOf(templates);
-            gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
             playerRigs_ = {};
             for (const auto& t : templates) {
@@ -2982,6 +3021,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onChat(*chat);
         } else if (auto* signals = std::get_if<SignalMsg>(&message)) {
             if (screen_ == Screen::Playing) onSignals(*signals);
+        } else if (auto* changed = std::get_if<TemplatesMsg>(&message)) {
+            if (screen_ == Screen::Playing) onTemplates(*changed);
         } else if (auto* objects = std::get_if<ObjectsMsg>(&message)) {
             if (screen_ == Screen::Playing) onObjects(*objects);
         } else if (auto* props = std::get_if<PropsMsg>(&message)) {

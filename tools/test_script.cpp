@@ -523,6 +523,39 @@ end))", errors));
     late.load(compile(line3("local name = \"dam\" .. \"ge\" local a = template.property(\"Drill\", name)"), errors));
     late.run(LogicEvent::MatchStart, {}, host);
     check(errors.empty() && late.stats().aborted == 1 && has(plainText(late.abortText()), "no template has a property"), "misspelt while running");
+
+    // A value changes while the match runs: read again it is the new one, a copy at the top is not - unless the
+    // script reads it again in the event
+    LogicVm live;
+    live.load(compile(R"(var "Read" {} var "Copy" {} var "Own" {} var "Told" {}
+local copy, own = template.property("Drill", "damage"), template.property("Drill", "damage")
+on("templates_changed", function()
+    own = template.property("Drill", "damage")
+    Told += 1
+end)
+on("match_start", function()
+    Read, Copy, Own = template.property("Drill", "damage"), copy, own
+    match.announce(template.text("Drill", "sound1"), 1)
+end))", errors));
+    check(errors.empty(), "templates at the top compile: " + (errors.empty() ? "" : plainText(errors[0].text)));
+    table = std::make_shared<TemplateTable>(*table);
+    table->templates[1].values[0].number = 31;
+    table->templates[1].values[1].text = "louder.wav";
+    std::vector<std::string> texts = live.program().texts;
+    addTemplateTexts(*table, texts);
+    live.setTemplates(table, texts);
+    live.run(LogicEvent::TemplatesChanged, {}, host);
+    live.run(LogicEvent::MatchStart, {}, host);
+    check(live.stats().aborted == 0, "changed templates: " + plainText(live.abortText()));
+    auto now = [&](const char* name) {
+        const auto [v, entry] = live.program().value(name);
+        return v ? live.value(*v, entry) : -1;
+    };
+    check(now("Read") == 31 && now("Copy") == 30 && now("Own") == 31 && now("Told") == 1, "a changed value, a copy and the event");
+    check(host.said.back() == "louder.wav 1", "a changed text goes on to a function");
+    live.resetVariables();
+    live.run(LogicEvent::MatchStart, {}, host);
+    check(now("Copy") == 31, "a match that begins anew reads the top again");
 }
 
 void write(const std::filesystem::path& file, std::string_view text) {

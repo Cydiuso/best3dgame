@@ -25,6 +25,15 @@ void CameraGraphs::load(const PlayStyles& styles) {
     }
 }
 
+void CameraGraphs::setTemplates(const std::shared_ptr<const TemplateTable>& templates) {
+    for (LogicVm& vm : vms_) {
+        if (vm.program().entries.empty()) continue;
+        std::vector<std::string> texts = vm.program().texts;
+        addTemplateTexts(*templates, texts);
+        vm.setTemplates(templates, texts);
+    }
+}
+
 bool CameraGraphs::run(uint8_t index, const Frame& frame, Camera& camera) {
     if (!hasGraph(index)) return false;
     frame_ = &frame;

@@ -53,6 +53,10 @@ void Editor::startPlayInEditor(bool project) {
     scriptFaultsKnown_ = 0;
     LogicWatch::begin(); // the server of the match notes which nodes run: the canvas of a rune shows it
     watchRevision_ = projectRevision_;
+    playedTemplates_ = project_.templates;
+    playedSeen_ = projectRevision_;
+    playedWaits_ = false;
+    playedLeft_ = 0;
     Clock clock;
     game_ = std::make_unique<Game>(*window_, renderer_);
     if (!game_->begin(options)) {
@@ -123,6 +127,40 @@ void Editor::stopPlayInEditor() {
     say(tr("Back in the editor"));
 }
 
+// Values of templates in the running game – see Editor.h
+void Editor::updatePlayedTemplates() {
+    if (playedSeen_ != projectRevision_) {
+        playedSeen_ = projectRevision_;
+        playedWaits_ = true;
+        if (ui_->typing()) playedAt_ = time_ + 0.4; // (not every letter of a text)
+    }
+    if (!playedWaits_ || time_ < playedAt_) return;
+    playedWaits_ = false;
+    playedAt_ = time_ + 0.1;
+    const int before = playedLeft_;
+    std::vector<TemplateChange> changes = templateChanges(playedTemplates_, project_.templates, playedLeft_);
+    // (a value a setting of the world has set is what the player chose there: ours is only what a new world begins with)
+    playedLeft_ += (int)std::erase_if(changes, [&](const TemplateChange& change) {
+        return std::ranges::any_of(project_.settings, [&](const ProjectSetting& s) { return s.sets == change.name + "." + change.property; });
+    });
+    if (!changes.empty()) {
+        applyTemplateChanges(playedTemplates_, changes);
+        Project::setTemplatesInMemory(changes); // (another world of this game begins with them too)
+        game_->changeTemplates(changes, Project::templateTableOf(playedTemplates_));
+        logInfo("Editor: {} values of templates changed in the running game", changes.size());
+    }
+    if (playedLeft_ > before) say(tr("This change comes with the next start of the game"), 4);
+}
+
+void Editor::playedCorner(int& x, int& y, int& w, int& h) const {
+    const float S = s(), top = contentTop() + std::round(kHeaderH * S);
+    x = (int)(std::round(size_[TemplatesList] * S) + std::round(size_[TemplatesValues] * S));
+    y = (int)top;
+    w = std::max(1, window_->clientWidth() - x);
+    // (at the shape of a screen, but the rows of the look, or some of the table of the type, stay below it)
+    h = std::max(1, (int)std::min((float)w * 9.0f / 16.0f, (contentBottom() - top) * 0.55f));
+}
+
 bool Editor::gameOwnsInput() const {
     // Detached rune windows and the live logic canvas still edit the project during play.
     return game_ && !drawingWindow_ && page_ == Page::Editor && !optionsOpen_ &&
@@ -146,6 +184,8 @@ void Editor::updatePlayInEditor() {
         y = (int)viewTop();
         w = std::max(1, (int)(viewRight() - viewLeft()));
         h = std::max(1, (int)(viewBottom() - viewTop()));
+    } else if (playsBesideTemplates()) {
+        playedCorner(x, y, w, h);
     }
     // A rune tab shows its canvas with what the match does in it (updateLogicWatch): the game plays on behind it in the
     // section it had, without picture and without input – keys and mouse belong to the canvas
@@ -167,8 +207,15 @@ void Editor::updatePlayInEditor() {
     // The game reads the mouse from the corner of its section, draws its text in its own size and with shadows
     const float textScale = Overlay::textScale();
     Overlay::setTextScale(1.0f);
+    // Beside a template keys and mouse are the game's where the mouse is over its picture (or while it has caught it);
+    // otherwise somebody types or clicks in the values
+    const bool over = in.mouseX() >= (float)x && in.mouseX() < (float)(x + w) && in.mouseY() >= (float)y && in.mouseY() < (float)(y + h);
+    const bool theirs = playsBesideTemplates() && !in.isMouseCaptured() && (!over || ui_->typing() || popupOpen_ || !dropId_.empty());
+    const Input kept = in; // (swallowFrame cannot be taken back)
+    if (theirs) in.swallowFrame();
     in.setOrigin((float)x, (float)y);
     const bool running = game_->frame({x, y, w, h}, gameFrame_);
+    if (theirs && running) in = kept;
     in.setOrigin(0, 0);
     Overlay::setTextScale(textScale);
     gameFrameReady_ = true;

@@ -373,6 +373,8 @@ public:
     // rules have told stays, its own variables begin anew. buttons: the names the server knows the buttons by (those of
     // the style the match began with; a new one says nothing to the rules). false: it has errors, the old one goes on
     bool reload(const ScreenStyle& style, const std::vector<std::string>& buttons);
+    // Values of templates changed while it runs (LogicVm::setTemplates); its event "Templates changed" follows at once
+    void setTemplates(const std::shared_ptr<const TemplateTable>& templates);
     void clear();
     // How much of what a rune strews over a ground in depth is shown, 1 = as it says (a graphics option of the player)
     void setPlants(float share) { plants_ = share; }
@@ -604,6 +606,8 @@ private:
     std::optional<int>         chosenFigure_, shownFigure_, craft_, chosenRace_, chosenSide_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
     std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
+    std::vector<std::string>   buttonNames_; // the names of the buttons by their numbers
+    void                       nameTexts(const std::vector<std::string>& texts); // fills these three for texts that are new
     // The texts as the player reads them: those the project says in the language of the player (ScreenStyle::
     // translations, from its language files), the others as written. Made anew when the language changes
     std::vector<ScreenStyle::Translation> translations_;

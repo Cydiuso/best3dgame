@@ -494,9 +494,9 @@ struct ScriptApi {
         const NodeDef&       def = *(const NodeDef*)lua_tolightuserdata(L, lua_upvalueindex(1));
         const TableRead      what = (TableRead)def.code;
         static const TemplateTable none;
-        const TemplateTable& table = s.code_->templates ? *s.code_->templates : none;
+        const TemplateTable& table = s.templates_ ? *s.templates_ : none;
         const auto&          all = table.templates;
-        alive(L, s); // (at the top too: templates do not change during a match)
+        alive(L, s); // (at the top too: which templates there are does not change during a match, only their values)
         if (lua_gettop(L) > (int)def.in.size())
             luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
         auto text = [&](int index) -> std::string_view {
@@ -1088,7 +1088,7 @@ struct ScriptApi {
 // Running
 // ---------------------------------------------------------------------------------------------------------------------
 ScriptState::ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts)
-    : code_(std::move(code)), newTexts_(&texts), texts_(texts), declaring_(true) {
+    : code_(std::move(code)), templates_(code_->templates), newTexts_(&texts), texts_(texts), declaring_(true) {
     for (const std::string& name : code_->names) {
         Variable v;
         v.def.name = name;
@@ -1098,7 +1098,7 @@ ScriptState::ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std
 }
 
 ScriptState::ScriptState(const LogicProgram& program, std::vector<double>& registers)
-    : code_(program.script), texts_(program.texts) {
+    : code_(program.script), templates_(program.templates), texts_(program.texts) {
     for (const std::string& name : code_->names) {
         Variable v;
         v.def.name = name;
@@ -1115,6 +1115,14 @@ ScriptState::ScriptState(const LogicProgram& program, std::vector<double>& regis
     running_.registers = registers.data();
     if (!load(abort_)) logInfo("Script \"{}\", line {}: {}", errorPath_, errorLine_, error_); // (it went well in compileScript)
     running_ = {};
+}
+
+void ScriptState::setTemplates(std::shared_ptr<const TemplateTable> templates, const std::vector<std::string>& texts) {
+    templates_ = std::move(templates);
+    for (size_t i = texts_.size(); i < texts.size(); ++i) {
+        texts_.push_back(texts[i]);
+        textNumbers_.try_emplace(texts[i], (double)i);
+    }
 }
 
 uint32_t ScriptState::callPlace() const {

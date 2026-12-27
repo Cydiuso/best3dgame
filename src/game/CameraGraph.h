@@ -40,6 +40,7 @@ public:
     // that camera without a graph
     void load(const PlayStyles& styles);
     void clear() { vms_.clear(); }
+    void setTemplates(const std::shared_ptr<const TemplateTable>& templates); // LogicVm::setTemplates, of all of them
     // Runs the graph of this camera for the frame; true = it set the camera (camera then holds it)
     bool run(uint8_t index, const Frame& frame, Camera& camera);
     // A signal of the rules: to the graph of this camera (event "Signal arrives")

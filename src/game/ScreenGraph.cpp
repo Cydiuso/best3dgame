@@ -451,22 +451,9 @@ bool ScreenGraph::build(const ScreenStyle& style, const std::vector<std::string>
     };
     pictureParts_ = (uses("screen.ground_relief") ? PictureGround : 0) | (uses("screen.water") ? PictureSea : 0) |
                     (uses("screen.clouds") ? PictureSky : 0);
-    for (const std::string& text : program.texts) { // colors are typed as "#RRGGBB" or "RRGGBB"
-        double value = 0;
-        const std::string hex = text.size() == 6 ? "#" + text : text;
-        colors_.push_back(hex.size() == 7 && hex[0] == '#' && parseNumberText(hex, value) ? (uint32_t)value & 0xFFFFFFu : 0xFFFFFFu);
-    }
-    // Which text names which button (the click goes to the server as the number of the name: screenButtonNames)
-    for (const std::string& text : program.texts) {
-        const auto it = std::ranges::find(buttons, text);
-        buttonOfText_.push_back(it == buttons.end() || buttons.size() > 0xFFFF ? -1 : (int)(it - buttons.begin()));
-    }
-    // Which text names which image file
+    buttonNames_ = buttons;
     sprites_ = sprites;
-    for (const std::string& text : program.texts) {
-        const ScreenSprites::Sprite* sprite = sprites ? sprites->find(text) : nullptr;
-        imageOfText_.push_back(sprite ? *sprite : ScreenSprites::Sprite{});
-    }
+    nameTexts(program.texts);
     for (const std::string& name : screenImageNames(style))
         if (sprites && !sprites->find(name)) logInfo("Screen rune \"{}\": the image \"{}\" is missing", style.name, name);
     translations_ = style.translations;
@@ -480,6 +467,33 @@ bool ScreenGraph::build(const ScreenStyle& style, const std::vector<std::string>
     vm_ = LogicVm();
     vm_.load(std::move(program));
     return true;
+}
+
+void ScreenGraph::nameTexts(const std::vector<std::string>& texts) {
+    for (size_t i = colors_.size(); i < texts.size(); ++i) {
+        const std::string& text = texts[i];
+        // Colors are typed as "#RRGGBB" or "RRGGBB"
+        double value = 0;
+        const std::string hex = text.size() == 6 ? "#" + text : text;
+        colors_.push_back(hex.size() == 7 && hex[0] == '#' && parseNumberText(hex, value) ? (uint32_t)value & 0xFFFFFFu : 0xFFFFFFu);
+        // Which text names which button (the click goes to the server as the number of the name: screenButtonNames)
+        const auto it = std::ranges::find(buttonNames_, text);
+        buttonOfText_.push_back(it == buttonNames_.end() || buttonNames_.size() > 0xFFFF ? -1 : (int)(it - buttonNames_.begin()));
+        // Which text names which image file
+        const ScreenSprites::Sprite* sprite = sprites_ ? sprites_->find(text) : nullptr;
+        imageOfText_.push_back(sprite ? *sprite : ScreenSprites::Sprite{});
+    }
+}
+
+void ScreenGraph::setTemplates(const std::shared_ptr<const TemplateTable>& templates) {
+    if (!active()) return;
+    std::vector<std::string> texts = vm_.program().texts;
+    addTemplateTexts(*templates, texts);
+    vm_.setTemplates(templates, texts);
+    nameTexts(texts);
+    valueNamesFresh_ = false;
+    shownLanguage_ = "?"; // (the new texts have no translation yet)
+    vm_.run(LogicEvent::TemplatesChanged, {}, *this); // (without a frame, like a signal: only variables are set)
 }
 
 void ScreenGraph::setValues(const ScreenMsg& msg) {

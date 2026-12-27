@@ -35,6 +35,10 @@ public:
     void     consoleLine(std::string line) {
         if (server_) server_->queueConsoleLine(std::move(line));
     }
+    // Values of templates for the running match (thread-safe, Server::changeTemplates)
+    void     changeTemplates(std::span<const TemplateChange> changes) {
+        if (server_) server_->queueTemplates(changes);
+    }
     uint16_t port() const { return port_; }
     bool     alone() const { return server_ && server_->alone(); } // nobody else is there or may join
     // Folder name of the hosted world (UTF-8), empty if nothing runs

@@ -119,6 +119,7 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
 }
 
 void Editor::reloadProjectModels(bool force) {
+    if (game_) return; // (the renderer has those of the match: stopPlayInEditor loads ours again)
     // (the materials first: a model takes the images of those its file names from them)
     loadingModels_ = true;
     force |= reloadMaterials(); // (true: one a loaded file names changed - the files are read again)
@@ -1825,7 +1826,11 @@ void Editor::drawTemplatesWorkspace() {
     previewW_ = previewH_ = 0;
     previewSurfaces_.clear();
     previewToon_ = {};
-    if (twoColumns) {
+    int gameX = 0, gameY = 0, gameW = 0, gameH = 0;
+    const bool besideGame = playsBesideTemplates(); // (played in the editor: the game where the preview is)
+    if (besideGame) playedCorner(gameX, gameY, gameW, gameH);
+    const float lookTop = (float)(gameY + gameH); // (only beside the game)
+    if (twoColumns && !besideGame) {
         previewX_ = std::round(lookX);
         previewY_ = std::round(y0 + 16 * S);
         previewW_ = std::round(lookW);
@@ -1841,12 +1846,16 @@ void Editor::drawTemplatesWorkspace() {
         overlay_->rect(previewX_ - b, previewY_ + previewH_, previewW_ + 2 * b, b, th().border);
         overlay_->rect(previewX_ - b, previewY_, b, previewH_, th().border);
         overlay_->rect(previewX_ + previewW_, previewY_, b, previewH_, th().border);
+    } else if (besideGame) { // ground around its picture
+        overlay_->rect(0, y0, (float)gameX, H - y0, th().panel);
+        overlay_->rect((float)gameX, lookTop, W - (float)gameX, H - lookTop, th().panel);
+        overlay_->rect((float)gameX, lookTop, W - (float)gameX, line, th().border);
     } else {
         overlay_->rect(0, y0, W, H - y0, th().panel);
     }
     panelHeader(0, top, listW - line, tr("Templates"));
     panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
-    panelHeader(valuesEnd, top, W - valuesEnd, ownType ? typeText(type->name) : tr("Look"));
+    panelHeader(valuesEnd, top, W - valuesEnd, besideGame ? tr("The running game") : ownType ? typeText(type->name) : tr("Look"));
     overlay_->rect(listW - line, top, line, H - top, th().border);
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
@@ -2190,11 +2199,12 @@ void Editor::drawTemplatesWorkspace() {
     }
 
     // Next to it, for a type of the project: the table of all its templates or its fields
-    if (ownType && type->package.empty() && lookW >= 200 * S && drawTypePanel(t.base, lookX, y0 + 14 * S, lookW, H - y0 - 40 * S)) return;
+    const float tableY = (besideGame ? lookTop : y0) + 14 * S;
+    if (ownType && type->package.empty() && lookW >= 200 * S && drawTypePanel(t.base, lookX, tableY, lookW, H - tableY - 26 * S)) return;
 
     // Next to it: preview (drawn by the renderer, see run) and the properties for the look
     if (twoColumns) {
-        float ly = previewY_ + previewH_ + 2 * gap;
+        float ly = besideGame ? lookTop + 14 * S : previewY_ + previewH_ + 2 * gap;
         // Colors that fit the style (strong, not garish) – one click takes them over
         static constexpr uint32_t kSwatches[] = {0x4A3626, 0x2B2B30, 0x6B5A4A, 0x7A2E22, 0x4E6A2A, 0x2E4A5A, 0x8A7A3A,
                                                  0xC9C2B0, 0x5A3A6A, 0xF2B83E, 0x6FD8E8, 0xE0483A};
@@ -2350,7 +2360,8 @@ void Editor::drawTemplatesWorkspace() {
             ly += rowH + gap;
         }
 
-        if (t.base == "structure") { // a structure: it stands, the camera circles
+        if (besideGame) { // (no preview: the renderer shows the game)
+        } else if (t.base == "structure") { // a structure: it stands, the camera circles
             useEngineModels();
             StructureDef look = Project::structureDefsOf({&t, 1}).front();
             look.modelIndex = look.model.empty() ? -1 : projectModelIndex(look.model);
@@ -2489,7 +2500,11 @@ void Editor::drawTemplatesWorkspace() {
         } // (enemy)
     }
 
-    hint_ = tr("The preview shows the template as it looks in the game  ·  mouse on a value: what it does");
+    hint_ = !besideGame ? tr("The preview shows the template as it looks in the game  ·  mouse on a value: what it does")
+            : playedLeft_ > 0
+                ? trn("Values act in the running game at once  ·  {} change comes with the next start of the game",
+                      "Values act in the running game at once  ·  {} changes come with the next start of the game", (long long)playedLeft_)
+                : tr("Values act in the running game at once  ·  it has keys and mouse while the mouse is over its picture");
     figures_ = trn("{} template", "{} templates", (long long)project_.templates.size());
     // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {

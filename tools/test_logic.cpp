@@ -720,6 +720,29 @@ flow 4 "out" 7
     vm.run(LogicEvent::MatchStart, {}, host);
     check(host.lines == std::vector<std::string>{"Ball", ""}, "the name of a template, and nothing for none");
     check(run.value("count") == 2 && run.value("place") == 2, "count and place are those of the type alone");
+
+    // Values that change while the rules run: the next read has them, a new match too, and a new text gets a number
+    std::vector<AssetTemplate> later = all;
+    applyTemplateChanges(later, std::vector<TemplateChange>{{"Ball", "radius", 7, ""}, {"Drill", "radius", 9, ""}, {"Drill", "next", 0, "Ball"}, {"Drill", "hint", 0, "new"}});
+    const auto now = Project::templateTableOf(later);
+    NoHost nobody;
+    auto changed = [&](const LogicGraph& rune) {
+        Run r(rune);
+        std::vector<std::string> names = r.vm.program().texts;
+        const size_t before = names.size();
+        addTemplateTexts(*now, names);
+        check(std::find(names.begin() + (ptrdiff_t)before, names.end(), "new") != names.end(), "a text no program knew stands behind the others");
+        r.vm.setTemplates(now, names);
+        r.vm.run(LogicEvent::MatchStart, {}, nobody);
+        return r;
+    };
+    const Run after = changed(graph);
+    check(after.value("fixed") == 7 && after.value("second") == 9 && after.value("count") == 2, "changed values while the rules run");
+    Run followed = changed(follow);
+    check(followed.value("radius") == 9 && followed.value("end") == 7, "a link that names another template now");
+    followed.vm.resetVariables();
+    followed.vm.run(LogicEvent::MatchStart, {}, nobody);
+    check(followed.value("radius") == 9 && followed.value("end") == 7, "a match that begins anew keeps them");
 }
 
 int main() {
