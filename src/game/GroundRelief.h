@@ -68,10 +68,13 @@ public:
 
 private:
     // Notes what is solid in the chunks that changed; the state of the ground counts as whole while an island is made
-    void remember(const PixelGround& ground, const std::vector<uint64_t>& held);
+    // True when much was added (a build of the whole)
+    bool remember(const PixelGround& ground, const std::vector<uint64_t>& held);
 
     struct Tile {
         uint64_t wanted = 0, building = 0, shown = 0; // hash of what it was built from
+        bool awaited = false; // part of the build of the whole that is not done yet
+        bool outdated = false; // its job was begun before that build: it does not count
         std::shared_ptr<const ReliefMesh> mesh;
         std::future<std::shared_ptr<const ReliefMesh>> job;
     };

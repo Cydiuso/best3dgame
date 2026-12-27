@@ -9,6 +9,7 @@
 #include <tuple>
 #include <chrono>
 #include <future>
+#include <mutex>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -611,7 +612,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
         // A Screen camera composes the map itself, including where the ground sits among its other layers.
         if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
-        if (awaitsMatch()) {
+        // (awaited also while its images still go up: until then the renderer holds those of the title)
+        if (screenSpritesWait_ || awaitsMatch()) {
             // The screen rune runs unseen: what the first picture needs (the body of the ground, images, models) is
             // made now, while the loading screen moves
             if (screenGraph_.hasValues() && groundReady()) {
@@ -1332,14 +1334,14 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
         std::error_code ec;
         if (std::filesystem::exists(projectDirFor(pack.project) / "project.txt", ec)) { // (e.g. a package of it is missing)
             logInfo("Content of the server: the own copy of the project \"{}\" is not complete: {}", pack.project, project.problem);
-            return trf("Your copy of the project {} is not complete: {}", pack.project, tr(project.problem));
+            return packText("Your copy of the project {} is not complete: {}", pack.project, TrArg{project.problem});
         }
         logInfo("Content of the server: the project \"{}\" is not here ({})", pack.project, note);
-        return trf("This server plays the project {}. Every player needs it in their projects folder.", pack.project);
+        return packText("This server plays the project {}. Every player needs it in their projects folder.", pack.project);
     }
     auto differs = [&](std::string_view what) {
         logInfo("Content of the server: \"{}\" of the project \"{}\" differs from the own copy", what, pack.project);
-        return trf("Your copy of the project {} differs from that of the server ({}).", pack.project, what);
+        return packText("Your copy of the project {} differs from that of the server ({}).", pack.project, what);
     };
     auto same = [](const ContentPack::Check& check, std::span<const uint8_t> bytes) {
         return check.size == bytes.size() && check.hash == contentHash(bytes);
@@ -1370,10 +1372,15 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
 
 namespace {
 // Where the model files from the content of a server are put for loading
+std::mutex            contentFilesMutex;
+std::atomic<uint32_t> lastJoin = 0; // counts the contents unpacked
+
 std::filesystem::path contentModelsDir() { return userDataDir() / "best3dgame" / "cache" / "models"; }
 
 // Names are checked (isModelFileName): only file names, no path
-void writeContentModels(const ContentPack& pack) {
+void writeContentModels(const ContentPack& pack, uint32_t number) {
+    const std::lock_guard lock(contentFilesMutex);
+    if (number != lastJoin) return; // (abandoned: a later match may have written its own files already)
     const std::filesystem::path dir = contentModelsDir();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
@@ -2496,7 +2503,14 @@ void Game::leaveSession(std::string message, bool isError) {
     if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
     art_.outdate();                             // (the world played last may be another one now)
     connectPending_.reset();
-    joining_.reset();
+    abandonJoining();
+    ground_ = {}; // (the body of its ground goes with the match)
+    groundGoal_.clear();
+    player_.setGround(nullptr);
+    groundRelief_.clear();
+    renderer_.releaseGroundInDepth();
+    groundBodyShown_ = screenRan_ = false;
+    modelsAhead_.reset();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
@@ -2524,7 +2538,7 @@ void Game::notify(std::string text, uint32_t color) {
 struct Game::MatchContent {
     ContentPack                  pack;
     std::optional<Scene>         map;
-    std::string                  wrong, problem; // why the match cannot be joined (translated)
+    std::string                  wrong, problem; // why the match cannot be joined (packed English text, core/Text.h)
     std::vector<AssetTemplate>   templates;
     PlayStyles                   styles;
     GameAudio::Sounds            sounds;
@@ -2536,22 +2550,31 @@ struct Game::Joining {
     std::future<std::unique_ptr<MatchContent>> content;
 };
 
+void Game::abandonJoining() {
+    // The end of a std::async future waits for its thread: kept until it is done, the window does not stand still
+    std::erase_if(abandoned_, [](const std::shared_ptr<Joining>& j) {
+        return j->content.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+    if (joining_) abandoned_.push_back(std::move(joining_));
+    joining_.reset();
+}
+
 // Everything of a match that is only computing and reading files: it touches nothing of the game
-std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit) {
+std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number) {
     auto made = std::make_unique<MatchContent>();
     ContentPack& pack = made->pack;
     std::optional<Scene>& map = made->map;
     std::string& problem = made->problem;
-    if (!content.empty() && !unpackContent(content, pack)) problem = tr("unknown format");
+    if (!content.empty() && !unpackContent(content, pack)) problem = "unknown format";
     if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
         made->wrong = takeInstalledContent(pack, map);
         if (!made->wrong.empty()) return made;
     } else if (problem.empty() && !pack.scene.empty()) {
         map = Scene::parse(pack.scene, pack.heights, problem);
-        if (!map && problem.empty()) problem = tr("the map is unreadable");
+        if (!map && problem.empty()) problem = "the map is unreadable";
     }
     if (!problem.empty()) return made;
-    writeContentModels(pack);
+    writeContentModels(pack, number);
     Project::parseTemplates(pack.templates, made->templates, problem);
     made->styles = parsePlayStyles(pack.rules, Project::templateTableOf(made->templates)); // (rules/PlayStyle.h)
     std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
@@ -2587,6 +2610,12 @@ void Game::updateNetwork(double now) {
     if (joining_) {
         std::ranges::move(messages, std::back_inserter(joining_->messages));
         messages.clear();
+        // (a server that is gone meanwhile: the status is no longer asked once it has failed)
+        if (net_.status() == NetClient::Status::Failed) {
+            logInfo("Network: {}", plainText(net_.error()));
+            leaveSession(trText(net_.error()), true);
+            return;
+        }
         if (joining_->content.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         unpacked = joining_->content.get();
         messages = std::move(joining_->messages);
@@ -2598,7 +2627,7 @@ void Game::updateNetwork(double now) {
             // Content from the server (net/Content.h): templates of the project and, if it has one, the map
             if (!unpacked) {
                 std::vector<uint8_t> content(net_.content().begin(), net_.content().end());
-                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit());
+                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit(), ++lastJoin);
                 if (waitForContent) unpacked = work.get();
                 else {
                     joining_ = std::make_shared<Joining>();
@@ -2608,13 +2637,14 @@ void Game::updateNetwork(double now) {
                     return;
                 }
             }
+            screenRan_ = groundBodyShown_ = false; // (of the match before, also on an unchanged world)
             if (!unpacked->wrong.empty()) {
-                leaveSession(unpacked->wrong, true);
+                leaveSession(trText(unpacked->wrong), true);
                 return;
             }
             if (!unpacked->problem.empty()) {
                 logInfo("Content of the server not readable: {}", unpacked->problem);
-                leaveSession(trf("The content of the server cannot be read ({}).", unpacked->problem), true);
+                leaveSession(trText(packText("The content of the server cannot be read ({}).", TrArg{unpacked->problem})), true);
                 return;
             }
             ContentPack& pack = unpacked->pack;

@@ -1115,8 +1115,10 @@ private:
     // the welcome and what the server sends meanwhile wait until then (Game.cpp)
     struct MatchContent;
     struct Joining;
-    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit);
+    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number);
+    void                                 abandonJoining();
     std::shared_ptr<Joining>             joining_;
+    std::vector<std::shared_ptr<Joining>> abandoned_; // left while unpacking: their threads still run
     bool                                 screenRan_ = false;  // the screen rune ran once behind the loading screen
     bool                                 hudUnseen_ = false;  // ... as it does in this picture
     bool                                 groundBodyShown_ = false; // since the ground came: the first time it is shown whole
