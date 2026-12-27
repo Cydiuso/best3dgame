@@ -612,8 +612,9 @@ vec4 ocean(out vec3 glow) {
     if (coast) {
         // Below a roof of rock - an arch, a cave - the water glows from within, stronger where a wave lifts it
         if (layer.cave.w > 0.0) {
-            vec2 from = front ? line : here;
-            float inside = max(smoothstep(0.25, 0.80, islandAt(from - 2.4 * down, 3.0 * metre).a),
+            // (in front of the island its edges waver with the waves and grow soft with the depth)
+            vec2 from = front ? line + vec2(0.55 * (lattice(vec2(place.x * 0.5, place.y * 0.35)).y - 0.5) * low + 3.0 * slope.x * ppm, 0) * pixelsPerUnit / layer.island.xy : here;
+            float inside = max(smoothstep(0.25, 0.80, islandAt(from - 2.4 * down, (front ? 5.0 : 3.0) * metre).a),
                                smoothstep(0.30, 0.72, islandAt(from - 6.0 * down, 9.0 * metre).a));
             inside *= front ? exp(-low / (2.6 * ppm)) * (1.0 - 0.6 * land * exp(-low / ppm)) : smoothstep(13.0, 1.0, (height - vUv.y) / ppm);
             cave = linearOf(layer.cave.rgb) * (layer.cave.w * inside * (0.45 + 0.75 * thin + 0.6 * max(slope.y, 0.0)));
@@ -656,8 +657,9 @@ vec4 ocean(out vec3 glow) {
             vec3 to = vec3(at.x / ppm, eye - at.y / ppm, shoreAway) - vec3(vUv.x * away / kSeaFocal, wave.x, away);
             if (to.y <= 0.0) continue;
             float far = length(to) * ppm * pixelsPerUnit / lamp.place.z; // in radii
-            water += lamp.color.rgb * (min(lamp.place.w, 2.5) * (1.0 - exp(-0.35 * glitter(-look, to / length(to), slope, rough + 0.004)))
-                                       * exp(-0.8 * far));
+            float seen = (1.0 - exp(-0.35 * glitter(-look, to / length(to), slope, rough + 0.004))) * exp(-0.8 * far);
+            // (it takes the place of the colour of the water: added to blue, a flame would be pink)
+            water = water * (1.0 - 0.6 * seen) + lamp.color.rgb * (1.5 * min(lamp.place.w, 2.5) * seen);
         }
     }
 
