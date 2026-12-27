@@ -2404,6 +2404,7 @@ void Game::startOnline(const std::string& address) {
 
 void Game::connectNow(const std::string& address) {
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees), options_.spawnY);
+    net_.setOwnServer(host_.isRunning());
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
         hostSolo_ = false;

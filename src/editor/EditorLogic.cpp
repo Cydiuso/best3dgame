@@ -48,6 +48,7 @@ std::string utf8Of(const std::filesystem::path& p) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::loadProject(const std::string& nameOrPath, const std::string& example) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
+    forgetScripts();
     setOpenProject({}, {});
     const std::string name = projectFromArgument(nameOrPath); // (--project with a path: it stays in that folder)
     addedDir_ = name != nameOrPath || isAddedProject(name) ? projectDirFor(name) : std::filesystem::path();
