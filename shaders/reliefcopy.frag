@@ -2,11 +2,11 @@
 
 // A finished picture over the layers behind it: that of a ground in depth (ReliefRenderer), or sea and sky worked out in fewer
 // pixels (FlatRenderer). Its colors are already multiplied by their coverage. As large as the target: pixel for pixel; smaller
-// (option "Render resolution"): enlarged smoothly, with its edges kept clear
+// (option "Render resolution"): enlarged, a ground with its edges kept clear, sea and sky, which are soft, by one lookup
 layout(set = 0, binding = 0) uniform sampler2D uPicture;
 layout(push_constant) uniform PC {
     float srgbTarget; // 1 = the target stores sRGB itself
-    float scaled;     // 1 = the picture is smaller than the target
+    float scaled;     // the picture is as large as the target: 0, smaller: 1, smaller and soft: 0.5
     vec2  target;     // size of the target (pixels)
 } pc;
 
@@ -26,7 +26,8 @@ vec4 enlarged(vec2 at) {
 }
 
 void main() {
-    vec4 c = pc.scaled > 0.5 ? enlarged(gl_FragCoord.xy / pc.target) : texelFetch(uPicture, ivec2(gl_FragCoord.xy), 0);
+    vec4 c = pc.scaled > 0.75 ? enlarged(gl_FragCoord.xy / pc.target)
+           : pc.scaled > 0.25 ? textureLod(uPicture, gl_FragCoord.xy / pc.target, 0.0) : texelFetch(uPicture, ivec2(gl_FragCoord.xy), 0);
     if (c.a <= 0.0 && dot(c.rgb, vec3(1.0)) <= 0.0) discard; // (without coverage it may still add light)
     if (pc.srgbTarget < 0.5) {
         float cover = max(c.a, 1e-3);

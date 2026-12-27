@@ -152,7 +152,7 @@ int snapRenderScale(int percent) {
 // 2256 x 1504 (docs/testing/game.md has the times): medium is what it draws in good time for 60 pictures a second
 PictureQuality pictureLevel(int level) {
     switch (std::clamp(level, 0, 3)) {
-    case 0: return {.scale = 70, .samples = 2, .shadows = 1, .detail = 0, .water = 0, .clouds = 0, .plants = 0};
+    case 0: return {.scale = 60, .samples = 2, .shadows = 1, .detail = 0, .water = 0, .clouds = 0, .plants = 0};
     case 1: return {};
     case 2: return {.shadows = 3, .detail = 2, .water = 2, .clouds = 1, .shafts = 1, .bloom = true, .occlusion = true, .plants = 2};
     default: return {.shadows = 4, .detail = 2, .water = 3, .clouds = 2, .shafts = 2, .bloom = true, .occlusion = true, .plants = 3};

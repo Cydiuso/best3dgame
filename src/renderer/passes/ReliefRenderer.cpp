@@ -266,7 +266,7 @@ void ReliefRenderer::createPipelines(const VulkanContext& ctx) {
     for (VkPipeline p : {pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_}) vkDestroyPipeline(device, p, nullptr);
     seenPipeline_ = shadePipeline_ = brightPipeline_ = gatherPipeline_ = VK_NULL_HANDLE;
     sampleCount_ = std::min(mostSamples_, quality_.samples >= 4 ? VK_SAMPLE_COUNT_4_BIT : quality_.samples >= 2 ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
-    const int levels = quality_.shadows << 4 | (quality_.occlusion ? 1 << 8 : 0); // (kLevels of relief.frag)
+    const int levels = quality_.shadows << 4 | (quality_.occlusion ? 1 << 8 : 0) | (int)sampleCount_ << 9; // (kLevels of relief.frag)
     pipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,

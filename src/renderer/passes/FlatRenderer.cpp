@@ -633,6 +633,14 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             x0 = std::max(x0, layer.cutX), y0 = std::max(y0, layer.cutY);
             x1 = std::min(x1, layer.cutX + layer.cutW), y1 = std::min(y1, layer.cutY + layer.cutH);
         }
+        if (s.soft) { // (only as much as its rectangles cover is enlarged)
+            float left = x1, top = y1, right = x0, low = y0;
+            for (const FlatQuad& q : layer.quads) {
+                left = std::min(left, std::min(q.x, q.x + q.w)), right = std::max(right, std::max(q.x, q.x + q.w) + 1);
+                top = std::min(top, std::min(q.y, q.y + q.h)), low = std::max(low, std::max(q.y, q.y + q.h) + 1);
+            }
+            x0 = std::max(x0, left), x1 = std::min(x1, right), y0 = std::max(y0, top), y1 = std::min(y1, low);
+        }
         s.clip = {{(int32_t)x0, (int32_t)y0},
                   {(uint32_t)std::max(x1 - x0, 0.0f), (uint32_t)std::max(y1 - y0, 0.0f)}};
         // The scene in depth is larger than the pixels of its ground: a shell flies above it, rocks stand out at sea
@@ -1007,7 +1015,7 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
     };
     vkCmdSetScissor(cmd, 0, 1, &clip);
     if (s.soft) {
-        const EnlargeConstants enlarge{srgbTarget_ ? 1.0f : 0.0f, 1.0f, {(float)screen.width, (float)screen.height}};
+        const EnlargeConstants enlarge{srgbTarget_ ? 1.0f : 0.0f, 0.5f, {(float)screen.width, (float)screen.height}};
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, enlargePipeline_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, enlargeLayout_, 0, 1, &softs_[std::clamp(target, 0, kMaxTargets - 1)][index].set, 0, nullptr);
         vkCmdPushConstants(cmd, enlargeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof enlarge, &enlarge);

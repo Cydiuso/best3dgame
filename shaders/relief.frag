@@ -27,10 +27,11 @@ const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3, kGloss = 4, kMetal = 
 
 // The graphics levels (GraphicsPipelineDesc::shaderVariant, ReliefRenderer::levels): bits 0-3 how rich the surfaces are, 4-7 the
 // shadows (0 none, 1 and 2 an edge of one width, 3 a softer one, 4 sharp at the foot and wider the farther off what throws them),
-// 8 whether the joints are shaded
-layout(constant_id = 2) const int kLevels = 0x21;
+// 8 whether the joints are shaded, 9-11 samples per pixel
+layout(constant_id = 2) const int kLevels = 0x821;
 const int  kDetail = kLevels & 15, kShadows = (kLevels >> 4) & 15;
 const bool kShade = ((kLevels >> 8) & 1) != 0;
+const int  kSamples = (kLevels >> 9) & 7;
 
 #include "reliefrock.glsl"
 
@@ -118,7 +119,7 @@ void main() {
     float out1 = smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
     float foot = mix(1.0, smoothstep(0.0, 2.6, vWorld.y - relief.heights.z), out1);
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    gl_SampleMask[0] = foot >= 1.0 ? ~0 : (1 << int(foot * 4.0 + grain)) - 1;
+    gl_SampleMask[0] = foot >= 1.0 ? ~0 : (1 << int(foot * float(kSamples) + grain)) - 1;
 #else
     if (vKind == kRock) {
         albedo = rockAlbedo(vRest, vColor, vExtra, burnt, n, sky, wax);
