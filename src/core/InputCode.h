@@ -47,8 +47,10 @@ enum Pad : InputCode {
     kPadEnd,
 };
 inline constexpr int kPadCodes = kPadEnd - kPadFirst;
-// The axes of a gamepad as numbers -1..1 (sticks: right and down positive, as the devices report them)
-enum PadAxis : uint8_t { kAxisLeftX, kAxisLeftY, kAxisRightX, kAxisRightY, kAxisCount };
+// The axes of a gamepad as numbers: sticks -1..1 (right and down positive, as the devices report them), triggers 0..1
+enum PadAxis : uint8_t { kAxisLeftX, kAxisLeftY, kAxisRightX, kAxisRightY, kAxisLeftTrigger, kAxisRightTrigger, kAxisCount };
+// Whose names stand on the buttons: "Pad A" or "Cross"
+enum class PadBrand : uint8_t { Xbox, PlayStation };
 
 inline bool isPad(InputCode code) { return code >= kPadFirst && code < kPadEnd; }
 } // namespace input
@@ -66,4 +68,5 @@ const InputCodeDef*           findInputCode(InputCode code);      // nullptr: ca
 InputCode                     inputCodeFromKey(std::string_view key); // 0 = unknown
 const char*                   inputCodeKey(InputCode code);       // "-" for none or unknown
 const char*                   inputCodeName(InputCode code);      // displayed, English; "" for none or unknown
-std::string                   inputCodeLabel(InputCode code);     // ... in the language of the user (client only)
+// ... in the language of the user (client only); brand: of the gamepad in use (Input::padBrand)
+std::string                   inputCodeLabel(InputCode code, input::PadBrand brand = input::PadBrand::Xbox);

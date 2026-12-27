@@ -177,6 +177,10 @@ public:
         float   pointerX = -1, pointerY = -1;
         bool pointerAvailable() const { return pointerX >= 0 && pointerX < width && pointerY >= 0 && pointerY < height; }
         bool    clicked = false, secondaryDown = false, primaryDown = false, released = false, secondaryPressed = false;
+        // The gamepad: whether the player uses it right now, its sticks and triggers (input::PadAxis), its names of buttons
+        bool    padUsed = false;
+        std::array<float, input::kAxisCount> padAxes{};
+        input::PadBrand padBrand = input::PadBrand::Xbox;
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;

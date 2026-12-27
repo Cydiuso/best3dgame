@@ -5,6 +5,7 @@
 #include "renderer/overlay/Overlay.h"
 #include "net/Protocol.h"
 #include "platform/Input.h"
+#include "platform/PlayStationPad.h"
 #include "rules/Combat.h"
 #include "rules/PlayStyle.h"
 
@@ -54,6 +55,73 @@ void shortTaps(const char* key, int code) {
     player.reset({}, true);
     player.update(input, keys, world, kTickDt);
     check(commands.size() == 1 && commands.back().actions == 0, "Reset clears pending taps");
+}
+
+// The bytes of a gamepad of the PlayStation -> buttons, sticks, triggers; and what the left stick does for the bindings
+void playStationPad() {
+    using namespace playstation;
+    check(modelOf(0x054C, 0x0CE6) == Model::DualSense && modelOf(0x054C, 0x09CC) == Model::DualShock4 &&
+              modelOf(0x045E, 0x0CE6) == Model::None, "Which device it is");
+    State state;
+    auto down = [&](InputCode code) { return state.buttons[code - input::kPadFirst]; };
+    auto near = [](float a, float b) { return a > b - .01f && a < b + .01f; };
+    // DualSense by Bluetooth, the short report (padded to the size of the long one): cross, R2 half, stick right, D-pad up
+    std::array<uint8_t, 78> air{0x01, 255, 128, 128, 0, 0x20 | 0, 0x08, 0, 0, 128};
+    check(read(Model::DualSense, air, state) && down(input::kPadA) && down(input::kPadUp) && !down(input::kPadB) &&
+              near(state.axes[input::kAxisLeftX], 1) && near(state.axes[input::kAxisRightY], -1) &&
+              near(state.axes[input::kAxisRightTrigger], .5f) && near(state.axes[input::kAxisLeftY], 0), "Short report");
+    // The long one: circle and the touch pad
+    std::array<uint8_t, 78> full{0x31, 0x10, 128, 255, 128, 128, 255, 0, 7, 0x48, 0x02, 0x02};
+    check(read(Model::DualSense, full, state) && down(input::kPadB) && down(input::kPadRB) && down(input::kPadBack) &&
+              !down(input::kPadUp) && near(state.axes[input::kAxisLeftY], 1) && near(state.axes[input::kAxisLeftTrigger], 1),
+          "Long report by Bluetooth");
+    // By cable
+    std::array<uint8_t, 64> cable{0x01, 128, 128, 0, 128, 0, 255, 7, 0x80 | 5, 0x20, 0};
+    check(read(Model::DualSense, cable, state) && down(input::kPadY) && down(input::kPadStart) && down(input::kPadDown) &&
+              down(input::kPadLeft) && near(state.axes[input::kAxisRightX], -1) && near(state.axes[input::kAxisRightTrigger], 1),
+          "By cable");
+    std::array<uint8_t, 64> four{0x01, 128, 128, 128, 128, 0x18, 0x01, 0, 255, 0};
+    check(read(Model::DualShock4, four, state) && down(input::kPadX) && down(input::kPadLB) &&
+              near(state.axes[input::kAxisLeftTrigger], 1), "DualShock 4 by cable");
+    check(!read(Model::DualSense, std::span(full).first(6), state) && !read(Model::None, air, state), "Nothing else is taken");
+
+    Input input;
+    input.setCaptured(true);
+    CharacterStyle style;
+    parseCharacterLine({"action", "Right", "d", "right", "pad-right"}, style);
+    parseCharacterLine({"action", "Jump", "w", "ctrl", "pad-up"}, style);
+    Bindings keys(input);
+    CommandUse use;
+    use.walks = use.back = use.sprints = false;
+    keys.setUse(use);
+    keys.setActions(style.actions);
+    input.onPadAxis(input::kAxisLeftX, .9f);
+    input.onPadAxis(input::kAxisLeftY, -.8f);
+    input.beginFrame();
+    check(keys.actionHeld(0) && keys.actionPressed(0) && !keys.actionHeld(1), "A slanted stick walks and does not jump");
+    input.onPadAxis(input::kAxisLeftX, .1f);
+    input.onPadAxis(input::kAxisLeftY, -1);
+    input.beginFrame();
+    check(!keys.actionHeld(0) && keys.actionPressed(1), "Straight up is up");
+    input.setPadBrand(input::PadBrand::PlayStation);
+    input.onPadAxis(input::kAxisRightTrigger, .9f);
+    check(input.isCodeHeld(input::kPadRT) && input.padActive() && inputCodeLabel(input::kPadA, input.padBrand()) == "Cross",
+          "The trigger is a button, the buttons have their names");
+    input.onCursor(2, 1);
+    check(input.padActive(), "A shaken table is not the mouse");
+    for (int x = 3; x < 12; ++x) input.onCursor((float)x, 1);
+    check(!input.padActive(), "The mouse takes over, also when it moves slowly");
+    input.onPadAxis(input::kAxisRightTrigger, 0);
+    check(input.padActive(), "Letting go is using it");
+    input.onPadGone();
+    check(!input.padActive() && !input.isCodeHeld(input::kPadRT), "Without a gamepad nothing is held");
+    input.onPadButton(input::kPadA, true);
+    input.onWheel(1);
+    check(!input.padActive(), "So does the wheel");
+    use.walks = true; // now the stick is that of the walk commands
+    keys.setUse(use);
+    input.beginFrame();
+    check(!keys.actionHeld(1), "A stick with a use of its own is not the directional pad");
 }
 
 void hudConfirmation() {
@@ -276,6 +344,7 @@ int main() {
     vitalRules();
     movementRules();
     sunHours();
+    playStationPad();
     hudConfirmation();
     shortTaps("tab", 9);
     shortTaps("f5", 0x74);

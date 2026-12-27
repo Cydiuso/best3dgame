@@ -146,6 +146,9 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
         .hwndTarget = hwnd_,
     };
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices failed.");
+    // Gamepads that XInput does not know (PlayStation) report as raw bytes too; the game runs without them
+    const RAWINPUTDEVICE pads{.usUsagePage = 0x01, .usUsage = 0x05, .dwFlags = RIDEV_DEVNOTIFY, .hwndTarget = hwnd_};
+    if (!RegisterRawInputDevices(&pads, 1, sizeof pads)) logInfo("Gamepads without XInput are not available.");
 
     // Maximized on the monitor it now sits on. Windows may replace the first ShowWindow with the caller's start mode
     // (shortcut "Normal") – then a second time
@@ -331,18 +334,28 @@ bool Window::processMessages() {
     return !closeRequested_;
 }
 
-// Gamepad (XInput: the controllers of the Xbox family and everything the system maps onto them): its state is asked
-// once per frame and handed to Input like the events of the keyboard. Only the first one found counts; while none is
-// plugged in, the search runs only every two seconds (asking for a missing controller is slow)
+// Gamepad: its state goes to Input once per frame like the events of the keyboard. XInput answers for the controllers of
+// the Xbox family and everything a tool maps onto them; only the first one found counts, and while none is plugged in the
+// search runs only every two seconds (asking for a missing controller is slow). Without one a gamepad of the PlayStation
+// counts, whose reports readHid() has taken in (in this order: with such a tool the same device is there twice)
 void Window::pollGamepad() {
     if (!hwnd_ || GetForegroundWindow() != hwnd_) { // another program has the keyboard: nothing is held here
-        if (padIndex_ >= 0) input_.onPadGone();
+        if (padIndex_ >= 0 || sonyPad_) input_.onPadGone();
         padIndex_ = -1;
         padNextSearch_ = 0;
+        sonyPad_ = nullptr; // (its reports go to the other program now)
         return;
     }
     const ULONGLONG now = GetTickCount64(); // ms
-    if (padIndex_ < 0 && now < padNextSearch_) return;
+    auto useSony = [&] {
+        if (!sonyPad_) return;
+        for (int i = 0; i < input::kPadCodes; ++i) {
+            const auto code = (InputCode)(input::kPadFirst + i);
+            if (code <= input::kPadRight && code != input::kPadLT && code != input::kPadRT) input_.onPadButton(code, sonyState_.buttons[(size_t)i]);
+        }
+        for (int axis = 0; axis < input::kAxisCount; ++axis) input_.onPadAxis(axis, sonyState_.axes[(size_t)axis]);
+    };
+    if (padIndex_ < 0 && now < padNextSearch_) return useSony();
     XINPUT_STATE state{};
     int found = -1;
     if (padIndex_ >= 0 && XInputGetState((DWORD)padIndex_, &state) == ERROR_SUCCESS) found = padIndex_;
@@ -352,9 +365,13 @@ void Window::pollGamepad() {
         if (padIndex_ >= 0) input_.onPadGone();
         padIndex_ = -1;
         padNextSearch_ = now + 2000;
-        return;
+        if (sonyPad_) input_.setPadBrand(input::PadBrand::PlayStation);
+        return useSony();
     }
-    if (padIndex_ != found) logInfo("Gamepad: controller {}", found + 1);
+    if (padIndex_ != found) {
+        logInfo("Gamepad: controller {}", found + 1);
+        input_.setPadBrand(input::PadBrand::Xbox);
+    }
     padIndex_ = found;
     static constexpr struct {
         WORD      mask;
@@ -377,15 +394,37 @@ void Window::pollGamepad() {
     };
     const XINPUT_GAMEPAD& pad = state.Gamepad;
     for (const auto& button : kButtons) input_.onPadButton(button.code, (pad.wButtons & button.mask) != 0);
-    constexpr BYTE kTriggerOn = 84; // of 255: a trigger pulled a third counts as a held button
-    input_.onPadButton(input::kPadLT, pad.bLeftTrigger > kTriggerOn);
-    input_.onPadButton(input::kPadRT, pad.bRightTrigger > kTriggerOn);
+    input_.onPadAxis(input::kAxisLeftTrigger, (float)pad.bLeftTrigger / 255.0f);
+    input_.onPadAxis(input::kAxisRightTrigger, (float)pad.bRightTrigger / 255.0f);
     // Sticks: -32768..32767; XInput counts up as positive, Input down (as the other platforms report it)
     auto axis = [](SHORT value) { return value < -32767 ? -1.0f : (float)value / 32767.0f; };
     input_.onPadAxis(input::kAxisLeftX, axis(pad.sThumbLX));
     input_.onPadAxis(input::kAxisLeftY, -axis(pad.sThumbLY));
     input_.onPadAxis(input::kAxisRightX, axis(pad.sThumbRX));
     input_.onPadAxis(input::kAxisRightY, -axis(pad.sThumbRY));
+}
+
+void Window::readHid(HRAWINPUT handle) {
+    alignas(RAWINPUT) BYTE bytes[sizeof(RAWINPUT) + 1024]; // (a report of these gamepads has at most 547 bytes)
+    UINT size = sizeof bytes;
+    if (GetRawInputData(handle, RID_INPUT, bytes, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1) return;
+    const auto& raw = *reinterpret_cast<const RAWINPUT*>(bytes);
+    if (raw.header.dwType != RIM_TYPEHID || !raw.data.hid.dwCount || (sonyPad_ && raw.header.hDevice != sonyPad_)) return;
+    if (!sonyPad_) { // the first one that reports is the one in use
+        RID_DEVICE_INFO info{.cbSize = sizeof info};
+        UINT infoSize = sizeof info;
+        if (GetRawInputDeviceInfoW(raw.header.hDevice, RIDI_DEVICEINFO, &info, &infoSize) == (UINT)-1) return;
+        const playstation::Model model = playstation::modelOf(info.hid.dwVendorId, info.hid.dwProductId);
+        if (model == playstation::Model::None) return;
+        if (model != sonyModel_) logInfo("Gamepad: {}", model == playstation::Model::DualSense ? "DualSense" : "DualShock 4");
+        sonyModel_ = model;
+        sonyState_ = {};
+        sonyPad_ = raw.header.hDevice;
+        if (padIndex_ < 0) input_.setPadBrand(input::PadBrand::PlayStation);
+    }
+    // Several reports may come at once: the last one tells how things stand
+    const RAWHID& hid = raw.data.hid;
+    playstation::read(sonyModel_, {hid.bRawData + (size_t)hid.dwSizeHid * (hid.dwCount - 1), hid.dwSizeHid}, sonyState_);
 }
 
 void Window::clipCursorToClient() {
@@ -509,9 +548,18 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
             ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
             input_.onMouseMove((float)ri.data.mouse.lLastX, (float)ri.data.mouse.lLastY);
+        } else {
+            readHid(reinterpret_cast<HRAWINPUT>(lp));
         }
         break; // DefWindowProc must still run for WM_INPUT
     }
+    case WM_INPUT_DEVICE_CHANGE:
+        if (wp == GIDC_REMOVAL && sonyPad_ && reinterpret_cast<void*>(lp) == sonyPad_) { // switched off or out of reach
+            sonyPad_ = nullptr;
+            sonyModel_ = playstation::Model::None;
+            input_.onPadGone();
+        }
+        return 0;
     case WM_LBUTTONDOWN:
         input_.onClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         if (!input_.isMouseCaptured()) SetCapture(hwnd); // notice the release even outside the window

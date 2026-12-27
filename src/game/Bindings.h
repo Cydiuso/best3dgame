@@ -101,9 +101,13 @@ private:
     void rebuild(); // rows_ from the commands, the actions and what is saved
     std::string rowLabel(size_t index) const;
     bool down(const Row& row) const;
+    bool pressed(const Row& row) const;
+    void checkStick(); // sets stickSteers_
 
     const Input*                         input_;
     std::vector<Row>                     rows_;
+    // Nothing that is used has the left stick for itself: then it does what the directional pad does, as in the menus
+    bool                                 stickSteers_ = false;
     std::vector<CharacterAction>         actions_;
     std::vector<CommandStyle>            commands_;
     CommandUse                           use_;

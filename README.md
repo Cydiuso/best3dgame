@@ -92,7 +92,8 @@ A world is its own save state (the world, your figure, equipment and bag); it sa
 A project adds the keys of its character – in *Verteidigung* **V** votes "ready", **B** places your bed and **N**
 moves the nexus; in *Runen* Q, F and R are dash, fireball and heal. What a key does depends on the project: a jump
 and run steers with A/D and jumps with Space or W, a race drives with W/S, A/D and Space as the handbrake.
-**Options → Controls** changes every key (key, alternative key, gamepad button). A gamepad works without setup.
+**Options → Controls** changes every key (key, alternative key, gamepad button). Xbox and PlayStation controllers (DualSense,
+DualShock 4) work without setup, by cable or Bluetooth; hints name the buttons of the controller in use.
 
 The debug panel (F2) sets time of day, moon, clouds and wind – online for all players –, F3 copies
 the command line that shows exactly this spot of this world again (project, seed, settings, camera), to report a bug.

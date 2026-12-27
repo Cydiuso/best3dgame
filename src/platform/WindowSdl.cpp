@@ -68,6 +68,7 @@ InputCode toPadCode(Uint8 button) {
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return input::kPadLB;
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return input::kPadRB;
     case SDL_GAMEPAD_BUTTON_BACK: return input::kPadBack;
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return input::kPadBack; // (easier to find than the small button)
     case SDL_GAMEPAD_BUTTON_START: return input::kPadStart;
     case SDL_GAMEPAD_BUTTON_LEFT_STICK: return input::kPadLeftStick;
     case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return input::kPadRightStick;
@@ -78,7 +79,6 @@ InputCode toPadCode(Uint8 button) {
     default: return input::kNone;
     }
 }
-constexpr float kTriggerOn = 0.33f; // a trigger pulled further than this counts as a held button
 
 // Read the next character from UTF-8 (invalid bytes are skipped)
 char32_t nextCodepoint(const char*& p) {
@@ -536,8 +536,12 @@ void Window::handleEvent(const void* e) {
     }
     // Gamepads: all that are plugged in feed the same Input (one player per program)
     case SDL_EVENT_GAMEPAD_ADDED:
-        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which))
+        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) {
             logInfo("Gamepad: {}", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "unknown");
+            const SDL_GamepadType type = SDL_GetGamepadType(pad);
+            const bool sony = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+            input_.setPadBrand(sony ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
+        }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gdevice.which)) SDL_CloseGamepad(pad);
@@ -554,8 +558,8 @@ void Window::handleEvent(const void* e) {
         case SDL_GAMEPAD_AXIS_LEFTY: input_.onPadAxis(input::kAxisLeftY, value); break;
         case SDL_GAMEPAD_AXIS_RIGHTX: input_.onPadAxis(input::kAxisRightX, value); break;
         case SDL_GAMEPAD_AXIS_RIGHTY: input_.onPadAxis(input::kAxisRightY, value); break;
-        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: input_.onPadButton(input::kPadLT, value > kTriggerOn); break;
-        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: input_.onPadButton(input::kPadRT, value > kTriggerOn); break;
+        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: input_.onPadAxis(input::kAxisLeftTrigger, value); break;
+        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: input_.onPadAxis(input::kAxisRightTrigger, value); break;
         default: break;
         }
         break;

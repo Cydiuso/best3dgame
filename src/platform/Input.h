@@ -78,9 +78,20 @@ public:
     }
     // A stick of the gamepad: -1..1, 0 inside the dead zone (input::PadAxis; right and down positive)
     float padAxis(int axis) const { return textMode_ || swallowed_ ? 0.0f : padAxis_[axis]; }
-    // The gamepad is what the player uses right now: its last button came after the last key or click (hints name
-    // its buttons then)
+    // The left stick used like the directional pad: one direction at a time (kPadUp, kPadDown, kPadLeft, kPadRight), the
+    // sideways ones over the wider angle, so walking never becomes a jump by accident (Bindings: stickSteers_)
+    bool isStickDown(InputCode direction) const {
+        return captured_ && !textMode_ && !swallowed_ && stickWay_ == direction;
+    }
+    bool wasStickPressed(InputCode direction) const {
+        return !textMode_ && direction >= input::kPadUp && direction <= input::kPadRight &&
+               frameStickPressed_[direction - input::kPadUp];
+    }
+    // The gamepad is what the player uses right now: its last button came after the last key, click or movement of the
+    // mouse (hints name its buttons then)
     bool  padActive() const { return padActive_; }
+    input::PadBrand padBrand() const { return padBrand_; }
+    void  setPadBrand(input::PadBrand brand) { padBrand_ = brand; }
 
     // Text mode (chat in the game): keys and clicks only go to the input field – the game only sees Enter, Esc and
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
@@ -153,6 +164,8 @@ public:
         pendingPressed_.fill(false);
         framePadPressed_ = pendingPadPressed_;
         pendingPadPressed_.fill(false);
+        frameStickPressed_ = pendingStickPressed_;
+        pendingStickPressed_.fill(false);
         frameClicked_ = pendingClicked_;
         frameReleased_ = pendingReleased_;
         frameRightClicked_ = pendingRightClicked_;
@@ -188,6 +201,10 @@ public:
         pendingDy_ += dy;
     }
     void onCursor(float x, float y) {
+        // (a table that shakes moves the mouse by a pixel: that is not the player. Measured from where it lay when the
+        // gamepad was used last, so a slow movement counts too)
+        const float dx = x - padMouseX_, dy = y - padMouseY_;
+        if (dx * dx + dy * dy > 36) padActive_ = false;
         mouseX_ = x;
         mouseY_ = y;
     }
@@ -207,25 +224,39 @@ public:
         onCursor(x, y);
         pendingRightClicked_ = true;
         rightDown_ = true;
+        padActive_ = false;
     }
     void onRightRelease() { rightDown_ = false; }
-    void onWheel(float steps) { pendingWheel_ += steps; }
+    void onWheel(float steps) {
+        pendingWheel_ += steps;
+        padActive_ = false;
+    }
     // Gamepad: a button (input::kPadA ...) and a stick axis (value -1..1 as the device reports it). The directions
     // of the sticks become buttons of their own from here: pushed beyond kStickOn, released below kStickOff
     void onPadButton(InputCode code, bool down) {
         if (!input::isPad(code)) return;
         const int i = code - input::kPadFirst;
         if (down && !pad_[i]) pendingPadPressed_[i] = true;
-        if (down) padActive_ = true;
+        if (down || pad_[i]) { // (letting go is using it too)
+            padActive_ = true;
+            padMouseX_ = mouseX_;
+            padMouseY_ = mouseY_;
+        }
         pad_[i] = down;
     }
     void onPadAxis(int axis, float value) {
         if (axis < 0 || axis >= input::kAxisCount) return;
+        if (axis >= input::kAxisLeftTrigger) { // a trigger: also a button, held from a third of its way on
+            constexpr float kTriggerOn = 0.33f, kTriggerRest = 0.05f;
+            padAxis_[axis] = value < kTriggerRest ? 0.0f : value > 1 ? 1.0f : value;
+            onPadButton(axis == input::kAxisLeftTrigger ? input::kPadLT : input::kPadRT, value > kTriggerOn);
+            return;
+        }
         // Dead zone: a resting stick is never exactly 0; beyond it the value starts at 0 again (no jump)
         const float size = value < 0 ? -value : value;
         const float live = size <= kStickDead ? 0.0f : (size - kStickDead) / (1.0f - kStickDead);
         padAxis_[axis] = value < 0 ? -live : live;
-        static constexpr InputCode kDirections[input::kAxisCount][2] = { // negative, positive
+        static constexpr InputCode kDirections[4][2] = { // negative, positive
             {input::kPadLeftStickLeft, input::kPadLeftStickRight},
             {input::kPadLeftStickUp, input::kPadLeftStickDown},
             {input::kPadRightStickLeft, input::kPadRightStickRight},
@@ -238,10 +269,13 @@ public:
             if (!held && toward > kStickOn) onPadButton(code, true);
             else if (held && toward < kStickOff) onPadButton(code, false);
         }
+        if (axis == input::kAxisLeftX || axis == input::kAxisLeftY) turnStick();
     }
-    void onPadGone() { // unplugged: nothing stays held
+    void onPadGone() { // unplugged, or the window lost the focus: nothing stays held
+        padActive_ = false;
         pad_.fill(false);
         padAxis_.fill(0);
+        stickWay_ = input::kNone;
     }
     void onChar(char32_t c) {
         if (c < 0x20 || c == 0x7F) return;
@@ -266,14 +300,23 @@ public:
     }
     void releaseAllKeys() {
         keys_.fill(false);
-        pad_.fill(false);
-        padAxis_.fill(0);
+        onPadGone();
         if (mouseDown_) pendingReleased_ = true;
         mouseDown_ = false;
         rightDown_ = false;
     }
 
 private:
+    void turnStick() { // which direction the left stick stands for (isStickDown)
+        const float x = padAxis_[input::kAxisLeftX], y = padAxis_[input::kAxisLeftY];
+        const float across = x < 0 ? -x : x, upright = y < 0 ? -y : y;
+        InputCode way = input::kNone;
+        if ((across > upright ? across : upright) > (stickWay_ ? 0.25f : 0.4f))
+            way = upright > 1.7f * across ? (y < 0 ? input::kPadUp : input::kPadDown) : (x < 0 ? input::kPadLeft : input::kPadRight);
+        if (way && way != stickWay_) pendingStickPressed_[way - input::kPadUp] = true;
+        stickWay_ = way;
+    }
+
     std::array<bool, 256> keys_{};
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
     bool        captured_ = false;
@@ -284,6 +327,7 @@ private:
     float       pendingDx_ = 0, pendingDy_ = 0;
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;
+    float       padMouseX_ = -1, padMouseY_ = -1; // where the mouse lay when the gamepad was used last
     float       originX_ = 0, originY_ = 0; // setOrigin
     bool        pendingClicked_ = false, frameClicked_ = false;
     bool        pendingReleased_ = false, frameReleased_ = false;
@@ -298,5 +342,8 @@ private:
     static constexpr float kStickDead = 0.18f, kStickOn = 0.5f, kStickOff = 0.35f;
     std::array<bool, input::kPadCodes>     pad_{}, pendingPadPressed_{}, framePadPressed_{};
     std::array<float, input::kAxisCount>   padAxis_{};
+    std::array<bool, 4> pendingStickPressed_{}, frameStickPressed_{}; // by code - kPadUp
+    InputCode   stickWay_ = input::kNone;
     bool        padActive_ = false;
+    input::PadBrand padBrand_ = input::PadBrand::Xbox;
 };

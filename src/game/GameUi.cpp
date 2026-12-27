@@ -713,7 +713,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
             const float bx = x + labelW + (float)slot * (keyW + gap);
             const bool waiting = bindRow_ == (int)i && bindSlot_ == slot;
             const InputCode code = row.code[(size_t)slot];
-            const std::string label = waiting ? std::string("...") : code ? fitText(inputCodeLabel(code), keyW - 8 * s, s) : std::string("-");
+            const std::string label = waiting ? std::string("...") : code ? fitText(inputCodeLabel(code, window_.input().padBrand()), keyW - 8 * s, s) : std::string("-");
             if (ui_.button(label, bx, cy, keyW, rh, waiting)) {
                 bindRow_ = (int)i;
                 bindSlot_ = slot;
@@ -2424,6 +2424,10 @@ void Game::drawHud(const Camera& camera) {
         frame.secondaryPressed = pointer && !chatOpen_ && input.wasRightClicked();
         frame.primaryDown = pointer && input.isMouseDown();
         frame.released = pointer && input.wasMouseReleased();
+        frame.padUsed = pointer && !chatOpen_ && input.padActive(); // (not under a menu)
+        frame.padBrand = input.padBrand();
+        for (int axis = 0; axis < input::kAxisCount; ++axis)
+            frame.padAxes[(size_t)axis] = pointer && !chatOpen_ && !editing ? input.padAxis(axis) : 0.0f;
         frame.wheel = pointer ? input.wheel() : 0.0f;
         if (pointer && !chatOpen_ && !editing) { // (buttons chosen by keys)
             const auto pressed = [&](int key) { return input.wasKeyPressed(key) ? 1 : 0; };

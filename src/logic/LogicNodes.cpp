@@ -1127,6 +1127,14 @@ std::vector<NodeDef> buildCatalog() {
               "Where a circle around x,y (radius up to 2 m) lies in solid ground of the current 2D map: a round body "
               "pressed against a wall, a wheel on a slope. Direction: from its middle to that ground in degrees (0 = "
               "right, 90 = up, -90 = down). Depth: how far its rim is in the ground there (m, 0 to the radius)."),
+        value("screen.gamepad", "Gamepad", "Screen", LogicFn::ScreenGamepad, {},
+              {{"used", "In use", T::Bool}, {"left_x", "Left stick x", T::Number}, {"left_y", "Left stick y", T::Number},
+               {"right_x", "Right stick x", T::Number}, {"right_y", "Right stick y", T::Number},
+               {"left_trigger", "Left trigger", T::Number}, {"right_trigger", "Right trigger", T::Number}},
+              "The sticks (-1 to 1, right and down positive, 0 while they rest) and triggers (0 to 1) of the player's "
+              "gamepad, to aim or to move a pointer of your own. In use: the last thing the player touched was the "
+              "gamepad and not the keyboard or the mouse. Its buttons are keys of the actions of the character "
+              "(node Action is held), so the player can change them."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},

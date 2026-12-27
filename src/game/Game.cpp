@@ -4367,10 +4367,11 @@ void Game::padMenuKeys() {
     Input& input = window_.input();
     if (bindRow_ >= 0) return; // the options wait for a button to bind
     if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
-    if (input.isMouseCaptured()) { // playing: only for buttons of the HUD that are chosen by keys
-        if (!screenGraph_.buttonsByKeys() || chatOpen_) return;
-        if (input.wasCodePressed(input::kPadA) && !screenGraph_.takesEnter()) return;
-        if (input.wasCodePressed(input::kPadB) && !screenGraph_.takesEscape()) return;
+    if (input.isMouseCaptured()) { // playing: only what the HUD has a use for
+        if (chatOpen_) return;
+        if (input.wasCodePressed(input::kPadA) && screenGraph_.takesEnter()) input.injectPress(VK_RETURN);
+        if (input.wasCodePressed(input::kPadB) && screenGraph_.takesEscape()) input.injectPress(VK_ESCAPE);
+        if (!screenGraph_.buttonsByKeys()) return; // (its buttons are not chosen by keys now)
     }
     static constexpr std::pair<InputCode, int> kKeys[] = {
         {input::kPadUp, VK_UP},       {input::kPadLeftStickUp, VK_UP},       {input::kPadDown, VK_DOWN},
@@ -4379,7 +4380,7 @@ void Game::padMenuKeys() {
         {input::kPadB, VK_ESCAPE},
     };
     for (const auto& [button, key] : kKeys)
-        if (input.wasCodePressed(button)) input.injectPress(key);
+        if (input.wasCodePressed(button) && !(input.isMouseCaptured() && (key == VK_RETURN || key == VK_ESCAPE))) input.injectPress(key);
 }
 
 std::vector<int> Game::msaaSteps() const {
@@ -4842,6 +4843,13 @@ void Game::runUiScript(int frame) {
         else if (code == input::kMouseRight) down ? input.onRightClick(input.mouseX(), input.mouseY()) : input.onRightRelease();
         else if (input::isPad(code)) input.onPadButton(code, down);
         else input.injectKey(code, down);
+    } else if (verb == "stick") { // stick left|right X Y (-1..1, right and down positive): pushed until the next one
+        std::string side;
+        float x = 0, y = 0;
+        std::istringstream(arg) >> side >> x >> y;
+        const bool right = side == "right";
+        input.onPadAxis(right ? input::kAxisRightX : input::kAxisLeftX, x);
+        input.onPadAxis(right ? input::kAxisRightY : input::kAxisLeftY, y);
     } else if (verb == "server") { // a line for the own server, as with --server: "server variable Wind 0"
         if (host_.isRunning()) host_.consoleLine(arg);
         else logInfo("UI script: \"{}\" - no server of its own is running", step);

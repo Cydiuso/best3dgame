@@ -29,10 +29,13 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                the side buttons of the mouse arrive as keys (VK_MBUTTON, VK_XBUTTON1/2). For everything that can be
                bound Input answers by InputCode (isCodeDown, wasCodePressed, pressedCode = the first one pressed in
                this frame, for "press a key").
-               Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or XInput (Win32, asked once per frame:
-               Window::pollGamepad) -> Input::onPadButton / onPadAxis; a stick pushed more than halfway counts as a
-               held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
-               zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons)
+               Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or, on Win32, XInput (asked once per frame:
+               Window::pollGamepad) and for DualSense and DualShock 4, which XInput does not know, their raw input reports
+               by cable and Bluetooth (PlayStationPad.h: bytes -> buttons and axes, tested without a device). padBrand()
+               says whose names a button has (Cross or A; inputCodeLabel). All call Input::onPadButton / onPadAxis; a
+               stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
+               zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
+               until a key is pressed or the mouse clearly moves
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
@@ -1002,10 +1005,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                updateBindCapture takes it first in the frame; a red line = the key triggers another command of the
                same context too). New keys of the game: a Command with its standard, never Input::wasKeyPressed
                with a letter; fixed are only Esc/Start (menu), Enter (chat) and the F keys of the debug tools.
-               Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys),
+               Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys); actions of a
+               character on the directional pad also follow the left stick when nothing used binds it (Bindings::checkStick),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
-               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client.
+               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client. A screen rune
+               reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick).
                Player keeps a character action pressed between simulation steps for one command, even
                if its key was released in the same frame. Leaving play or changing character clears pending taps.
                Match rules use player.action_held to read a named action from the last simulated command of a player.

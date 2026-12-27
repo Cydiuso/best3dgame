@@ -288,7 +288,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                     const int slot = what[4] - '1';
                     const InputCode code = row.code[(size_t)slot];
                     out += (int)index == f.keyWaitRow && slot == f.keyWaitSlot ? std::string("...")
-                           : code ? inputCodeLabel(code) : std::string("-");
+                           : code ? inputCodeLabel(code, f.padBrand) : std::string("-");
                 }
             }
         } else if (what == "save" || what == "save_played") {
@@ -1449,6 +1449,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenSize:
         out[0] = screen_->width / screen_->scale;
         out[1] = screen_->height / screen_->scale;
+        break;
+    case LogicFn::ScreenGamepad: // -> used, left x, y, right x, y, left trigger, right trigger
+        out[0] = f.padUsed;
+        for (int axis = 0; axis < input::kAxisCount; ++axis) out[1 + axis] = f.padAxes[(size_t)axis];
         break;
     case LogicFn::ScreenPointerPosition: { // (in an area: from its corner)
         const bool available = screen_->pointerAvailable();

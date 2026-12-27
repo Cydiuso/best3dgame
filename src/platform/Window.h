@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "platform/Input.h"
+#include "platform/PlayStationPad.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -189,7 +190,11 @@ private:
     static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void    clipCursorToClient();
-    void    pollGamepad();          // XInput, once per frame
+    void    pollGamepad();          // once per frame: XInput, else the state readHid() left
+    void    readHid(HRAWINPUT input); // the raw bytes of a gamepad of the PlayStation
+    void*   sonyPad_ = nullptr;     // the device in use, nullptr = none has reported
+    playstation::Model sonyModel_ = playstation::Model::None;
+    playstation::State sonyState_;
     int     padIndex_ = -1;         // the controller in use (0..3), -1 = none found
     unsigned long long padNextSearch_ = 0; // ms (GetTickCount64): search again from then on
 

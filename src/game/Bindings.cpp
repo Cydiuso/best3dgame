@@ -92,6 +92,13 @@ void Bindings::rebuild() {
     }
     for (const CharacterAction& action : actions_)
         add("action " + action.name, action.name, BindSection::Character, action.keys, true, true);
+    checkStick();
+}
+
+void Bindings::checkStick() {
+    stickSteers_ = std::ranges::none_of(rows_, [](const Row& row) {
+        return row.used && row.code[kPadSlot] >= input::kPadLeftStickUp && row.code[kPadSlot] <= input::kPadLeftStickRight;
+    });
 }
 
 void Bindings::setProject(std::span<const CommandStyle> commands) {
@@ -125,7 +132,13 @@ void Bindings::setActions(std::span<const CharacterAction> actions) {
 }
 
 bool Bindings::down(const Row& row) const {
-    return std::ranges::any_of(row.code, [&](InputCode code) { return code && input_->isCodeDown(code); });
+    return std::ranges::any_of(row.code, [&](InputCode code) { return code && input_->isCodeDown(code); }) ||
+           (stickSteers_ && row.code[kPadSlot] && input_->isStickDown(row.code[kPadSlot]));
+}
+
+bool Bindings::pressed(const Row& row) const {
+    return std::ranges::any_of(row.code, [&](InputCode code) { return code && input_->wasCodePressed(code); }) ||
+           (stickSteers_ && input_->wasStickPressed(row.code[kPadSlot]));
 }
 
 bool Bindings::held(Command command) const {
@@ -134,13 +147,12 @@ bool Bindings::held(Command command) const {
 
 bool Bindings::pressed(Command command) const {
     if (forcedPressed_[(size_t)command]) return true;
-    return std::ranges::any_of(rows_[(size_t)command].code, [&](InputCode code) { return code && input_->wasCodePressed(code); });
+    return pressed(rows_[(size_t)command]);
 }
 
 bool Bindings::actionPressed(size_t index) const {
     const size_t row = (size_t)Command::Count + index;
-    return row < rows_.size() && input_->isMouseCaptured() && !input_->textMode() &&
-           std::ranges::any_of(rows_[row].code, [&](InputCode code) { return code && input_->wasCodePressed(code); });
+    return row < rows_.size() && input_->isMouseCaptured() && !input_->textMode() && pressed(rows_[row]);
 }
 
 bool Bindings::actionHeld(size_t index) const {
@@ -160,7 +172,7 @@ std::string Bindings::labelOf(std::string_view key) const {
 std::string Bindings::rowLabel(size_t index) const {
     if (index >= rows_.size()) return "-";
     const Row& row = rows_[index];
-    if (input_->padActive() && row.code[kPadSlot]) return inputCodeLabel(row.code[kPadSlot]);
+    if (input_->padActive() && row.code[kPadSlot]) return inputCodeLabel(row.code[kPadSlot], input_->padBrand());
     for (InputCode code : row.code)
         if (code) return inputCodeLabel(code);
     return "-";
@@ -181,6 +193,7 @@ bool Bindings::set(size_t index, int slot, InputCode code) {
         if (other != slot && row.code[(size_t)other] == code) row.code[(size_t)other] = 0;
     if (row.code == row.standard) saved_.erase(row.key);
     else saved_[row.key] = row.code;
+    checkStick();
     return true;
 }
 

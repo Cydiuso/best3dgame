@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/Text.h"
@@ -56,6 +57,14 @@ constexpr InputCodeDef kNamed[] = {
     {input::kPadRightStickRight, "pad-rs-right", trKey("Right stick right")},
 };
 
+// The same buttons as they are called on a gamepad of the PlayStation
+constexpr std::pair<InputCode, const char*> kPlayStationNames[] = {
+    {input::kPadA, trKey("Cross")},      {input::kPadB, trKey("Circle##button")}, {input::kPadX, trKey("Square##button")},
+    {input::kPadY, trKey("Triangle##button")}, {input::kPadLB, "L1"},             {input::kPadRB, "R1"},
+    {input::kPadLT, "L2"},               {input::kPadRT, "R2"},                   {input::kPadBack, trKey("Touch pad")},
+    {input::kPadLeftStick, "L3"},        {input::kPadRightStick, "R3"},                   {input::kPadStart, trKey("Options##button")},
+};
+
 // The whole table: letters and digits (their name is the character itself), the number pad, then the named ones
 struct Table {
     std::vector<InputCodeDef> defs;
@@ -105,7 +114,10 @@ const char* inputCodeName(InputCode code) {
     return def ? def->name : "";
 }
 
-std::string inputCodeLabel(InputCode code) {
+std::string inputCodeLabel(InputCode code, input::PadBrand brand) {
+    if (brand == input::PadBrand::PlayStation)
+        for (const auto& [button, name] : kPlayStationNames)
+            if (button == code) return std::string(tr(name));
     const InputCodeDef* def = findInputCode(code);
     return !def ? std::string() : def->literal ? std::string(def->name) : std::string(tr(def->name));
 }
