@@ -274,11 +274,30 @@ void Editor::compileProject() {
     if (const Rune* rune = project_.findRune(runeOpen_)) logicProgram_ = project_.compileRune(*rune, logicErrors_);
     // Every rune of a match (the project's, then the one of the map if the open scene is it): whether it can be played
     matchRuneErrors_.clear();
+    runeErrors_.clear();
+    matchError_ = {};
+    const auto note = [&](const std::string& path, const std::vector<LogicError>& errors) {
+        for (const LogicError& e : errors) ++runeErrors_[e.script.empty() ? path : e.script];
+    };
     for (const std::string& path : project_.matchRunes(sceneIsMap() ? scene_->rune : std::string())) {
         std::vector<LogicError> errors;
         if (const Rune* rune = project_.findRune(path)) project_.compileRune(*rune, errors);
         matchRuneErrors_.emplace_back(path, project_.findRune(path) ? (int)errors.size() : -1);
+        note(path, errors);
+        if (!errors.empty() && matchError_.path.empty()) {
+            const LogicError& e = errors.front();
+            matchError_ = {e.script.empty() ? path : e.script, trText(e.text), e.script.empty() ? e.line : e.scriptLine};
+        }
     }
+    // (the screen only where the list of the scripts shows what is wrong)
+    const Rune* open = project_.findRune(runeOpen_);
+    if (const Rune* screen = project_.findRune(project_.screenRune); screen && open && open->isScript()) {
+        std::vector<LogicError> errors;
+        if (screen->path == runeOpen_) errors = logicErrors_;
+        else project_.compileRune(*screen, errors);
+        note(screen->path, errors);
+    }
+    if (open && !runeErrors_.contains(runeOpen_)) note(runeOpen_, logicErrors_); // (nothing of the project runs it)
 }
 
 bool Editor::projectPlayable() const {
@@ -341,6 +360,12 @@ void Editor::playProject() {
     }
     compileProject();
     if (!projectPlayable()) {
+        if (!matchError_.path.empty()) { // to the place that keeps it from starting
+            say(trf("The match cannot start: \"{}\": {}", matchError_.path, matchError_.text), 8);
+            if (matchError_.line > 0) goToScript({matchError_.path, matchError_.line - 1, 0, -1});
+            else openRune(matchError_.path);
+            return;
+        }
         status_ = tr("A rune of the match has errors or there is no phase - see the page Project");
         statusUntil_ = time_ + 5;
         openTab(Workspace::Project);
@@ -502,7 +527,7 @@ bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
     // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
-    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w) || runTypeScript(w) || runMediaScript(w)) return true;
+    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w) || runTypeScript(w) || runMediaScript(w) || runSearchScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
@@ -1859,80 +1884,13 @@ void Editor::drawTemplatesWorkspace() {
     overlay_->rect(listW - line, top, line, H - top, th().border);
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
-    // Left: list of the templates (a click opens one in its tab). Longer than the area – a project with items, recipes
-    // and gathering spots has dozens –: it scrolls
-    float y = y0 + 8 * S;
-    const float listTop = y;
-    // (the bar keeps clear of the edge, which is dragged to change the width)
-    const float listBar = scrollArea(templateListScroll_, templateListHeight_ + 16 * S, 0, y0, listW - kGrip, H - y0);
-    const float listRight = listBar > 0 ? listW - kGrip - listBar : listW;
-    y -= templateListScroll_;
-    for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
-        const bool selected = (int)i == templateSelected_;
-        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listRight - 2 * S && in.mouseY() >= std::max(y, y0) &&
-                         in.mouseY() < y + 22 * S;
-        if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
-        else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
-        const bool         theirs = project_.templates[i].ofPackage(); // (they stand behind those of the project)
-        const BaseTypeDef* itemType = project_.templates[i].def();
-        std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
-        if (theirs) kind = project_.templates[i].name.substr(1, project_.templates[i].name.find('/') - 1) + " · " + kind;
-        const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
-        overlay_->text(kPad * S, y + 3 * S, fitText(std::string(shownName(project_.templates[i].name)), nameW, S), theirs ? th().textDim : th().text, S);
-        overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
-        if (hot && in.wasMouseClicked()) {
-            openTab(Workspace::Templates, project_.templates[i].name);
-            return;
-        }
-    }
-    y += gap;
-    // Types of the project first: one more of each. One without templates can go again
-    for (const TemplateType& own : project_.types) {
-        const bool used = std::ranges::any_of(project_.templates, [&](const AssetTemplate& t) { return t.type == own; });
-        const float addW = listRight - 2 * kPad * S - (used || !own->package.empty() ? 0 : rowH + gap);
-        if (ui_->button("+ " + typeText(own->name), kPad * S, y, addW, rowH, true)) {
-            openTab(Workspace::Templates, addTemplate(std::string(own->key)));
-            return;
-        }
-        if (!used && own->package.empty() && ui_->button("x", kPad * S + addW + gap, y, rowH, rowH)) {
-            project_.removeType(std::string(own->key));
-            projectChanged();
-            return;
-        }
-        y += rowH + gap;
-    }
-    if (ui_->button(tr("+ Enemy"), kPad * S, y, listRight - 2 * kPad * S, rowH)) {
-        openTab(Workspace::Templates, addTemplate("enemy"));
-        return;
-    }
-    y += rowH + gap;
-    if (ui_->button(tr("+ Structure"), kPad * S, y, listRight - 2 * kPad * S, rowH)) {
-        openTab(Workspace::Templates, addTemplate("structure"));
-        return;
-    }
-    for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
-             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Plant"), "plant"}, {tr("+ Detail"), "detail"},
-             {tr("+ Race"), "race"}, {tr("+ Figure"), "figure"}, {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"},
-             {tr("+ Landscape"), "landscape"}}) {
-        y += rowH + gap;
-        if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
-            openTab(Workspace::Templates, addTemplate(base));
-            return;
-        }
-    }
-    y += rowH + 2 * gap;
-    ui_->textField(tr("Own type"), newType_, 40, kPad * S, y, listRight - 2 * kPad * S, rowH);
-    y += rowH + gap;
-    if (ui_->button(tr("Add type"), kPad * S, y, listRight - 2 * kPad * S, rowH) && !newType_.empty())
-        if (addType(std::exchange(newType_, std::string()))) return;
-
-    templateListHeight_ = y + rowH + templateListScroll_ - listTop;
-    panelHeader(0, top, listW - line, tr("Templates")); // (above what has scrolled under it)
+    // Left: list of the templates (a click opens one in its tab)
+    if (drawTemplateList(0, top, listW - line, H - top)) return;
 
     // Right: properties of the selected template
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
-    y = y0 + 14 * S;
+    float y = y0 + 14 * S;
     // Longer than the area (a structure has many values, a large interface shows few rows): it scrolls.
     // The title strip is drawn once more at the end, above what has scrolled under it; the status bar covers the bottom
     const float valuesTop = y;
@@ -2044,6 +2002,15 @@ void Editor::drawTemplatesWorkspace() {
             hintY = ry + rowH + 2 * S;
         }
     };
+    // Beside a value: the search has led here (for a moment), and while a match runs whether it acts there
+    auto markRow = [&](const TemplateProperty& p, float rx, float ry, float rw) {
+        if (templateJump_ == p.name && time_ - templateJumpAt_ < 2.0) {
+            if (std::exchange(templateJumps_, false) && rx < valuesEnd) templateScroll_ = std::max(0.0f, ry + templateScroll_ - valuesTop - (H - y0) * 0.3f);
+            const float gone = (float)std::clamp((time_ - templateJumpAt_ - 1.2) / 0.8, 0.0, 1.0);
+            overlay_->rect(rx - 6 * S, ry - 3 * S, rw + 12 * S, rowH + 6 * S, (th().accent & 0xFFFFFF00u) | (uint32_t)(0x60 * (1 - gone)));
+        }
+        drawPlayedMark(playedState(t, p), rx - 12 * S, ry, rowH);
+    };
     std::string heading; // of the next value shown (PropertyDef::section)
     int removeProperty = -1;
     bool own = false;
@@ -2066,6 +2033,7 @@ void Editor::drawTemplatesWorkspace() {
                           FontStyle::Bold);
             y += 24 * S;
         }
+        markRow(p, x, y, fieldW);
         auto hover = [&](float rowY) {
             if (in.mouseX() >= x && in.mouseX() < x + fieldW && in.mouseY() >= rowY && in.mouseY() < rowY + rowH) {
                 hint = def;
@@ -2212,6 +2180,7 @@ void Editor::drawTemplatesWorkspace() {
         for (TemplateProperty& p : t.properties) {
             const PropertyDef* def = defOf(p);
             if (!def || !def->look || theirs || !fieldShown(t, *def)) continue;
+            markRow(p, lookX, ly, std::min(lookW, 330 * S));
             if (def->kind == PropertyKind::Colors) {
                 colorsRow(p, *def, lookX, ly, std::min(lookW, 420 * S), 110);
                 ly += rowH + gap;

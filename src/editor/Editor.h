@@ -222,7 +222,7 @@ private:
     // The button "Project: NAME" at the left of the title bar opens a menu: save, play, project selection, the projects
     // opened last, folder of the project, options, quit. While it is open nothing below it sees the mouse or keys
     // (Input::swallowFrame) – so updateMenu runs first in the frame and drawMenu last.
-    enum class MenuAction { None, Save, Undo, Redo, Play, Projects, Recent, Folder, Options, Quit };
+    enum class MenuAction { None, Save, Undo, Redo, Search, Play, Projects, Recent, Folder, Options, Quit };
     struct MenuItem {
         std::string label, key; // key: shortcut shown at the right
         Icon        icon = Icon::Count; // in front of the label (Count = none)
@@ -806,6 +806,19 @@ private:
     bool        codeReplaceShown_ = false; // Ctrl+H: the second row of the bar above the text
     bool        codeFindFocus_ = false;
     float       codeWordsTop_ = 0;
+    // Left of the text: the runes and scripts of the project in their folders; red: something is wrong in it. Not in a
+    // window of its own
+    void drawScriptList(float x, float y, float w, float h);
+    void scriptListMenu(const std::string& path);
+    void newScriptBeside(const std::string& folder, RuneKind kind);
+    std::set<std::string>      scriptsFolded_;    // folders
+    std::string                scriptsSearch_, scriptsRevealed_; // filter; the script the list has scrolled to
+    float                      scriptsScroll_ = 0;
+    std::map<std::string, int> runeErrors_;       // mistakes per rune or script, of what the project runs (compileProject)
+    struct {
+        std::string path, text; // "" = none
+        int         line = 0;   // of a script, from 1
+    } matchError_;              // the first of them that keeps the match from being played: "Play" leads there
     // Into a script at a place, marked: at the start of the next frame (its tab opens, or its window comes to the front)
     struct ScriptSpot {
         std::string path;
@@ -826,7 +839,7 @@ private:
     std::set<std::string>          scriptTouched_;             // changed since the match began: its lines are others now
     int                            scriptFaultHot_ = 0;        // under the mouse: 1 the strip, 2 its cross
     // --- Names in scripts (EditorScriptNames.cpp, read by logic/ScriptIndex): suggestions while typing, the values of a
-    // call, where a name was made, and one list over the text to find functions, lines, scripts and any text in all scripts ---
+    // call, where a name was made, and one list over the text to find functions, lines and scripts ---
     ScriptIndex scriptIndex_;
     uint64_t    scriptIndexRevision_ = ~0ull; // projectRevision_ it was read for, of which project
     std::string scriptIndexOf_;
@@ -864,14 +877,13 @@ private:
     std::vector<ScriptSpot> scriptBack_, scriptForward_;
     std::string             scriptRune_;        // a rune to open at the start of the next frame
     struct ScriptPicker {
-        enum Kind { None, Functions, AllFunctions, Scripts, Line, Everywhere } kind = None;
+        enum Kind { None, Functions, AllFunctions, Scripts, Line } kind = None;
         struct Row {
             std::string text, place;
             ScriptSpot  spot;                   // line -1: only its tab
         };
         const Window*    window = nullptr;
-        std::string      text, searched;        // searched: the last text looked for in all scripts (F4 goes on with it)
-        bool             words = false;         // ... only as a whole name
+        std::string      text;
         TextEdit         edit;
         std::vector<Row> rows;
         int              index = 0;
@@ -883,10 +895,10 @@ private:
     void updateScriptPicker();
     void drawScriptPicker();
     void takeScriptRow(int index);
-    void stepScriptHit(int by);
     bool scriptKeys(CodeEdit& code);
     std::string nameAtCaret(const CodeEdit& code) const;
     void openScriptMenu(CodeEdit& code, bool readOnly);
+    void searchFromScript(const std::string& text, bool words);
     void                           forgetScripts();      // another project is opened
     void                           applyScreenScripts(); // after saving while a match runs in the editor
     static std::string             faultText(const LogicWatchProblem& fault); // as shown, without its place
@@ -1060,7 +1072,7 @@ private:
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;
     float templateScroll_ = 0, templateHeight_ = 0; // values of a template: scrolled, height of the column last frame
-    float templateListScroll_ = 0, templateListHeight_ = 0; // ... and the list of the templates
+    float templateListScroll_ = 0; // ... and the list of the templates
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)
     void drawRuneInspector(float x, float& y, float w);          // a chosen rune or folder in the inspector
     bool runRuneScript(const std::vector<std::string>& words);
@@ -1144,10 +1156,21 @@ private:
     float drawTypeImage(const std::string& file, float x, float y, float w, float h); // returns the height it took
     bool  addType(const std::string& name);
     bool  runTypeScript(const std::vector<std::string>& w);
+    // The list left of the form: groups by type, folded or not, with a search
+    bool  drawTemplateList(float x, float y, float w, float h);
+    void  templateMenu(const std::string& name, bool ofPackage);
+    void  newTemplateMenu();
+    void  duplicateTemplate(const std::string& name);
+    std::string           templateSearch_;
+    std::set<std::string> templateGroupsFolded_; // their titles
+    std::string           templateGroupsOf_;     // the project they are of
+    std::string           templateRevealed_;     // the template the list has scrolled to
+    // A small field with a magnifier above a list; what is typed there filters it
+    void  listSearch(std::string& text, float x, float y, float w);
     bool  typeFieldsShown_ = false; // the fields instead of the table
     int   typeField_ = 0, typeColumn_ = 0; // the field chosen, the first column shown
     float typeScroll_ = 0;
-    std::string newType_, newField_, typeImagesKey_;
+    std::string newField_, typeImagesKey_;
     double      typeImagesAt_ = 0;
     bool renameTemplate(std::string before, const std::string& name); // (a copy: it may be the name that changes)
     bool deleteTemplate(const std::string& name);                              // the last one stays
@@ -1580,6 +1603,7 @@ private:
         LogicLeft, LogicRight, LogicProblems, LogicVariables,     // node list, inspector, error list, variables in the list
         TemplatesList, TemplatesValues,                           // list of the templates, column of the values
         AssetsTree,                                               // folders left of the cards of the asset browser
+        SearchPanel, ScriptsList,                                 // search in the project; runes left of a script
         kSizeCount
     };
     static const char* sizeName(Size size);
@@ -1732,6 +1756,51 @@ private:
     void stopPlaying();                              // end everything a former "Play" started
     bool playing();                                  // a game started here still runs
     PlayMode     playMode_ = PlayMode::Editor;
+    // --- Search in the project (EditorSearch.cpp): a panel under the workspace of any tab with every place of a text in
+    // scripts, templates, types and runes, and another text put in its place. Ctrl+Shift+F, F4 to the next place ---
+    struct SearchRow {
+        enum Kind : uint8_t { File, Line, Value, Field, Node } kind = File; // File: heading of the ones below it
+        std::string path;         // script, rune or template it is in, key of the type
+        std::string text;         // as shown
+        std::string key;          // Value, Field: of the property ("" = the name of the template)
+        int         line = 0, column = 0; // Line: from 0
+        uint32_t    node = 0;     // Node: 0 = a variable
+        int         places = 1;   // in this line; File: below it
+        bool        fixed = false; // only found, not replaced
+        Icon        icon = Icon::Count;
+    };
+    struct ProjectSearch {
+        bool                   open = false;
+        TextSearch             find, done;           // wanted, and what the rows are of
+        std::string            with;
+        TextEdit               edit;
+        int                    field = -1;           // with the keyboard: 0 find, 1 replace with
+        std::vector<SearchRow> rows;
+        size_t                 places = 0, files = 0, changeable = 0;
+        int                    index = -1;           // the row gone to last
+        float                  scroll = 0;
+        bool                   reveal = false;       // ... comes into view
+        bool                   pressed = false;      // the mouse was pressed in the panel and is still held
+        uint64_t               revision = ~0ull;     // projectRevision_ and scriptTypedAt_ the rows are of
+        double                 typedAt = 0;
+    } search_;
+    bool  searchShown() const;
+    float searchHeight() const;
+    void  openSearch(const std::string& text, bool words = false); // "" = the text looked for last
+    void  closeSearch();
+    void  findInProject();
+    void  goToHit(int index);
+    void  stepSearch(int by);
+    void  replaceInProject(int only);  // a row, -1 = all of them
+    bool  hideInputOfSearch();
+    bool  searchField(int which, std::string& text, const std::string& empty, float x, float y, float w, float h);
+    void  drawSearch();
+    bool  runSearchScript(const std::vector<std::string>& words);
+    // A place in the form of a template: the property comes into view and is marked for a moment
+    std::string templateJump_;
+    double      templateJumpAt_ = -10;
+    bool        templateJumps_ = false;
+
     // --- Playing in the editor (EditorPlay.cpp, PlayMode::Editor): the game runs in this process, in the editor's
     // window and renderer, in the area of the workspace (Game embedded: its own server thread for the rules as in single
     // player). The editor draws only its bars meanwhile; Shift+F5 or "Stop" ends it, then the editor loads its scene
@@ -1744,6 +1813,10 @@ private:
     // it runs is only counted
     void updatePlayedTemplates();
     std::vector<AssetTemplate> playedTemplates_;      // those the running game has
+    std::vector<AssetTemplate> playedBegin_;          // ... and those it began with
+    enum class PlayedState { Same, Acts, Waits };     // of a value: as it was, changed and in the match, only from the next start on
+    PlayedState playedState(const AssetTemplate& t, const TemplateProperty& p) const;
+    void        drawPlayedMark(PlayedState state, float x, float y, float h);
     int                        playedLeft_ = 0;       // differences that wait for the next start
     uint64_t                   playedSeen_ = 0;       // projectRevision_ looked at last
     bool                       playedWaits_ = false;  // ... and not handed on yet

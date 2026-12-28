@@ -1029,43 +1029,50 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     }
     y += rowH + 4 * gap;
 
-    // Templates: a click opens one in its tab
+    // Everything else in the folders of the project: the list beside a script has it
+    const auto script = std::ranges::find_if(project_.runes, [&](const Rune& rune) { return rune.isScript(); });
+    if (script != project_.runes.end()) {
+        y -= 3 * gap;
+        if (ui_->button(trn("{} rune and script", "All {} runes and scripts", (long long)project_.runes.size()), x, y, w, rowH)) {
+            const Rune* first = project_.projectRunes.empty() ? nullptr : project_.findRune(project_.projectRunes.front());
+            openRune(first && first->isScript() ? first->path : script->path);
+            return y;
+        }
+        y += rowH + 4 * gap;
+    }
+
+    // Templates: a click opens one in its tab. Many: a row per type, the list beside the form has them all
     overlay_->text(x, y, tr("Templates"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
+    struct TemplateRow {
+        std::string open, label, note;
+        int         count = 1;
+    };
+    std::vector<TemplateRow> rows;
+    const bool many = project_.templates.size() > 40;
     for (const AssetTemplate& t : project_.templates) {
+        const BaseTypeDef* type = t.def();
+        const std::string  kind = !type ? "?" : t.type ? typeText(type->name) : tr(type->name);
+        if (!many) rows.push_back({t.name, std::string(t.name), kind});
+        else if (const auto at = std::ranges::find(rows, kind, &TemplateRow::label); at != rows.end()) ++at->count;
+        else rows.push_back({t.name, kind, {}});
+    }
+    for (const TemplateRow& row : rows) {
         const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH;
         if (hot) overlay_->rect(x, y, w, rowH, th().hover);
         iconCentered(Icon::Template, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, th().textDim);
-        const BaseTypeDef* type = t.def();
-        const std::string kind = type ? tr(type->name) : "?";
-        const float kindW = Overlay::textWidth(kind, S * 0.9f), textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
+        const std::string note = many ? std::to_string(row.count) : row.note;
+        const float noteW = Overlay::textWidth(note, S * 0.9f), textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float nameX = x + 10 * S + kIconSize * S;
-        overlay_->text(nameX, textY, fitText(t.name, w - (nameX - x) - kindW - 12 * S, S), th().text, S);
-        overlay_->text(x + w - 4 * S - kindW, textY + 1 * S, kind, th().textDim, S * 0.9f);
+        overlay_->text(nameX, textY, fitText(row.label, w - (nameX - x) - noteW - 12 * S, S), th().text, S);
+        overlay_->text(x + w - 4 * S - noteW, textY + 1 * S, note, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
-            openTab(Workspace::Templates, t.name);
+            openTab(Workspace::Templates, row.open);
             return y;
         }
         y += rowH + 2 * S;
     }
     y += gap;
-    const float third = (w - 2 * gap) / 3.0f;
-    if (ui_->button(tr("+ Enemy"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("enemy"));
-    else if (ui_->button(tr("+ Structure"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("structure"));
-    else if (ui_->button(tr("+ Plant"), x + 2 * (third + gap), y, third, rowH)) openTab(Workspace::Templates, addTemplate("plant"));
-    y += rowH + gap;
-    if (ui_->button(tr("+ Item"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("item"));
-    else if (ui_->button(tr("+ Recipe"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("recipe"));
-    else if (ui_->button(tr("+ Gathering spot"), x + 2 * (third + gap), y, third, rowH))
-        openTab(Workspace::Templates, addTemplate("gather"));
-    y += rowH + gap;
-    if (ui_->button(tr("+ Race"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("race"));
-    else if (ui_->button(tr("+ Faction"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
-    else if (ui_->button(tr("+ Material"), x + 2 * (third + gap), y, third, rowH))
-        openTab(Workspace::Templates, addTemplate("material"));
-    y += rowH + gap;
-    if (ui_->button(tr("+ Landscape"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("landscape"));
-    else if (ui_->button(tr("+ Detail"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("detail"));
-    else if (ui_->button(tr("+ Figure"), x + 2 * (third + gap), y, third, rowH)) openTab(Workspace::Templates, addTemplate("figure"));
+    if (ui_->button(tr("+ New template"), x, y, w, rowH)) newTemplateMenu();
     return drawTranslationsSummary(x, y + rowH + 18 * S, w);
 }

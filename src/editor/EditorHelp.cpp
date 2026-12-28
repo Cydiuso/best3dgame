@@ -45,8 +45,8 @@ std::vector<HelpSection> helpSections() {
     sections.push_back(std::move(scene));
     HelpSection scripts{tr("Scripts"), {}};
     addParts(scripts.lines, tr(kHintScript));
-    for (const char* text : {trKey("Ctrl+T: functions of all scripts, Ctrl+P: open a script, Ctrl+G: to a line"), trKey("F4: next place of the search in all scripts"),
-                             trKey("Shift+F12: every use of a name"), trKey("Alt+Up/Down: move lines, Ctrl+D: double, Ctrl+Shift+K: delete"),
+    for (const char* text : {trKey("Ctrl+T: functions of all scripts, Ctrl+P: open a script, Ctrl+G: to a line"), trKey("Shift+F12: every use of a name"),
+                             trKey("Alt+Up/Down: move lines, Ctrl+D: double, Ctrl+Shift+K: delete"),
                              trKey("Ctrl+# or Ctrl+/: comment on or off")})
         scripts.lines.push_back(tr(text));
     sections.push_back(std::move(scripts)); // (below the scene)
@@ -60,6 +60,7 @@ std::vector<HelpSection> helpSections() {
     sections.push_back(std::move(runes));
     sections.push_back({tr("Everywhere"),
                         {tr("Ctrl+S: save scene and project"), tr("F5: play, Shift+F5: stop"), tr("Ctrl+Z: undo, Ctrl+Y: redo"),
+                         tr("Ctrl+Shift+F: search and replace in the project"), tr("F4, Shift+F4: next and previous place of the search"),
                          tr("Drag the edge between two areas: their size"), tr("F1: this overview")}});
     return sections;
 }

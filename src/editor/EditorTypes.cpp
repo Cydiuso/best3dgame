@@ -158,6 +158,215 @@ float Editor::drawTypeImage(const std::string& file, float x, float y, float w, 
     return ih;
 }
 
+// Left of the form: all templates in groups, one per type, those of packages behind them. The strip of a group folds it
+// and has a "+" for one more; a search shows what fits of all groups. A project with many begins with only the group of
+// the open template unfolded. True: another template is open now, or the types have changed
+bool Editor::drawTemplateList(float x, float y, float w, float h) {
+    const float  S = s(), rowH = kRowH * S, pad = kPad * S, gap = 6 * S, bottom = y + h, step = 21 * S;
+    const Input& in = window_->input();
+    struct Group {
+        std::string      title, base;  // base: of one more ("" = of a package)
+        std::vector<int> templates;    // numbers in the project
+        bool             own = false;  // a type of the project itself
+    };
+    std::vector<Group> groups;
+    std::string        openGroup;
+    const auto groupOf = [&](const std::string& title, const std::string& base, bool own) -> Group& {
+        const auto at = std::ranges::find(groups, title, &Group::title);
+        return at != groups.end() ? *at : groups.emplace_back(Group{title, base, {}, own});
+    };
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        return text;
+    };
+    const std::string wanted = lower(templateSearch_);
+    const int         count = (int)project_.templates.size();
+    for (int i = 0; i < count; ++i) {
+        const AssetTemplate& t = project_.templates[(size_t)i];
+        const BaseTypeDef*   type = t.def();
+        std::string          title = !type ? t.base : t.type ? typeText(type->name) : tr(type->name);
+        if (t.ofPackage()) title = t.name.substr(1, t.name.find('/') - 1) + "  ·  " + title;
+        Group& group = groupOf(title, t.ofPackage() ? std::string() : t.base, t.type != nullptr && type->package.empty());
+        if (i == templateSelected_) openGroup = title;
+        if (wanted.empty() || lower(std::string(shownName(t.name))).find(wanted) != std::string::npos) group.templates.push_back(i);
+    }
+    for (const TemplateType& own : project_.types) // (one without templates yet)
+        if (own->package.empty()) groupOf(typeText(own->name), own->key, true);
+    if (templateGroupsOf_ != project_.name) {
+        templateGroupsOf_ = project_.name;
+        templateGroupsFolded_.clear();
+        for (const Group& group : groups)
+            if (count > 40) templateGroupsFolded_.insert(group.title);
+        templateRevealed_.clear();
+    }
+    const std::string shown = templateSelected_ >= 0 && templateSelected_ < count ? project_.templates[(size_t)templateSelected_].name : std::string();
+    const bool        reveal = shown != templateRevealed_; // (opened from anywhere: its row comes into view)
+    if (reveal) templateGroupsFolded_.erase(openGroup);
+    templateRevealed_ = shown;
+
+    y = panelHeader(x, y, w, std::format("{} ({})", tr("Templates"), count)) + 3 * S;
+    listSearch(templateSearch_, x + 5 * S, y, w - 10 * S);
+    y += 23 * S;
+    const float buttonY = bottom - rowH - gap, listH = buttonY - gap - y;
+    struct Row {
+        const Group* group;
+        int          index; // -1: the strip of the group
+    };
+    std::vector<Row> rows;
+    for (const Group& group : groups) {
+        if (!wanted.empty() && group.templates.empty()) continue;
+        rows.push_back({&group, -1});
+        if (!wanted.empty() || !templateGroupsFolded_.contains(group.title))
+            for (const int i : group.templates) rows.push_back({&group, i});
+    }
+    if (reveal && wanted.empty())
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].index == templateSelected_ && rows[i].index >= 0)
+                templateListScroll_ = std::clamp(templateListScroll_, (float)(i + 1) * step - listH, std::max((float)i - 1, 0.0f) * step);
+    const float bar = scrollArea(templateListScroll_, (float)rows.size() * step, x, y, w - kGrip, listH), right = x + w - (bar > 0 ? kGrip + bar : 0) - 2 * S;
+    const bool  over = !dividerBusy() && !scrollDrag_ && in.mouseX() >= x && in.mouseX() < right && in.mouseY() >= y && in.mouseY() < y + listH;
+    bool        changed = false;
+    overlay_->setClip(x, y, w, listH);
+    for (size_t i = (size_t)(templateListScroll_ / step); i < rows.size() && !changed; ++i) {
+        const float ry = y + (float)i * step - templateListScroll_, ty = ry + (step - Overlay::lineHeight(S)) * 0.5f;
+        if (ry >= y + listH) break;
+        const Group& group = *rows[i].group;
+        const bool   hot = over && in.mouseY() >= ry && in.mouseY() < ry + step;
+        if (rows[i].index < 0) {
+            const bool  folded = wanted.empty() && templateGroupsFolded_.contains(group.title), gone = group.own && group.templates.empty() && wanted.empty();
+            const float plusX = right - 18 * S, crossX = plusX - (gone ? 18 * S : 0);
+            const bool  overPlus = hot && !group.base.empty() && in.mouseX() >= plusX, overCross = hot && gone && !overPlus && in.mouseX() >= crossX;
+            if (hot && !overPlus && !overCross) overlay_->rect(x + 2 * S, ry, right - x - 2 * S, step, th().hover);
+            iconCentered(folded ? Icon::ChevronRight : Icon::ChevronDown, x + pad + 4 * S, ry + step * 0.5f, th().textDim);
+            const std::string number = std::to_string(group.templates.size());
+            const float       tx = x + pad + 14 * S;
+            const float       tw = overlay_->text(tx, ty, fitText(group.title, crossX - tx - 30 * S, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
+            overlay_->text(tx + tw + 7 * S, ty + S, number, th().textDim, S * 0.9f);
+            if (!group.base.empty() && (hot || gone)) overlay_->text(plusX + 5 * S, ty, "+", overPlus ? th().text : th().textDim, S, true, FontStyle::Bold);
+            if (gone) iconCentered(Icon::Close, crossX + 9 * S, ry + step * 0.5f, overCross ? th().text : th().textDim);
+            if (overPlus) hint_ = trf("One more: {}", group.title);
+            else if (overCross) hint_ = tr("Take this type away: it has no templates");
+            if (!hot || !in.wasMouseClicked()) continue;
+            ui_->focus(-1);
+            if (overPlus) {
+                openTab(Workspace::Templates, addTemplate(std::string(group.base)));
+                changed = true;
+            } else if (overCross) {
+                project_.removeType(std::string(group.base));
+                projectChanged();
+                changed = true;
+            } else if (wanted.empty() && !templateGroupsFolded_.erase(group.title)) {
+                templateGroupsFolded_.insert(group.title);
+            }
+            continue;
+        }
+        const AssetTemplate& t = project_.templates[(size_t)rows[i].index];
+        const bool           selected = rows[i].index == templateSelected_;
+        if (selected || hot) overlay_->rect(x + 2 * S, ry, right - x - 2 * S, step, selected ? th().selection : th().hover);
+        const float tx = x + pad + 14 * S;
+        overlay_->text(tx, ty, fitText(shownName(t.name), right - tx - pad, S), t.ofPackage() ? th().textDim : th().text, S);
+        if (game_) { // (one of its values was changed since the match began)
+            PlayedState state = PlayedState::Same;
+            for (const TemplateProperty& p : t.properties) state = std::max(state, playedState(t, p));
+            drawPlayedMark(state, x + pad, ry, step);
+        }
+        if (hot && in.wasMouseClicked()) {
+            openTab(Workspace::Templates, std::string(t.name));
+            changed = true;
+        } else if (hot && in.wasRightClicked()) {
+            templateMenu(t.name, t.ofPackage());
+        }
+    }
+    overlay_->noClip();
+    if (rows.empty()) overlay_->text(x + pad, y + 3 * S, tr("Nothing fits"), th().textDim, S);
+    if (!changed && ui_->button(tr("+ New template"), x + pad, buttonY, w - 2 * pad, rowH)) newTemplateMenu();
+    return changed;
+}
+
+// Right click on a template in the list
+void Editor::templateMenu(const std::string& name, bool ofPackage) {
+    std::vector<PopupItem> items;
+    items.push_back({.label = tr("Open"), .run = [this, name] { openTab(Workspace::Templates, name); }});
+    if (ofPackage)
+        items.push_back({.label = tr("Make it my own"), .run = [this, name] {
+                             if (const std::string own = takePackageTemplate(name); !own.empty()) openTab(Workspace::Templates, own);
+                         }});
+    else {
+        items.push_back({.label = tr("Duplicate"), .run = [this, name] { duplicateTemplate(name); }});
+        items.push_back({.label = tr("Where it is named"), .key = "Ctrl+Shift+F", .run = [this, name] { openSearch(name, true); }});
+        items.push_back({.separator = true});
+        items.push_back({.label = tr("Delete"), .run = [this, name] { deleteTemplate(name); }, .enabled = project_.templates.size() > 1});
+    }
+    openPopup(std::move(items));
+}
+
+// One more with the same values, right behind it: the next weapon begins as the one it resembles
+void Editor::duplicateTemplate(const std::string& name) {
+    const int at = project_.templateIndex(name);
+    if (at < 0) return;
+    AssetTemplate copy = project_.templates[(size_t)at];
+    // ("Ball" -> "Ball 2", "Ball upgrade 4" -> "Ball upgrade 5")
+    std::string plain = name;
+    int         n = 2;
+    if (const size_t space = name.rfind(' '); space != std::string::npos && space + 1 < name.size() && name.size() - space < 6 &&
+                                              name.find_first_not_of("0123456789", space + 1) == std::string::npos)
+        plain = name.substr(0, space), n = std::atoi(name.c_str() + space + 1) + 1;
+    do copy.name = std::format("{} {}", plain, n++);
+    while (project_.templateIndex(copy.name) >= 0 || !entryNameFree(copy.folder, copy.name));
+    copy.replaces.clear();
+    const std::string own = copy.name;
+    project_.templates.insert(project_.templates.begin() + at + 1, std::move(copy));
+    projectChanged();
+    openTab(Workspace::Templates, own);
+}
+
+void Editor::newTemplateMenu() {
+    std::vector<PopupItem> items;
+    const auto add = [&](const std::string& label, const std::string& base) {
+        items.push_back({.label = label, .run = [this, base] { openTab(Workspace::Templates, addTemplate(base)); }});
+    };
+    for (const TemplateType& own : project_.types) add(typeText(own->name), own->key);
+    items.push_back({.label = tr("A type of its own"), .run = [this] {
+                         std::string name = tr("New type");
+                         for (int n = 2; std::ranges::any_of(project_.types, [&](const TemplateType& t) { return t->name == name; }); ++n)
+                             name = std::format("{} {}", tr("New type"), n);
+                         addType(name); // (its fields are shown: name and values are entered there)
+                     }});
+    items.push_back({.separator = true});
+    for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
+             {tr("Enemy template"), "enemy"}, {tr("Structure template"), "structure"}, {tr("Item template"), "item"}, {tr("Recipe template"), "recipe"},
+             {tr("Gathering spot template"), "gather"}, {tr("Plant template"), "plant"}, {tr("Detail template"), "detail"}, {tr("Race template"), "race"},
+             {tr("Figure template"), "figure"}, {tr("Faction template"), "faction"}, {tr("Material"), "material"}, {tr("Landscape template"), "landscape"}})
+        add(label, base);
+    openPopup(std::move(items));
+}
+
+// Whether a value was changed since the match in the editor began, and whether that match has taken it over
+Editor::PlayedState Editor::playedState(const AssetTemplate& t, const TemplateProperty& p) const {
+    if (!game_ || playedTemplates_.empty()) return PlayedState::Same;
+    const auto find = [&](const std::vector<AssetTemplate>& in) -> const TemplateProperty* {
+        const auto at = std::ranges::find(in, t.name, &AssetTemplate::name);
+        if (at == in.end()) return nullptr;
+        const auto property = std::ranges::find(at->properties, p.name, &TemplateProperty::name);
+        return property == at->properties.end() ? nullptr : &*property;
+    };
+    const auto same = [&](const TemplateProperty* other) { return other && other->value == p.value && other->text == p.text; };
+    if (same(find(playedBegin_))) return PlayedState::Same;
+    return same(find(playedTemplates_)) ? PlayedState::Acts : PlayedState::Waits;
+}
+
+// A bar in front of the value, with a word about it under the mouse
+void Editor::drawPlayedMark(PlayedState state, float x, float y, float h) {
+    if (state == PlayedState::Same) return;
+    const float  S = s();
+    const Input& in = window_->input();
+    const bool   acts = state == PlayedState::Acts;
+    overlay_->rect(x, y + 3 * S, 4 * S, h - 6 * S, acts ? th().ok : kRowColors[1]);
+    if (in.mouseX() >= x - 3 * S && in.mouseX() < x + 8 * S && in.mouseY() >= y && in.mouseY() < y + h)
+        tip("played-mark", acts ? tr("Acts in the running game") : tr("Comes with the next start of the game"),
+            {{acts ? tr("Changed since the match began; the match has taken it over.") : tr("The running match has begun with another value and keeps it.")}});
+}
+
 // Beside the form: which of the two pages, then the page
 bool Editor::drawTypePanel(const std::string& typeKey, float x, float y, float w, float h) {
     const TemplateType type = project_.findType(typeKey); // (kept alive: a page may put another in its place)
@@ -177,6 +386,7 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
         if (property.name == def.key) p = &property;
     if (!p) return;
     const float S = s();
+    drawPlayedMark(playedState(t, *p), x - 5 * S, y, h);
     const std::string id = t.name + "/" + def.key;
     if (def.kind == PropertyKind::Number) {
         float number = (float)p->value;
@@ -219,8 +429,10 @@ bool Editor::drawTypeTable(const TemplateType& type, float x, float y, float w, 
         return false;
     }
     // As many columns as fit; the arrows show the ones beside them
-    const float nameW = std::min(130 * S, w * 0.35f), colW = 86 * S;
-    const int   fit = std::max(1, (int)((w - nameW - 14 * S) / colW)), count = (int)fields.size();
+    // (wider if there is room for all of them)
+    const float nameW = std::min(130 * S, w * 0.35f), room = w - nameW - 14 * S;
+    const int   fit = std::max(1, (int)(room / (86 * S))), count = (int)fields.size();
+    const float colW = std::clamp(std::floor(room / (float)std::min(fit, count)), 86 * S, 150 * S);
     typeColumn_ = std::clamp(typeColumn_, 0, std::max(0, count - fit));
     if (count > fit) {
         if (ui_->button("<", x, y, 24 * S, rowH) && typeColumn_ > 0) --typeColumn_;
@@ -229,7 +441,7 @@ bool Editor::drawTypeTable(const TemplateType& type, float x, float y, float w, 
     for (int c = 0; c < fit && typeColumn_ + c < count; ++c) {
         const PropertyDef& def = fields[(size_t)(typeColumn_ + c)];
         const float cx = x + nameW + (float)c * colW;
-        overlay_->text(cx + 2 * S, y + 4 * S, fitText(typeText(def.name), colW - 8 * S, S * 0.9f), th().text, S * 0.9f, true, FontStyle::Bold);
+        overlay_->text(cx + 2 * S, y + 4 * S, fitText(typeText(def.name), colW - 10 * S, S * 0.9f, FontStyle::Bold), th().text, S * 0.9f, true, FontStyle::Bold);
         if (in.mouseX() >= cx && in.mouseX() < cx + colW && in.mouseY() >= y && in.mouseY() < y + rowH)
             tip("type-field", typeText(def.name), {{def.help.empty() ? def.key : typeText(def.help)}});
     }

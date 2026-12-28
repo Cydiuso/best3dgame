@@ -33,6 +33,7 @@ std::vector<Editor::MenuItem> Editor::menuItems() const {
                          .enabled = unsaved});
         items.push_back({.label = tr("Undo"), .key = "Ctrl+Z", .action = MenuAction::Undo, .enabled = !undo_.empty()});
         items.push_back({.label = tr("Redo"), .key = "Ctrl+Y", .action = MenuAction::Redo, .enabled = !redo_.empty()});
+        items.push_back({.label = tr("Search in the project"), .key = "Ctrl+Shift+F", .icon = Icon::Search, .action = MenuAction::Search});
         items.push_back({.separator = true});
         items.push_back({.label = tr("Play"), .key = "F5", .icon = Icon::Play, .action = MenuAction::Play});
         items.push_back({.separator = true});
@@ -139,6 +140,10 @@ void Editor::runMenu(const MenuItem& item) {
     case MenuAction::Save: saveAll(); break;
     case MenuAction::Undo: undo(); break;
     case MenuAction::Redo: redo(); break;
+    case MenuAction::Search:
+        optionsOpen_ = false;
+        openSearch({});
+        break;
     case MenuAction::Play: play(); break;
     case MenuAction::Projects:
         optionsOpen_ = false;

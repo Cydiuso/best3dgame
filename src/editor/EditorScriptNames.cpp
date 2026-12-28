@@ -4,7 +4,7 @@
 // "Common.", events, functions of the engine with their values, and in a text what the value can name (sounds, images,
 // templates, scripts ...). Above the call the caret stands in its values are named, the one being written brighter.
 // F12 or a click with Ctrl leads to where a name was made, in another script too, Alt+Left back again. And one list
-// over the text (ScriptPicker) finds functions, lines, scripts, every use of a name and any text in all scripts.
+// over the text (ScriptPicker) finds functions, lines and scripts; any text of the project: EditorSearch.cpp.
 //
 // Nothing here is compiled. A key press reads the one script again (about a millisecond for a thousand lines), the
 // others only when they changed.
@@ -383,10 +383,7 @@ void Editor::goToDefinition(CodeEdit& code, size_t at) {
     const ScriptIndex::Found found = scriptIndex_.findAt(runeOpen_, at);
     if (found.symbol) {
         if (found.path == runeOpen_ && found.symbol->at <= at && at <= found.symbol->at + found.symbol->name.size()) {
-            openScriptPicker(ScriptPicker::Everywhere, found.symbol->name); // (on it already: where it is used)
-            scriptPicker_.words = true;
-            findScriptRows();
-            return;
+            return searchFromScript(found.symbol->name, true); // (on it already: where it is used)
         }
         const std::string& text = *scriptIndex_.text(found.path);
         const size_t       line = text.rfind('\n', found.symbol->at > 0 ? found.symbol->at - 1 : 0);
@@ -447,15 +444,13 @@ void Editor::scriptGoBack(bool forward) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The list over the text: functions, lines, scripts, a text in all scripts
+// The list over the text: functions, lines, scripts
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::openScriptPicker(ScriptPicker::Kind kind, std::string text) {
     ScriptPicker& p = scriptPicker_;
-    const bool    again = kind == ScriptPicker::Everywhere && text.empty() && !p.searched.empty();
     p.kind = kind;
     p.window = window_;
-    p.words = false;
-    p.text = again ? p.searched : std::move(text);
+    p.text = std::move(text);
     p.index = 0, p.scroll = 0;
     p.edit.start(p.text, 1e6f, s(), true);
     scriptHelp_.open = false;
@@ -469,13 +464,6 @@ void Editor::findScriptRows() {
     const auto fits = [&](const std::string& text) {
         return p.text.empty() || !std::ranges::search(text, p.text, [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); }).empty();
     };
-    if (p.kind == ScriptPicker::Everywhere) {
-        p.searched = p.text;
-        if (p.text.size() >= 2 || p.words)
-            for (ScriptIndex::Hit& hit : scriptIndex_.search(p.text, p.words, kMostHits))
-                p.rows.push_back({std::move(hit.text), std::format("{}:{}", hit.path, hit.line + 1), {hit.path, hit.line, hit.column, (int)p.text.size()}});
-        return;
-    }
     if (p.kind == ScriptPicker::Scripts) {
         for (const Rune& rune : project_.runes)
             if (rune.isScript() && fits(rune.path))
@@ -537,7 +525,7 @@ void Editor::updateScriptPicker() {
     window_->requestTextInput();
     const std::string before = p.text;
     p.edit.edit(p.text, 200, in, *window_, x + 14 * S + iconSize(), S, head && in.wasMouseClicked(), (float)time_);
-    if (p.text != before) p.words = false, p.index = 0, p.scroll = 0, findScriptRows();
+    if (p.text != before) p.index = 0, p.scroll = 0, findScriptRows();
     const int count = (int)p.rows.size(), shown = std::max((int)((h - kPickHeadH * S) / rowH), 1);
     int       by = (in.wasKeyPressed(VK_DOWN) ? 1 : 0) - (in.wasKeyPressed(VK_UP) ? 1 : 0) +
              (shown - 1) * ((in.wasKeyPressed(VK_NEXT) ? 1 : 0) - (in.wasKeyPressed(VK_PRIOR) ? 1 : 0));
@@ -571,19 +559,11 @@ void Editor::takeScriptRow(int index) {
     codeOf(spot.path).takeKeyboard();
 }
 
-// The next place of what was searched last in all scripts (F4), without its list
-void Editor::stepScriptHit(int by) {
-    ScriptPicker& p = scriptPicker_;
-    if (p.searched.empty()) return say(tr("Search in all scripts first (Ctrl+Shift+F)"));
-    p.text = p.searched;
-    p.kind = ScriptPicker::Everywhere;
-    const int index = p.index;
-    findScriptRows(); // (the texts may have changed since)
-    p.kind = ScriptPicker::None;
-    const int count = (int)p.rows.size();
-    if (count == 0) return say(trf("\"{}\" is in no script", p.searched));
-    takeScriptRow((index + by + count) % count);
-    say(trf("Place {} of {} of \"{}\"", p.index + 1, count, p.searched), 3);
+// The search in the project, from a script (its window may be one of its own: the panel is in the main window)
+void Editor::searchFromScript(const std::string& text, bool words) {
+    if (drawingWindow_) mainWindow_.raise();
+    const MainViewScope main(*this);
+    openSearch(text.find('\n') == std::string::npos ? text : std::string(), words);
 }
 
 void Editor::drawScriptPicker() {
@@ -599,8 +579,7 @@ void Editor::drawScriptPicker() {
     overlay_->rect(x + 5 * S, y + 4 * S, w - 10 * S, headH - 8 * S, th().ui.field);
     overlay_->outline(x + 5 * S, y + 4 * S, w - 10 * S, headH - 8 * S, line, th().ui.fieldBorderFocus);
     iconCentered(Icon::Search, x + 10 * S + iconSize() * 0.5f, y + headH * 0.5f, th().textDim);
-    const std::string what = p.kind == ScriptPicker::Everywhere  ? tr("A text in all scripts")
-                             : p.kind == ScriptPicker::Scripts   ? tr("A script of the project")
+    const std::string what = p.kind == ScriptPicker::Scripts     ? tr("A script of the project")
                              : p.kind == ScriptPicker::Line      ? tr("Number of the line")
                              : p.kind == ScriptPicker::Functions ? tr("A function of this script")
                                                                  : tr("A function of any script");
@@ -620,13 +599,6 @@ void Editor::drawScriptPicker() {
         if (i == p.index) overlay_->rect(x + line, ry, w - 2 * line, rowH, th().selection);
         const float ty = ry + (rowH - Overlay::lineHeight(S)) * 0.5f, placeW = std::min(Overlay::textWidth(row.place, small), w * 0.4f);
         const std::string text = fitText(row.text, w - placeW - 34 * S, S, FontStyle::Mono);
-        if (p.kind == ScriptPicker::Everywhere) { // what was found, in the line
-            const auto at = std::ranges::search(text, p.text, [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); });
-            if (!at.empty()) {
-                const float bx = Overlay::textWidth(std::string_view(text).substr(0, (size_t)(at.begin() - text.begin())), S, FontStyle::Mono);
-                overlay_->rect(x + 12 * S + bx, ry + 2 * S, Overlay::textWidth(p.text, S, FontStyle::Mono), rowH - 4 * S, (th().accent & 0xFFFFFF00u) | 0x38);
-            }
-        }
         overlay_->text(x + 12 * S, ty, text, th().text, S, false, FontStyle::Mono);
         overlay_->text(x + w - 12 * S - placeW, ty + S, fitPath(row.place, placeW + S, small), th().textDim, small, false);
     }
@@ -643,18 +615,14 @@ bool Editor::scriptKeys(CodeEdit& code) {
     const std::string chosen = code.selectedText().find('\n') == std::string::npos ? code.selectedText() : std::string();
     if (any && (in.wasKeyPressed(VK_XBUTTON1) || (alt && !control && in.wasKeyPressed(VK_LEFT)))) return scriptGoBack(false), true;
     if (any && (in.wasKeyPressed(VK_XBUTTON2) || (alt && !control && in.wasKeyPressed(VK_RIGHT)))) return scriptGoBack(true), true;
-    if (in.wasKeyPressed(VK_F1 + 3)) return stepScriptHit(shift ? -1 : 1), true; // F4
+    if (drawingWindow_ && in.wasKeyPressed(VK_F1 + 3)) return stepSearch(shift ? -1 : 1), true; // F4 (the main window: hideInputOfSearch)
     if (in.wasKeyPressed(VK_F1 + 11)) {                                          // F12, with Shift: every use
         if (!shift) return goToDefinition(code, code.caret()), true;
-        const std::string word = nameAtCaret(code);
-        if (word.empty()) return true;
-        openScriptPicker(ScriptPicker::Everywhere, word);
-        scriptPicker_.words = true;
-        findScriptRows();
+        if (const std::string word = nameAtCaret(code); !word.empty()) searchFromScript(word, true);
         return true;
     }
     if (!ctrl) return false;
-    if (shift && in.wasKeyPressed('F')) return openScriptPicker(ScriptPicker::Everywhere, chosen), true;
+    if (shift && in.wasKeyPressed('F')) return searchFromScript(chosen, false), true;
     if (shift && in.wasKeyPressed('O')) return openScriptPicker(ScriptPicker::Functions, {}), true;
     if (!shift && in.wasKeyPressed('T')) return openScriptPicker(ScriptPicker::AllFunctions, {}), true;
     if (!shift && in.wasKeyPressed('P')) return openScriptPicker(ScriptPicker::Scripts, {}), true;
@@ -674,17 +642,14 @@ void Editor::openScriptMenu(CodeEdit& code, bool readOnly) {
     items.push_back({.label = tr("Go to where it was made"), .key = "F12", .run = [this, at] { goToDefinition(openCode(), at); }});
     items.push_back({.label = tr("Every use of the name"), .key = "Shift+F12", .run = [this] {
                          const std::string word = nameAtCaret(openCode());
-                         if (word.empty()) return;
-                         openScriptPicker(ScriptPicker::Everywhere, word);
-                         scriptPicker_.words = true;
-                         findScriptRows();
+                         if (!word.empty()) searchFromScript(word, true);
                      }});
     items.push_back({.label = tr("Back"), .key = tr("Alt+Left"), .run = [this] { scriptGoBack(false); }, .enabled = !scriptBack_.empty()});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Functions of this script"), .key = "Ctrl+Shift+O", .run = [this] { openScriptPicker(ScriptPicker::Functions, {}); }});
     items.push_back({.label = tr("Functions of all scripts"), .key = "Ctrl+T", .run = [this] { openScriptPicker(ScriptPicker::AllFunctions, {}); }});
     items.push_back({.label = tr("Open a script"), .key = "Ctrl+P", .run = [this] { openScriptPicker(ScriptPicker::Scripts, {}); }});
-    items.push_back({.label = tr("Search in all scripts"), .key = "Ctrl+Shift+F", .run = [this] { openScriptPicker(ScriptPicker::Everywhere, openCode().selectedText()); }});
+    items.push_back({.label = tr("Search in the project"), .key = "Ctrl+Shift+F", .run = [this] { searchFromScript(openCode().selectedText(), false); }});
     items.push_back({.label = tr("Find"), .key = "Ctrl+F", .run = [this] { codeFindFocus_ = true; }});
     if (!readOnly) {
         items.push_back({.label = tr("Replace"), .key = "Ctrl+H", .run = [this] { codeReplaceShown_ = codeFindFocus_ = true; }});

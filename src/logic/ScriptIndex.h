@@ -49,6 +49,14 @@ struct ScriptOutline {
 ScriptOutline readScript(std::string_view source);
 bool          scriptReadable(std::string_view source); // no mistake for the parser: every block has its end
 
+// Where a text stands in another one (bytes, none over another): words = not inside another name
+struct TextSearch {
+    std::string what;
+    bool        words = false, matchCase = false;
+    bool        operator==(const TextSearch&) const = default;
+};
+std::vector<size_t> placesOf(std::string_view text, const TextSearch& search);
+
 // What the engine offers to scripts: an event or a function, with the line that names its values (scriptReference)
 struct ScriptWord {
     std::string    key, line; // "enemy.nearest" or the name of an event
@@ -137,13 +145,14 @@ public:
     const std::string*   text(std::string_view path) const;
     bool                 screen(std::string_view path) const;
 
-    // Where a text stands in all scripts; words: not inside another name
+    // Where a text stands in all scripts, one hit per line
     struct Hit {
         std::string path;
-        int         line = 0, column = 0; // bytes
+        int         line = 0, column = 0; // bytes, of the first place in the line
+        int         places = 1;           // how many there are in it
         std::string text;                 // the line without its indent
     };
-    std::vector<Hit> search(std::string_view what, bool words, size_t most) const;
+    std::vector<Hit> search(const TextSearch& search, size_t most) const;
 
 private:
     struct Entry {

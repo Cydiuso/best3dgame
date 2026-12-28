@@ -935,27 +935,38 @@ std::vector<ScriptChoice> ScriptIndex::choices(std::string_view path, const Scri
     return finish();
 }
 
-std::vector<ScriptIndex::Hit> ScriptIndex::search(std::string_view what, bool words, size_t most) const {
+std::vector<size_t> placesOf(std::string_view text, const TextSearch& search) {
+    std::vector<size_t> places;
+    const std::string&  what = search.what;
+    if (what.empty()) return places;
+    const auto same = [&](char a, char b) { return search.matchCase ? a == b : lower(a) == lower(b); };
+    // (only at the ends that are part of a name themselves: "(" has no name beside it)
+    const bool first = search.words && isWord(what.front()), last = search.words && isWord(what.back());
+    for (auto from = text.begin();;) {
+        const auto found = std::search(from, text.end(), what.begin(), what.end(), same);
+        if (found == text.end()) return places;
+        const size_t at = (size_t)(found - text.begin()), after = at + what.size();
+        const bool   inside = (first && at > 0 && isWord(text[at - 1])) || (last && after < text.size() && isWord(text[after]));
+        if (!inside) places.push_back(at);
+        from = found + (inside ? 1 : (std::ptrdiff_t)what.size());
+    }
+}
+
+std::vector<ScriptIndex::Hit> ScriptIndex::search(const TextSearch& search, size_t most) const {
     std::vector<Hit> hits;
-    if (what.empty()) return hits;
-    const auto same = [](char a, char b) { return lower(a) == lower(b); };
     for (const auto& [path, entry] : entries_) {
-        const std::string_view text = entry.text;
+        const std::string_view all = entry.text;
         size_t                 begin = 0;
-        for (int line = 0; begin <= text.size(); ++line) {
-            const size_t           end = std::min(text.find('\n', begin), text.size());
-            const std::string_view own = text.substr(begin, end - begin);
-            for (auto from = own.begin(); from != own.end();) {
-                const auto found = std::search(from, own.end(), what.begin(), what.end(), same);
-                if (found == own.end()) break;
-                const size_t column = (size_t)(found - own.begin()), after = column + what.size();
-                from = found + 1;
-                if (words && ((column > 0 && isWord(own[column - 1])) || (after < own.size() && isWord(own[after])))) continue;
-                hits.push_back({path, line, (int)column, std::string(trimmed(own))});
-                if (hits.size() >= most) return hits;
-                break; // (a line once)
+        int                    line = 0;
+        for (const size_t at : placesOf(all, search)) {
+            for (size_t end; (end = all.find('\n', begin)) < at; begin = end + 1) ++line;
+            if (!hits.empty() && hits.back().path == path && hits.back().line == line) {
+                ++hits.back().places;
+                continue;
             }
-            begin = end + 1;
+            if (hits.size() >= most) return hits;
+            const std::string_view own = all.substr(begin, std::min(all.find('\n', begin), all.size()) - begin);
+            hits.push_back({path, line, (int)(at - begin), 1, std::string(trimmed(own))});
         }
     }
     return hits;
