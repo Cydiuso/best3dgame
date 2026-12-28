@@ -146,6 +146,18 @@ end)
     check(script.value("Power") == 43, "a value set from outside");
     script.vm.resetVariables();
     check(script.value("Power") == 0 && script.value("Health[3]") == 100, "back to the start");
+    // A moment of the match (Server::Moment): what is saved comes back, the kept ones only with the present, the rest stays
+    script.run();
+    const std::vector<double> moment = script.vm.storedValues(false);
+    script.vm.setValue(*program.variable("Table"), 9, 0);
+    script.run();
+    const std::vector<double> present = script.vm.storedValues(true);
+    check(moment.size() == 64 && present.size() == 67 && script.value("Health[3]") == 80, "what a moment holds");
+    script.vm.setStoredValues(moment, false);
+    check(script.value("Health[3]") == 90 && script.value("Table[1]") == 9 && script.value("Power") == 6, "a moment is back");
+    script.vm.setValue(*program.variable("Table"), 1, 0);
+    script.vm.setStoredValues(present, true);
+    check(script.value("Health[3]") == 80 && script.value("Table[1]") == 9, "and the present again");
 }
 
 void locals() {

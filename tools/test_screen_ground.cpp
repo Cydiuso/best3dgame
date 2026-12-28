@@ -58,6 +58,14 @@ void surface() {
     check(ground.carve(0, 0, 0.8f) > 0, "carve");
     const auto hole = ground.probe(0, 0, 0.1f, 2);
     check(!hole.solid && hole.height < -0.5f && hole.height > -1, "carved surface");
+    // A copy brings back what was dug since, with new revisions only where something differs
+    const PixelGround before = ground;
+    std::vector<int> touched, returned;
+    ground.carve(1, 0, 0.6f, &touched);
+    check(!touched.empty() && ground.bringBack(before, &returned) > 0 && returned.size() <= touched.size(), "bring back a crater");
+    for (int c = 0; c < ground.chunkCount(); ++c)
+        check(std::ranges::equal(ground.chunkBits(c), before.chunkBits(c)), "the same holes as in the copy");
+    check(ground.revision(returned[0]) > before.revision(returned[0]) + 1 && ground.bringBack(before) == 0, "revisions go on");
     ground.uncarveAll();
     check(ground.probe(0, 0, 0.1f, 2).solid, "restored ground");
 }

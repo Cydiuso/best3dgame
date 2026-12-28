@@ -98,6 +98,10 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   `place.offset`, `vector.offset`, `vector.direction` and `vector.angles`.
 - `for who in players() do` walks over all players.
 - `math.random()` (0..1), `math.random(n)`, `math.random(a, b)` as in Lua, from the random numbers of the match.
+- `match.keep_moment(1)` remembers the match under a place from 1 to 4: the ground of pixels, all variables with `saved` and the
+  random numbers. `match.show_moment(1)` brings it back, so the rules can play a scene once more and it ends as it did;
+  `match.leave_moment()` returns to the present, which waits meanwhile and is also what gets saved. A variable without
+  `saved` and a local stay as they are: what runs the replay belongs there, what decides a scene must be saved.
 - `print(...)` writes into the log of the server (at most 20 lines per event and 1000 per match).
 
 - A function takes its values in their order or, better to read when it has many, **by name in one table**:

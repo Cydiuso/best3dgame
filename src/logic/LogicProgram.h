@@ -193,6 +193,25 @@ public:
         for (const LogicProgram::Variable& v : program_.variables)
             for (int e = 0; e < v.registers(); ++e) fn(v, e, entryName(v, e), value(v, e));
     }
+    // The values of the variables a match saves (with those it keeps for new worlds, if asked) in the order of forEachValue,
+    // and back: a moment of the match (node "Keep this moment"). What the script holds in locals stays as it is
+    std::vector<double> storedValues(bool withKept) const {
+        std::vector<double> values;
+        for (const LogicProgram::Variable& v : program_.variables)
+            if (v.saved || (withKept && v.kept))
+                values.insert(values.end(), registers_.begin() + v.reg, registers_.begin() + v.reg + v.registers());
+        return values;
+    }
+    void setStoredValues(std::span<const double> values, bool withKept) {
+        size_t at = 0;
+        for (const LogicProgram::Variable& v : program_.variables) {
+            if (!v.saved && !(withKept && v.kept)) continue;
+            if (at + (size_t)v.registers() > values.size()) return; // (of another version of the rules)
+            std::copy_n(values.begin() + (std::ptrdiff_t)at, v.registers(), registers_.begin() + v.reg);
+            at += (size_t)v.registers();
+        }
+        variablesChanged_ = true;
+    }
     // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }
     const Stats& stats() const { return stats_; }

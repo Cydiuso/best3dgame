@@ -538,6 +538,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              const int gone = s.carveGround(x, y, radius);
              return ok(std::format("\"pixels\":{}", gone));
          }},
+        {"moment", "keep|show|forget PLACE, moment leave",
+         "Remember the match under a place from 1 to 4 (its ground of pixels, the saved variables of the rules, the random "
+         "numbers), show it again and go back to the present - what the rules do with \"Keep this moment\", \"Show a kept "
+         "moment\" and \"Back to the present\"",
+         [](Server& s, std::string& args, double) {
+             const std::string what = nextWord(args);
+             int place = 0;
+             if (what == "leave") return s.leaveMoment() ? ok() : fail("No moment is shown.");
+             if (!number(args, place) || place < 1 || place > kMoments) return fail("Specify keep, show or forget and a place from 1 to 4.");
+             if (what == "keep") return s.keepMoment(place), ok();
+             if (what == "forget") return s.moments_[(size_t)place - 1].reset(), ok();
+             if (what == "show") return s.showMoment(place) ? ok() : fail("Nothing is kept in this place.");
+             return fail("Specify keep, show, forget or leave.");
+         }},
         {"ground_contact", "X Y [RADIUS]",
          "A map with a ground of pixels: where a circle (m; radius 1 if not given, up to 2) lies in solid ground - "
          "whether it touches, the direction from its middle to that ground (degrees: 0 = right, 90 = up) and how deep "

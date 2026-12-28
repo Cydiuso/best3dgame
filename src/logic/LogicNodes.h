@@ -368,6 +368,11 @@ enum class LogicFn : uint16_t {
     ScreenSendText,           // name, number, text, number 1, number 2 -> the event of a submitted text, without a field
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
+    // Moments of a match (Server::Moment): its ground of pixels, saved variables and random numbers
+    KeepMoment,               // place
+    ShowMoment,               // place -> whether there is one
+    LeaveMoment,              // -> whether one was shown
+    ForgetMoment,             // place
     ScreenSound,              // sound (project WAV), loudness, speed, side: local HUD effect
     ScreenVibrate,            // strong, weak, seconds: the gamepad of this player
     ScreenActionKey,          // action name -> kind, button (what the player presses for it, to draw a picture of it)
@@ -395,6 +400,9 @@ enum class LogicFn : uint16_t {
     ScreenButtonKeys,         // the arrow keys choose the buttons of the HUD in this picture
     Count,
 };
+
+// Places for the moments of a match (node "Keep this moment"), counted from 1
+inline constexpr int kMoments = 4;
 
 struct PinDef {
     const char* key;            // in the file (unique within the node)

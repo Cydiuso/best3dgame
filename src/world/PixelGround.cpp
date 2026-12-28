@@ -361,6 +361,29 @@ void PixelGround::uncarveAll(std::vector<int>* changed) {
     touch(0, 0, width_, height_);
 }
 
+int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
+    if (kept.width_ != width_ || kept.height_ != height_ || kept.density_ != density_) return 0;
+    int   different = 0;
+    Area  a{width_, height_, 0, 0};
+    for (int chunk = 0; chunk < chunkCount(); ++chunk) {
+        const size_t at = (size_t)chunk * kChunk;
+        const auto   same = [&](const std::vector<uint64_t>& now, const std::vector<uint64_t>& then) {
+            return std::equal(now.begin() + (std::ptrdiff_t)at, now.begin() + (std::ptrdiff_t)(at + kChunk), then.begin() + (std::ptrdiff_t)at);
+        };
+        if (same(carved_, kept.carved_) && same(cracked_, kept.cracked_)) continue;
+        std::copy_n(kept.carved_.begin() + (std::ptrdiff_t)at, kChunk, carved_.begin() + (std::ptrdiff_t)at);
+        std::copy_n(kept.cracked_.begin() + (std::ptrdiff_t)at, kChunk, cracked_.begin() + (std::ptrdiff_t)at);
+        ++revisions_[(size_t)chunk];
+        ++different;
+        if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
+        const int x0 = chunk % chunkCols() * kChunk, y0 = chunk / chunkCols() * kChunk;
+        a = {std::min(a.x0, x0), std::min(a.y0, y0), std::max(a.x1, std::min(x0 + kChunk, width_)), std::max(a.y1, std::min(y0 + kChunk, height_))};
+    }
+    if (different) touch(a.x0, a.y0, a.x1, a.y1);
+    setPrints(kept.prints_);
+    return different;
+}
+
 bool PixelGround::carved() const {
     auto any = [](const std::vector<uint64_t>& v) { return std::any_of(v.begin(), v.end(), [](uint64_t w) { return w != 0; }); };
     return !prints_.empty() || any(carved_) || any(cracked_);

@@ -809,6 +809,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             groundSave_ = true;
         }
         break;
+    case LogicFn::KeepMoment: keepMoment((int)in[0]); break;
+    case LogicFn::ShowMoment: out[0] = showMoment((int)in[0]); break;
+    case LogicFn::LeaveMoment: out[0] = leaveMoment(); break;
+    case LogicFn::ForgetMoment:
+        if (in[0] >= 1 && in[0] <= kMoments) moments_[(size_t)in[0] - 1].reset();
+        break;
     case LogicFn::CarveGround:
         if (std::isfinite(in[0]) && std::isfinite(in[1]) && std::isfinite(in[3]))
             out[0] = carveGround((float)in[0], (float)in[1], (float)in[3]);

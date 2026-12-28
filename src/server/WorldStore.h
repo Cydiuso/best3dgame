@@ -130,8 +130,8 @@ public:
 
     // A match on a map with a ground of pixels: what was dug away (ground.txt; its size as a check - another map: none).
     // loadGround returns the chunks it set. Refining 8 to 16 pixels per metre preserves damage at the same extent.
-    int  loadGround(PixelGround& ground) const;
-    bool saveGround(const PixelGround& ground, std::string& error) const;
+    int  loadGround(PixelGround& ground, const char* file = "ground.txt") const;
+    bool saveGround(const PixelGround& ground, std::string& error, const char* file = "ground.txt") const;
 
     // A match: state of the match (new world: preparation of the first round)
     MatchRecord loadMatch() const;
@@ -142,6 +142,17 @@ public:
     using KeptValues = std::vector<std::pair<std::string, double>>;
     static KeptValues loadKept(const std::string& project);
     static bool       saveKept(const std::string& project, const KeptValues& values, std::string& error);
+
+    // A moment the rules have kept (node "Keep this moment"), place 1 ..: moment1.txt with its variables, moment1-ground.txt.
+    // ground: the one of the map without anything dug. false: there is none
+    struct SavedMoment {
+        KeptValues  variables;
+        uint64_t    random = 0;
+        PixelGround ground;
+    };
+    bool loadMoment(int place, SavedMoment& moment) const;
+    bool saveMoment(int place, const SavedMoment& moment, std::string& error) const;
+    void removeMoment(int place) const;
 
     // The saved variables of the rules of a world that is not open (match.txt; empty: none) - for the title screen
     static KeptValues savedVariables(const std::filesystem::path& worldDir);

@@ -324,6 +324,14 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                inside a ground with a fill material. Resetting the ground removes them. Saves and the first
                page of chunk revisions include the print positions. The ordinary collision bits control which
                pixels display the image, so holes appear immediately and stay open on rejoin.
+               Moments of a match (Server::Moment, nodes "Keep this moment", "Show a kept moment", "Back to the present",
+               "Forget a kept moment"; `match.keep_moment(1)` ... in scripts; API command `moment`): the server copies the
+               ground, the variables saved with the match (LogicVm::storedValues) and its random numbers under a place
+               1-4. Showing one puts them back - the rules can then play a scene again, step by step with the same
+               result - while the present waits (with the variables kept for new worlds) until it is left; every save
+               in between writes the present (forEachStored). On the wire a moment is nothing new: PixelGround::bringBack
+               gives only the chunks that differ a new revision, they go out as after a crater. Moments are saved with the
+               match (moment1.txt, moment1-ground.txt), a new match has none.
                DETAIL defaults to 1. Set it to 2 for two material texels per
                collision pixel on each axis. This changes fill and surface texture sampling only. Collision, digging,
                saved chunks and network revisions follow DENSITY. The renderer uploads only dirty rows if it has

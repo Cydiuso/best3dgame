@@ -523,8 +523,8 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
 // ground.txt: "size WIDTH HEIGHT" (pixels, the check), then per chunk with a hole or a crack "chunk INDEX REVISION ROW
 // ..." - its 64 rows of carved pixels as hexadecimal numbers (bit c: column c of the chunk) - and, if it has cracked
 // pixels, "cracks INDEX ROW ..." after it
-int WorldStore::loadGround(PixelGround& ground) const {
-    std::ifstream in(info_.dir / "ground.txt");
+int WorldStore::loadGround(PixelGround& ground, const char* file) const {
+    std::ifstream in(info_.dir / file);
     if (!in) return 0;
     int set = 0;
     PixelGround old;
@@ -628,7 +628,7 @@ int WorldStore::loadGround(PixelGround& ground) const {
     return set;
 }
 
-bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const {
+bool WorldStore::saveGround(const PixelGround& ground, std::string& error, const char* file) const {
     std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
                                   "of bits in hex)\nsize {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
     for (const auto& p : ground.prints())
@@ -645,7 +645,7 @@ bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const
         for (uint64_t row : cracks) out += std::format(" {:x}", row);
         out += "\n";
     }
-    return writeFileAtomic(info_.dir / "ground.txt", out, error);
+    return writeFileAtomic(info_.dir / file, out, error);
 }
 
 bool WorldStore::saveFelled(const std::vector<Felling::FelledTree>& felled, size_t treeCount, std::string& error) const {
@@ -691,6 +691,29 @@ bool WorldStore::saveKept(const std::string& project, const KeptValues& values, 
 WorldStore::KeptValues WorldStore::savedVariables(const fs::path& worldDir) {
     KeyValues v;
     return readKeyValues(worldDir / "match.txt", v) ? variablesOf(v) : KeptValues{};
+}
+
+bool WorldStore::loadMoment(int place, SavedMoment& moment) const {
+    KeyValues v;
+    if (!readKeyValues(info_.dir / std::format("moment{}.txt", place), v)) return false;
+    parseNumber(v["random"], moment.random);
+    moment.variables = variablesOf(v);
+    loadGround(moment.ground, std::format("moment{}-ground.txt", place).c_str());
+    return true;
+}
+
+bool WorldStore::saveMoment(int place, const SavedMoment& moment, std::string& error) const {
+    std::string text = std::format("# best3dgame: a moment of the match its rules have kept\nrandom={}\n", moment.random);
+    for (const auto& [name, value] : moment.variables) text += std::format("var.{}={}\n", name, value);
+    // (the ground first: a moment without its file has none)
+    return (moment.ground.empty() || saveGround(moment.ground, error, std::format("moment{}-ground.txt", place).c_str())) &&
+           writeFileAtomic(info_.dir / std::format("moment{}.txt", place), text, error);
+}
+
+void WorldStore::removeMoment(int place) const {
+    std::error_code ec;
+    fs::remove(info_.dir / std::format("moment{}.txt", place), ec);
+    fs::remove(info_.dir / std::format("moment{}-ground.txt", place), ec);
 }
 
 MatchRecord WorldStore::loadMatch() const {

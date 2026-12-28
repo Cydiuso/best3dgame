@@ -121,6 +121,9 @@ public:
     }
     // The map as it was (a new match); every chunk that had a hole or a crack gets a new revision (and is in changed)
     void uncarveAll(std::vector<int>* changed = nullptr);
+    // What was dug, cracked and printed as it was when `kept` was copied from this ground; every chunk that differs gets a
+    // new revision (and is in changed). Another map in between: nothing happens. Returns how many chunks differed
+    int  bringBack(const PixelGround& kept, std::vector<int>* changed = nullptr);
     bool carved() const;                   // whether anything was dug or cracked
     bool cracked(int col, int row) const;  // a pixel a blow has cracked (still solid)
     // What a blow along this line would meet first: the solid pixel within radius of it nearest to x0, y0 (the face it
