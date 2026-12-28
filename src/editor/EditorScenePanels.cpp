@@ -92,8 +92,9 @@ void Editor::drawSceneWorkspace(float dt) {
         hint_ = window_->input().isMouseCaptured() ? tr("Playing  ·  Esc: the mouse is free for the editor  ·  Shift+F5: stop")
                                            : tr("Playing  ·  click into the game: play on  ·  Esc again: its menu  ·  Shift+F5: stop");
     if (!volumePick_.rune.empty()) hint_ = tr("Pick a volume: click it in the scene  ·  Esc: cancel");
-    figures_ = sceneIsMap() ? tr("Map of the project") : tr("Not the map of the project - plays alone");
-    figuresColor_ = sceneIsMap() ? th().ok : th().textDim;
+    figures_ = sceneIsMap() ? tr("Map of the project") : sceneIsPlan() ? tr("A template of the project names it - plays with the project")
+                                                      : tr("Not the map of the project - plays alone");
+    figuresColor_ = sceneIsMap() || sceneIsPlan() ? th().ok : th().textDim;
 }
 
 // Strip above the scene: which scene this is (a click leads to the list of the scenes), whether it is the map of the
@@ -608,10 +609,11 @@ void Editor::drawInspector() {
     }
     const std::string_view templateBase = def ? baseOf(def->kind) : std::string_view();
     const bool enemy = def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure); // (no size of its own)
-    if (!templateBase.empty()) { // template of the project: values and look come from there (area "Templates")
+    const bool marker = def && def->kind == AssetKind::Marker; // (its template is one of any type of the project that is placed)
+    if (!templateBase.empty() || marker) { // template of the project: values and look come from there (area "Templates")
         std::vector<std::string> names;
         for (const AssetTemplate& t : project_.templates)
-            if (t.base == templateBase) names.push_back(t.name);
+            if (marker ? t.type && t.type->placed : t.base == templateBase) names.push_back(t.name);
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";
@@ -626,9 +628,9 @@ void Editor::drawInspector() {
             e->templateName = chosen;
             // (an enemy or a plant is named like its template as long as it is not named separately; a structure keeps its name –
             // the rules know it by that)
-            if ((def->kind == AssetKind::Enemy || def->kind == AssetKind::Tree) &&
-                (e->name == before || e->name == tr(def->name) || e->name == def->name))
-                e->name = e->templateName;
+            if ((def->kind == AssetKind::Enemy || def->kind == AssetKind::Tree || marker) &&
+                (e->name == before || e->name == shownName(before) || e->name == tr(def->name) || e->name == def->name))
+                e->name = marker ? shownName(e->templateName) : e->templateName;
             markChanged(def->kind == AssetKind::Tree); // (another species: other models stand there)
         }
         y += rowH + gap;
@@ -761,6 +763,12 @@ void Editor::drawInspector() {
             drawRuneUses("volume", e->name, {}, x, y, w); // where the logic uses it: a click opens the rune there
             if (workspace_ != Workspace::Scene) return;
         }
+    }
+    if (marker) {
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Not seen in the game. The rules read where it stands and how large it is (\"Object of a scene\") and put "
+                            "there what its template means."), th().textDim, S * 0.9f) + gap;
+        if (workspace_ != Workspace::Scene) return;
     }
     if (def && def->kind == AssetKind::Road) {
         // A road: width of the driving surface, closed loop; its points are the objects below it in the list
@@ -925,7 +933,7 @@ void Editor::drawInspector() {
                             "lowers only that one. Front = the side the gizmo \"Rotate\" points to."),
                          th().textDim, S * 0.9f) + gap;
     }
-    if (e->hasSize() && (!flatScene() || (def && def->kind == AssetKind::Volume)))
+    if (e->hasSize() && (!flatScene() || (def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Marker))))
         y += wrappedText(*overlay_, x, y, w,
                          flatScene() ? tr("Drag the squares at its sides to change its size.")
                                      : tr("Click the selected object once more: that side or corner lights up and gets "

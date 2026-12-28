@@ -377,6 +377,12 @@ enum class LogicFn : uint16_t {
     ScreenSound,              // sound (project WAV), loudness, speed, side: local HUD effect
     ScreenVibrate,            // strong, weak, seconds: the gamepad of this player
     ScreenActionKey,          // action name -> kind, button (what the player presses for it, to draw a picture of it)
+    // Any scene of the project as a plan (Scene.h sceneThing)
+    LoadGround,               // scene -> loaded: its ground of pixels in place of that of the map
+    SceneCount,               // scene, template or name -> how many of its objects are that
+    SceneObject,              // scene, template or name, place -> found, position, width, height, faces left
+    SceneGround,              // scene -> found, left, bottom, width, height of its ground of pixels
+    SceneTried,               // scene -> whether the match was started to try it (editor, --try-scene)
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane

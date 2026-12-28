@@ -25,7 +25,7 @@ void Editor::startPlayInEditor(bool project) {
     GameOptions options;
     options.project = project_.name;
     using Start = Project::PlayStart;
-    if (project && project_.playStart != Start::Map) {
+    if (project && project_.playStart != Start::Map && tryScene_.empty()) {
         // As a player starts it (the project's "play" line): its title, maybe on a page of its menu, or a save of it
         // continued - the worlds are the player's own ones, not a test world
         options.title = true;
@@ -39,6 +39,7 @@ void Editor::startPlayInEditor(bool project) {
         std::filesystem::remove_all(world, ec);
         options.hostWorld = pathToUtf8(world);
         options.match = true;
+        options.tryScene = tryScene_;
     } else {
         options.sceneName = scene_->name;
     }
@@ -81,6 +82,7 @@ void Editor::startPlayInEditor(bool project) {
     }
     logInfo("Editor: playing in the editor ({}), started in {:.0f} ms",
             !project                                  ? "scene alone"
+            : !tryScene_.empty()                      ? "scene " + tryScene_ + " with the project"
             : project_.playStart == Start::Title      ? "title of the project"
             : project_.playStart == Start::Save       ? "save of the project"
                                                       : "match of the project",

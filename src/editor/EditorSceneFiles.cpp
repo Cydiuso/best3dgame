@@ -76,10 +76,14 @@ bool Editor::renameScene(const std::string& before, const std::string& name) {
         ++documents_; // (steps to undo would bring the old name back while the folder has the new one)
     }
     const std::string folder = project_.sceneFolder(before);
-    const bool named = project_.map == before || !folder.empty();
+    bool named = project_.map == before || !folder.empty();
     if (project_.map == before) project_.map = name;
     project_.setSceneFolder(before, {});
     project_.setSceneFolder(name, folder);
+    for (AssetTemplate& t : project_.templates) // (templates name it too: a level)
+        if (t.type)
+            for (const PropertyDef& def : t.type->properties)
+                if (def.kind == PropertyKind::Scene && t.text(def.key) == before) t.setText(def.key, name), named = true;
     if (named) projectChanged(); // (the project names it: its file follows with the next save)
     refreshSceneCards();
     if (!cardChosen_.empty()) cardChosen_ = runePath(folder, name);
@@ -126,6 +130,10 @@ bool Editor::deleteScene(const std::string& name, bool asked) {
     }
     if (project_.map == name) {
         say(trf("{} is the map of the project - choose another map first (page Project)", name), 6);
+        return false;
+    }
+    if (project_.namesScene(name)) {
+        say(trf("A template of the project names {} - change or delete it first (page Templates)", name), 6);
         return false;
     }
     if (!asked && !confirmed("delete-scene " + name, trf("Delete the scene {} with its files? This cannot be undone - click again", name)))

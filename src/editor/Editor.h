@@ -133,6 +133,7 @@ private:
     float      groundRadius_ = 1.0f; // m
     bool       groundPainting_ = false;
     Vec3       groundFrom_;          // where the stroke was in the frame before (x, y of the plane)
+    static constexpr float kMinFlatPixels = 0.5f; // the farthest a map in 2D is seen from (FlatCamera::pixels)
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
     FlatGroundLook groundLook_;      // the colours of the ground of pixels of the map (game/FlatView.h)
     bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;
@@ -1108,6 +1109,8 @@ private:
     // Those of the catalog in its order (English keys), then one per type of templates that are not placed as an asset of
     // the catalog (items, recipes, the project's own types ...), as far as the project has any: "type:KEY"
     std::vector<std::string> engineCategories(AssetTab tab) const;
+    void                     showPlacedType();
+    std::vector<std::string> scenesWithTemplate(const std::string& name, const std::string* renamed);
     std::string              categoryName(const std::string& category) const; // displayed
     std::vector<const BaseTypeDef*> templateTypes() const; // the project's own, then the engine's base types
     std::vector<AssetEntry>  engineEntries() const; // the cards of the engine tab shown (category, search)
@@ -1184,6 +1187,12 @@ private:
         return base == "enemy" ? "enemy" : base == "structure" ? "structure" : base == "gather" ? "gather"
                : base == "plant" ? "plant" : "";
     }
+    // The same for a template of any type: things of a type of the project that is placed are markers
+    std::string placedKey(const AssetTemplate& t) const { return t.type ? t.type->placed ? "marker" : "" : placedAs(t.base); }
+    std::string markerPicture(const std::string& templateName) const; // (EditorFlat.cpp)
+    // The open scene is no map but named by a template (a level): "Play" starts the project, which begins with it
+    bool sceneIsPlan() const { return scene_ && !sceneIsMap() && project_.namesScene(scene_->name); }
+    std::string tryScene_; // ... while playScene starts it
     static std::string_view baseOf(AssetKind kind) {
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
                : kind == AssetKind::Resource ? "gather" : kind == AssetKind::Tree ? "plant" : "";

@@ -3,6 +3,7 @@
 #include "math/Noise.h"
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <cmath>
 #include <istream>
@@ -382,6 +383,41 @@ int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
     if (different) touch(a.x0, a.y0, a.x1, a.y1);
     setPrints(kept.prints_);
     return different;
+}
+
+int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
+    if (empty()) return 0;
+    setPrints({});
+    std::vector<int> from((size_t)width_); // the column of the other ground at each of ours (outside: air)
+    for (int c = 0; c < width_; ++c) from[(size_t)c] = other.empty() ? -1 : other.colOf(left + ((float)c + 0.5f) * pixelSize());
+    int  count = 0;
+    Area a{width_, height_, 0, 0};
+    for (int chunk = 0; chunk < chunkCount(); ++chunk) {
+        const int x0 = chunk % chunkCols() * kChunk, y0 = chunk / chunkCols() * kChunk;
+        const int x1 = std::min(x0 + kChunk, width_), y1 = std::min(y0 + kChunk, height_);
+        int       here = 0;
+        for (int r = y0; r < y1; ++r) {
+            const int row = other.empty() ? -1 : other.rowOf(top() - ((float)r + 0.5f) * pixelSize());
+            uint64_t  bits = 0;
+            for (int c = x0; c < x1; ++c) {
+                const bool own = (*cells_)[(size_t)r * (size_t)width_ + (size_t)c] != 0; // (of the map, whatever was dug or filled)
+                const bool wanted = other.material(from[(size_t)c], row) > 0;
+                if (own != wanted && (own || fillMaterial)) bits |= uint64_t{1} << (c % kChunk);
+            }
+            uint64_t& now = carvedRow(x0, r);
+            uint64_t& cracks = crackedRow(x0, r);
+            here += std::popcount(now ^ bits) + std::popcount(cracks);
+            now = bits;
+            cracks = 0;
+        }
+        if (!here) continue;
+        count += here;
+        ++revisions_[(size_t)chunk];
+        if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
+        a = {std::min(a.x0, x0), std::min(a.y0, y0), std::max(a.x1, x1), std::max(a.y1, y1)};
+    }
+    if (count) touch(a.x0, a.y0, a.x1, a.y1);
+    return count;
 }
 
 bool PixelGround::carved() const {

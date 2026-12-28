@@ -107,6 +107,17 @@ void sizedBox(const SceneEntity& e, const WorldPlacement& p, Vec3& center, Vec3&
     center = p.position + Vec3{0, half.y, 0};
 }
 
+// The boxes of the markers, as volumes: only the editor shows them
+void appendMarkerBoxes(const Scene& scene, const Terrain& terrain, std::vector<SceneVolume>& boxes) {
+    for (const SceneEntity& e : scene.entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Marker && !e.hidden) {
+            const WorldPlacement p = scene.placement(e, terrain);
+            Vec3 center, half;
+            sizedBox(e, p, center, half);
+            boxes.push_back({e.id, e.name, center, half, p.yaw});
+        }
+}
+
 // Ring lying in the plane of a surface (normal n) around center – marker where something is placed
 void surfaceRing(MeshData& mesh, const Vec3& center, const Vec3& n, float radius, const Vec3& color) {
     const Vec3 u = normalize(cross(std::abs(n.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, n)), v = cross(n, u);
@@ -215,6 +226,7 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     if (adoptProject) adoptProjectFor(scene_->name);
     project_.takeStandIns(*scene_); // (it may name a template of a package the project made its own since)
     restoreSceneView();
+    showPlacedType();
     // Instances of prefabs that changed since the scene was saved follow them now (scene/Prefabs.h)
     if (const int filled = syncScenePrefabs(false); filled > 0)
         say(trn("{} prefab instance follows its changed prefab - save the scene to keep it",
@@ -249,6 +261,13 @@ void Editor::restoreSceneView() {
         flatCamera_ = {.x = view->x, .y = view->y, .pixels = view->z};
     } else {
         flatCamera_ = {.x = 0, .y = 6, .pixels = 4};
+        if (const PixelGround& g = scene_->ground; !g.empty()) { // painted ground: all of it, as large as it fits
+            const float wide = (viewRight() - viewLeft()) / FlatView::kPixelsPerMeter / std::max(g.right() - g.left, 1.0f);
+            const float tall = (viewBottom() - viewTop()) / FlatView::kPixelsPerMeter / std::max(g.top() - g.bottom, 1.0f);
+            const float fits = std::min(wide, tall);
+            flatCamera_ = {.x = (g.left + g.right()) * 0.5f, .y = (g.bottom + g.top()) * 0.5f,
+                           .pixels = fits < 1.0f ? kMinFlatPixels : std::min(std::floor(fits), 4.0f)};
+        }
         for (const SceneEntity& e : scene_->entities)
             if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn) {
                 const WorldPlacement p = scene_->placement(e, world_->terrain());
@@ -301,6 +320,15 @@ void Editor::playScene() {
     // If the scene is the map of the loaded project, both belong together: play as a match with its rules and play
     // style (otherwise e.g. a jump-and-run level would run without side view, as a scene alone)
     // So does a project that starts as a player starts it (its "play" line: title or save) - always that way
+    // And a level the rules build from a scene (a template names it): the project begins with it right away
+    if (sceneIsPlan()) {
+        if (!playsInEditor()) saveScene();
+        if (!playsInEditor() && changed_) return;
+        tryScene_ = scene_->name;
+        playProject();
+        tryScene_.clear();
+        return;
+    }
     if ((!project_.map.empty() && project_.map == scene_->name) || project_.playStart != Project::PlayStart::Map) {
         playProject();
         return;
@@ -708,7 +736,9 @@ uint32_t Editor::pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const {
     float bestVolumeT = 1e9f;
     // (hidden and locked objects are not selected by a click: the list of the objects still selects them)
     auto skipped = [&](uint32_t id) { return hiddenInEditor(id) || lockedInEditor(id); };
-    for (const SceneVolume& v : scene_->volumes(world_->terrain())) {
+    std::vector<SceneVolume> boxes = scene_->volumes(world_->terrain());
+    if (!volumesOnly) appendMarkerBoxes(*scene_, world_->terrain(), boxes);
+    for (const SceneVolume& v : boxes) {
         float t = 0;
         int axis = 0;
         if (!skipped(v.entity) && rayTurnedBox(o, d, v.center, v.half, v.yaw, t, axis) && t < bestVolumeT) {
@@ -727,8 +757,9 @@ uint32_t Editor::pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const {
     }
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (e.sky || e.collisionOnly || (def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Fog)) || skipped(e.id))
-            continue; // volumes and mist: above
+        if (e.sky || e.collisionOnly || (def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Fog || def->kind == AssetKind::Marker)) ||
+            skipped(e.id))
+            continue; // volumes, markers and mist: above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
         if (!e.model.empty()) {
             if (const auto* mesh = placedMesh(e)) {
@@ -823,6 +854,9 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
             for (const BoxCollider& box : scene_->blocks(terrain))
                 if (at.x >= box.minX && at.x < box.maxX && box.top <= ground.y + 0.6f && box.top >= ground.y - 2.0f)
                     at.y = box.top;
+            if (!scene_->ground.empty()) // ... or on the ground of pixels right below the mouse
+                if (const float top = scene_->ground.surfaceBelow(at.x - 0.1f, at.x + 0.1f, ground.y + 0.6f, 1.6f); top != PixelGround::kNone)
+                    at.y = top;
         }
     } else if (placed && placed->kind == AssetKind::Block) {
         // Block: into the grid and stacked on the blocks already standing in this column
@@ -871,6 +905,22 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     if (placed && placed->kind == AssetKind::Light && (scene_->flat || placed->sub == 1)) e->glow = kTorchGlow; // (a torch shines; 0 = out)
     select(id);
     const AssetDef* def = findAsset(key);
+    if (def && def->kind == AssetKind::Marker) { // as large as its template says, else as its picture (or 2 m)
+        e->templateName = templateName;
+        e->name = shownName(templateName);
+        const int index = project_.templateIndex(templateName);
+        float     w = 0, h = 0;
+        if (index >= 0) {
+            w = (float)project_.templates[(size_t)index].value("width");
+            h = (float)project_.templates[(size_t)index].value("height");
+        }
+        const ScreenSprites::Sprite* s = scene_->flat ? screenSprites_.find(markerPicture(templateName)) : nullptr;
+        const float aspect = s && s->height > 0 ? (float)(s->width / std::max(1, s->frames)) / (float)s->height : 1.0f;
+        if (w <= 0) w = h > 0 ? h * aspect : 2.0f;
+        if (h <= 0) h = w / std::max(aspect, 0.01f);
+        e->size = {w, h, w};
+        if (scene_->flat) e->yaw = 90.0f; // (to the right, as a start)
+    }
     if (const std::string_view base = def ? baseOf(def->kind) : std::string_view(); !base.empty()) {
         // Named like its template (without one: the first of its base type); an enemy looks towards the map center
         e->templateName = templateName;
@@ -1148,11 +1198,13 @@ void Editor::buildSceneMeshes() {
     // of mist too, grey-blue (their mist is drawn as in the game - the edges show where they end)
     std::vector<SceneVolume> boxes = shown.volumes(terrain);
     const size_t volumeCount = boxes.size();
+    appendMarkerBoxes(shown, terrain, boxes);
+    const size_t markerEnd = boxes.size();
     for (const SceneFog& f : shown.fogs(terrain)) boxes.push_back({f.entity, {}, f.center, f.half, f.yaw});
     for (size_t b = 0; b < boxes.size(); ++b) {
         const SceneVolume& v = boxes[b];
         const bool chosen = selectionCovers(v.entity), picked = v.entity == volumePick_.hover && volumePick_.hover;
-        const Vec3 color = glow(picked ? 0xFFD070 : b >= volumeCount ? (chosen ? 0xB0D0F0 : 0x6080A0)
+        const Vec3 color = glow(picked ? 0xFFD070 : b >= markerEnd ? (chosen ? 0xB0D0F0 : 0x6080A0) : b >= volumeCount ? (chosen ? 0xB0FFE0 : 0x50D0A0)
                                 : chosen ? 0xF0A0FF : 0xA050D0); // (under the mouse while picking one)
         const float c = std::cos(v.yaw), s = std::sin(v.yaw);
         Vec3 corner[8];

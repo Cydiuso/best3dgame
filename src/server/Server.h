@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "net/Discovery.h"
@@ -51,6 +52,8 @@ struct ServerConfig {
     bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
     bool        ai = false;         // AI in the chat: start Claude Code itself on "/ki" (AiRunner); console "ai on|off"
     std::optional<uint64_t> random;  // tests (--random N): the same random numbers in every run, else different ones
+    std::string tryScene;           // a scene of the project the match is to try (the editor's "Play" in a scene its
+                                    // templates name, --try-scene): the rules ask for it (node "Scene is tried out")
     bool        exitWhenEmpty = false; // end (saving) when the last player has left (--exit-when-empty: the editor's
                                        // online test, so no server is left behind)
 };
@@ -629,6 +632,10 @@ private:
     // chosen when it was created or set since (world.txt), otherwise the standard of the project. The rules read
     // them (node "Setting of the world"); resolveSettings fills it when the project loads
     std::vector<double> settingValues_;
+    // Another scene of the project the rules read (nodes "Object of a scene", "Ground of another scene"), kept once it
+    // was read; nullptr: there is none (logged once)
+    const Scene* planScene(const std::string& name);
+    std::unordered_map<std::string, std::unique_ptr<const Scene>> planScenes_;
     void                resolveSettings();
     bool                setSetting(std::string_view name, double value); // false: the project has none of that name
     // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn

@@ -67,11 +67,11 @@
 // Sound: name of a sound as the nodes take it (a WAV file of the folder "sounds" without its ending, or one of the game)
 // Template: name of another template (text too); its options name the types it may have (none = any)
 // Colors: one or more colors as text ("#F2CBA8 #E3B08A")
-enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image, Sound, Template, Colors };
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image, Sound, Template, Colors, Scene };
 constexpr bool propertyHasText(PropertyKind kind) {
     return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text ||
            kind == PropertyKind::Image || kind == PropertyKind::Sound || kind == PropertyKind::Template ||
-           kind == PropertyKind::Colors;
+           kind == PropertyKind::Colors || kind == PropertyKind::Scene;
 }
 // The colors of such a text (at most 8, "#" and commas are not needed; none: the standard) and the text of colors
 FigureColors figureColorsOf(std::string_view text, const FigureColors& standard = {});
@@ -98,20 +98,24 @@ struct BaseTypeDef {
     std::string              key;  // in the file
     std::string              name; // displayed
     std::vector<PropertyDef> properties;
+    bool                     placed = false; // of the project: its things stand on maps (AssetKind::Marker), drawn as their
+                                             // first image and as large as their numbers "width" and "height" say (m)
     std::string              package = {}; // a type a package brings (its name); empty = the engine's or the project's
 };
 // A type of the project itself (a weapon, a vehicle, a level): the engine knows nothing of it, only the runes and
 // scripts of the project read its templates (nodes of the category "Templates"). It says which values such a thing has,
 // and the editor makes a form and a table of that. templates.txt, in front of the templates:
-//   type KEY NAME
-//   field KEY KIND STANDARD MIN MAX UNIT NAME HELP   (kind: number, color, flag, text, image, choice)
+//   type KEY NAME [placed]                          (placed: its things can be put on maps)
+//   field KEY KIND STANDARD MIN MAX UNIT NAME HELP   (kind: number, color, flag, text, image, choice, sound,
+//                                                    model, template, scene)
 //   option KEY NAME                                  (of the choice in front of it)
 using TemplateType = std::shared_ptr<const BaseTypeDef>; // (its templates share it; a change puts a new one in place)
 const char* propertyKindKey(PropertyKind kind);  // in the file
 const char* propertyKindName(PropertyKind kind); // displayed
 inline constexpr PropertyKind kFieldKinds[] = {PropertyKind::Number, PropertyKind::Flag, PropertyKind::Choice,
                                                PropertyKind::Text, PropertyKind::Image, PropertyKind::Color,
-                                               PropertyKind::Sound, PropertyKind::Model, PropertyKind::Template};
+                                               PropertyKind::Sound, PropertyKind::Model, PropertyKind::Template,
+                                               PropertyKind::Scene};
 std::span<const BaseTypeDef> baseTypes();
 const BaseTypeDef*           findBaseType(std::string_view key);
 
@@ -357,6 +361,9 @@ struct Project {
     std::vector<AssetTemplate> templates;
     std::vector<TemplateType>  types;        // its own types of templates (see TemplateType)
     TemplateType               findType(std::string_view key) const;
+    // Whether a template names this scene (a field of the kind "scene"): the rules build something from it, so the editor
+    // tries it out with the project instead of alone
+    bool                       namesScene(std::string_view scene) const;
     // Puts a type in place of the one with this key (empty = a new one): its templates follow. Fields are the same by
     // their key: one that is gone takes its value along. False + problem (trKey) if it does not work
     bool setType(std::string_view key, BaseTypeDef type, std::string& problem);

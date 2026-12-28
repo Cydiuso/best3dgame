@@ -14,7 +14,7 @@
 #include "renderer/image/ImageFile.h" // isImageFileName
 
 namespace {
-constexpr float kMinPixels = 1, kMaxPixels = 12; // pixels of the screen per pixel of a picture
+constexpr float kMaxPixels = 12; // pixels of the screen per pixel of a picture (at least Editor::kMinFlatPixels)
 constexpr float kFlatSnap = 0.25f;               // m: other objects than blocks move in these steps (2 pixels)
 } // namespace
 
@@ -42,6 +42,10 @@ bool Editor::flatBox(const SceneEntity& e, float box[4]) const {
         box[0] = p.position.x - halfWidth, box[1] = p.position.y;
         box[2] = p.position.x + halfWidth, box[3] = p.position.y + height;
     };
+    if (def->kind == AssetKind::Marker) {
+        around(e.size.x * p.scale * 0.5f, e.size.y * p.scale);
+        return true;
+    }
     // An object with a picture of its own: the size of that picture (its bottom middle at the foot point)
     if (const ScreenSprites::Sprite* s = e.picture.empty() ? nullptr : screenSprites_.find(e.picture);
         s && def->kind != AssetKind::Block && def->kind != AssetKind::Volume && def->kind != AssetKind::Loose) {
@@ -108,7 +112,7 @@ void Editor::updateFlatCamera() {
     if (in.wheel() != 0 && overViewport()) {
         const float cx = (viewLeft() + viewRight()) * 0.5f, cy = (viewTop() + viewBottom()) * 0.5f;
         const float wx = flatCamera_.x + (mx - cx) / scale, wy = flatCamera_.y - (my - cy) / scale;
-        flatCamera_.pixels = std::clamp(flatCamera_.pixels + (in.wheel() > 0 ? 1.0f : -1.0f), kMinPixels, kMaxPixels);
+        flatCamera_.pixels = std::clamp(std::floor(flatCamera_.pixels) + (in.wheel() > 0 ? 1.0f : -1.0f), kMinFlatPixels, kMaxPixels);
         const float now = FlatView::kPixelsPerMeter * flatCamera_.pixels;
         flatCamera_.x = wx - (mx - cx) / now;
         flatCamera_.y = wy + (my - cy) / now;
@@ -131,10 +135,17 @@ int Editor::selectInFlatFrame(float x0, float y0, float x1, float y1, bool add) 
     return count;
 }
 
-// (only a volume: it is drawn as its box; a shape has no picture of its size in 2D)
+// (only a volume and a marker: they are drawn as their box; a shape has no picture of its size in 2D)
 static bool flatSized(const SceneEntity* e) {
     const AssetDef* def = e ? findAsset(e->asset) : nullptr;
-    return def && def->kind == AssetKind::Volume;
+    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Marker);
+}
+
+// Whether a box is large enough on the screen for handles at its left and right (across) or top and bottom: on a small
+// one they would cover what one wants to drag (its size: nearer, or in the inspector)
+static bool flatRoomForHandles(const FlatView& view, const float box[4], bool across, float uiScale) {
+    const float size = across ? view.screenX(box[2]) - view.screenX(box[0]) : view.screenY(box[1]) - view.screenY(box[3]);
+    return size >= 28 * uiScale;
 }
 
 int Editor::flatSideUnder() const {
@@ -149,7 +160,9 @@ int Editor::flatSideUnder() const {
     const float spots[4][2] = {{view.screenX(box[0]), midY}, {view.screenX(box[2]), midY},
                                {midX, view.screenY(box[3])}, {midX, view.screenY(box[1])}};
     for (int side = 0; side < 4; ++side)
-        if (std::abs(in.mouseX() - spots[side][0]) <= reach && std::abs(in.mouseY() - spots[side][1]) <= reach) return side;
+        if (flatRoomForHandles(view, box, side < 2, s()) && std::abs(in.mouseX() - spots[side][0]) <= reach &&
+            std::abs(in.mouseY() - spots[side][1]) <= reach)
+            return side;
     return -1;
 }
 
@@ -164,8 +177,9 @@ void Editor::flatSideHandles(const FlatView& view) const {
     const float spots[4][2] = {{view.screenX(box[0]), midY}, {view.screenX(box[2]), midY},
                                {midX, view.screenY(box[3])}, {midX, view.screenY(box[1])}};
     for (int side = 0; side < 4; ++side)
-        overlay_->rect(spots[side][0] - half, spots[side][1] - half, 2 * half, 2 * half,
-                       side == hot ? 0xFFFFFFFF : 0xF0A0FFFF);
+        if (flatRoomForHandles(view, box, side < 2, s()))
+            overlay_->rect(spots[side][0] - half, spots[side][1] - half, 2 * half, 2 * half,
+                           side == hot ? 0xFFFFFFFF : 0xF0A0FFFF);
 }
 
 void Editor::updateFlatClicks() {
@@ -380,6 +394,8 @@ void Editor::flatGroundRows(float x, float& y, float w) {
     y += rowH + gap;
     ui_->slider(tr("Radius"), groundRadius_, 0.25f, 4.0f, std::format("{:.2f} m", groundRadius_), x, y, w, 40 * S, 0.25f);
     y += 40 * S + gap;
+    if (sceneIsPlan())
+        y += wrappedText(*overlay_, x, y, w, tr("Only its shape goes into the match: the rules put it into the map of the project."), th().textDim, 0.9f * S) + 6 * S;
     y += wrappedText(*overlay_, x, y, w, tr("Paint with the left button, Shift erases. Right button: move the view."),
                      th().textDim, S * 0.9f) + gap;
     // Where it lies and how large it is (m; growing keeps what is painted, shrinking cuts it off)
@@ -457,7 +473,7 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
     // a volume are not seen in the game)
     const AssetKind kind = def->kind;
     if (kind != AssetKind::Enemy && kind != AssetKind::Spawn && kind != AssetKind::Volume && kind != AssetKind::Group &&
-        kind != AssetKind::RoadPoint) {
+        kind != AssetKind::RoadPoint && kind != AssetKind::Marker) {
         const std::vector<std::string>& images = projectImages();
         changed |= pickName(tr("Picture in 2D"), e.picture, images, tr("(built-in look)").c_str(), x, y, w,
                             "flat picture", "images " + project_.name);
@@ -479,7 +495,7 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
     // The light it gives (a lantern, a glowing crystal, a torch): its reach and colour - for what the map draws where
     // it stands (FlatView::level), not what moves or goes (pickups, enemies, crates of the physics)
     const bool moves = kind == AssetKind::Pickup || kind == AssetKind::Enemy || (kind == AssetKind::Loose && e.solid && !e.fixed);
-    if (!moves && kind != AssetKind::Volume && kind != AssetKind::Spawn && kind != AssetKind::Group &&
+    if (!moves && kind != AssetKind::Marker && kind != AssetKind::Volume && kind != AssetKind::Spawn && kind != AssetKind::Group &&
         kind != AssetKind::RoadPoint) {
         changed |= lightRows(e, x, y, w);
     }
@@ -520,6 +536,17 @@ bool Editor::lightRows(SceneEntity& e, float x, float& y, float w) {
         y += rowH + gap;
     }
     return changed;
+}
+
+// The first image of a template of a placed type ("" = none)
+std::string Editor::markerPicture(const std::string& templateName) const {
+    const int at = project_.templateIndex(templateName);
+    if (at < 0 || !project_.templates[(size_t)at].def()) return {};
+    const AssetTemplate& t = project_.templates[(size_t)at];
+    for (const PropertyDef& def : t.def()->properties)
+        if (def.kind == PropertyKind::Image)
+            if (std::string image = t.text(def.key); !image.empty()) return image;
+    return {};
 }
 
 void Editor::ensureFlatSprites() {
@@ -613,6 +640,11 @@ void Editor::drawFlatScene() {
         }
         case AssetKind::Volume:
             if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xA050D0FF, 2);
+            break;
+        case AssetKind::Marker: // (only the editor shows it: the picture of its template in its box)
+            if (!flatBox(e, box)) break;
+            if (const std::string image = markerPicture(e.templateName); !view.has(image)) view.outline(box[0], box[1], box[2], box[3], 0x50D0A0FF, 2);
+            else if (!hiddenIds_.contains(e.id)) view.boxed(image, box[0], box[1], box[2], box[3], facing < 0);
             break;
         case AssetKind::Block:
         case AssetKind::Crystal:

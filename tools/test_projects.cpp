@@ -96,6 +96,47 @@ void templateTypes(const fs::path& dir) {
 // The landscape of a project (base type "landscape"), settings that set a value of a template, and what a world is made
 // of from both (WorldSettings)
 // Which differences between two states of the templates a running match takes over
+// A type whose templates stand on maps, one that names a scene, and what the rules find in that scene
+void placedTypes(const fs::path& dir) {
+    writeProject(dir, "Placed");
+    std::string            error;
+    std::optional<Project> project = Project::load(dir, error);
+    require(project.has_value(), error.c_str());
+    BaseTypeDef piece{.key = "piece", .name = "Piece", .properties = {{.key = "width", .name = "Width", .value = 2, .min = 0.5, .max = 9, .unit = "m"}}, .placed = true};
+    BaseTypeDef level{.key = "level", .name = "Level", .properties = {{.key = "map", .name = "Map", .kind = PropertyKind::Scene}}};
+    require(project->setType({}, piece, error) && project->setType({}, level, error), error.c_str());
+    project->templates.push_back({.name = "Barrel", .base = "piece", .type = project->findType("piece")});
+    project->templates.push_back({.name = "First", .base = "level", .type = project->findType("level")});
+    project->templates.back().setText("map", "Bay \"one\"");
+    require(project->save(dir, error), error.c_str());
+    project = Project::load(dir, error);
+    require(project.has_value(), error.c_str());
+    require(project->findType("piece")->placed && !project->findType("level")->placed, "whether its things stand on maps");
+    require(project->templates.back().text("map") == "Bay \"one\"" && project->namesScene("Bay \"one\"") && !project->namesScene("Bay") && !project->namesScene(""),
+            "the scene a template names");
+
+    Scene scene = Scene::flatMap("Bay");
+    const uint32_t group = scene.add("group", 0, {10, 0, 0}, 90);
+    for (const float x : {3.0f, 7.0f}) {
+        SceneEntity* e = scene.find(scene.add("marker", 0, {x, 0, 0}, x > 5 ? 270.0f : 90.0f));
+        e->grounded = false, e->position.y = x + 1, e->templateName = "Barrel", e->name = "B", e->size = {2, 3, 2};
+    }
+    SceneEntity* inner = scene.find(scene.add("marker", group, {1, 0, 0}, 0));
+    inner->grounded = false, inner->position.y = 5, inner->templateName = "Barrel", inner->name = "Last";
+    std::optional<Scene> again = Scene::parse(scene.text(), scene.heightBytes(), error);
+    require(again.has_value(), error.c_str());
+    const auto world = again->makeWorld();
+    require(countSceneThings(*again, "Barrel") == 3 && countSceneThings(*again, "Last") == 1 && countSceneThings(*again, "") == 0, "counted by template and name");
+    int left = 0, right = 0;
+    for (int place = 1; place <= 3; ++place) {
+        const SceneThing thing = sceneThing(*again, world->terrain(), "Barrel", place);
+        require(thing.found && thing.width > 0 && thing.height > 0, "each of them");
+        if (thing.position.x == 3) ++right, require(!thing.left && thing.position.y == 4 && thing.width == 2 && thing.height == 3, "its place and size");
+        if (thing.position.x == 7) ++left, require(thing.left && thing.position.y == 8, "it faces left");
+    }
+    require(left == 1 && right == 1 && !sceneThing(*again, world->terrain(), "Barrel", 4).found && !sceneThing(*again, world->terrain(), "Barrel", 0).found, "and no more");
+}
+
 void changesOfTemplates() {
     std::vector<AssetTemplate> was;
     std::string error;
@@ -659,6 +700,7 @@ int main() {
     const fs::path elsewhere = root / "elsewhere" / "folder", other = root / "elsewhere" / "other";
     require(standardProjectsDir().string().starts_with(root.string()), "the test stays in its own data folder");
     templateTypes(root / "typed");
+    placedTypes(root / "placed");
     landscapes(root / "land");
     plants(root / "plants");
     otherPlants(root / "otherPlants");

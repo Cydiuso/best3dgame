@@ -2551,6 +2551,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
         .consoleHelp = false,
         .ai = aiChat_,
         .random = options_.random,
+        .tryScene = options_.tryScene,
     };
     // Felled trees and the save states of the friends stay saved in the world. If the port is taken (e.g. a server is
     // already running), try the next of the released ports
@@ -2565,6 +2566,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
         menuMessageIsError_ = true;
         return;
     }
+    options_.tryScene.clear(); // (only the first world: whoever then opens one of their own plays that)
     hostSolo_ = solo;
     hostAddresses_ = solo ? LocalAddresses{} : localAddresses();
     logInfo("World \"{}\" {} on port {} | home network {} | IPv6 {}", host_.worldName(), solo ? "as a single-player game" : "hosted",

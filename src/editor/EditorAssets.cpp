@@ -65,6 +65,7 @@ const char* assetKindHelp(const AssetDef& def) {
     case AssetKind::Road: return trKey("Road along its points - driving beside it is slower");
     case AssetKind::RoadPoint: return trKey("Point of a road: the road runs through its points in order");
     case AssetKind::Loose: return trKey("Loose object - vehicles and figures shove it away");
+    case AssetKind::Marker: return trKey("Thing of a template of the project - the rules decide what it is");
     case AssetKind::ModelFile: break;
     }
     return "";
@@ -100,8 +101,9 @@ Editor::AssetTab Editor::engineTabOf(const AssetDef& def) {
 }
 
 // (model files are the project's own; road points are made at their road with "Add point". The enemy stands for the
-// templates of the project: its category shows one card per template)
-bool Editor::inEngineTabs(const AssetDef& def) { return def.kind != AssetKind::ModelFile && def.kind != AssetKind::RoadPoint; }
+// templates of the project: its category shows one card per template. A marker stands for a template of a type of the
+// project: those have a category of their own)
+bool Editor::inEngineTabs(const AssetDef& def) { return def.kind != AssetKind::ModelFile && def.kind != AssetKind::RoadPoint && def.kind != AssetKind::Marker; }
 
 std::vector<const BaseTypeDef*> Editor::templateTypes() const {
     std::vector<const BaseTypeDef*> types;
@@ -125,6 +127,7 @@ std::string Editor::categoryName(const std::string& category) const {
 
 std::vector<std::string> Editor::engineCategories(AssetTab tab) const {
     std::vector<std::string> categories;
+    int placed = 0; // types whose templates stand on maps, so far
     for (const AssetDef& def : assetCatalog())
         if (inEngineTabs(def) && engineTabOf(def) == tab && std::ranges::find(categories, def.category) == categories.end() &&
             (def.kind != AssetKind::Tree || plants_)) // (a project without plants has no such category)
@@ -132,8 +135,21 @@ std::vector<std::string> Editor::engineCategories(AssetTab tab) const {
     for (const BaseTypeDef* type : templateTypes())
         if (!*placedAs(type->key) && buildsWorld(*type) == (tab == AssetTab::Geometry) &&
             std::ranges::find(project_.templates, type->key, &AssetTemplate::base) != project_.templates.end())
-            categories.push_back(std::string(kTypeCategory) + type->key);
+            // (what the project puts on its maps comes first: that is what one looks for here)
+            categories.insert(type->placed ? categories.begin() + placed++ : categories.end(), std::string(kTypeCategory) + type->key);
     return categories;
+}
+
+// A scene of things of the project (markers) opens with the cards of their type below it, ready to be put down
+void Editor::showPlacedType() {
+    for (const SceneEntity& e : scene_->entities) {
+        const AssetDef* def = findAsset(e.asset);
+        const int at = def && def->kind == AssetKind::Marker ? project_.templateIndex(e.templateName) : -1;
+        if (at < 0) continue;
+        assetTab_ = AssetTab::Gameplay;
+        engineCategory_[1] = std::string(kTypeCategory) + project_.templates[(size_t)at].base;
+        return;
+    }
 }
 
 // In the order of the catalog (it groups what belongs together: the trees by size, the shapes from simple to round)
@@ -546,12 +562,45 @@ bool Editor::moveRune(const std::string& path, const std::string& renamed) {
     return true;
 }
 
+// The other scenes of the project (not the open one) with objects of this template; `renamed` gives those its new name
+std::vector<std::string> Editor::scenesWithTemplate(const std::string& name, const std::string* renamed) {
+    std::vector<std::string> found;
+    for (const std::string& other : listScenes(project_.name, project_.map)) {
+        std::error_code missing;
+        const std::filesystem::path dir = sceneDirFor(other, project_.name); // (only its own: others may use a shared one)
+        if ((scene_ && scene_->name == other) || !std::filesystem::exists(dir / "scene.txt", missing)) continue;
+        std::string error;
+        std::optional<Scene> scene = Scene::load(dir, error);
+        if (!scene || std::ranges::find(scene->entities, name, &SceneEntity::templateName) == scene->entities.end()) continue;
+        found.push_back(other);
+        if (!renamed) continue;
+        for (SceneEntity& e : scene->entities)
+            if (e.templateName == name) {
+                if (e.name == shownName(name)) e.name = shownName(*renamed);
+                e.templateName = *renamed;
+            }
+        if (!scene->save(dir, error)) logInfo("Editor: cannot save the scene {}: {}", other, error);
+    }
+    return found;
+}
+
 bool Editor::renameTemplate(std::string before, const std::string& name) {
     const int index = project_.templateIndex(before);
     // (the logic names a template by its name alone: it must be the only one of that name in the whole project)
     if (index < 0 || project_.templates[(size_t)index].ofPackage() || !isRuneName(name) || project_.templateIndex(name) >= 0 ||
-        !entryNameFree(project_.templates[(size_t)index].folder, name))
+        !entryNameFree(project_.templates[(size_t)index].folder, name)) {
+        say(trf("\"{}\" does not work as a name: not valid, or taken already", name));
         return false;
+    }
+    // Other maps have things of it: their files change at once, and so the project with them
+    const size_t maps = scenesWithTemplate(before, nullptr).size();
+    if (maps > 0 && !confirmed("rename-template " + before + " " + name,
+                               trf("{} stands on other maps of the project ({}). Renaming changes them and saves the project; this cannot be undone - rename again",
+                                   before, maps))) {
+        confirmUntil_ = time_ + 20; // (the name has to be typed once more)
+        return false;
+    }
+    if (maps > 0) scenesWithTemplate(before, &name);
     AssetTemplate& t = project_.templates[(size_t)index];
     if (cardChosen_ == runePath(t.folder, before)) cardChosen_ = runePath(t.folder, name);
     t.name = name;
@@ -564,6 +613,11 @@ bool Editor::renameTemplate(std::string before, const std::string& name) {
     renameTabs(Workspace::Templates, before, name);
     if (placingTemplate_ == before) placingTemplate_ = name;
     projectChanged();
+    if (maps > 0) {
+        ++documents_; // (a step to undo would bring the old name back while the other maps have the new one)
+        saveProject();
+        if (changed_ && scene_ && !sceneFolderOnDisk(scene_->name).empty()) saveScene();
+    }
     return true;
 }
 
@@ -575,6 +629,16 @@ bool Editor::deleteTemplate(const std::string& name) {
         return false;
     }
     const std::string gone = name; // (`name` may be that of the template itself)
+    // What a map is made of stays as long as a map has it: the rules would silently find nothing there
+    if (const AssetTemplate& t = project_.templates[(size_t)index]; t.type && t.type->placed && !t.theirs) {
+        std::vector<std::string> maps = scenesWithTemplate(gone, nullptr);
+        if (scene_ && std::ranges::find(scene_->entities, gone, &SceneEntity::templateName) != scene_->entities.end())
+            maps.insert(maps.begin(), scene_->name);
+        if (!maps.empty()) {
+            say(trf("{} stands on the map {} - delete it there first", gone, maps.front()), 6);
+            return false;
+        }
+    }
     const std::string theirs = project_.templates[(size_t)index].theirs ? project_.templates[(size_t)index].replaces : std::string();
     closeTabsOf(Workspace::Templates, gone);
     project_.templates.erase(project_.templates.begin() + index);
@@ -620,6 +684,7 @@ std::vector<std::string> Editor::templateFacts(const AssetTemplate& t) const {
             if (def.kind == PropertyKind::Number) shown = numberText(value) + (def.unit.empty() ? "" : " " + def.unit);
             else if (value >= 0 && value < (double)def.options.size()) shown = word(def.options[(size_t)value].name);
         } else if (def.kind == PropertyKind::Text || def.kind == PropertyKind::Template || def.kind == PropertyKind::Model ||
+                   def.kind == PropertyKind::Scene ||
                    def.kind == PropertyKind::Rune) {
             if (const std::string text = t.text(def.key); text != def.standard) shown = text;
             if (shown.size() > kLongest) {
@@ -868,7 +933,7 @@ void Editor::armEntry(const AssetEntry& entry) {
         placingData_.clear();
     } else if (entry.kind == EntryKind::Template) {
         // (items and recipes are not placed: their card is only chosen)
-        placing_ = placedAs(project_.templates[entry.index].base);
+        placing_ = placedKey(project_.templates[entry.index]);
         if (placing_.empty()) return;
         placingTemplate_ = project_.templates[entry.index].name;
         placingName_.clear();
@@ -1488,7 +1553,7 @@ void Editor::drawAssets() {
             const bool sceneCard = entry.kind == EntryKind::Scene;
             const bool armed = (prefab && placing_ == kPrefabKey && placingName_ == entry.path) ||
                                (def && placing_ == def->key && placingName_ == name) ||
-                               (tmpl && !placing_.empty() && placing_ == placedAs(tmpl->base) && placingTemplate_ == tmpl->name);
+                               (tmpl && !placing_.empty() && placing_ == placedKey(*tmpl) && placingTemplate_ == tmpl->name);
             const bool selected = cardChosen_ == key;
             const bool hot = overGrid && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
             overCard |= hot;
@@ -1544,6 +1609,9 @@ void Editor::drawAssets() {
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "landscape") {
                 iconCentered(Icon::Scene, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->type && tmpl->type->placed &&
+                       drawImageThumb(markerPicture(tmpl->name), cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic)) {
+                // (stands on maps: as the map in 2D shows it)
             } else if (tmpl && tmpl->type) { // (a type of the project: the engine has no picture of it)
                 iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
             } else if (tmpl && (tmpl->base == "gather" || tmpl->base == "detail")) {

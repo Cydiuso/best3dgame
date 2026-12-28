@@ -68,6 +68,28 @@ void surface() {
     check(ground.revision(returned[0]) > before.revision(returned[0]) + 1 && ground.bringBack(before) == 0, "revisions go on");
     ground.uncarveAll();
     check(ground.probe(0, 0, 0.1f, 2).solid, "restored ground");
+    // The ground of another map in place of this one, wherever this one was dug or filled before
+    PixelGround plan;
+    plan.resize(24, 16);
+    plan.left = -1, plan.bottom = -1;
+    for (int c = 4; c < 20; ++c)
+        for (int r = 6; r < 12; ++r) plan.setMaterial(c, r, 2);
+    ground.fillMaterial = 1;
+    ground.stamp(0.5f, 0.9f, 0.6f, 0.4f, true, 0, 1);
+    ground.carve(1, -1, 0.5f);
+    const PixelGround dug = ground;
+    std::vector<int>  chunks;
+    check(ground.take(plan, &chunks) > 0 && chunks.size() == 1, "taking another ground");
+    bool same = true;
+    for (int c = 0; c < ground.width(); ++c)
+        for (int r = 0; r < ground.height(); ++r) {
+            const float x = ground.left + ((float)c + 0.5f) * ground.pixelSize(), y = ground.top() - ((float)r + 0.5f) * ground.pixelSize();
+            same &= ground.solid(c, r) == plan.solidAt(x, y);
+        }
+    check(same && ground.take(plan) == 0, "every pixel at its place, once");
+    check(ground.bringBack(dug) > 0 && ground.carved(), "and back again");
+    ground.uncarveAll();
+    ground.fillMaterial = 0;
 }
 
 void fineGrid() {

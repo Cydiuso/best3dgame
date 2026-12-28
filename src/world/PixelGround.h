@@ -124,6 +124,11 @@ public:
     // What was dug, cracked and printed as it was when `kept` was copied from this ground; every chunk that differs gets a
     // new revision (and is in changed). Another map in between: nothing happens. Returns how many chunks differed
     int  bringBack(const PixelGround& kept, std::vector<int>* changed = nullptr);
+    // The solid pixels of another ground in place of all that is here, each at its place in the world (m); where that one
+    // has none there is air. Kept as what differs from the map (dug or filled, fillMaterial), so it goes to the players
+    // and into the save like any other change; pictures and cracks go, the materials stay those of this map. Every chunk
+    // that differs gets a new revision (and is in changed). Returns how many pixels changed
+    int  take(const PixelGround& other, std::vector<int>* changed = nullptr);
     bool carved() const;                   // whether anything was dug or cracked
     bool cracked(int col, int row) const;  // a pixel a blow has cracked (still solid)
     // What a blow along this line would meet first: the solid pixel within radius of it nearest to x0, y0 (the face it

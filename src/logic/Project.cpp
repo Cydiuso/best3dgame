@@ -323,7 +323,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 if (!types.empty()) return problem = "a type stands in front of the templates", false;
                 if (findBaseType(w[1]) || std::ranges::any_of(open, [&](const BaseTypeDef& d) { return d.key == w[1]; }))
                     return problem = std::format("type \"{}\" exists twice", w[1]), false;
-                open.push_back({w[1], w[2], {}});
+                open.push_back({.key = w[1], .name = w[2], .properties = {}, .placed = w.size() > 3 && w[3] == "placed"});
                 return true;
             }
             if (w[0] == "field" && w.size() >= 9 && !open.empty() && types.empty()) {
@@ -1566,6 +1566,7 @@ const char* propertyKindKey(PropertyKind kind) {
     case PropertyKind::Image: return "image";
     case PropertyKind::Sound: return "sound";
     case PropertyKind::Template: return "template";
+    case PropertyKind::Scene: return "scene";
     default: return "number";
     }
 }
@@ -1581,8 +1582,17 @@ const char* propertyKindName(PropertyKind kind) {
     case PropertyKind::Image: return trKey("Image");
     case PropertyKind::Sound: return trKey("Sound");
     case PropertyKind::Template: return trKey("Template");
+    case PropertyKind::Scene: return trKey("Scene");
     default: return trKey("Number");
     }
+}
+
+bool Project::namesScene(std::string_view scene) const {
+    return !scene.empty() && std::ranges::any_of(templates, [&](const AssetTemplate& t) {
+        return t.type && std::ranges::any_of(t.type->properties, [&](const PropertyDef& def) {
+            return def.kind == PropertyKind::Scene && t.text(def.key) == scene;
+        });
+    });
 }
 
 TemplateType Project::findType(std::string_view key) const {
@@ -2942,7 +2952,7 @@ static std::string templateLines(const Project& p, bool all) {
         if (!all && !type->package.empty() &&
             std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.type == type && !t.ofPackage(); }))
             continue;
-        text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
+        text += std::format("type {} {}{}\n", quoteText(type->key), quoteText(type->name), type->placed ? " placed" : "");
         for (const PropertyDef& def : type->properties) {
             text += std::format("field {} {} {} {} {} {} {} {}\n", quoteText(def.key), propertyKindKey(def.kind),
                                 def.kind == PropertyKind::Color ? colorText(def.value) : numberText(def.value),

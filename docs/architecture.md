@@ -310,6 +310,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                by itself.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
+               `match.load_ground(SCENE)` puts the painted ground of another scene of the project there instead
+               (PixelGround::take: its shape at the same places in metres - what it is made of says the map -, as a change of
+               the match, so it is sent and saved like any other). See "Scenes as plans" below.
                `match.stamp_ground` fills or cuts an ellipse with optional seeded roughness. Filling normally
                restores dug material. Add `groundfill MATERIAL` after the scene's ground definition to allow
                the rules to build in empty space as well. A set bit in the chunk mask flips the original
@@ -1477,9 +1480,22 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                spots, enemy spawn point and placed enemies come from the server); the unmoving of the scene and the structures
                that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the
                landscape of the project from the seed of the world applies
+src/scene/     Scenes as plans: a project may have more scenes than its map - levels, rooms, waves - and its rules read them
+               (server only; the clients see what the rules make of it). A type of the project with the word `placed`
+               (`type KEY NAME placed`, in the editor "Stands on maps") has templates one puts on a scene: each is an
+               object of the kind AssetKind::Marker ("marker") with template, place, size (its fields "width" and
+               "height" at first) and direction. The game never draws it; the editor shows the first picture its
+               template names. `scene.count(SCENE, WHAT)` and `scene.object(SCENE, WHAT, N)` (countSceneThings,
+               sceneThing: found, place, width, height, looks left) read them; WHAT is a template, a type or the name of an
+               object. `scene.ground(SCENE)` is the size of the ground. A field of the kind "scene" (PropertyKind::Scene) names a
+               scene in a template: renaming the scene renames it there too, and the editor does not delete a scene a
+               template names, nor a template that still stands on a map (renaming one changes the other maps at once). The server keeps the scenes it has read (Server::planScene). "Play" on such a scene
+               starts the project with it (--try-scene, ServerConfig::tryScene): `scene.is_tried(SCENE)` tells the rules
+               to begin there, and nothing a project keeps for good is written in such a run (Server::keepVariables)
 src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as the game (FlatView, between the panels,
                the renderer draws no world: FrameData::screenOnly), a faint grid of the cells; the right button drags
-               the view, the wheel zooms about the mouse (FlatCamera::pixels 1..12). groundUnderCursor and pickEntity
+               the view, the wheel zooms about the mouse (FlatCamera::pixels 0.5..12; a scene with painted ground opens
+               with all of it in view, and with the cards of the things that stand on it). groundUnderCursor and pickEntity
                answer in the plane (flatPoint, flatPick: the smallest box under the mouse), so placing, selecting, the
                volume pick of a rune and the script step "place" work as in 3D; placeAsset puts a block into the cell
                under the mouse and other objects onto the block below; dragging moves the selection (blocks by cells,

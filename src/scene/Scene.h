@@ -77,6 +77,8 @@ enum class AssetKind : uint8_t {
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
     Structure, // a structure of a template of the project (rules/Structure.h)
     Fog,       // a box of mist (SceneFog)
+    Marker,    // a thing of a template of the project's own type (BaseTypeDef::placed; SceneEntity::templateName, size):
+               // the engine only keeps where it is, the rules ask for it ("Object of a scene") and do what they like
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -112,7 +114,7 @@ struct SceneEntity {
     // Editor: color of its row in the list of the objects (0 = none, 1..kEntityColors) – to tell things apart at a
     // glance; means nothing in the game
     uint8_t     color = 0;
-    // AssetKind::Enemy, Structure, Resource and Tree (a plant): name of the template in the project (empty or unknown = the first one of that
+    // AssetKind::Enemy, Structure, Resource, Marker and Tree (a plant): name of the template in the project (empty or unknown = the first one of that
     // base type). The scene only names it – values and look come from the project that uses the scene as its map
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
@@ -124,7 +126,7 @@ struct SceneEntity {
     // its objects – and the stamp of the state of the prefab they are (another one: syncPrefabs fills them anew)
     std::string prefab;
     uint32_t    prefabStamp = 0;
-    // AssetKind::Volume and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
+    // AssetKind::Volume, Marker and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
     // point (sphere: diameter = width, all three the same)
     Vec3        size{4.0f, 3.0f, 4.0f};
     // Shapes and blocks: collision for players (off: only to look at, you walk through). Loose objects: off = a
@@ -446,6 +448,16 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
 // under its name for the time it is set (its own height grid: the editor may shape its own again afterwards).
 // nullopt clears it. Thread-safe (the server thread reads it)
 void setSceneInMemory(std::optional<Scene> scene);
+// What the rules ask of any scene of the project (nodes "Objects of a scene"): its objects of a template, or with this
+// name, in the order of the list of the editor. A scene is so a plan the rules build something from: a level, a wave
+struct SceneThing {
+    bool  found = false;
+    Vec3  position;            // m, its foot point
+    float width = 0, height = 0; // m, of a thing with a size (scale included), otherwise 0
+    bool  left = false;        // it faces left (mirrored)
+};
+int        countSceneThings(const Scene& scene, std::string_view what);
+SceneThing sceneThing(const Scene& scene, const class Terrain& terrain, std::string_view what, int place); // place: 1 ..
 // Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
 // named, otherwise the shared folder
 std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

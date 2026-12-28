@@ -89,6 +89,11 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   `template.text("Drill", "launch" .. n)` a text or the file of an image, without a property the name.
   `template.link("Truck", "gun")` is the other template that field names (`nil`: none). `template.number("weapon", 2)` is
   the second weapon (`nil` beyond the last), `template.count("weapon")` how many there are, `template.place("Drill")` its place. These texts work in every function. Unlike the other functions these may stand at the top of a script.
+- Another scene of the project as a plan of a level: `match.load_ground("Harbour")` puts its painted ground into the match, 
+  `scene.count("Harbour", "Barrel")` counts the things of a template (or type, or name) that stand on it, and
+  `local found, at, width, height, left = scene.object("Harbour", "Barrel", 1)` is the first one: `at.x`, `at.y` its foot in m.
+  `scene.ground("Harbour")` gives the size of its ground, `scene.is_tried("Harbour")` whether the editor plays just this scene.
+  What stands there are templates of a type with "Stands on maps"; only the rules read them, the game shows what they make of it.
 - **Values of templates can change while the match runs** (changed in the editor that plays it, or by the server API `template`). A
   function that reads a value when it needs it has the new one at once - rules, screen, camera and character, for every player. What a
   script has read before stays: a `local` at the top, a number worked out from one, the health of an enemy that is there already.

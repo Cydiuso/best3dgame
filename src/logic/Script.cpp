@@ -381,6 +381,7 @@ struct ScriptApi {
         // (runFlows): only the steps do
         // The first picture of a scene in depth loads its models and builds its rock
         const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
+                            fn == LogicFn::LoadGround || fn == LogicFn::SceneCount || fn == LogicFn::SceneObject || fn == LogicFn::SceneGround ||
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
                             fn == LogicFn::ScreenModel;
         const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};

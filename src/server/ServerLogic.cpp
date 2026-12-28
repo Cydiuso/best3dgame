@@ -507,6 +507,19 @@ void Server::updateLogicTimers(double now) {
 
 // The nodes that do or query something in the game world. in/out: pins in the order of the catalog (LogicNodes.cpp), a
 // place occupies two values (x, z)
+// (read from the disk once and kept: a rule may ask for its objects one by one)
+const Scene* Server::planScene(const std::string& name) {
+    const auto [it, fresh] = planScenes_.try_emplace(name);
+    if (fresh) {
+        std::string error;
+        if (std::optional<Scene> scene = loadSceneNamed(name, error, project_.name)) {
+            project_.takeStandIns(*scene);
+            it->second = std::make_unique<const Scene>(std::move(*scene));
+        } else serverLog("ERROR: the rules ask for the scene \"{}\", which cannot be loaded ({})", name, error);
+    }
+    return it->second.get();
+}
+
 void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) {
     const double now = logicNow_;
     auto player = [&](double id) -> Client* {
@@ -871,6 +884,34 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             groundSave_ = true;
         }
         break;
+    case LogicFn::LoadGround: {
+        const Scene* plan = planScene(text(in[0]));
+        out[0] = plan && !plan->ground.empty() && !ground_.empty();
+        if (out[0] && ground_.take(plan->ground, &groundChanged_) > 0) groundSave_ = true;
+        break;
+    }
+    case LogicFn::SceneCount: {
+        const Scene* plan = planScene(text(in[0]));
+        out[0] = plan ? countSceneThings(*plan, text(in[1])) : 0;
+        break;
+    }
+    case LogicFn::SceneObject: {
+        const Scene*     plan = planScene(text(in[0]));
+        const SceneThing thing = plan && in[2] >= 1 && in[2] < 1e6 ? sceneThing(*plan, world_.terrain(), text(in[1]), (int)in[2]) : SceneThing{};
+        out[0] = thing.found;
+        out[1] = thing.position.x, out[2] = thing.position.y, out[3] = thing.position.z;
+        out[4] = thing.width, out[5] = thing.height, out[6] = thing.left;
+        break;
+    }
+    case LogicFn::SceneGround: {
+        const Scene* plan = planScene(text(in[0]));
+        out[0] = plan && !plan->ground.empty();
+        if (!out[0]) break;
+        out[1] = plan->ground.left, out[2] = plan->ground.bottom;
+        out[3] = plan->ground.right() - plan->ground.left, out[4] = plan->ground.top() - plan->ground.bottom;
+        break;
+    }
+    case LogicFn::SceneTried: out[0] = !config_.tryScene.empty() && text(in[0]) == config_.tryScene; break;
     case LogicFn::KeepMoment: keepMoment((int)in[0]); break;
     case LogicFn::ShowMoment: out[0] = showMoment((int)in[0]); break;
     case LogicFn::LeaveMoment: out[0] = leaveMoment(); break;

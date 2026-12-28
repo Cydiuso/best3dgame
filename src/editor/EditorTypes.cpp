@@ -93,6 +93,7 @@ void Editor::findModelChoices() {
 // What a field of the kind sound, model or template offers (own: the template that has the field)
 std::vector<std::string> Editor::fieldChoices(const PropertyDef& def, const std::string& own) {
     if (def.kind == PropertyKind::Sound) return soundChoices();
+    if (def.kind == PropertyKind::Scene) return listScenes(project_.name, project_.map);
     if (def.kind == PropertyKind::Model) {
         findModelChoices();
         return modelChoices_;
@@ -398,7 +399,7 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
         if (ui_->button(p->value != 0 ? tr("Yes") : tr("No"), x, y, w, h, p->value != 0)) p->value = p->value != 0 ? 0 : 1, projectChanged();
     } else if (def.kind == PropertyKind::Choice && !def.options.empty()) { // (a click takes the next)
         const size_t at = (size_t)std::clamp((int)p->value, 0, (int)def.options.size() - 1);
-        if (ui_->button(fitText(def.options[at].name, w - 10 * S, S), x, y, w, h))
+        if (ui_->button(fitText(typeText(def.options[at].name), w - 10 * S, S), x, y, w, h))
             p->value = (double)((at + 1) % def.options.size()), projectChanged();
     } else if (def.kind == PropertyKind::Color) {
         const float line = std::max(1.0f, S);
@@ -486,6 +487,14 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
     y += rowH + gap;
     overlay_->text(x, y, trf("In runes and scripts: {}", type->key), th().textDim, S * 0.9f);
     y += 22 * S;
+    if (ui_->checkbox(tr("Stands on maps"), next.placed, x, y, w, rowH, next.placed ? tr("its templates are placed in scenes") : tr("only values")))
+        next.placed = !next.placed, changed = true;
+    if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH)
+        tip("type-placed", tr("Stands on maps"),
+            {{tr("Its templates can be put into scenes from the asset browser. The rules ask where they stand (\"Object of a scene\"); in "
+                 "the game nothing is seen of them. In 2D the editor draws the first image, numbers \"width\" and \"height\" "
+                 "(m) say how large one is at first.")}});
+    y += rowH + gap;
     // The fields: a click chooses one, below stands what it is
     typeField_ = std::clamp(typeField_, 0, std::max(0, (int)next.properties.size() - 1));
     const float listH = std::max(3 * rowH, bottom - y - 9 * (rowH + gap));
@@ -592,7 +601,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
 }
 
 // Script steps: new-type NAME (a new one with its first template), type-field KEY_OF_TYPE KEY KIND STANDARD MIN MAX UNIT NAME
-// [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-page table|fields, type-column N
+// [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-placed KEY_OF_TYPE 0|1, type-page table|fields, type-column N
 bool Editor::runTypeScript(const std::vector<std::string>& w) {
     if (w[0] == "new-type" && w.size() > 1) {
         addType(w[1]);
@@ -611,6 +620,14 @@ bool Editor::runTypeScript(const std::vector<std::string>& w) {
         std::string problem;
         if (!project_.setType(type->key, std::move(next), problem)) logInfo("Editor script: {}", problem);
         projectChanged();
+    } else if (w[0] == "type-placed" && w.size() > 2) {
+        if (const TemplateType type = project_.findType(w[1])) {
+            BaseTypeDef next = *type;
+            next.placed = w[2] != "0";
+            std::string problem;
+            if (!project_.setType(type->key, std::move(next), problem)) logInfo("Editor script: {}", problem);
+            projectChanged();
+        }
     } else if (w[0] == "type-page" && w.size() > 1) {
         typeFieldsShown_ = w[1] == "fields";
     } else if (w[0] == "type-column" && w.size() > 1) {

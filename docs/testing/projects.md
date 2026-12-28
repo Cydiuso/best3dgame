@@ -47,7 +47,7 @@ end says how many texts there are, are missing and are shown, which row has the 
 gather, plant, detail, race, figure ...; in a template tab: open its tab),
 `new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
-template - with OF_TYPE only templates of that type),
+scene, template - with OF_TYPE only templates of that type), `type-placed TYPE 0|1` (its templates stand on maps: "Stands on maps"),
 `script PATH [screen]` (opens a script, new if there is none; `screen`: one that draws the screen), `script-type "TEXT"` (`\\n` = new line), `script-line N`, `script-find
 TEXT`, `script-search TEXT` (the list at the right), `script-undo`, `script-save` (Ctrl+S), `script-log` (lines, rules, mistakes),
 the steps for names, lists and mistakes of a script stand in [editor.md](editor.md) "Scripts",
@@ -564,3 +564,7 @@ Generate the golem above with `python3 tools/test_model.py golem.glb --glass` an
 it from the front. Both eyes must be visible, one through blue glass, even though glass is
 the first material in the file. Check with shadows off, shadow maps and ray tracing, then
 view it from the back to verify that the opaque head hides the pane.
+
+**A scene as a level of a project** (a template of the project names it, docs/architecture.md "Scenes as plans"): 
+`--project P --match --try-scene "NAME"` starts the project with that scene, as "Play" does in the editor (the server knows the
+option too); the rules see it with `scene.is_tried`. In the editor: `open NAME`, `place marker X Y TEMPLATE`, then `play`.

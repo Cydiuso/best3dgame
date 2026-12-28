@@ -300,6 +300,7 @@ WorldStore::KeptValues Server::keptValues() {
 // ... written when it has changed: only what this match changed goes into the file, the rest of it stays as another
 // world of the project may have left it since
 void Server::keepVariables() {
+    if (!config_.tryScene.empty()) return; // (a level that is only tried in the editor earns nothing)
     WorldStore::KeptValues values = keptValues();
     if (values == kept_) return;
     const std::map<std::string, double> before(kept_.begin(), kept_.end());

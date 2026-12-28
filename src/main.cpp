@@ -246,6 +246,8 @@ int runGame(const std::vector<std::string>& args) {
             options.walk = true;
         } else if (strcmp(a, "--project") == 0) {
             options.project = projectFromArgument(arg(++i));
+        } else if (strcmp(a, "--try-scene") == 0 && i + 1 < argc) {
+            options.tryScene = arg(++i);
         } else if (strcmp(a, "--alone") == 0) {
             options.alone = true;
         } else if (strcmp(a, "--title-page") == 0 && i + 1 < argc) {

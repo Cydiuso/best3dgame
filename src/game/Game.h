@@ -73,6 +73,7 @@ struct GameOptions {
     bool        host = false;     // --host: host a game directly
     std::string hostWorld;        // --world: host this world (name or path), empty = "hosted"
     bool        alone = false;    // --alone: the landscape or map of --project without its rules and its title, locally
+    std::string tryScene;         // --try-scene: with --match, the rules begin with this scene of the project
     std::string sceneName;        // --scene: play a scene from the editor (userDataDir()/scenes/NAME), locally
     std::optional<uint32_t> seed; // --seed: seed in case the world is created anew
     bool        hostMenu = false; // --host-menu: show the world selection in test mode

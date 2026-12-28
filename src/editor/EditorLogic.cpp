@@ -393,9 +393,9 @@ void Editor::playProject() {
         // A server on this machine (as best3dgame_server would run it) and two players connecting to it, each a window
         // of its own – what the others see, the prediction, the content loaded from the server
         const std::string port = std::to_string(kPlayServerPort), address = "127.0.0.1:" + port;
-        bool started = startProcess(server, {"--world", utf8Of(world), "--port", port, "--mode", "1", "--project", project_.name,
-                                             "--exit-when-empty"},
-                                    logs / "play-server.log", playServer_, error);
+        std::vector<std::string> served{"--world", utf8Of(world), "--port", port, "--mode", "1", "--project", project_.name, "--exit-when-empty"};
+        if (!tryScene_.empty()) served.insert(served.end(), {"--try-scene", tryScene_});
+        bool started = startProcess(server, served, logs / "play-server.log", playServer_, error);
         auto player = [&](const std::string& name) {
             std::vector<std::string> args{"--connect", address, "--name", name};
             for (std::string& a : playArguments()) args.push_back(std::move(a));
@@ -411,7 +411,8 @@ void Editor::playProject() {
     } else {
         std::vector<std::string> args{"--world", utf8Of(world), "--match", "--project", project_.name};
         // As a player starts it (the project's "play" line): its title or a save of it, not the test world
-        if (project_.playStart == Project::PlayStart::Title)
+        if (!tryScene_.empty()) args.insert(args.end(), {"--try-scene", tryScene_});
+        else if (project_.playStart == Project::PlayStart::Title)
             args = {"--project", project_.name, "--title-page", std::to_string(project_.playPage)};
         else if (project_.playStart == Project::PlayStart::Save)
             args = {"--project", project_.name, "--continue", project_.playSave};
@@ -1327,6 +1328,10 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
             pickName(tr(pin.name), value.text, names, node.type == "template.text" ? tr("(its name)").c_str() : nullptr, x, y, w,
                      std::format("node {} {}", node.id, pin.key));
             if (value.text != before) projectChanged();
+        } else if (pin.type == PinType::Text && std::string_view(pin.key) == "scene") { // a scene of the project
+            const std::string before = value.text;
+            pickName(tr(pin.name), value.text, listScenes(project_.name, project_.map), nullptr, x, y, w, std::format("node {} scene", node.id));
+            if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
             // Name of a volume of the map: chosen from the list instead of typed
             if (volumePicker(node.id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
@@ -1918,7 +1923,7 @@ void Editor::drawTemplatesWorkspace() {
                          t.theirs ? th().textDim : th().error, S * 0.9f) + 2 * gap;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
     if (std::string name; !theirs && nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
-        if (!renameTemplate(t.name, name)) say(trf("\"{}\" does not work as a name: not valid, or taken already", name));
+        renameTemplate(t.name, name);
         return;
     }
     if (!theirs) y += rowH + 2 * gap;
@@ -2116,7 +2121,7 @@ void Editor::drawTemplatesWorkspace() {
             continue;
         }
         if (def && (def->kind == PropertyKind::Template ||
-                    (ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model)))) {
+                    (ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model || def->kind == PropertyKind::Scene)))) {
             // A sound, a model file or another template: chosen from what there is
             float rowY = y;
             const bool sound = def->kind == PropertyKind::Sound;

@@ -401,6 +401,12 @@ std::vector<NodeDef> buildCatalog() {
                "The rectangle must fit the ground. Reset ground clears all pictures (up to 24)."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
+        action("match.load_ground", "Ground of another scene", "Match", LogicFn::LoadGround, {{"scene", "Scene", T::Text}},
+               {{"loaded", "Loaded", T::Bool}},
+               "Puts the ground of pixels of another scene of the project in place of the one of the map: a level drawn in the "
+               "editor. Every pixel comes to the same place in metres, where that scene has none is air. The map needs "
+               "groundfill and a ground large enough; its materials and its size stay. Stamped pictures go. \"Restore pixel "
+               "ground\" brings back that of the map."),
         action("match.keep_moment", "Keep this moment", "Match", LogicFn::KeepMoment, {{"place", "Place", T::Number, 1}}, {},
                "Remembers the match as it is now under a place from 1 to 4: what was dug or built in its ground of pixels, the "
                "variables that are saved with the match, and its random numbers. Players, enemies and objects are not part of it. "
@@ -890,6 +896,25 @@ std::vector<NodeDef> buildCatalog() {
         value("object.position", "State of the object", "Objects", LogicFn::ObjectPosition, {{"object", "Object", T::Text}},
               {{"position", "Position", T::Vector}, {"moving", "Moving", T::Bool}, {"visible", "Visible", T::Bool}},
               "Where it is now (m), whether a movement is running and whether it is shown."),
+
+        value("scene.count", "Count objects of a scene", "Objects", LogicFn::SceneCount,
+              {{"scene", "Scene", T::Text}, {"what", "What", T::Text}}, {{"count", "Count", T::Number}},
+              "How many objects of any scene of the project are of this template or have this name. The scene is only read, "
+              "nothing of it appears: a level the rules build from it."),
+        value("scene.object", "Object of a scene", "Objects", LogicFn::SceneObject,
+              {{"scene", "Scene", T::Text}, {"what", "What", T::Text}, {"place", "Place", T::Number, 1}},
+              {{"found", "Found", T::Bool}, {"position", "Position", T::Vector}, {"width", "Width", T::Number},
+               {"height", "Height", T::Number}, {"left", "Faces left", T::Bool}},
+              "One of these objects, counted from 1 in the order of the list of the editor: its foot point and, if it has a "
+              "size of its own (a marker, a volume, a shape), that size in metres."),
+        value("scene.ground", "Ground of a scene", "Objects", LogicFn::SceneGround, {{"scene", "Scene", T::Text}},
+              {{"found", "Found", T::Bool}, {"left", "Left", T::Number}, {"bottom", "Bottom", T::Number},
+               {"width", "Width", T::Number}, {"height", "Height", T::Number}},
+              "Where the ground of pixels of a scene of the project begins and how large it is, in metres."),
+        value("scene.is_tried", "Scene is tried out", "Objects", LogicFn::SceneTried, {{"scene", "Scene", T::Text}},
+              {{"tried", "Tried", T::Bool}},
+              "Whether the match was started to try this scene: with \"Play\" in the tab of a scene a template names. The "
+              "rules can then begin with it at once instead of with their menu."),
 
         // ---------------------------------------------------------------------------------------------- Math
         flow("math.formula", "Formula", "Math", K::Formula, {}, {},

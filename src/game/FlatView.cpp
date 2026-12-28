@@ -574,6 +574,17 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
 }
 
 
+void FlatView::boxed(const std::string& name, float minX, float minY, float maxX, float maxY, bool mirror) const {
+    const ScreenSprites::Sprite* s = sprites_.find(name);
+    if (!layer_ || !s || s->width <= 0) return;
+    float u0 = s->u0, u1 = s->u0 + (s->u1 - s->u0) / (float)std::max(1, s->frames);
+    if (mirror) std::swap(u0, u1);
+    const float left = screenX(minX), top = screenY(maxY);
+    const bool  lit = std::exchange(layer_->lit, false);
+    layer_->picture(left, top, screenX(maxX) - left, screenY(minY) - top, u0, s->v0, u1, s->v1, 0xFFFFFFFF, 0, false, 0, 0, false);
+    layer_->lit = lit;
+}
+
 int FlatView::idleCell(const std::string& name, float time) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s) return 0;
@@ -636,7 +647,7 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         }
         switch (def->kind) {
         case AssetKind::Pickup: case AssetKind::Enemy: case AssetKind::Loose: case AssetKind::Spawn:
-        case AssetKind::Volume: case AssetKind::Group: case AssetKind::RoadPoint:
+        case AssetKind::Volume: case AssetKind::Group: case AssetKind::RoadPoint: case AssetKind::Marker:
             continue; // (they move or are not seen: the caller draws them)
         default: break;
         }

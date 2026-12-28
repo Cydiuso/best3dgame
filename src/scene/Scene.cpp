@@ -66,6 +66,8 @@ constexpr AssetDef kAssets[] = {
     {"structure", trKey("Structure"), trKey("Templates"), AssetKind::Structure},
     // Gathering spot from a template of the project (rules/Resources.h), likewise
     {"gather", trKey("Gathering spot"), trKey("Templates"), AssetKind::Resource},
+    // Thing of a template of the project's own type that is placed on maps: a card per template, as above
+    {"marker", trKey("Marker"), trKey("Templates"), AssetKind::Marker},
     // Plant of a species of the project (world/Plants.h): a card per template, in a category of their own
     {"plant", trKey("Plant"), trKey("Plants"), AssetKind::Tree},
     {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, ModelId::Bed},
@@ -122,7 +124,7 @@ const AssetDef* findAsset(std::string_view key) {
 
 bool SceneEntity::hasSize() const {
     const AssetDef* def = findAsset(asset);
-    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Shape || def->kind == AssetKind::Fog);
+    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Shape || def->kind == AssetKind::Fog || def->kind == AssetKind::Marker);
 }
 
 Scene Scene::customMap(std::string name, float halfSize, float base) {
@@ -922,7 +924,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
-//   template ID NAME...               (enemy, structure, plant: name of its template in the project, SceneEntity::templateName)
+//   template ID NAME...               (enemy, structure, marker, plant: name of its template in the project, SceneEntity::templateName)
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   collision-only ID                 (shape without a rendered surface)
@@ -1376,6 +1378,29 @@ void setSceneInMemory(std::optional<Scene> scene) {
     if (scene && scene->grid) scene->grid = std::make_shared<HeightGrid>(*scene->grid); // (a copy of the heights)
     const std::lock_guard lock(sceneInMemoryMutex);
     sceneInMemory = std::move(scene);
+}
+
+namespace {
+bool isThing(const SceneEntity& e, std::string_view what) {
+    return !e.hidden && !what.empty() && (e.templateName.empty() ? e.name == what : e.templateName == what || e.name == what);
+}
+} // namespace
+
+int countSceneThings(const Scene& scene, std::string_view what) {
+    return (int)std::ranges::count_if(scene.entities, [&](const SceneEntity& e) { return isThing(e, what); });
+}
+
+SceneThing sceneThing(const Scene& scene, const Terrain& terrain, std::string_view what, int place) {
+    if (place < 1) return {};
+    for (const uint32_t id : scene.treeOrder()) {
+        const SceneEntity* e = scene.find(id);
+        if (!e || !isThing(*e, what) || --place > 0) continue;
+        const WorldPlacement p = scene.placement(*e, terrain);
+        SceneThing           thing{.found = true, .position = p.position, .left = std::sin(p.yaw) < 0};
+        if (e->hasSize()) thing.width = e->size.x * p.scale, thing.height = e->size.y * p.scale;
+        return thing;
+    }
+    return {};
 }
 
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {

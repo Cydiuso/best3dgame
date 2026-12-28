@@ -211,6 +211,8 @@ public:
                const std::string& hold = {}) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
+    // A picture stretched into a box of the plane (m), as bright as it is: what only the editor shows (markers)
+    void boxed(const std::string& name, float minX, float minY, float maxX, float maxY, bool mirror) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
     // of the atlas instead of the built-in look (empty or missing: the look)
     void pickup(const Vec3& feet, uint8_t kind, float time, const std::string& picture = {}) const;
