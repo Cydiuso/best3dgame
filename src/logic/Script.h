@@ -45,8 +45,9 @@
 // Scripts come with projects of other people: they get no files, no system, no code from strings; an event ends after
 // kLogicBudget steps (loop rounds and calls, counted alike on every machine), a script has kScriptMemory at most.
 constexpr size_t kScriptMemory = 32u << 20; // bytes
-constexpr double kScriptSeconds = 1.0;      // an event that still runs then ends too (few steps that each take very long)
-constexpr double kScreenSeconds = 0.1;      // ... of a screen, which is drawn anew for every picture
+// (generous: now and then a whole machine stands still for a second, and half a map is worse than a late one)
+constexpr double kScriptSeconds = 2.5;      // an event that still computes then ends too (few steps that each take very long)
+constexpr double kScreenSeconds = 0.25;     // ... of a screen, which is drawn anew for every picture
 
 // What others can call: export("NAME", "who: player, points -> total", function ...)
 struct ScriptFunction {

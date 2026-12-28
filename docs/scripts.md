@@ -251,7 +251,7 @@ end)
 - An error while an event runs ends that event only: what it did before stays done. The first one is logged and the
   players are told once.
 - An event has 100,000 steps (rounds of a loop, calls and returns), the same on every machine, and may compute for
-  a second at most (waiting for a busy machine does not count). A script has 32 MB. `pcall` catches errors, but not the end of the steps.
+  2.5 seconds at most, a screen for 0.25 (waiting for a busy machine does not count). A script has 32 MB. `pcall` catches errors, but not the end of the steps.
 - `string.find`, `match`, `gmatch`, `gsub` and `split` take texts of 64 KB and patterns of 256 bytes at most.
 - There is `table`, `string`, `math`, `bit32`, `buffer`, `vector`, `utf8` and the basic functions of Luau. There are no files,
   no `os`, `io`, `debug`, `require`, `coroutine`, `getfenv` or `loadstring`: a script of a project from someone else can
