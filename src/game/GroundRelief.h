@@ -49,6 +49,9 @@ public:
     // Pieces of the body that takes the place of the shown one in some pictures: a few more with every update, so that
     // not all of them (100 MB) go to the GPU in the one picture that shows them first
     const std::vector<std::shared_ptr<const ReliefMesh>>& coming() const { return coming_; }
+    // Most of the ground is other than before (another map) and its body is not done: what update() returns is that of
+    // the old one, which must not be drawn with what has moved to the new one
+    bool replacing() const { return replacing_; }
     // Before another ground takes the place of this one
     void clear();
 
@@ -94,6 +97,8 @@ private:
     std::vector<uint64_t> held_;                  // hash of what the chunks held when whole_ was last looked at
     std::vector<uint64_t> solid_;                 // what is solid now, as Whole::rows
     int      making_ = 0;                         // calls left in which what goes was never there
+    size_t   turnover_ = 0;                       // pixels that came or went while making_
+    bool     replacing_ = false;
     Look     look_;
     std::chrono::steady_clock::time_point lookTaken_{}; // when look_ was last replaced
     uint64_t lookCount_ = 0; // counts the looks: part of what a tile is built from
@@ -101,6 +106,7 @@ private:
     bool     shownWhole_ = false;
     bool     changed_ = false; // tiles are done that meshes_ does not have yet
     std::chrono::steady_clock::time_point firstAsked_{}; // of this ground (for the log)
+    std::chrono::steady_clock::time_point wholeAsked_{}; // of the last build of the whole (for the log)
     uint64_t changes_ = 0;
     int      width_ = 0, height_ = 0;
     bool     pending_ = false;

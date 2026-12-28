@@ -65,7 +65,7 @@ void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayo
 }
 
 // must match the push constants of reliefcopy.frag
-struct EnlargeConstants { float srgbTarget, scaled, target[2]; };
+struct EnlargeConstants { float srgbTarget, scaled, target[2], faded; };
 
 // must match the push_constant block in flat.vert/.frag
 struct PushConstants {

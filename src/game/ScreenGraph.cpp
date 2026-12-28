@@ -635,6 +635,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     drewDebris_ = false;
     modelsShown_ = 0;
     scorched_.clear();
+    groundPicture_.reset();
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
         edit_->seen = false;
@@ -651,12 +652,24 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     unpainted_.reset();
     if (scene_) strewer_.strewOver(*scene_, frame.waitForScene);
+    softenGroundChange(frame);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
     moveKeyFocus(frame);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = screen_ = nullptr;
     overlay_ = nullptr;
+}
+
+// Another map: until its body and what grows on it are there, the picture of the old one stays; then it goes over into
+// the new one. Never the new figures on the old ground
+void ScreenGraph::softenGroundChange(const Frame& frame) {
+    constexpr double kFade = 0.25; // s
+    if (!groundPicture_ || !frame.groundReplacing) return;
+    groundChanging_ = frame.groundReplacing() || (groundChanging_ && strewer_.busy());
+    if (groundChanging_) groundChanged_ = frame.time;
+    groundPicture_->hold = groundChanging_;
+    groundPicture_->fade = (float)std::clamp((frame.time - groundChanged_) / kFade, 0.0, 1.0);
 }
 
 void ScreenGraph::beginAreas(const Frame& frame, bool goesOn) {
@@ -1947,6 +1960,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->groundWidth = f.terrain->right() - f.terrain->left;
         for (const GroundScorch& s : scorched_) picture->scorched.push_back({s.x, s.y, s.radius, s.strength});
         scene_ = picture; // (models, pieces and the turn of the eye come after it)
+        groundPicture_ = picture;
         land->relief = std::move(picture);
         break;
     }

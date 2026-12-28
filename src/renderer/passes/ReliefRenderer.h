@@ -81,6 +81,11 @@ private:
     struct Target {
         uint64_t still = 0; // what its picture was drawn from, if nothing in it moved (0: something did)
         AttachmentImage samples, depth, picture;
+        AttachmentImage old; // the picture of the ground that goes (ReliefPicture::hold, fade)
+        VkDescriptorSet oldCopy = VK_NULL_HANDLE;
+        bool            hasPicture = false, held = false, hasOld = false;
+        uint64_t        oldUsed = 0; // the last picture old was drawn in
+        float           fade = 1;
         VkExtent2D      extent{};
         VkDescriptorSet copy = VK_NULL_HANDLE;
         bool            drawn = false;
@@ -110,6 +115,8 @@ private:
     const GpuPicture& pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image);
     void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
     void createPipelines(const VulkanContext& ctx); // those that depend on the levels
+    void createPicture(const VulkanContext& ctx, Target& target);
+    void takeOld(const VulkanContext& ctx, Target& target, const ReliefPicture& look);
     void createShadow(const VulkanContext& ctx);
     void resizeShade(const VulkanContext& ctx, Target& target);
     void resizeGlow(const VulkanContext& ctx, Target& target);

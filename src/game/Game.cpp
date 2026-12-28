@@ -484,7 +484,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     if (screen_ == Screen::Connecting) loadingPictures_ = 2;
     if (loadingPictures_ > 0) --loadingPictures_, fps_.forgetHistory();
     // (which one it was: what happened in the picture before is what took so long, see SlowPart)
-    if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.034f)
+    if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.022f) // (16.7 ms of 60 Hz and a third)
         logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
                 (renderer_.lastWaitSeconds() + limiterWait_) * 1000.0f);
     if (options_.maxFrames > 0 && frames_ == options_.maxFrames / 2) renderer_.resetGpuSections();

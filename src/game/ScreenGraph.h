@@ -353,6 +353,7 @@ public:
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
+        std::function<bool()> groundReplacing; // another ground takes the place of the shown one (GroundRelief::replacing)
         bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
         std::function<std::shared_ptr<const Scene>(const std::string&)> scene; // a 2D scene a template names; null: none
@@ -685,6 +686,10 @@ private:
     const Frame*  screen_ = nullptr;
     Frame         work_;
     float         uiScale_ = 1; // of menu_, for a unit of the whole screen
+    void softenGroundChange(const Frame& frame);
+    std::shared_ptr<ReliefPicture> groundPicture_; // the ground in depth of this picture, if it has one
+    bool   groundChanging_ = false; // another ground is on its way (softenGroundChange)
+    double groundChanged_ = -1e9;   // s: when it was last
     void beginAreas(const Frame& frame, bool goesOn);
     void endAreas();
     void followArea(); // work_, the clip and the interface take on the area of the layout
