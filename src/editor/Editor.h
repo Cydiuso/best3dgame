@@ -1367,6 +1367,7 @@ private:
         std::function<void(int)> pick;   // ... the index picked
         int                   marked = -1; // the one that applies right now
     };
+    static std::string shortcutText(std::string keys); // "Ctrl+S" as the keys are called in the language of the editor
     void openPopup(std::vector<PopupItem> items); // at the mouse
     void updatePopup();                           // first in the frame
     void drawPopup();                             // last

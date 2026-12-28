@@ -361,7 +361,8 @@ void Editor::playProject() {
     compileProject();
     if (!projectPlayable()) {
         if (!matchError_.path.empty()) { // to the place that keeps it from starting
-            say(trf("The match cannot start: \"{}\": {}", matchError_.path, matchError_.text), 8);
+            const std::string name = std::format("\"{}\"", matchError_.path); // (a mistake in a script names it already)
+            say(trf("The match cannot start: {}", matchError_.text.find(name) != std::string::npos ? matchError_.text : name + ": " + matchError_.text), 8);
             if (matchError_.line > 0) goToScript({matchError_.path, matchError_.line - 1, 0, -1});
             else openRune(matchError_.path);
             return;

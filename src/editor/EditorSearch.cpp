@@ -9,6 +9,7 @@
 // The list is looked up anew when the project has changed. The panel lies over the lower end of the workspace
 // (contentBottom), so its fields are its own: those of the workspace are counted anew with every tab (Ui).
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <format>
 
@@ -142,8 +143,10 @@ void Editor::findInProject() {
             } else {
                 if (propertyHasText(def->kind)) value = property.text;
                 else if (def->kind == PropertyKind::Color) value = colorText((uint32_t)std::clamp(property.value, 0.0, 16777215.0));
-                else if (def->kind == PropertyKind::Choice && !def->options.empty())
-                    value = def->options[(size_t)std::clamp((int)property.value, 0, (int)def->options.size() - 1)].name;
+                else if (def->kind == PropertyKind::Choice && !def->options.empty()) {
+                    const std::string& name = def->options[(size_t)std::clamp((int)property.value, 0, (int)def->options.size() - 1)].name;
+                    value = t.type ? typeText(name) : std::string(tr(name));
+                }
                 fits = !placesOf(value, p.find).empty();
             }
             if (!fits) continue;
@@ -499,6 +502,11 @@ bool Editor::runSearchScript(const std::vector<std::string>& w) {
         closeSearch();
     } else if (w[0] != "search-log") {
         return false;
+    }
+    if (w[0] == "search-log") {
+        const auto begin = std::chrono::steady_clock::now();
+        findInProject();
+        logInfo("Editor: searched in {:.1f} ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
     }
     logInfo("Editor: search \"{}\": {} places in {} files, {} can be replaced", p.find.what, p.places, p.files, p.changeable);
     if (w[0] == "search-log")

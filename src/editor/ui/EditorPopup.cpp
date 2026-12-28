@@ -21,7 +21,16 @@ constexpr float  kTipMaxW = 340;   // widest text of an explanation (units)
 // ---------------------------------------------------------------------------------------------------------------------
 // Context menu
 // ---------------------------------------------------------------------------------------------------------------------
+// The keys behind an entry as they are called in the language of the editor ("Ctrl+Shift+F" -> "Strg+Umschalt+F")
+std::string Editor::shortcutText(std::string keys) {
+    const std::pair<std::string_view, std::string> names[] = {{"Ctrl", tr("Ctrl")}, {"Shift", tr("Shift##shortcut")}, {"Del", tr("Del##shortcut")}};
+    for (const auto& [english, name] : names)
+        if (const size_t at = keys.find(english); at != std::string::npos) keys.replace(at, english.size(), name);
+    return keys;
+}
+
 void Editor::openPopup(std::vector<PopupItem> items) {
+    for (PopupItem& item : items) item.key = shortcutText(std::move(item.key));
     const Input& in = window_->input();
     popup_ = std::move(items);
     popupOpen_ = !popup_.empty();

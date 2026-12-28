@@ -1295,16 +1295,17 @@ void Editor::runScript(int frame) {
     if (cmd == "wait") return; // (one of the steps of "wait N")
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
     // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
-    // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
+    // click-at X Y, right-click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
     // press enter|esc|tab|up|down|pageup|pagedown|f1|f5 (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
     if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
-        cmd == "wheel-at" || cmd == "type" || cmd == "press") {
+        cmd == "right-click-at" || cmd == "wheel-at" || cmd == "type" || cmd == "press") {
         Input& input = window_->input();
         if (cmd.ends_with("-at")) {
             float x = 0, y = 0;
             in >> x >> y;
             if (cmd == "click-at" || cmd == "press-at") input.onClick(x, y);
             if (cmd == "click-at" || cmd == "release-at") input.onRelease(x, y);
+            if (cmd == "right-click-at") input.onRightClick(x, y), input.onRightRelease();
             if (cmd == "move-at" || cmd == "wheel-at") input.onCursor(x, y);
             if (float notches = 0; cmd == "wheel-at" && in >> notches) input.onWheel(notches);
         } else if (cmd == "type") {

@@ -52,6 +52,7 @@ std::vector<Editor::MenuItem> Editor::menuItems() const {
     items.push_back({.label = tr("Options ..."), .icon = Icon::Options, .action = MenuAction::Options});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Quit"), .icon = Icon::Quit, .action = MenuAction::Quit});
+    for (MenuItem& item : items) item.key = shortcutText(std::move(item.key));
     return items;
 }
 
