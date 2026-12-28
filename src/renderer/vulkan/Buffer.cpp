@@ -1,5 +1,6 @@
 #include "renderer/vulkan/Buffer.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "renderer/vulkan/VkCheck.h"
@@ -85,4 +86,53 @@ void destroyBuffer(VkDevice device, GpuBuffer& buffer) {
     if (buffer.buffer) vkDestroyBuffer(device, buffer.buffer, nullptr);
     if (buffer.memory) vkFreeMemory(device, buffer.memory, nullptr);
     buffer = GpuBuffer{};
+}
+
+BufferArena::Piece BufferArena::allocate(const VulkanContext& ctx, VkDeviceSize size) {
+    size = (std::max<VkDeviceSize>(size, 1) + kAlign - 1) / kAlign * kAlign;
+    auto take = [&](uint32_t n) -> Piece { // from the first hole that is large enough
+        auto& holes = blocks_[n].holes;
+        for (auto it = holes.begin(); it != holes.end(); ++it) {
+            const auto [offset, room] = *it;
+            if (room < size) continue;
+            holes.erase(it);
+            if (room > size) holes.emplace(offset + size, room - size);
+            return {blocks_[n].buffer.buffer, offset, size, n};
+        }
+        return {};
+    };
+    for (uint32_t n = 0; n < blocks_.size(); ++n)
+        if (const Piece piece = take(n); piece.buffer) return piece;
+    Block block;
+    const VkDeviceSize whole = std::max(kBlock, size);
+    // (in the fast memory of the GPU the processor sees, where there is such)
+    block.buffer = createBuffer(ctx, whole, usage_, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    void* mapped = nullptr;
+    VK_CHECK(vkMapMemory(ctx.device(), block.buffer.memory, 0, VK_WHOLE_SIZE, 0, &mapped)); // (stays mapped)
+    block.mapped = (std::byte*)mapped;
+    block.holes.emplace(0, whole);
+    blocks_.push_back(std::move(block));
+    return take((uint32_t)blocks_.size() - 1);
+}
+
+void BufferArena::free(const Piece& piece) {
+    if (!piece.buffer) return;
+    auto& holes = blocks_[piece.block].holes;
+    auto it = holes.emplace(piece.offset, piece.size).first;
+    // Join with the holes before and behind it
+    if (const auto next = std::next(it); next != holes.end() && it->first + it->second == next->first) {
+        it->second += next->second;
+        holes.erase(next);
+    }
+    if (it != holes.begin())
+        if (const auto before = std::prev(it); before->first + before->second == it->first) {
+            before->second += it->second;
+            holes.erase(it);
+        }
+}
+
+void BufferArena::destroy(VkDevice device) {
+    for (Block& block : blocks_) destroyBuffer(device, block.buffer); // (freeing the memory unmaps it)
+    blocks_.clear();
 }

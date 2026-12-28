@@ -104,11 +104,16 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
         mix((uint64_t)(k.smallest * 1000)), mix((uint64_t)(k.largest * 1000)), mix((uint64_t)(k.clusters * 1000));
     }
     for (auto& [number, of] : built_) ++of.unused;
-    const size_t pieces = scene.meshes.size();
+    for (const auto& mesh : scene.meshes)
+        if (const auto known = built_.find(mesh->number); known != built_.end()) known->second.unused = 0;
+    // The pieces taken over stay the same until all of them have their plants, however many new ones arrive meanwhile: a
+    // ground that is dug all the time would never be done otherwise
+    // (none of them left: another ground, which must not be shown after it)
+    auto kept = [&](const auto& rock) { return std::ranges::find(scene.meshes, rock) != scene.meshes.end(); };
+    if (wait || std::ranges::none_of(next_, kept)) next_ = scene.meshes;
     const auto   now = std::chrono::steady_clock::now();
     const bool   renew = now - renewed_ >= std::chrono::milliseconds(500);
     const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
-    constexpr size_t kAtOnce = 8; // new pieces strewn in the picture itself (a crater)
     size_t running = 0;
     for (auto& [number, of] : built_) {
         if (of.job.valid() && (wait || of.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
@@ -117,13 +122,13 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
     }
     // (references into the map stay valid when it grows)
     std::vector<std::pair<std::shared_ptr<const ReliefMesh>, Built*>> fresh, stale;
-    for (size_t i = 0; i < pieces; ++i) {
-        Built& of = built_[scene.meshes[i]->number];
+    for (const auto& rock : next_) {
+        Built& of = built_[rock->number];
         of.unused = 0;
         if (of.job.valid() || of.kinds == all) continue;
-        (of.kinds == 0 ? fresh : stale).emplace_back(scene.meshes[i], &of);
+        (of.kinds == 0 ? fresh : stale).emplace_back(rock, &of);
     }
-    if (wait || fresh.size() <= kAtOnce) { // side by side, as each takes milliseconds
+    if (wait) { // side by side, as each takes milliseconds
         std::atomic<size_t> next = 0;
         const auto work = [&] {
             for (size_t i; (i = next++) < fresh.size();) fresh[i].second->mesh = strewn(*fresh[i].first, waterline);
@@ -151,14 +156,18 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
             }
         }
     jobs_ = 0;
-    for (size_t i = 0; i < pieces; ++i) {
-        const Built& of = built_[scene.meshes[i]->number];
-        jobs_ += of.kinds == 0;
-        if (of.mesh) scene.meshes.push_back(of.mesh);
-    }
-    // A new ground appears with all that grows on it, not bare first
-    if (jobs_ > 0 && !shown_.empty()) scene.meshes = shown_;
-    else if (jobs_ == 0) shown_ = scene.meshes;
+    for (const auto& rock : next_) jobs_ += built_[rock->number].kinds == 0;
+    auto grown = [&](std::vector<std::shared_ptr<const ReliefMesh>>& pieces) { // adds the plants of each
+        for (size_t i = 0, n = pieces.size(); i < n; ++i)
+            if (const auto& mesh = built_[pieces[i]->number].mesh) pieces.push_back(mesh);
+    };
+    if (jobs_ == 0) {
+        grown(next_);
+        shown_ = std::move(next_);
+        next_.clear();
+        scene.meshes = shown_;
+    } else if (!shown_.empty()) scene.meshes = shown_;
+    else grown(scene.meshes); // (nothing grown over yet: bare first is better than nothing)
     std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4 && !entry.second.job.valid(); });
     kinds_.clear();
 }
