@@ -108,7 +108,9 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
         if (const auto known = built_.find(mesh->number); known != built_.end()) known->second.unused = 0;
     // The pieces taken over stay the same until all of them have their plants, however many new ones arrive meanwhile: a
     // ground that is dug all the time would never be done otherwise
-    if (wait || next_.empty()) next_ = scene.meshes;
+    // (none of them left: another ground, which must not be shown after it)
+    auto kept = [&](const auto& rock) { return std::ranges::find(scene.meshes, rock) != scene.meshes.end(); };
+    if (wait || std::ranges::none_of(next_, kept)) next_ = scene.meshes;
     const auto   now = std::chrono::steady_clock::now();
     const bool   renew = now - renewed_ >= std::chrono::milliseconds(500);
     const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
