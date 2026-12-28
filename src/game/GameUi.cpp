@@ -376,7 +376,7 @@ void Game::drawMainMenu() {
 void Game::openViewer() {
     screen_ = Screen::Viewer;
     menuMessage_.clear();
-    useEngineModels();
+    if (projectModelCount_ == 0) useEngineModels(); // (behind a title with models of its project: the fallback model)
     viewer_.open(*world_);
 }
 
@@ -2426,10 +2426,12 @@ void Game::drawHud(const Camera& camera) {
         frame.parts = seen ? this : nullptr;
         if ((seen || hudUnseen_) && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {
             // Pictures of test runs always show all of it (the same command gives the same picture). A project with a
-            // loading screen is waited for behind it; in one without, the first picture waits
+            // loading screen is waited for behind it; in one without, the first picture waits. Later pictures never
+            // wait: what is strewn over a new crater grows on other threads, the old pieces are shown meanwhile
             const bool testPicture = options_.maxFrames > 0 && !options_.screenshotPath.empty();
             const bool loading = title_ && titleGraph_.hasLoading();
-            frame.waitForScene = testPicture || !loading;
+            frame.waitForScene = testPicture || (!loading && !screenRan_);
+            if (!loading) screenRan_ = true;
             frame.terrain = &ground_;
             frame.ground = [this](int material, bool mapped, bool coverBases, std::span<const GroundScorch> scorched) -> const FlatGroundImage& {
                 return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched);
