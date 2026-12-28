@@ -640,8 +640,14 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     const bool  turned = look.yaw != 0 || look.pitch != 0;
     // New pictures of models are copied here, before the passes; the white pixel first: it stands in where there are too many
     const VkImageView white = pictureOf(ctx, cmd, nullptr).texture.view;
+    // New ones of a picture that is already shown: a few per picture (a match begins with many at once, 40 ms in one
+    // picture). What has to wait is drawn a few pictures later
+    size_t copied = 0; // bytes
     for (const ReliefInstance& one : layer.relief->instances)
-        if (one.mesh && !one.rock && one.image) pictureOf(ctx, cmd, one.image);
+        if (one.mesh && !one.rock && one.image && !images_.contains(one.image->id) && (!t.hasPicture || copied < kNewPictureBytes)) {
+            pictureOf(ctx, cmd, one.image);
+            copied += one.image->pixels.size();
+        }
     if (quality_.occlusion) resizeShade(ctx, t);
     t.waterline = (originY - look.waterline * ppm) / (float)screen.height;
 
@@ -838,6 +844,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             std::copy(std::begin(one.tint), std::end(one.tint), pc.tint);
             std::copy(std::begin(one.cell), std::end(one.cell), pc.cell);
             pc.more[0] = one.glow, pc.more[1] = 1;
+            if (one.image && !images_.contains(one.image->id) && images_.size() < kMaxPictures) continue; // (still waiting)
             if (!casters && !rock) {
                 const GpuPicture& picture = pictureOf(ctx, cmd, one.image); // (made above)
                 pc.more[2] = picture.halfTexel[0], pc.more[3] = picture.halfTexel[1];
