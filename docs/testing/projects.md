@@ -132,6 +132,9 @@ printf 'B3DAI 1 template Drill damage 77' | nc -u -w1 127.0.0.1 28431      # wit
 Expected: every value named acts at once, the box of the wall is refused ("counts from the next start", the editor counts it in the
 status bar), "copy of the first" stays 30 until the match begins anew. In a game with a world of its own `--ui "server template NAME FIELD VALUE"`
 does the same. A character whose graph reads a value corrects its prediction once, for the moment until the client has it.
+The way over the network runs without a window: target `test_templates` (tools/test_templates.cpp) has a server and two players
+on a line that loses every fifth packet - the API, changes of the editor, a player who joins later, what is refused, and that
+nothing is sent once everybody has it.
 
 An empty project (test that a project stands on its own): the editor's `new-project NAME` writes it - no templates
 (no items, nothing to gather, craft or build), no map and `landscape none` (it has no world), a
