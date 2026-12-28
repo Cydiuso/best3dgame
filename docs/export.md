@@ -43,6 +43,10 @@ export of an example nobody has changed needs no `game/`: the program brings it.
 **Exporting again** into the same folder replaces exactly the files `files.txt` lists. What others put there stays, such as
 the worlds of a server. A folder that is not empty and holds no earlier export of this game is never touched.
 
+The new game is written beside the folder (`NAME.exporting`) and put in place at the end: an export that is cancelled or
+fails leaves the former one as it was, and nothing beside it. The former files go to `NAME.former` while the new ones move
+in and come back if one of them cannot be moved (a game that still runs, a file another program holds).
+
 **The runtime of the compiler** lies beside the program instead of being linked in: the plugins need it too, and all share
 one. The build copies Microsoft's redistributable files to `redist/`; without that folder the export takes those the editor
 runs with. Export with a release build, the debug runtime may not be passed on.

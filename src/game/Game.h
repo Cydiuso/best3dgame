@@ -468,7 +468,10 @@ private:
     void        drawProjectMenu();
     ScreenGraph& menuGraph();
     void         useEngineModels(); // the models next to the program, before the first world that shows one
+    void         reserveEngineModels(); // their places, empty, before anything of a project goes behind them
+    static bool  showsEngineModels(std::span<const AssetTemplate> templates, std::span<const Scene* const> maps);
     bool         engineModels_ = false;
+    bool         preparedWorld_ = false; // a world has been made: the next one needs no loading picture of its own
     // The screen rune of a project, or - it has none, or one with errors - the rune "Hud" of the package "Standard"
     void         loadScreen(const ScreenStyle& style, const ScreenSprites* sprites);
     Overlay      unseenScreen_;       // what the screen rune draws while it is not seen (behind the bag): thrown away

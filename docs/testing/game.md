@@ -213,6 +213,9 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   dug ground is built (the same command gives the same picture), which looks like a hold of about 60 ms per explosion that
   no player sees. "Slow frame" is logged during the whole run, and "Slow part" names what of the main loop took more
   than 8 ms (`SlowPart` in core/Log.h, test runs only). The "1 % low" of the display starts anew after a loading screen.
+- A map in 2D without a loading screen (a match started from the command line) waits for what is strewn over the ground
+  only in its first picture (and in every picture of a screenshot run); afterwards it appears when the builders are done,
+  as behind a loading screen. During a match the builders of the ground in depth use half of the cores.
 
 - Test runs ignore the frame limit of the options. `--max-fps 60 --novsync` measures the game as a player with that limit has
   it; the line "Evenness" says how many frames took a quarter longer than usual.
