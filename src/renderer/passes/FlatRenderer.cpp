@@ -270,19 +270,19 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     VK_CHECK(vkCreateSampler(device, &islandSampler, nullptr, &islandSampler_));
 }
 
-void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
-    srgbTarget_ = target.color == VK_FORMAT_B8G8R8A8_SRGB || target.color == VK_FORMAT_R8G8B8A8_SRGB;
-    pipeline_ = createGraphicsPipeline(device, {
+FlatRenderer::Built FlatRenderer::build(VkDevice device, const PictureQuality& quality) const {
+    Built made{.quality = quality, .flat = true};
+    made.pipeline = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = layout_,
-        .target = target,
+        .target = target_,
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
         .premultipliedAlpha = true, // (a flame and the shimmer over water also add light)
-        .shaderVariant = quality_.water | quality_.clouds << 4,
+        .shaderVariant = quality.water | quality.clouds << 4,
     });
-    softPipeline_ = createGraphicsPipeline(device, {
+    made.soft = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = layout_,
@@ -290,29 +290,72 @@ void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) 
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
         .premultipliedAlpha = true,
-        .shaderVariant = quality_.water | quality_.clouds << 4,
+        .shaderVariant = quality.water | quality.clouds << 4,
     });
-    enlargePipeline_ = createGraphicsPipeline(device, {
+    made.enlarge = createGraphicsPipeline(device, {
         .vertexSpirv = kLightVertSpv,
         .fragmentSpirv = kEnlargeFragSpv,
         .layout = enlargeLayout_,
-        .target = target,
+        .target = target_,
         .alphaBlend = true,
         .premultipliedAlpha = true,
     });
+    return made;
+}
+
+void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
+    srgbTarget_ = target.color == VK_FORMAT_B8G8R8A8_SRGB || target.color == VK_FORMAT_R8G8B8A8_SRGB;
     target_ = target;
+    const Built made = build(device, quality_);
+    pipeline_ = made.pipeline, softPipeline_ = made.soft, enlargePipeline_ = made.enlarge;
     relief_.setTarget(device, target, srgbTarget_);
 }
 
-void FlatRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality) {
-    const PictureQuality before = std::exchange(quality_, quality);
-    if (before == quality) return;
-    if (pipeline_ && (before.water != quality.water || before.clouds != quality.clouds)) {
-        destroyPipelines(ctx.device());
-        createPipelines(ctx.device(), target_);
+void FlatRenderer::destroy(VkDevice device, Built& built) {
+    for (VkPipeline* one : {&built.pipeline, &built.soft, &built.enlarge}) vkDestroyPipeline(device, *one, nullptr), *one = VK_NULL_HANDLE;
+    ReliefRenderer::destroy(device, built.relief);
+}
+
+void FlatRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality, bool wait) {
+    wanted_ = quality;
+    if (building_.valid()) {
+        if (!wait) return; // (adoptQuality sees that another one is wanted)
+        Built outdated = building_.get();
+        destroy(ctx.device(), outdated);
     }
-    if (quality.scale >= 100) dropSoft(ctx.device());
-    relief_.setQuality(ctx, quality);
+    if (quality == quality_) return;
+    const bool flat = pipeline_ && (quality_.water != quality.water || quality_.clouds != quality.clouds);
+    const bool relief = relief_.ready();
+    // (only what differs; what has nothing to build changes at once)
+    auto work = [this, device = ctx.device(), quality, flat, relief] {
+        Built made = flat ? build(device, quality) : Built{.quality = quality};
+        if (relief) made.relief = relief_.build(device, quality);
+        return made;
+    };
+    if (wait || (!flat && !relief)) adopt(ctx, work());
+    else building_ = std::async(std::launch::async, work);
+}
+
+void FlatRenderer::adoptQuality(const VulkanContext& ctx) {
+    if (!building_.valid() || building_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    Built built = building_.get();
+    if (built.quality == wanted_) return adopt(ctx, built);
+    destroy(ctx.device(), built);
+    setQuality(ctx, wanted_, false);
+}
+
+void FlatRenderer::adopt(const VulkanContext& ctx, Built built) {
+    VkDevice device = ctx.device();
+    VK_CHECK(vkDeviceWaitIdle(device)); // (frames on their way still use the old ones)
+    if (built.flat) {
+        std::swap(pipeline_, built.pipeline), std::swap(softPipeline_, built.soft), std::swap(enlargePipeline_, built.enlarge);
+    }
+    quality_ = built.quality;
+    if (quality_.scale >= 100) dropSoft(device);
+    // (the first ground in depth may have come while this was built: then it has pipelines of the old levels)
+    if (relief_.ready() && !built.relief.pipeline) built.relief = relief_.build(device, quality_);
+    relief_.setQuality(ctx, quality_, built.relief);
+    destroy(device, built); // (the old ones)
 }
 
 void FlatRenderer::dropSoft(VkDevice device) {
@@ -328,6 +371,10 @@ void FlatRenderer::destroyPipelines(VkDevice device) {
 }
 
 void FlatRenderer::destroy(VkDevice device) {
+    if (building_.valid()) {
+        Built unused = building_.get();
+        destroy(device, unused);
+    }
     relief_.destroy(device);
     dropSoft(device);
     vkDestroyPipelineLayout(device, enlargeLayout_, nullptr);

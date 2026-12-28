@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include <future>
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -44,8 +46,12 @@ public:
     void createPipelines(VkDevice device, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
     // Other graphics levels: takes effect with the next picture (the GPU must have nothing to do)
-    void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
-    const PictureQuality& quality() const { return quality_; }
+    // Other levels. The pipelines they need are built on a thread of their own while the picture goes on as it was; the
+    // levels change in the picture after they are there (adoptQuality). wait: at once (before the first picture, pictures
+    // of test runs)
+    void setQuality(const VulkanContext& ctx, const PictureQuality& quality, bool wait);
+    void adoptQuality(const VulkanContext& ctx); // between two pictures
+    const PictureQuality& quality() const { return wanted_; } // those asked for last
 
     // The layers of the overlay into the buffers of the target and their light images: once per frame and target,
     // outside of any pass, before the pass that draws them. sprites: the sprite atlas as it is now
@@ -159,7 +165,19 @@ private:
     // Fills it from layer `ground` of what prepare took
     void shrinkIsland(VkDevice device, VkCommandBuffer cmd, int frameSlot, int target, int ground, VkExtent2D screen, VkExtent2D small);
 
-    PictureQuality            quality_;
+    PictureQuality            quality_; // those of what is drawn
+    PictureQuality            wanted_;
+    // What is built for other levels
+    struct Built {
+        PictureQuality          quality;
+        bool                    flat = false; // sea and sky have other levels: the three pipelines below are new
+        VkPipeline              pipeline = VK_NULL_HANDLE, soft = VK_NULL_HANDLE, enlarge = VK_NULL_HANDLE;
+        ReliefRenderer::Pipelines relief;
+    };
+    Built build(VkDevice device, const PictureQuality& quality) const;
+    void  adopt(const VulkanContext& ctx, Built built);
+    static void destroy(VkDevice device, Built& built);
+    std::future<Built> building_;
     TargetFormat              target_; // of the screen
     Soft                      softs_[kMaxTargets][kMaxLayers];
     VkPipeline                softPipeline_ = VK_NULL_HANDLE;    // flat.frag into such an image

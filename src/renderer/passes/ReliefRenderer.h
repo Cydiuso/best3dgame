@@ -46,8 +46,18 @@ class ReliefRenderer {
 public:
     static constexpr int      kMaxTargets = 5;    // as FlatRenderer
 
-    // Other levels: what depends on them is made anew (the GPU must have nothing to do)
-    void setQuality(const VulkanContext& ctx, const PictureQuality& quality);
+    // What of the pipelines depends on the levels. Building them takes hundreds of milliseconds (the shaders are compiled
+    // for each level), so it may run on any thread: it reads only what init() made
+    struct Pipelines {
+        VkPipeline pipeline = VK_NULL_HANDLE, model = VK_NULL_HANDLE, seen = VK_NULL_HANDLE, shade = VK_NULL_HANDLE;
+        VkPipeline bright = VK_NULL_HANDLE, gather = VK_NULL_HANDLE;
+    };
+    Pipelines build(VkDevice device, const PictureQuality& quality) const;
+    static void destroy(VkDevice device, Pipelines& pipelines);
+    bool ready() const { return ready_; } // something was drawn in depth: there are pipelines to build anew
+    // Other levels with their pipelines (empty if not ready()): what else depends on them is made anew, the pipelines are
+    // taken over. The GPU must have nothing to do
+    void setQuality(const VulkanContext& ctx, const PictureQuality& quality, Pipelines& pipelines);
 
     void destroy(VkDevice device);
     // Another map or game follows, or none: what is kept of the ground shown last is not shown again
@@ -114,7 +124,8 @@ private:
     // null: a white pixel. A new one is copied to the GPU by cmd, which must be outside a pass of rendering then
     const GpuPicture& pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image);
     void resize(const VulkanContext& ctx, Target& target, VkExtent2D extent);
-    void createPipelines(const VulkanContext& ctx); // those that depend on the levels
+    void install(Pipelines& pipelines); // in place of those that depend on the levels
+    VkSampleCountFlagBits samplesOf(const PictureQuality& quality) const;
     void createPicture(const VulkanContext& ctx, Target& target);
     void takeOld(const VulkanContext& ctx, Target& target, const ReliefPicture& look);
     void createShadow(const VulkanContext& ctx);

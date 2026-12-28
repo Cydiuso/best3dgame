@@ -250,7 +250,8 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
         .depthBiasSlope = 2.0f,
         .depthClamp = ctx.depthClampSupported(),
     });
-    createPipelines(ctx);
+    Pipelines made = build(device, quality_);
+    install(made);
     setTarget(device, screenTarget_, srgb_);
 }
 
@@ -263,36 +264,38 @@ void ReliefRenderer::createShadow(const VulkanContext& ctx) {
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
 }
 
-void ReliefRenderer::createPipelines(const VulkanContext& ctx) {
-    VkDevice device = ctx.device();
-    for (VkPipeline p : {pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_}) vkDestroyPipeline(device, p, nullptr);
-    seenPipeline_ = shadePipeline_ = brightPipeline_ = gatherPipeline_ = VK_NULL_HANDLE;
-    sampleCount_ = std::min(mostSamples_, quality_.samples >= 4 ? VK_SAMPLE_COUNT_4_BIT : quality_.samples >= 2 ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
-    const int levels = quality_.shadows << 4 | (quality_.occlusion ? 1 << 8 : 0) | (int)sampleCount_ << 9; // (kLevels of relief.frag)
-    pipeline_ = createGraphicsPipeline(device, {
+VkSampleCountFlagBits ReliefRenderer::samplesOf(const PictureQuality& quality) const {
+    return std::min(mostSamples_, quality.samples >= 4 ? VK_SAMPLE_COUNT_4_BIT : quality.samples >= 2 ? VK_SAMPLE_COUNT_2_BIT : VK_SAMPLE_COUNT_1_BIT);
+}
+
+ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQuality& quality) const {
+    Pipelines made;
+    const VkSampleCountFlagBits samples = samplesOf(quality);
+    const int levels = quality.shadows << 4 | (quality.occlusion ? 1 << 8 : 0) | (int)samples << 9; // (kLevels of relief.frag)
+    made.pipeline = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kFragSpv,
         .layout = layout_,
-        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = samples},
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
-        .shaderVariant = levels | quality_.detail,
+        .shaderVariant = levels | quality.detail,
     });
-    modelPipeline_ = createGraphicsPipeline(device, {
+    made.model = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kModelFragSpv,
         .layout = layout_,
-        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = sampleCount_},
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = samples},
         .vertexInput = {kBindings, kAttributes},
         .depthTest = true,
         .depthWrite = true,
         .alphaBlend = true,
         .premultipliedAlpha = true,
-        .shaderVariant = levels | (quality_.detail == 1 ? 0 : quality_.detail), // (their shadows get by with fewer lookups)
+        .shaderVariant = levels | (quality.detail == 1 ? 0 : quality.detail), // (their shadows get by with fewer lookups)
     });
-    if (quality_.occlusion) {
-        seenPipeline_ = createGraphicsPipeline(device, {
+    if (quality.occlusion) {
+        made.seen = createGraphicsPipeline(device, {
             .vertexSpirv = kVertSpv,
             .layout = layout_,
             .target = {.depth = depthFormat_},
@@ -300,20 +303,34 @@ void ReliefRenderer::createPipelines(const VulkanContext& ctx) {
             .depthTest = true,
             .depthWrite = true,
         });
-        shadePipeline_ = createGraphicsPipeline(device, {
+        made.shade = createGraphicsPipeline(device, {
             .vertexSpirv = kCopyVertSpv,
             .fragmentSpirv = kShadeFragSpv,
             .layout = layout_,
             .target = {.color = kShadeFormat},
-            .shaderVariant = quality_.shadows > 3 ? 18 : 11,
+            .shaderVariant = quality.shadows > 3 ? 18 : 11,
         });
     }
-    if (quality_.bloom || quality_.shafts > 0) {
+    if (quality.bloom || quality.shafts > 0) {
         GraphicsPipelineDesc step{.vertexSpirv = kCopyVertSpv, .fragmentSpirv = kGlowFragSpv, .layout = glowLayout_, .target = {.color = kGlowFormat}, .shaderVariant = 0};
-        brightPipeline_ = createGraphicsPipeline(device, step);
-        step.shaderVariant = quality_.shafts > 1 ? 3 : 1;
-        gatherPipeline_ = createGraphicsPipeline(device, step);
+        made.bright = createGraphicsPipeline(device, step);
+        step.shaderVariant = quality.shafts > 1 ? 3 : 1;
+        made.gather = createGraphicsPipeline(device, step);
     }
+    return made;
+}
+
+void ReliefRenderer::destroy(VkDevice device, Pipelines& p) {
+    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather}) vkDestroyPipeline(device, *one, nullptr);
+    p = {};
+}
+
+void ReliefRenderer::install(Pipelines& made) {
+    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_};
+    pipeline_ = made.pipeline, modelPipeline_ = made.model, seenPipeline_ = made.seen, shadePipeline_ = made.shade;
+    brightPipeline_ = made.bright, gatherPipeline_ = made.gather;
+    made = old; // (for the caller to destroy)
+    sampleCount_ = samplesOf(quality_);
     logInfo("Ground in depth: {} samples per pixel, shadows {}, surfaces {}{}{}{}", (int)sampleCount_,
             quality_.shadows > 0 ? std::to_string(shadowSize_) + " x " + std::to_string(shadowSize_) : "off", quality_.detail,
             quality_.occlusion ? ", occlusion" : "", quality_.bloom ? ", bloom" : "", quality_.shafts > 0 ? ", light shafts" : "");
@@ -333,11 +350,11 @@ float PictureQuality::growth() const {
     return kShares[std::clamp(plants, 0, 3)];
 }
 
-void ReliefRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality) {
+void ReliefRenderer::setQuality(const VulkanContext& ctx, const PictureQuality& quality, Pipelines& made) {
     const PictureQuality before = std::exchange(quality_, quality);
     if (!ready_ || before == quality) return;
     createShadow(ctx);
-    createPipelines(ctx);
+    install(made);
     for (Target& t : targets_) {
         if (before.samples != quality.samples) t.extent = {}; // (made anew by the next picture)
         dropExtras(ctx.device(), t);
