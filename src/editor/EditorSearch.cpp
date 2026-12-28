@@ -227,9 +227,10 @@ void Editor::stepSearch(int by) {
     do at = (at + by + count) % count;
     while (p.rows[(size_t)at].kind == SearchRow::File);
     goToHit(at);
-    const auto places = std::ranges::count_if(p.rows, [](const SearchRow& row) { return row.kind != SearchRow::File; });
-    const auto nth = std::count_if(p.rows.begin(), p.rows.begin() + at + 1, [](const SearchRow& row) { return row.kind != SearchRow::File; });
-    say(trf("Place {} of {} of \"{}\"", nth, places, p.find.what), 3);
+    size_t nth = 1; // the first place of this line; a line may have several
+    for (int i = 0; i < p.index; ++i)
+        if (p.rows[(size_t)i].kind != SearchRow::File) nth += (size_t)p.rows[(size_t)i].places;
+    say(trf("Place {} of {} of \"{}\"", nth, p.places, p.find.what), 3);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

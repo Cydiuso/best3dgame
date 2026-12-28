@@ -228,7 +228,7 @@ void Editor::drawScriptWorkspace() {
                        (long long)logicErrors_.size());
         figuresColor_ = th().error;
     } else {
-        figures_ = trf("Script in order: {} lines, {} rules", code.lines(), logicProgram_.entries.size());
+        figures_ = trf("Script in order: {}, {}", trn("{} line", "{} lines", (long long)code.lines()), trn("{} rule", "{} rules", (long long)logicProgram_.entries.size()));
         figuresColor_ = th().ok;
     }
 }
