@@ -393,7 +393,9 @@ def main():
         label = named[1] if named else project.name
     if args.command != 'test' and not re.fullmatch(r'[\w-]+', args.name):
         parser.error('The name of a picture has letters, digits, - and _')
-    out = ROOT/'build/dev'/label
+    # (a further working copy of the same project has a folder of its own: two of them may be tested at the same time)
+    copy = f'-{project.name}' if project and (project/'.git').is_file() else ''
+    out = ROOT/'build/dev'/(label + copy)
     out.mkdir(parents=True, exist_ok=True)
     if args.command == 'online':
         if not project:
