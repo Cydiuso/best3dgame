@@ -141,6 +141,9 @@ void playStationPad() {
     check(input.padActive(), "A shaken table is not the mouse");
     for (int x = 3; x < 12; ++x) input.onCursor((float)x, 1);
     check(!input.padActive(), "The mouse takes over, also when it moves slowly");
+    input.onPadAxis(input::kAxisRightTrigger, .9f);
+    input.onPadButton(input::kPadRT, true);
+    check(!input.padActive(), "A gamepad that lies on its trigger does not keep the mouse out");
     input.onPadAxis(input::kAxisRightTrigger, 0);
     check(input.padActive(), "Letting go is using it");
     input.onPadGone();
