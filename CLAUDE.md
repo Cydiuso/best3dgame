@@ -207,7 +207,7 @@ src/game/      Game (main loop, screens, HUD; GameUi), Player + prediction, Remo
                GameAudio, SkyLight, GrassField, CameraGraph, ScreenGraph, ModelViewer, TouchControls
 src/ui/        Ui (immediate mode widgets, UiColor), TextEdit, CharacterScreen, ItemIcons
 src/editor/    best3dgame_editor: one class in files by topic (projects, tabs, scene, assets, logic, history,
-               play in the editor ...); src/editor/ui its building blocks (theme, icons, layout, popups, drop-down list)
+               play in the editor, export as a finished game: docs/export.md ...); src/editor/ui its building blocks (theme, icons, layout, popups, drop-down list)
 src/models/    Procedural models (figures, trees, vehicles, enemies, structures, props), glTF reader, project models
 src/effects/   Purely visual client effects: torch fire, combat, trees, vehicles, grass trail, ambience
 src/renderer/  Vulkan renderer: vulkan/ (context, pipelines, buffers), passes/ (one per object kind, post-processing),

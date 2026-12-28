@@ -235,6 +235,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   for a dedicated server; tried so far with the simulated service only, not between two Steam accounts). The own search
   does not go beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
   broadcast of the main network interface: with several networks (VPN, virtual machines) others may not be asked.
+- **Exported games** (docs/export.md): not signed, so Windows warns at the first start; only for the system the editor runs
+  on; no installer and no update - friends get a new zip; the Linux side was written but never run.
 - **Custom events**: they take values and give some back, but have no variables of their own (a helper value is still
   one of the rune) and cannot trigger themselves with values (the values are registers of the event, not of a call:
   LogicProgram checkEvents). Both need a stack of registers per call in LogicVm.

@@ -1,0 +1,88 @@
+# Exporting a project as a finished game
+
+The editor writes a project as a folder that can be zipped and given to anybody: the game under its own name with its own
+icon, without the editor, the engine's menus or the project's sources. Menu "Export game ..." or the project page, "Finished
+game". Always for the system the editor runs on: an editor under Windows makes a game for Windows, one under Linux a game
+for Linux.
+
+The page asks for name, icon, version, who made it and the folder that gets the folder of the game. "With a server program"
+adds the dedicated server. The project is saved first, the export runs beside the editor and can be cancelled.
+
+## What a project says
+
+`project.txt`, all lines optional:
+
+```text
+game title "Cannon Balls"        # name of the program, its window and its saves; without: the name of the project
+game icon "Icon.png"             # an image of its folder "images"; without: the middle of the picture of the project
+game version "1.0"               # for people and for the properties of the program
+game author "Somebody"
+game without "sounds/Draft*"     # stays out too: paths in the project, "*" stands for a part of a name, a folder for all in it
+```
+
+A square picture of 256 pixels or more with clear edges makes the best icon.
+
+## What is in the folder
+
+| | |
+| --- | --- |
+| `NAME.exe` (Linux: `NAME`) | the game program with name, version and icon; Linux also `icon.png` and `NAME.desktop` |
+| `NAME Server.exe` | the dedicated server, if chosen; its worlds lie in `worlds` beside it |
+| `game.txt` | which game this is, see below |
+| `game/` | project.txt, templates.txt, `runes`, `scenes`, `models` (.glb), `images`, `sounds` (.wav), `lang` |
+| `packages/` | packages of the user the project uses; those of the engine are in the program |
+| `lang/`, `textures/`, `models/` | what the engine reads (`models`, the bed, only if the project shows it) |
+| `plugins/` | only the plugin the project names (docs/online.md) and the library of its service |
+| `licences/` | notices of the libraries in the program, and LICENCE and CREDITS files of the project |
+| `*.dll` (Linux: `libs/`) | the runtime of the C++ compiler (Linux: SDL) |
+| `files.txt` | the list of all this, for the next export |
+
+Everything else in the folder of the project stays out: tools, docs, sources, `.git`, drawings in other formats, notes. An
+export of an example nobody has changed needs no `game/`: the program brings it.
+
+**Exporting again** into the same folder replaces exactly the files `files.txt` lists. What others put there stays, such as
+the worlds of a server. A folder that is not empty and holds no earlier export of this game is never touched.
+
+**The runtime of the compiler** lies beside the program instead of being linked in: the plugins need it too, and all share
+one. The build copies Microsoft's redistributable files to `redist/`; without that folder the export takes those the editor
+runs with. Export with a release build, the debug runtime may not be passed on.
+
+## game.txt
+
+```text
+name "Cannon Balls"
+project "CannonBalls"
+version "1.0"
+```
+
+With this file beside it the program (`src/logic/FinishedGame.h`) plays that project and nothing else:
+
+- It starts at the title of the project. A project that draws no title begins with its match. Quitting the title ends the
+  program; no way leads to the start page of the engine, to other projects or to the projects folder of a user.
+- Saves, settings and cache lie in a folder with the name of the game (Windows: `%LOCALAPPDATA%\NAME`, Linux:
+  `~/.local/share/NAME` and `~/.config/NAME`). It neither reads nor changes those of the engine or of another game.
+- Hosting, joining by code, address or Steam work as in the engine, also between both - with the same files of the project
+  if it says "content installed".
+- The options for tests work (`--hidden --frames N --screenshot FILE --ui "..." --connect ADDRESS`), `--project`, `--scene`
+  and the pages of the engine do not. `--fps` shows the frame times, which a finished game hides.
+
+A program of this kind without its `game.txt`, with an unreadable one or without the folder `game` says so and ends. The
+usual cause is a game started inside the zip file. Programs whose names begin with `best3dgame` never ask for the file.
+
+## Giving it to a friend
+
+Zip the whole folder and send it. The friend unpacks it and starts the program; nothing is installed. What they may meet:
+
+- **Windows warns** ("Windows protected your PC"), because the program is not signed: "More info", then "Run anyway". Only a
+  bought certificate for signing prevents that. A virus scanner may look at the file for a while.
+- **The firewall asks** the first time somebody hosts a match for others.
+- **The graphics card needs Vulkan 1.3** (roughly: NVIDIA from GTX 900, AMD from RX 400, Intel from the 11th generation, with a driver
+  of the last years). Otherwise the program says which driver to install.
+- **The first start takes some seconds longer** while the driver prepares the shaders.
+- Joining each other needs the same version of the game on both sides.
+- Linux: the program needs a system about as new as the one it was built on, with FreeType, fontconfig and a Vulkan driver.
+
+## Tests
+
+`tools/test_export.cpp` (part of `tools/dev.py test --all`). Script steps of the editor: docs/testing/editor.md
+"Exporting".

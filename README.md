@@ -147,6 +147,9 @@ something is made, open one in the editor.
 
 Fellow players do not need the files of a project: whoever connects loads map, templates and images from the server.
 
+**A finished game** for people without the editor: "Export game ..." in the menu writes a folder with the program under the
+name of your game, its icon and only the files it needs. Zip it and send it: [docs/export.md](docs/export.md).
+
 ## Playing with friends
 
 **Multiplayer → Host a game ...** starts a server inside the game for one of your worlds; you play along. The menu

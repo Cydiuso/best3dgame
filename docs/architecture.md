@@ -364,6 +364,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                back wall behind caves and behind every dug pixel (texel alpha: 255 ground, 160 what grows over it, 96
                wall, 0 air); one ground texture of the size of the ground (FlatRenderer binding 3; 1664 x 384 RGBA =
                2.5 MB for the level "Pixelsprung Höhlen"), recomposed per chunk that changed (changedSince).
+src/logic/     FinishedGame: a game.txt beside the program makes it the game of one project (docs/export.md) - read before
+               anything else in main.cpp of the game and the server; it sets the name of the program and with it the
+               folders of its saves and settings (core/System setProgramName, programDataDir, programConfigDir - never
+               put "best3dgame" behind userDataDir() by hand). finishedGame() asks for it.
 src/logic/     Visual logic and projects – what is developed in the editor without C++ (shared, b3d_common). Project:
                templates (AssetTemplate: assets with properties; base type "enemy" with health, damage, speed, ... in
                baseTypes(), plus custom properties only the logic reads; look as properties with PropertyDef::look:
@@ -1804,6 +1808,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (drawTranslationsWorkspace; the page Project only says how far each language is): a table with the
                language, a search and "only without translation"; only the rows in view are drawn, Ui::skip keeps the
                numbers of the others so that Tab goes on to them. Undo knows them (projectStateText).
+               "Finished game" and the menu lead to the page of the export (EditorExport.cpp: drawExportPage in place of the
+               workspace like the options, coveredByPage; the export runs in a thread of its own, its texts are packed and
+               shown by updateExport and drawExportResult). GameExport.cpp does it without the editor (test_export links
+               it alone): makePlan checks everything that can fail and lists what goes where, exportGame clears a former
+               export (only what its files.txt lists), copies, and dressProgram writes icon and version into the programs
+               (Windows: resources; Linux: icon.png and a .desktop file). What such a folder is: docs/export.md.
                Editor::compileProject compiles the rune shown (errors at the canvas) and every rune of a match
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
