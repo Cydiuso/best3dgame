@@ -461,7 +461,8 @@ bool Game::begin(const GameOptions& options) {
             logInfo("Unknown animation \"{}\" - allowed: idle, walk, run, jump, strike, hit, die",
                     options.animation);
     } else if (finishedGame() && !title_) {
-        startWithoutTitle();
+        titleProject_ = options.project;
+        if (options.joinLobby == 0) startWithoutTitle(); // (else updateOnline joins the friend first)
     } else if (!title_ && options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
     loopClock_ = Clock();
     return true;

@@ -62,7 +62,8 @@ With this file beside it the program (`src/logic/FinishedGame.h`) plays that pro
 - Saves, settings and cache lie in a folder with the name of the game (Windows: `%LOCALAPPDATA%\NAME`, Linux:
   `~/.local/share/NAME` and `~/.config/NAME`). It neither reads nor changes those of the engine or of another game.
 - Hosting, joining by code, address or Steam work as in the engine, also between both - with the same files of the project
-  if it says "content installed".
+  if it says "content installed". Started or called by an invitation, a game without a title waits for the friend's match
+  and says so if it cannot join, instead of ending.
 - The options for tests work (`--hidden --frames N --screenshot FILE --ui "..." --connect ADDRESS`), `--project`, `--scene`
   and the pages of the engine do not. `--fps` shows the frame times, which a finished game hides.
 

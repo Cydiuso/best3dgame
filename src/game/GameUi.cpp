@@ -323,18 +323,21 @@ void Game::handleMenuCommand(MenuCommand command) {
     }
 }
 
-void Game::drawFinishedGameProblem() {
+void Game::drawFinishedGameNotice(bool waiting) {
     const float s = uiScale(), W = (float)viewWidth(), H = (float)viewHeight();
     const float w = std::min(W - 32 * s, 460 * s), gap = 10 * s, bh = 30 * s, half = (w - gap) * 0.5f;
     const float x = (W - w) * 0.5f, y = H * 0.5f - 60 * s;
     overlay_.rect(0, 0, W, H, UiColor::kPanel | 0xFF);
     overlay_.textCentered(W * 0.5f, y - 60 * s, programName(), UiColor::kText, 2 * s, true, FontStyle::Title);
     ui_.begin(overlay_, window_.input(), window_, s, uiTime_);
-    const float by = y + wrappedText(overlay_, x, y, w, menuMessage_, UiColor::kError, s) + 24 * s;
-    const bool again = ui_.button(tr("Try again"), x, by, half, bh);
+    const float by = y + wrappedText(overlay_, x, y, w, menuMessage_, waiting ? UiColor::kText : UiColor::kError, s) + 24 * s;
+    const bool again = ui_.button(waiting ? tr("Cancel") : tr("Try again"), x, by, half, bh);
     const bool quit = ui_.button(tr("Quit"), x + half + gap, by, half, bh);
     ui_.end();
-    if (again) startWithoutTitle();
+    if (again) {
+        if (waiting) online_.leave();
+        startWithoutTitle();
+    }
     else if (quit || window_.input().wasKeyPressed(VK_ESCAPE)) quitGame();
 }
 
@@ -344,8 +347,13 @@ void Game::drawMainMenu() {
         return;
     }
     if (finishedGame()) { // (it has no start page: leaving its match is leaving the game)
-        if (menuMessage_.empty() || !menuMessageIsError_) quitGame();
-        else drawFinishedGameProblem();
+        if (online_.joining()) drawFinishedGameNotice(true);
+        else if (options_.joinLobby != 0) { // started by an invitation, but the service is not there: a match of one's own
+            options_.joinLobby = 0;
+            startWithoutTitle();
+        }
+        else if (menuMessage_.empty() || !menuMessageIsError_) quitGame();
+        else drawFinishedGameNotice(false);
         return;
     }
     drawBackdrop({});

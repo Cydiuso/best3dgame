@@ -315,7 +315,7 @@ private:
     void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {},
                       bool solo = false);
     void startWithoutTitle();        // a finished game (logic/FinishedGame.h) without a title of its own
-    void drawFinishedGameProblem();  // ... whose match could not begin or broke off: what happened, again or quit
+    void drawFinishedGameNotice(bool waiting); // ... joins a friend, or its match could not begin or broke off: what happened
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     bool pauseMenuVisible() const;
