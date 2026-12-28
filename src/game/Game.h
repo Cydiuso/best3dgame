@@ -199,6 +199,8 @@ public:
     // Values of templates that are other ones in the editor now: to the server of the match, which hands them to all
     // players, and to the title screen of the project. now: all templates of the running game with these values
     void changeTemplates(std::span<const TemplateChange> changes, const std::shared_ptr<const TemplateTable>& now);
+    // Whether the running game has loaded this image or model file of the project: a template can only name one of them
+    bool hasFile(const std::string& name) const;
 
 private:
     // Own window and renderer (the program) or those of the editor; declared first: everything below may use them

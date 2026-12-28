@@ -140,9 +140,15 @@ void Editor::updatePlayedTemplates() {
     Clock clock;
     const int before = playedLeft_;
     std::vector<TemplateChange> changes = templateChanges(playedTemplates_, project_.templates, playedLeft_);
-    // (a value a setting of the world has set is what the player chose there: ours is only what a new world begins with)
+    // (a value a setting of the world has set is what the player chose there: ours is only what a new world begins with.
+    // A file the match has not loaded, neither)
     playedLeft_ += (int)std::erase_if(changes, [&](const TemplateChange& change) {
-        return std::ranges::any_of(project_.settings, [&](const ProjectSetting& s) { return s.sets == change.name + "." + change.property; });
+        const BaseTypeDef* type = project_.templates[(size_t)project_.templateIndex(change.name)].def();
+        const bool file = type && std::ranges::any_of(type->properties, [&](const PropertyDef& def) {
+            return def.key == change.property && (def.kind == PropertyKind::Image || def.kind == PropertyKind::Model);
+        });
+        return (file && !change.text.empty() && !game_->hasFile(change.text)) ||
+               std::ranges::any_of(project_.settings, [&](const ProjectSetting& s) { return s.sets == change.name + "." + change.property; });
     });
     if (!changes.empty()) {
         applyTemplateChanges(playedTemplates_, changes);

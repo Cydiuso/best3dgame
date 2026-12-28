@@ -232,6 +232,10 @@ bool Server::changeTemplates(std::span<const TemplateChange> changes, std::strin
             problem = std::format("There is no value \"{}\" of a template \"{}\".", change.property, change.name);
             continue;
         }
+        if (!std::isfinite(change.value)) {
+            problem = std::format("\"{}\" is no number a template can have.", change.value);
+            continue;
+        }
         if (p->value == change.value && p->text == change.text) continue;
         const std::string where = std::format("\"{}\" of \"{}\"", p->name, t->name);
         // (a file nobody has here - no client of this match has loaded it)

@@ -2754,6 +2754,11 @@ void Game::changeTemplates(std::span<const TemplateChange> changes, const std::s
     if (title_) titleGraph_.setTemplates(now);
 }
 
+bool Game::hasFile(const std::string& name) const {
+    return (screen_ == Screen::Playing ? screenSprites_ : titleSprites_).find(name) ||
+           std::ranges::find(contentModelNames_, name) != contentModelNames_.end();
+}
+
 void Game::updateNetwork(double now) {
     const auto status = net_.status();
     if (status != NetClient::Status::Connecting && status != NetClient::Status::Connected) return;
