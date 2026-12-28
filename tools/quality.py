@@ -11,6 +11,7 @@ from statistics import median
 import subprocess
 import sys
 import tempfile
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == 'nt'
@@ -171,20 +172,14 @@ def main():
                     python_test = project/'tools/test_project.py'
                     if python_test.is_file():
                         jobs.append((run, 'project', [sys.executable, '-B', python_test], project))
-                    jolt = build/'_deps/joltphysics-build'
+                    import dev # (it uses this file too)
+                    programs = ROOT/'build/dev'/label
+                    programs.mkdir(parents=True, exist_ok=True)
+                    one = threading.Lock() # (each uses many threads, and scripts have limits in real time)
                     def native(source): # tools/NAME_test.cpp of the project: compile and run it there
-                        folder = work/source.stem # (cl.exe leaves its object file where it runs)
-                        folder.mkdir()
-                        game_test = folder/(source.stem+EXE)
-                        if WINDOWS:
-                            cmd = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2',
-                                   '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib', build/'luau.lib',
-                                   'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', 'winmm.lib', 'user32.lib', 'advapi32.lib', '/Fe:'+str(game_test)]
-                        else:
-                            cmd = [os.environ.get('CXX','c++'), '-std=c++20', '-O1', '-I'+str(ROOT/'src'),
-                                   source, build/'libb3d_common.a', jolt/'libJolt.a', build/'libluau.a', '-pthread', '-o', game_test]
-                        run('compile-'+source.stem, cmd, folder)
-                        run(source.stem, [game_test], project)
+                        game_test = dev.compiled(project, source, programs)
+                        with one:
+                            run(source.stem, [game_test], project, timeout=300)
                     jobs += [(native, source) for source in sorted((project/'tools').glob('*_test.cpp'))]
                 together(jobs, 6)
             config = {}

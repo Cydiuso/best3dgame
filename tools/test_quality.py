@@ -7,6 +7,7 @@ from unittest.mock import patch
 from io import StringIO
 
 import asset_task
+import dev
 import quality
 import sync_agents
 
@@ -33,6 +34,23 @@ class QualityTest(unittest.TestCase):
         self.assertEqual(quality.display_flags(True, True), ['--hidden'])
         self.assertEqual(quality.display_flags(False, True), [])
 
+    def test_one_run_at_a_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'test.lock'
+            with dev.Turn(path):
+                second = dev.Turn(path)
+                self.assertFalse(second.take())
+            self.assertTrue(second.take())
+            second.file.close()
+
+    def test_faults(self):
+        def fault(line):
+            return bool(dev.FAULT.search(dev.HARMLESS.sub('', line)))
+        for line in ('Unknown argument --x', '3 frames, 2 validation errors', 'Logic: "Draw" was aborted in the script', 'ERROR: x'):
+            self.assertTrue(fault(line), line)
+        for line in ('Rune "A": 0 nodes -> 11 rules, 0 errors', '300 frames, 0 validation errors, 2 ms'):
+            self.assertFalse(fault(line), line)
+
     def test_roles(self):
         for path, data in sync_agents.definitions():
             self.assertEqual((quality.ROOT/path).read_text(encoding='utf-8'), data, str(path))
@@ -46,6 +64,16 @@ class QualityTest(unittest.TestCase):
             self.assertEqual(cmd[cmd.index('--sandbox')+1], 'workspace-write')
             self.assertIn('--no-subagents', cmd)
             self.assertIn(b'Draw the icon', run.call_args.kwargs['input'])
+
+    def test_scene_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('01 Cast Off', '02 The Bay', '03 The Lookout'):
+                (Path(tmp)/'scenes'/name).mkdir(parents=True)
+            self.assertEqual(dev.scene_named(Path(tmp), '03'), '03 The Lookout')
+            self.assertEqual(dev.scene_named(Path(tmp), 'cast off'), '01 Cast Off')
+            for wrong in ('Powder Cove', 'The'): # (none, and more than one)
+                with self.assertRaises(SystemExit):
+                    dev.scene_named(Path(tmp), wrong)
 
     def test_capture(self):
         try:

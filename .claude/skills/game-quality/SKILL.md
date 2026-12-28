@@ -10,6 +10,10 @@ there with Python 3.11+ and the normal Release build configured. For an engine-o
 `--project PATH`. Use the trusted checkout being edited as PATH. In this workspace a game
 normally lives under `../best3dgame_projects/`. Do not test a different installed version.
 
+- While working use `python tools/dev.py` ("While working" in docs/quality.md): `test CASE ...` for the
+  cases a change touches (seconds), `test` for all but the long ones, `test --all` once before the commit.
+  `shot`, `editor` and `online` take pictures of the game, the editor and two players on a dedicated server.
+  Wait for its line `DONE`. Do not start everything after each small step or a second run beside a first.
 - Run `python tools/quality.py --project PATH --only check` for rule, input, audio, code and
   generator changes. This builds the engine checks and runs the project's Python and C++
   suites when present. Add a targeted failing case for a bug before fixing it when practical.

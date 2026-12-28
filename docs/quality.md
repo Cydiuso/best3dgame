@@ -51,6 +51,34 @@ skill and the graphics bridge. Each repository owns its AGENTS.md, CLAUDE.md and
 No setup command or symlink is necessary for users cloning the committed definitions.
 Other shared skills stay under .claude/skills with matching .agents/skills discovery files.
 
+## While working
+
+`tools/dev.py` is the short way: it builds only what changed, runs only what is asked for and says in its last line
+whether it is done (`DONE ... all passed`). From the folder of a game, or with `--project PATH`:
+
+```sh
+python ../best3dgame/tools/dev.py test storyPages levelGoal   # single cases: seconds
+python ../best3dgame/tools/dev.py test                        # all but the long ones, and test_project.py
+python ../best3dgame/tools/dev.py test --all                  # everything, once before a commit
+python ../best3dgame/tools/dev.py shot isle --scene 03 --lang de   # begins in this scene (a part of its name)
+python ../best3dgame/tools/dev.py shot battle                 # the steps of a visual entry of tools/quality.json
+python ../best3dgame/tools/dev.py shot run --scene S --film 200 6 8   # 8 pictures, every 6th from 200 on, as a sheet
+python ../best3dgame/tools/dev.py editor levels --scene S --script "asset-tab project; wait 20"
+python ../best3dgame/tools/dev.py online duo --ui "wait 200; click-at 547 234"   # dedicated server, two players
+```
+
+After a change run the cases it touches first, then the quick stage, and `--all` once at the end. In the engine folder
+without a project `test` runs the tests of the engine and tools/lang.py; `--engine` adds them to those of a game. Pictures
+and logs lie in build/dev/PROJECT. `--debug` takes a picture with the Debug build and its Vulkan validation. Games run on
+a copy of the project with data of their own. A second test run of the same project waits for the first one (a run that
+was moved to the background is still going on). Test programs are kept by the content of their sources and of the engine:
+unchanged ones are not compiled again, also not by tools/quality.py. They run one after the other because each uses many
+threads and scripts have limits in real time.
+
+A test program of a project can take part in the stages: `--list` prints the names of its cases, names run only those,
+`--quick` leaves out the long ones and prints `Left out: ...`; for each case a line `ok NAME` or `FAIL NAME: why`. Without
+the text `"--quick"` in its sources it always runs as a whole.
+
 ## Automated checks
 
 Use Python 3.11+ from the engine directory. Configure Release once with `./build.sh` or
