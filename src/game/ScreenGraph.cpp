@@ -624,6 +624,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
     buttons_.clear();
+    defaultButton_ = -1;
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = false;
@@ -768,10 +769,13 @@ bool ScreenGraph::takesClick(const Frame& f, double number, float x, float y, fl
 
 // The arrow keys go on to another button of the HUD, for the next picture
 void ScreenGraph::moveKeyFocus(const Frame& f) {
-    if (!keysAsked_ || !byKeys_) { // (switched on: it begins at the first button)
+    if (!keysAsked_ || !byKeys_) {
+        // Switched on: with a gamepad the default button (without one the first) is chosen at once, there is no other
+        // way to press one; with a keyboard the first one, and it only shows from the first arrow key on
         byKeys_ = keysAsked_;
-        keysShown_ = false;
-        keyFocus_ = 0;
+        keysShown_ = keysAsked_ && f.padUsed && !buttons_.empty();
+        keyFocus_ = keysShown_ ? std::max(defaultButton_, 0) : 0;
+        keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
         return;
     }
     const auto known = [&] { return std::ranges::find(buttons_, keyFocus_, &WidgetPlace::index) != buttons_.end(); };
@@ -1582,6 +1586,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             const int index = (int)buttons_.size();
             buttons_.push_back({left, top, w, h, index});
             if (pressed) keyFocus_ = index;
+            if (in[11] != 0 && defaultButton_ < 0) defaultButton_ = index;
             chosen = byKeys_ && keysShown_ && keyFocus_ == index;
         }
         // Enter: the button the keys stand on, as long as they are used, otherwise the default one

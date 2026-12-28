@@ -620,7 +620,7 @@ private:
     bool                       acceptsEscape_ = false, cancelPending_ = false;
     // Buttons of the HUD chosen by keys: asked for in this picture, in the last one; which one, whether it shows
     bool                       keysAsked_ = false, byKeys_ = false, keysShown_ = false;
-    int                        keyFocus_ = 0;
+    int                        keyFocus_ = 0, defaultButton_ = -1; // (the second: the one Enter presses without a choice)
     float                      keysPointerX_ = -1, keysPointerY_ = -1; // the pointer when the keys were used last
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
     void                       moveKeyFocus(const Frame& frame);

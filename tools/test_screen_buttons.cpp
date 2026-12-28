@@ -94,6 +94,24 @@ flow 3 "out" 4
     check(point(540, true, true) && point(540, true, false), "still one while it is pressed");
     check(!point(5, false, false) && !point(5, true, true) && !point(540, true, false), "a press from the field passes over");
     check(point(540, false, false), "a hand again once the mouse button is up");
+
+    // A page opened with a gamepad: its default button is chosen at once, the first direction moves on from there
+    ScreenGraph page;
+    page.load(style);
+    const auto pad = [&](int x) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.arrowX = x, frame.padUsed = true;
+        page.draw(frame, overlay);
+        return page.takePresses();
+    };
+    page.requestConfirm(); // (the press that opened it)
+    pad(0);
+    check(pad(0).empty(), "the press that opened the page presses nothing on it");
+    pad(-1);
+    page.requestConfirm();
+    pressed = pad(0);
+    check(pressed.size() == 1 && pressed[0].button == 0, "one to the left of the default button");
 }
 
 // What the text "{score}" shows cannot be read from here: the graph itself presses a button while the value is 12
