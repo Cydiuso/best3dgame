@@ -145,6 +145,11 @@ int main() {
     require(first.value("Drill", "next").text == "Drill" && first.value("Hammer", "damage").value == 6 &&
                 first.value("Drill", "picture").text == "blue.png", "all of them came");
 
+    const TemplateChange thereAndBack[] = {{"Hammer", "damage", 12, ""}, {"Hammer", "damage", 6, ""}, {"Drill", "label", 0, "deep"}};
+    server.changeTemplates(thereAndBack);
+    require(runUntil({&first}, 5, [&] { return first.value("Drill", "label").text == "deep"; }) && first.value("Hammer", "damage").value == 6,
+            "a value set and set back in one go is as before");
+
     // Who joins later has the content of the start and gets everything that changed since
     late.join(port, 'b');
     require(runUntil({&first, &late}, 20, [&] { return late.revision == first.revision; }), "the late player has all changes");

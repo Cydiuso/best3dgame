@@ -166,8 +166,15 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
         shown_ = std::move(next_);
         next_.clear();
         scene.meshes = shown_;
-    } else if (!shown_.empty()) scene.meshes = shown_;
-    else grown(scene.meshes); // (nothing grown over yet: bare first is better than nothing)
+    } else {
+        if (!shown_.empty()) scene.meshes = shown_;
+        else grown(scene.meshes); // (nothing grown over yet: bare first is better than nothing)
+        // What will be shown soon goes to the graphics card already and stays there: all at once would be a hitch
+        for (const auto& rock : next_) {
+            scene.coming.push_back(rock);
+            if (const Built& of = built_[rock->number]; of.kinds != 0 && of.mesh) scene.coming.push_back(of.mesh);
+        }
+    }
     std::erase_if(built_, [](const auto& entry) { return entry.second.unused > 4 && !entry.second.job.valid(); });
     kinds_.clear();
 }

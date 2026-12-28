@@ -236,7 +236,12 @@ bool Server::changeTemplates(std::span<const TemplateChange> changes, std::strin
             problem = std::format("\"{}\" is no number a template can have.", change.value);
             continue;
         }
-        if (p->value == change.value && p->text == change.text) continue;
+        // (of several changes of one value in a batch the last one counts, also when it brings back what was there)
+        const auto earlier = [&] { std::erase_if(taken, [&](const TemplateChange& c) { return c.name == t->name && c.property == p->name; }); };
+        if (p->value == change.value && p->text == change.text) {
+            earlier();
+            continue;
+        }
         const std::string where = std::format("\"{}\" of \"{}\"", p->name, t->name);
         // (a file nobody has here - no client of this match has loaded it)
         bool file = false;
@@ -248,6 +253,7 @@ bool Server::changeTemplates(std::span<const TemplateChange> changes, std::strin
         } else if (file && !change.text.empty() && std::ranges::find(contentFiles_, change.text) == contentFiles_.end()) {
             problem = std::format("{}: the file \"{}\" is not part of this match, it counts from the next start of the world.", where, change.text);
         } else {
+            earlier();
             taken.push_back({t->name, p->name, change.value, change.text});
             std::erase_if(templateChanges_, [&](const ChangedValue& c) { return c.index == index && c.property == p->name; });
             templateChanges_.push_back({++templateRevision_, (uint16_t)index, p->name});
@@ -256,6 +262,7 @@ bool Server::changeTemplates(std::span<const TemplateChange> changes, std::strin
     if (taken.empty()) return problem.empty();
     applyTemplateChanges(project_.templates, taken);
     takeCatalogs();
+    if (wavesStarted_ == 0) wave_ = templateWave(0); // (the wave that runs keeps its enemies)
     const std::shared_ptr<const TemplateTable> table = Project::templateTableOf(project_.templates);
     addTemplateTexts(*table, logicTexts_);
     for (LogicVm& vm : logics_) vm.setTemplates(table, logicTexts_);
