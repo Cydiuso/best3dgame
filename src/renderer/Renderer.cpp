@@ -280,10 +280,9 @@ void Renderer::setSimpleShading(bool simple) {
     logInfo("Shader detail: {}", simple ? "simple" : "full");
 }
 
-void Renderer::setPicture(const PictureQuality& quality) {
-    if (quality == flat_.quality()) return;
-    VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
-    flat_.setQuality(ctx_, quality);
+void Renderer::setPicture(const PictureQuality& quality, bool wait) {
+    if (quality == flat_.quality() && !wait) return;
+    flat_.setQuality(ctx_, quality, wait);
 }
 
 float Renderer::renderScaleFactor() const {
@@ -899,6 +898,7 @@ void Renderer::drawFrame(const FrameData& frame) {
     WaitClock::duration waited{};
     const WaitClock::time_point fenceStart = WaitClock::now();
     VK_CHECK(vkWaitForFences(device, 1, &f.inFlight, VK_TRUE, UINT64_MAX));
+    flat_.adoptQuality(ctx_);
     waited += WaitClock::now() - fenceStart;
     // The frame of this slot is finished: read its timestamps (without waiting), and the picture that was to come later
     readGpuMarks();

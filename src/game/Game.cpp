@@ -4706,7 +4706,8 @@ int Game::pictureParts() const { return (screen_ == Screen::MainMenu ? titleGrap
 void Game::setPicture(const PictureQuality& picture) {
     picture_ = picture;
     pictureSaved_ = true;
-    renderer_.setPicture(picture_);
+    // (pictures of test runs: the same command gives the same picture)
+    renderer_.setPicture(picture_, options_.maxFrames > 0 && !options_.screenshotPath.empty());
     screenGraph_.setPlants(picture_.growth());
     titleGraph_.setPlants(picture_.growth());
     saveSettings();
@@ -4726,7 +4727,7 @@ void Game::applyPictureOptions() {
     if (o.bloom >= 0) p.bloom = o.bloom != 0;
     if (o.ssao >= 0) p.occlusion = o.ssao != 0;
     if (o.plants >= 0) p.plants = std::clamp(o.plants, 0, 3);
-    renderer_.setPicture(p);
+    renderer_.setPicture(p, true); // (before the first picture)
     screenGraph_.setPlants(p.growth());
     titleGraph_.setPlants(p.growth());
 }

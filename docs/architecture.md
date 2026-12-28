@@ -1199,6 +1199,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (ScreenGraph::pictureParts: ground, sea, sky). Medium is the usual picture; PictureQuality::level names all four
                levels, Renderer::pictureLevelByGpu the one a GPU gets as long as nothing was chosen (high on a discrete GPU is
                richer than the usual picture on purpose; the preview in the editor takes it too).
+               Changing them in a game stops nothing: the pipelines of the new levels (every level compiles the big shaders
+               anew, hundreds of ms) are built on a thread of their own (FlatRenderer::build) while the picture goes on as it
+               was, and taken over between two pictures (adoptQuality); the body of the ground then follows in the
+               background like any other new look. Before the first picture and in pictures of test runs at once.
                Render resolution makes ground, sea and sky smaller (FlatRenderer::drawSoft; reliefcopy.frag enlarges the ground
                with sharp edges), figures, texts and HUD stay as fine as the screen. Shader detail, shadows and occlusion are
                bits of one constant (kLevels in relief.frag; sea and sky: kLevels in flat.frag). Shadows: 1024, 2048 or 4096

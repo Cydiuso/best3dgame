@@ -345,7 +345,7 @@ public:
     // Pictures a screen rune draws: a ground in depth, the sea and the sky (ReliefRenderer, FlatRenderer). Their levels are
     // others than those of a world in 3D: there is no scene. Changing them waits for the GPU
     const PictureQuality& picture() const { return flat_.quality(); }
-    void                  setPicture(const PictureQuality& quality);
+    void                  setPicture(const PictureQuality& quality, bool wait = false); // (wait: FlatRenderer::setQuality)
     // The level for this GPU as long as nothing was chosen (PictureQuality::level): a phone low, an integrated GPU medium, others
     // high - richer than medium on purpose
     int                   pictureLevelByGpu() const { return mobilePath() ? 0 : integratedGpu() ? 1 : 2; }
