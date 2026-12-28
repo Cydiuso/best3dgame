@@ -179,8 +179,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                trees, water or details and nothing is generated from the seed (a few hundred ms instead of well
                over a second to load; the server sets it for a project without a world, Project::hasWorld – no
                map and project.txt "landscape none": an empty project, a game on the screen –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
-               grows no tree models, loads none of the engine's model files (Game::useEngineModels: only before a
-               world that can show one),
+               grows no tree models),
+               The engine's model files (the bed, 48 MB, ~1 s) are loaded only where one can be shown
+               (Game::showsEngineModels: a structure template with the look "bed", or a map that places a model;
+               the viewer of models loads them when opened) – otherwise their slots stay empty
+               (Game::reserveEngineModels); preloadImportedModels reads them beside the start when the project has
+               such a template, so the first bed built does not stop the picture.
                WorldSettings::bare – the same flat ground, but drawn: no project, or a landscape the project does not
                have (generated() = neither of both). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
