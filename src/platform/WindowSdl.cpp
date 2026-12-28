@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "core/Log.h"
+#include "core/System.h"
 #include "platform/Keys.h"
 
 namespace {
@@ -18,7 +19,7 @@ constexpr uint64_t kDoubleClickMs = 500;  // second press on the bar within this
 constexpr float    kDoubleClickSlop = 4;  // ... and at most this far from the first
 
 void showFatalDialog(const char* message) {
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "best3dgame - Error", message, nullptr);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, programName().c_str(), message, nullptr);
 }
 
 // SDL key -> Windows virtual key code (what Input expects), 0 = ignore
@@ -355,6 +356,14 @@ void Window::setDisplayMode(DisplayMode mode) {
 }
 
 void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
+
+void Window::setIcon(const std::vector<uint8_t>& rgba, int width, int height) {
+    if (width <= 0 || height <= 0 || rgba.size() < (size_t)width * (size_t)height * 4) return;
+    SDL_Surface* picture = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, (void*)rgba.data(), width * 4);
+    if (!picture) return;
+    SDL_SetWindowIcon(window_, picture); // (copied; a desktop that takes the icon from the .desktop file refuses it)
+    SDL_DestroySurface(picture);
+}
 
 // (SDL shows the window when it is created: see setShowLater)
 void Window::reveal() { showLater_ = false; }

@@ -37,13 +37,24 @@ std::string systemLanguage();
 // A whole file in one read (a stream read character by character takes a second for 100 MB). Empty optional: cannot be read
 std::optional<std::vector<uint8_t>> readFileBytes(const std::filesystem::path& path);
 
-// Folder for this user's settings: %LOCALAPPDATA% or $XDG_CONFIG_HOME or ~/.config
+// What this program is called where a player reads it (its window, a message of the system): "best3dgame", or the name of
+// a finished game (logic/FinishedGame.h). `folder` is the name of its own folder for settings and data: a finished game
+// neither reads nor touches those of the engine or of another game. Once at the start, before anything asks for a folder
+void               setProgramName(const std::string& name, const std::string& folder);
+const std::string& programName();
+
+// Folder for this user's settings: %LOCALAPPDATA% or $XDG_CONFIG_HOME or ~/.config - of a finished game its own folder in there
 std::filesystem::path userConfigDir();
 
-// Folder for this user's data (e.g. hosted worlds): %LOCALAPPDATA% or $XDG_DATA_HOME or ~/.local/share
+// Folder for this user's data (e.g. hosted worlds): %LOCALAPPDATA% or $XDG_DATA_HOME or ~/.local/share (likewise)
 std::filesystem::path userDataDir();
 
-// Folder the running program lives in (the game looks for textures/, models/, sounds/ there)
+// Where in them the settings, worlds, reports ... lie: the folder "best3dgame", or right in the own folder of a finished game
+std::filesystem::path programConfigDir();
+std::filesystem::path programDataDir();
+
+// The file of the running program, and the folder it lives in (the game looks for textures/, models/, sounds/ there)
+std::filesystem::path executableFile();
 std::filesystem::path executableDir();
 // Report this folder instead – Android: the program is a library inside the app, the game files are unpacked from the
 // APK into the app storage at startup (main.cpp)

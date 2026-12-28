@@ -199,6 +199,7 @@ void Editor::loadSettings() {
         // ("ui-scale" of older versions was a share of the window height: not taken over)
         else if (key == "interface-size") uiScalePercent_ = std::clamp((int)number, kMinUiScale, kMaxUiScale);
         else if (key == "font-size") fontPercent_ = std::clamp((int)number, 80, 125);
+        else if (key == "export-folder") exportFolder_ = value;
         else if (key == "open-last") openLastAtStart_ = number != 0;
         else if (key == "play-mode") {
             for (int i = 0; i < (int)PlayMode::Count; ++i)
@@ -240,7 +241,7 @@ void Editor::loadSettings() {
     if (!recent_.empty()) lastProject_ = recent_.front();
     // Language not chosen in the editor yet: the one of the game (its settings.txt)
     if (language_.empty()) {
-        std::ifstream settings(userConfigDir() / "best3dgame" / "settings.txt");
+        std::ifstream settings(programConfigDir() / "settings.txt");
         while (std::getline(settings, line))
             if (line.starts_with("language=")) language_ = line.substr(9);
     }
@@ -262,6 +263,7 @@ void Editor::saveSettings() const {
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
     out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\nasset-tab {}\n", uiScalePercent_,
                        fontPercent_, openLastAtStart_ ? 1 : 0, assetSortKey(assetSort_), assetTabKey(assetTab_));
+    if (!exportFolder_.empty()) out << "export-folder " << exportFolder_ << "\n";
     out << "play-mode " << playModeKey(playMode_) << "\n";
     out << std::format("snap {}\nsnap-move {}\nsnap-turn {}\n", snapOn_ ? 1 : 0, snapMove_, snapTurn_);
     for (int i = 0; i < kGfxCount; ++i)

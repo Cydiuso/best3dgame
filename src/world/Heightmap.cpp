@@ -198,7 +198,7 @@ constexpr size_t kCacheFiles = 4;    // worlds kept (16 MB each)
 } // namespace
 
 std::filesystem::path Heightmap::cacheFile(int valleyMountains) const {
-    return userDataDir() / "best3dgame" / "cache" /
+    return programDataDir() / "cache" /
            std::format("heightmap-{}-{:08x}-{}-{}.bin", seed_, std::bit_cast<uint32_t>(mountainScale_), (int)mountainsFrom_,
                        valleyMountains);
 }

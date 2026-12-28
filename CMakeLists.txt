@@ -299,6 +299,8 @@ set(COMMON_SOURCES
   src/logic/ScreenLayout.h
   src/logic/Project.cpp
   src/logic/Project.h
+  src/logic/FinishedGame.cpp # an exported game: its file beside the program
+  src/logic/FinishedGame.h
 )
 
 # --- Example projects (assets/projects) as lists of numbers into the program (logic/Project.cpp, scene/Scene.cpp),
@@ -809,6 +811,14 @@ add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)
 target_link_libraries(test_bullet_holes PRIVATE b3d_client)
 
+# A project as a finished game: what goes along, what stays out, replacing a former export, icon and version of the program
+add_executable(test_export EXCLUDE_FROM_ALL tools/test_export.cpp src/editor/GameExport.cpp src/editor/GameExport.h)
+apply_project_options(test_export)
+target_link_libraries(test_export PRIVATE b3d_client)
+if(WIN32)
+  target_link_libraries(test_export PRIVATE version)
+endif()
+
 # Finding games in the network and join codes
 add_executable(test_discovery EXCLUDE_FROM_ALL tools/test_discovery.cpp)
 apply_project_options(test_discovery)
@@ -870,7 +880,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
                src/editor/EditorLogicSuggest.cpp src/editor/EditorLogicSelect.cpp src/editor/EditorLogicComments.cpp src/editor/EditorAssets.cpp src/editor/EditorSceneFiles.cpp src/editor/EditorRecovery.cpp src/editor/EditorHelp.cpp src/editor/ui/EditorHints.h src/editor/EditorPrefabs.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/ui/EditorPopup.cpp src/editor/ui/EditorDropList.cpp src/editor/EditorPlay.cpp
                src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp src/editor/EditorMedia.cpp src/editor/EditorScript.cpp src/editor/EditorScriptNames.cpp src/editor/EditorSearch.cpp src/editor/ui/CodeEdit.cpp src/editor/ui/CodeEdit.h
-               src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
+               src/editor/EditorProjectPage.cpp src/editor/EditorExport.cpp src/editor/GameExport.cpp src/editor/GameExport.h src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)
@@ -885,8 +895,25 @@ foreach(target best3dgame best3dgame_editor)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
             $<TARGET_FILE_DIR:${target}>/models
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/lang
-            $<TARGET_FILE_DIR:${target}>/lang)
+            $<TARGET_FILE_DIR:${target}>/lang
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/licences
+            $<TARGET_FILE_DIR:${target}>/licences)
 endforeach()
+
+# What the editor puts beside a game it exports (editor/GameExport.cpp, docs/export.md) so it runs on a computer without
+# the tools of a developer
+if(MSVC)
+  # The runtime of the compiler, the files Microsoft allows to pass on: into redist/ beside the programs
+  # (InstallRequiredSystemLibraries of CMake only knows the versions of Visual Studio older than itself)
+  string(REGEX REPLACE "/VC/Tools/MSVC/.*$" "/VC/Redist/MSVC" REDIST_DIR "${CMAKE_CXX_COMPILER}")
+  file(GLOB REDIST_FILES "${REDIST_DIR}/[0-9]*/x64/Microsoft.VC*.CRT/*.dll")
+  if(REDIST_FILES)
+    file(COPY ${REDIST_FILES} DESTINATION ${CMAKE_BINARY_DIR}/redist)
+  endif()
+elseif(NOT WIN32)
+  # An exported game brings its SDL in the folder libs (only looked at if it is there)
+  set_target_properties(best3dgame PROPERTIES BUILD_RPATH "$ORIGIN/libs")
+endif()
 
 if(CMAKE_HOST_WIN32)
   # Building works while a program is running (the editor is open): it is moved aside before the new one is linked

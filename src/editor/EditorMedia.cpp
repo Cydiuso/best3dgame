@@ -30,6 +30,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
+#include "editor/GameExport.h"
 #include "editor/ui/EditorLayout.h"
 #include "platform/AudioDevice.h"
 #include "platform/Keys.h"
@@ -40,7 +41,7 @@ namespace {
 // The master volume of the game (0..1); its standard where the settings say nothing
 float gameVolume() {
     int percent = 70;
-    std::ifstream settings(userConfigDir() / "best3dgame" / "settings.txt");
+    std::ifstream settings(programConfigDir() / "settings.txt");
     for (std::string line; std::getline(settings, line);)
         if (line.starts_with("volume=")) percent = std::clamp(std::atoi(line.c_str() + 7), 0, 100);
     return (float)percent / 100.0f;
@@ -432,8 +433,29 @@ void Editor::updateMedia() {
     }
 }
 
+// The icon of the finished game (EditorExport.cpp), made anew when the project names another image or its files changed
+const MediaData* Editor::gameIconData() {
+    Media&         m = media();
+    Media::Item&   item = m.items[kGameIconMedia];
+    const uint64_t stamp = std::hash<std::string>{}(project_.name + "\n" + project_.game.icon) ^ mediaStamp_;
+    if (!item.data.done || item.stamp != stamp) {
+        constexpr int kSize = 128;
+        item = {.stamp = stamp};
+        item.data.w = item.data.h = item.data.width = item.data.height = kSize;
+        item.data.pixels.resize((size_t)kSize * kSize);
+        const IconSource icon = iconOf(project_);
+        item.data.failed = !icon.valid();
+        std::memcpy(item.data.pixels.data(), iconPixels(icon, kSize).data(), item.data.pixels.size() * 4);
+        item.data.done = true;
+        for (Media::Slot& slot : m.slots)
+            if (slot.name == kGameIconMedia) slot.name.clear();
+    }
+    return &item.data;
+}
+
 // What is known of a file; asks the worker for it when it is new or changed (nullptr: nothing yet)
 const MediaData* Editor::mediaData(const std::string& name) {
+    if (name == kGameIconMedia) return gameIconData();
     const bool sound = isSoundFileName(name);
     const auto file = std::ranges::find_if(mediaList_, [&](const MediaFile& f) { return f.sound == sound && f.name == name; });
     if (file == mediaList_.end()) return nullptr;

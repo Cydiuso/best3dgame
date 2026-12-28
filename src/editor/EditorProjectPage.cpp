@@ -162,6 +162,11 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                             "only in the own network or by address."),
                          th().textDim, S * 0.9f) + 3 * gap;
     }
+    // The project as a game for others: its name and icon, the rest on the page of the export
+    heading(tr("Finished game"));
+    y = drawGameFields(x, y, w);
+    if (ui_->button(tr("Export game ..."), x, y, w, rowH)) openExport();
+    y += rowH + 3 * gap;
     // Who brings map and files to a player who joins: the server, or the player's own copy of the project
     if (ui_->checkbox(tr("Every player has the project"), !project_.sendContent, x, y, w, rowH)) {
         project_.sendContent = !project_.sendContent;
@@ -197,7 +202,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     } else if (project_.playStart == Start::Save) {
         // (the saved worlds of this project: those its title lists)
         std::vector<std::string> saves;
-        for (const WorldInfo& info : WorldStore::list(userDataDir() / "best3dgame" / "worlds"))
+        for (const WorldInfo& info : WorldStore::list(programDataDir() / "worlds"))
             if (info.projectNamed && info.project == project_.name) saves.push_back(pathToUtf8(info.dir.filename()));
         if (pickName(tr("Save##game"), project_.playSave, saves, nullptr, x, y, w)) projectChanged();
         if (saves.empty()) {

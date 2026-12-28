@@ -223,7 +223,7 @@ private:
     // The button "Project: NAME" at the left of the title bar opens a menu: save, play, project selection, the projects
     // opened last, folder of the project, options, quit. While it is open nothing below it sees the mouse or keys
     // (Input::swallowFrame) – so updateMenu runs first in the frame and drawMenu last.
-    enum class MenuAction { None, Save, Undo, Redo, Search, Play, Projects, Recent, Folder, Options, Quit };
+    enum class MenuAction { None, Save, Undo, Redo, Search, Play, Projects, Recent, Folder, Export, Options, Quit };
     struct MenuItem {
         std::string label, key; // key: shortcut shown at the right
         Icon        icon = Icon::Count; // in front of the label (Count = none)
@@ -247,6 +247,7 @@ private:
     // you see what the graphics levels of the preview do. Saved in panels.txt; test runs use the defaults
     void drawOptionsPage();
     bool  optionsOpen_ = false;
+    bool  coveredByPage() const { return optionsOpen_ || exportOpen_; } // the options or the export instead of the workspace
     float optionsScroll_ = 0, optionsWidth_ = 0; // width of the column of settings (pixels) while the scene is shown
     // Size of the interface in percent (kMinUiScale..kMaxUiScale): 100 = one unit is one pixel on a display without
     // scaling – a fixed size as in other tools (times Window::displayScale), not a share of the window
@@ -1232,6 +1233,7 @@ private:
     std::shared_ptr<Media> media_;
     Media&           media();
     const MediaData* mediaData(const std::string& name);
+    const MediaData* gameIconData();
     void updateMedia();      // per frame: the list, what the thread has made
     void flushMedia();       // before the frame is drawn: new thumbnails into the atlas
     void forgetThumbnails(); // another has written their rows of the atlas
@@ -1766,6 +1768,27 @@ private:
     void stopPlaying();                              // end everything a former "Play" started
     bool playing();                                  // a game started here still runs
     PlayMode     playMode_ = PlayMode::Editor;
+    // --- Export of the project as a finished game (EditorExport.cpp, GameExport.h): a page in place of the workspace, like
+    // the options. The export runs in a thread of its own; the page can be left meanwhile ---
+    struct ExportRun;
+    void  openExport();
+    void  startExport();
+    void  startExportedGame();
+    bool  exporting() const;
+    void  updateExport();
+    void  drawExportPage();
+    float drawExportResult(float x, float y, float w);  // (these return the y below them)
+    float drawGameFields(float x, float y, float w);    // name and icon of the game
+    bool  runExportScript(const std::vector<std::string>& words);
+    std::filesystem::path exportParent() const;         // the folder that gets the folder of the game
+    std::shared_ptr<ExportRun> export_;                 // running, or how the last one ended
+    bool         exportOpen_ = false, exportServer_ = false;
+    bool         exportHolds_ = false;                  // the steps of a test wait for its end
+    float        exportScroll_ = 0;
+    std::string  exportFolder_, exportProblem_;         // as typed (kept in panels.txt); why it did not begin
+    ChildProcess exportedGame_;                         // started from the page
+    static constexpr const char* kGameIconMedia = "*icon"; // drawImageThumb: the icon as the finished game has it
+
     // --- Search in the project (EditorSearch.cpp): a panel under the workspace of any tab with every place of a text in
     // scripts, templates, types and runes, and another text put in its place. Ctrl+Shift+F, F4 to the next place ---
     struct SearchRow {

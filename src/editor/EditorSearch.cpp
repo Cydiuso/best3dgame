@@ -51,7 +51,7 @@ std::string replaced(const std::string& text, const TextSearch& search, const st
 } // namespace
 
 bool Editor::searchShown() const {
-    return search_.open && !drawingWindow_ && page_ == Page::Editor && !optionsOpen_ && !(game_ && gameFullscreen_);
+    return search_.open && !drawingWindow_ && page_ == Page::Editor && !coveredByPage() && !(game_ && gameFullscreen_);
 }
 
 // Pixels it takes from the workspace above it

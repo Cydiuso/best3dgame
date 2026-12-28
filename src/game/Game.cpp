@@ -34,6 +34,8 @@
 #include "models/TreeModels.h"
 #include "platform/Clock.h"
 #include "renderer/ColorGrading.h"
+#include "renderer/image/ImageFile.h"
+#include "logic/FinishedGame.h"
 #include "ui/ItemIcons.h"
 
 namespace {
@@ -63,8 +65,11 @@ enum ShadowLevel : int { kShadowsOff, kShadowMapsLow, kShadowMaps, kShadowsRay }
 constexpr float    kMaxFrameTime = 0.1f; // cut off larger jumps (debugger, dragging the window)
 constexpr uint32_t kLocalSeed = 1337;    // world in the local game (and default of the server)
 
+// The engine tells in its title what is played; a finished game is simply called by its name
+std::string windowTitle(const std::string& ofEngine) { return finishedGame() ? programName() : ofEngine; }
+
 std::filesystem::path settingsPath() {
-    return userConfigDir() / "best3dgame" / "settings.txt";
+    return programConfigDir() / "settings.txt";
 }
 
 // 128 random bits as 32 hex digits
@@ -87,7 +92,7 @@ std::string systemPlayerName() {
 // ---- Worlds for hosting ----
 constexpr const char* kDefaultHostWorld = "hosted"; // for --host without --world (that is what the only world used to be called)
 
-std::filesystem::path hostedWorldsDir() { return userDataDir() / "best3dgame" / "worlds"; }
+std::filesystem::path hostedWorldsDir() { return programDataDir() / "worlds"; }
 
 // Name -> folder under hostedWorldsDir(); paths (with \ / :) apply as they stand (as with the server)
 std::filesystem::path hostWorldPath(const std::string& world) {
@@ -273,12 +278,17 @@ bool Game::begin(const GameOptions& options) {
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
         window_.setHidden(options.hidden && options.maxFrames > 0);
+        window_.setAppId(programName()); // (Linux: which entry of the start menu the window belongs to)
         window_.setShowLater(true); // it appears with its first picture (run)
         if (options.maxFrames == 0)
-            window_.create("best3dgame", 1280, 720, monitor_, options.windowed ? DisplayMode::Windowed : displayMode_);
+            window_.create(programName().c_str(), 1280, 720, monitor_, options.windowed ? DisplayMode::Windowed : displayMode_);
         // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
-        else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
-        else window_.create("best3dgame", options.testWidth, options.testHeight);
+        else if (options.fullscreen) window_.create(programName().c_str(), 1280, 720, monitor_, DisplayMode::Borderless);
+        else window_.create(programName().c_str(), options.testWidth, options.testHeight);
+        if (finishedGame()) { // (Linux: the export has put its icon beside the program)
+            if (const auto bytes = readFileBytes(executableDir() / "icon.png"))
+                if (const ImageFile icon = decodeImageFile(*bytes, 4); icon.valid()) window_.setIcon(icon.pixels, icon.width, icon.height);
+        }
         if (options.quality >= 0) { // (first: the flags of single levels below change it)
             const WorldLevel level = worldLevel(options.quality, false, 4);
             msaa_ = level.msaa, shadows_ = ShadowMode::Map, shadowsLow_ = level.shadows == kShadowMapsLow;
@@ -449,6 +459,8 @@ bool Game::begin(const GameOptions& options) {
         if (!options.animation.empty() && !viewer_.setAnimation(options.animation))
             logInfo("Unknown animation \"{}\" - allowed: idle, walk, run, jump, strike, hit, die",
                     options.animation);
+    } else if (finishedGame() && !title_) {
+        startWithoutTitle();
     } else if (!title_ && options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
     loopClock_ = Clock();
     return true;
@@ -1175,6 +1187,13 @@ void Game::startTitleWorld(const ScreenGraph::Start& start) {
     else startLocal(&dir, seed, cliWorldSettings(asMatch));
 }
 
+// A finished game whose project draws no title begins with its match: always in the same world, so it goes on where it
+// was left. Leaving that match ends the game (drawMainMenu)
+void Game::startWithoutTitle() {
+    titleProject_ = options_.project;
+    startTitleWorld({});
+}
+
 // A name for a new world that no saved world has: the name itself, else "Name 2", "Name 3" ... (shortened so the
 // number fits into kMaxWorldNameBytes, at a whole UTF-8 character)
 namespace {
@@ -1483,7 +1502,7 @@ namespace {
 std::mutex            contentFilesMutex;
 std::atomic<uint32_t> lastJoin = 0; // counts the contents unpacked
 
-std::filesystem::path contentModelsDir() { return userDataDir() / "best3dgame" / "cache" / "models"; }
+std::filesystem::path contentModelsDir() { return programDataDir() / "cache" / "models"; }
 
 // Names are checked (isModelFileName): only file names, no path
 void writeContentModels(const ContentPack& pack, uint32_t number) {
@@ -2405,7 +2424,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     const std::string title = localStore_ ? std::format("best3dgame  —  {}", worldDisplayName(localStore_->dir()))
                               : scene_    ? trf("best3dgame  —  scene {}", scene_->name)
                                           : std::string(tr("best3dgame  —  local game"));
-    window_.setTitle(title.c_str());
+    window_.setTitle(windowTitle(title).c_str());
     if (localStore_)
         logInfo("Single-player world \"{}\" (seed {}): {}", worldDisplayName(localStore_->dir()), seed,
                 record ? std::format("save state loaded, position ({:.0f}, {:.0f})", spawn.feet.x, spawn.feet.z)
@@ -2705,7 +2724,7 @@ void Game::leaveSession(std::string message, bool isError) {
     mode_ = Mode::Local;
     screen_ = Screen::MainMenu;
     window_.setMouseCaptured(false);
-    window_.setTitle("best3dgame");
+    window_.setTitle(programName().c_str());
     menuMessage_ = std::move(message);
     menuMessageIsError_ = isError;
 }
@@ -3032,9 +3051,9 @@ void Game::updateNetwork(double now) {
             buildMode_ = false;
             uploadBuildingMesh();
             if (hostSolo_) {
-                window_.setTitle(std::format("best3dgame  —  {}", host_.worldName()).c_str());
+                window_.setTitle(windowTitle(std::format("best3dgame  —  {}", host_.worldName())).c_str());
             } else if (host_.isRunning()) {
-                window_.setTitle(tr("best3dgame  —  host").c_str());
+                window_.setTitle(windowTitle(tr("best3dgame  —  host")).c_str());
                 notify(tr("You are hosting this game."), UiColor::kOk);
                 if (!hostAddresses_.ipv6.empty())
                     notify(trf("Friends connect to [{}]:{}", hostAddresses_.ipv6, host_.port()));
@@ -3042,7 +3061,7 @@ void Game::updateNetwork(double now) {
                     notify(trf("Friends connect to {}:{}", hostAddresses_.ipv4, host_.port()));
                 notify(tr("Esc shows the addresses."));
             } else {
-                window_.setTitle(tr("best3dgame  —  online").c_str());
+                window_.setTitle(windowTitle(tr("best3dgame  —  online")).c_str());
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
             if (!welcome->world.factions || !racesOffered()) { // (what the match is about: with the first MatchMsg)

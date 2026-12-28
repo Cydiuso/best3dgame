@@ -83,6 +83,8 @@ public:
     void waitForMessages() const;
 
     void setTitle(const char* title);
+    // The picture of the window in the task bar (RGBA, rows from the top). Windows takes it from the program file instead
+    void setIcon(const std::vector<uint8_t>& rgba, int width, int height);
     void requestClose() { closeRequested_ = true; }
 
     // Size of the drawing surface in pixels

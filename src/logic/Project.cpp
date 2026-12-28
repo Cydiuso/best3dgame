@@ -1,4 +1,5 @@
 #include "logic/Project.h"
+#include "logic/FinishedGame.h"
 
 #include <algorithm>
 #include <atomic>
@@ -534,6 +535,13 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "online" && w.size() > 1) { // online PLUGIN [NUMBER]
                 p.onlinePlugin = w[1];
                 p.onlineApp = w.size() > 2 ? w[2] : std::string();
+            }
+            else if (w[0] == "game" && w.size() > 2) { // game title | icon | version | author | without TEXT
+                if (w[1] == "title") p.game.title = w[2];
+                else if (w[1] == "icon") p.game.icon = w[2];
+                else if (w[1] == "version") p.game.version = w[2];
+                else if (w[1] == "author") p.game.author = w[2];
+                else if (w[1] == "without") p.game.without.push_back(w[2]);
             }
             else if (w[0] == "play" && w.size() > 1) { // play map | title [PAGE] | save NAME
                 double page = 0;
@@ -3071,6 +3079,12 @@ static std::string projectFileText(const Project& p) {
     if (!p.onlinePlugin.empty())
         projectText += "# Playing with friends over a service: its plugin and the number of this game there\n" +
                        std::format("online {} {}\n", quoteText(p.onlinePlugin), quoteText(p.onlineApp));
+    if (p.game != Project::GameInfo{})
+        projectText += "# The exported game: its name, icon (an image of the project), version, who made it; files that stay out of it\n";
+    for (const auto& [key, value] : {std::pair("title", &p.game.title), std::pair("icon", &p.game.icon),
+                                     std::pair("version", &p.game.version), std::pair("author", &p.game.author)})
+        if (!value->empty()) projectText += std::format("game {} {}\n", key, quoteText(*value));
+    for (const std::string& path : p.game.without) projectText += std::format("game without {}\n", quoteText(path));
     if (p.playStart != Project::PlayStart::Map)
         projectText += "# How \"Play\" of the editor starts the game: play map | title [PAGE] | save NAME\n";
     if (p.playStart == Project::PlayStart::Title)
@@ -4088,12 +4102,12 @@ namespace {
 // The chosen folder of the projects, read once per process (the server inside the game asks from its own thread)
 std::mutex                projectsDirMutex;
 std::optional<fs::path>   chosenProjectsDir;
-fs::path projectsFolderFile() { return userDataDir() / "best3dgame" / "projects-folder.txt"; }
+fs::path projectsFolderFile() { return programDataDir() / "projects-folder.txt"; }
 
 // The projects added from elsewhere, read at the first use and whenever the projects are listed (same mutex)
 std::optional<std::vector<AddedProject>> addedList;
 AddedProject openProject; // the one open in the editor (setOpenProject)
-fs::path addedProjectsFile() { return userDataDir() / "best3dgame" / "added-projects.txt"; }
+fs::path addedProjectsFile() { return programDataDir() / "added-projects.txt"; }
 
 std::vector<AddedProject>& readAddedProjects(bool anew) {
     if (addedList && !anew) return *addedList;
@@ -4117,10 +4131,10 @@ bool writeAddedProjects(const std::vector<AddedProject>& list) {
 }
 } // namespace
 
-fs::path standardProjectsDir() { return userDataDir() / "best3dgame" / "projects"; }
+fs::path standardProjectsDir() { return programDataDir() / "projects"; }
 
 // (beside the projects in the user folder - not inside the folder of the projects, which the user may move)
-fs::path packagesDir() { return userDataDir() / "best3dgame" / "packages"; }
+fs::path packagesDir() { return finishedGame() ? executableDir() / kFinishedPackagesFolder : programDataDir() / "packages"; }
 
 fs::path projectsDir() {
     const std::lock_guard lock(projectsDirMutex);

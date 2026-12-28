@@ -386,7 +386,7 @@ void Editor::playProject() {
 #endif
     std::string error;
     const std::filesystem::path logs = userDataDir() / "editor";
-    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
+    const std::filesystem::path world = programDataDir() / "editor-testworlds" / projectFolderName(project_.name);
     std::error_code ec;
     std::filesystem::remove_all(world, ec); // every trial starts with a new match
     if (playMode_ == PlayMode::TwoPlayers) {
@@ -603,6 +603,8 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.onlinePlugin = w.size() > 1 ? w[1] : std::string();
         project_.onlineApp = w.size() > 2 ? w[2] : std::string();
         projectChanged();
+    } else if (runExportScript(w)) {
+        // game, export-page, export, export-wait (EditorExport.cpp)
     } else if (w[0] == "play-start" && w.size() > 1) { // play-start map | title [PAGE] | save NAME: how "Play" starts
         using Start = Project::PlayStart;
         project_.playStart = w[1] == "title" ? Start::Title : w[1] == "save" ? Start::Save : Start::Map;

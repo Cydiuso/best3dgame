@@ -400,6 +400,18 @@ struct Project {
     // the game there (platform/Online.h, docs/online.md). Empty = only the own network and addresses.
     // project.txt "online steam 480"
     std::string                onlinePlugin, onlineApp;
+    // What the editor writes into the game it exports (editor/GameExport.h, docs/export.md): what it is called (its program,
+    // its window, the folder of its saves; empty = the name of the project), an image of the project as its icon (empty =
+    // the picture the project is listed with), version and author for the properties of the file, and files of the project
+    // that stay out: paths in its folder, "*" stands for any part of a name ("sounds/Draft*.wav", "images/old").
+    // project.txt "game title|icon|version|author|without TEXT"
+    struct GameInfo {
+        std::string              title, icon, version, author;
+        std::vector<std::string> without;
+        bool operator==(const GameInfo&) const = default;
+    };
+    GameInfo                   game;
+    const std::string&         gameTitle() const { return game.title.empty() ? name : game.title; }
     // How "Play" of the editor starts the game: a match on the map being edited (a new test world each time, the
     // standard), the game as a player starts it (the title of its screen rune, on a page of its menu: 0 = its first),
     // or a saved world of it, continued - leaving that match leads to the title, its "Quit" back to the editor.

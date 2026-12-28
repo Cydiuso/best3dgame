@@ -6,6 +6,8 @@
 // A world is a folder with seed and save states (equipment, bag, position). Without a path it lies under worlds/NAME
 // next to the program; if it does not exist yet, it is created with --seed.
 // In the game, enter the address of this machine under "Mit Server verbinden" (e.g. 192.168.0.10:8172).
+// The server of a finished game (exported by the editor, logic/FinishedGame.h) is this program under another name: every
+// new world plays the project of that game.
 // Console commands: status, save, kick <id|name>, quit
 
 #ifdef _WIN32
@@ -27,6 +29,7 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "core/System.h"
+#include "logic/FinishedGame.h"
 #include "logic/Project.h"
 #include "net/Socket.h"
 #include "server/Server.h"
@@ -113,6 +116,10 @@ int main() {
     SetConsoleCP(CP_UTF8);
 #endif
     setHeadless(true); // errors only in the console, no MessageBox
+    if (std::string problem; !startFinishedGame(problem)) {
+        logInfo("{}", problem);
+        return 1;
+    }
     usePreciseWaiting();
 
     ServerConfig config;
@@ -202,6 +209,10 @@ int main() {
         }
     }
 
+    if (const FinishedGame* game = finishedGame()) {
+        project = game->project;
+        settings.mode = 1;
+    }
     WorldStore store;
     std::string error;
     if (!store.open(worldPath(world), seed.value_or(kDefaultSeed), settings, error, project)) {

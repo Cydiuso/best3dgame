@@ -26,7 +26,16 @@ namespace fs = std::filesystem;
 
 namespace {
 fs::path executableDirOverride; // setExecutableDir; empty = where the program lives
+constexpr const char* kEngineName = "best3dgame";
+std::string ownName = kEngineName;
+fs::path    ownFolder; // setProgramName: the folder of a finished game; empty = the engine
 } // namespace
+
+void setProgramName(const std::string& name, const std::string& folder) {
+    ownName = name;
+    ownFolder = fs::path(std::u8string(folder.begin(), folder.end()));
+}
+const std::string& programName() { return ownName; }
 
 void setExecutableDir(const fs::path& dir) { executableDirOverride = dir; }
 
@@ -99,16 +108,16 @@ std::string systemLanguage() {
     return code;
 }
 
-fs::path userConfigDir() {
+namespace {
+fs::path configRoot() {
     wchar_t buffer[MAX_PATH] = {};
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, MAX_PATH);
     return (n > 0 && n < MAX_PATH) ? fs::path(buffer) : fs::path(".");
 }
+fs::path dataRoot() { return configRoot(); }
+} // namespace
 
-fs::path userDataDir() { return userConfigDir(); }
-
-fs::path executableDir() {
-    if (!executableDirOverride.empty()) return executableDirOverride;
+fs::path executableFile() {
     std::wstring buffer(MAX_PATH, L'\0');
     for (;;) {
         DWORD n = GetModuleFileNameW(nullptr, buffer.data(), (DWORD)buffer.size());
@@ -118,7 +127,7 @@ fs::path executableDir() {
         }
         buffer.resize(buffer.size() * 2);
     }
-    return fs::path(buffer).parent_path();
+    return fs::path(buffer);
 }
 
 void exitImmediately(int code) {
@@ -280,25 +289,26 @@ std::string systemLanguage() {
     return {};
 }
 
-fs::path userConfigDir() {
+namespace {
+fs::path configRoot() {
     if (const char* xdg = getenv("XDG_CONFIG_HOME"); xdg && *xdg == '/') return fs::path(xdg);
     if (const char* home = getenv("HOME"); home && *home) return fs::path(home) / ".config";
     if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return fs::path(pw->pw_dir) / ".config";
     return fs::path(".");
 }
 
-fs::path userDataDir() {
+fs::path dataRoot() {
     if (const char* xdg = getenv("XDG_DATA_HOME"); xdg && *xdg == '/') return fs::path(xdg);
     if (const char* home = getenv("HOME"); home && *home) return fs::path(home) / ".local" / "share";
     if (const passwd* pw = getpwuid(getuid()); pw && pw->pw_dir) return fs::path(pw->pw_dir) / ".local" / "share";
     return fs::path(".");
 }
+} // namespace
 
-fs::path executableDir() {
-    if (!executableDirOverride.empty()) return executableDirOverride;
+fs::path executableFile() {
     std::error_code ec;
-    fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? fs::current_path(ec) : exe.parent_path();
+    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::current_path(ec) / kEngineName : exe;
 }
 
 void exitImmediately(int code) {
@@ -376,6 +386,13 @@ void stopProcess(ChildProcess& process) {
 #endif
 
 // --- The same everywhere ---
+fs::path executableDir() { return executableDirOverride.empty() ? executableFile().parent_path() : executableDirOverride; }
+
+fs::path userConfigDir() { return ownFolder.empty() ? configRoot() : configRoot() / ownFolder; }
+fs::path userDataDir() { return ownFolder.empty() ? dataRoot() : dataRoot() / ownFolder; }
+fs::path programConfigDir() { return ownFolder.empty() ? configRoot() / kEngineName : userConfigDir(); }
+fs::path programDataDir() { return ownFolder.empty() ? dataRoot() / kEngineName : userDataDir(); }
+
 std::optional<std::vector<uint8_t>> readFileBytes(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) return std::nullopt;

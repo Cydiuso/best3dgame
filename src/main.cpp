@@ -10,6 +10,9 @@
 //           Top left: FPS and connection.
 //
 // Options:
+// A finished game (exported by the editor, logic/FinishedGame.h) is this program under the name of the game: it takes the
+// same options, except those that lead to another project or to pages and tools of the engine.
+//
 //   --connect HOST[:PORT] connect directly to a server
 //   --host                host a game directly (friends connect to this address, port 8172)
 //                         "hosted"); in the menu: single player or "Spiel hosten ..."
@@ -128,6 +131,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "game/Game.h"
+#include "logic/FinishedGame.h"
 #include "logic/Project.h"
 #include "net/Socket.h"
 #include "world/WorldSettings.h"
@@ -143,6 +147,11 @@ namespace {
 
 // args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
+#ifndef __ANDROID__ // (there the program is a library inside the app: no folder of a finished game)
+    // First of all: the rest asks for folders. (A test run tells the problem in the log, everybody else in a window)
+    setHeadless(std::ranges::find(args, "--frames") != args.end());
+    if (std::string problem; !startFinishedGame(problem)) fatalMessage(problem);
+#endif
     usePreciseWaiting(); // (the limit of the frame rate and the server of an own game wait by the millisecond)
     GameOptions options;
     float cameraFov = 0;
@@ -392,6 +401,13 @@ int runGame(const std::vector<std::string>& args) {
         }
     }
 
+    if (const FinishedGame* game = finishedGame()) { // it plays its project and has no pages and tools of the engine
+        options.project = game->project;
+        options.sceneName.clear();
+        options.menuPage.clear();
+        options.viewer.reset();
+        options.hostMenu = options.showMenu = options.alone = false;
+    }
     if (options.freeCamera && cameraFov >= 1 && cameraFov <= 150)
         options.freeCamera->fovYDegrees = cameraFov;
     Game game;

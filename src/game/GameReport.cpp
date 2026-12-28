@@ -100,7 +100,7 @@ std::string timeStamp(std::chrono::system_clock::time_point time = std::chrono::
 
 void Game::startReport() {
     std::error_code ec;
-    const fs::path folder = userDataDir() / "best3dgame" / "reports" / timeStamp();
+    const fs::path folder = programDataDir() / "reports" / timeStamp();
     fs::create_directories(folder, ec);
     if (ec) {
         reportNote_ = trf("The report could not be saved: {}", ec.message());

@@ -34,7 +34,7 @@ void Editor::startPlayInEditor(bool project) {
     } else if (project) {
         // A test world of the project as with "In a window": every trial starts with a new match
         const std::filesystem::path world =
-            userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
+            programDataDir() / "editor-testworlds" / projectFolderName(project_.name);
         std::error_code ec;
         std::filesystem::remove_all(world, ec);
         options.hostWorld = pathToUtf8(world);
@@ -172,7 +172,7 @@ void Editor::playedCorner(int& x, int& y, int& w, int& h) const {
 
 bool Editor::gameOwnsInput() const {
     // Detached rune windows and the live logic canvas still edit the project during play.
-    return game_ && !drawingWindow_ && page_ == Page::Editor && !optionsOpen_ &&
+    return game_ && !drawingWindow_ && page_ == Page::Editor && !coveredByPage() &&
            (gameFullscreen_ || (workspace_ != Workspace::Logic && window_->input().isMouseCaptured()));
 }
 

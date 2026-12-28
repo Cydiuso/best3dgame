@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "logic/FinishedGame.h"
 #include "logic/Project.h"
 #include "models/Materials.h"
 #include "world/DayCycle.h"
@@ -312,6 +313,8 @@ private:
     // solo: single player in a match (the mode only runs on the server; without hints about hosting)
     void startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNew, const WorldSettings& settings = {},
                       bool solo = false);
+    void startWithoutTitle();        // a finished game (logic/FinishedGame.h) without a title of its own
+    void drawFinishedGameProblem();  // ... whose match could not begin or broke off: what happened, again or quit
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
     bool pauseMenuVisible() const;

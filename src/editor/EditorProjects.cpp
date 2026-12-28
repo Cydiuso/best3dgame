@@ -545,8 +545,11 @@ void Editor::updateFolderChoice() {
     switch (window_->takeFolderAnswer(folder)) {
     case Window::FolderAnswer::Chosen:
         if (page_ == Page::Projects) addProject(pathOfUtf8(folder));
+        else if (exportOpen_) exportFolder_ = folder;
         break;
-    case Window::FolderAnswer::Failed: openFolderField(true); break; // no such dialog here: type it
+    case Window::FolderAnswer::Failed: // no such dialog here: type it (the page of the export shows a field anyway)
+        if (page_ == Page::Projects) openFolderField(true);
+        break;
     case Window::FolderAnswer::None: break;
     }
 }

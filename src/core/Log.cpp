@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <string>
 
@@ -63,7 +64,10 @@ void fatalMessage(std::string_view message) {
 #endif
     if (!g_headless) {
 #ifdef _WIN32
-        MessageBoxA(nullptr, text.c_str(), "best3dgame - Error", MB_ICONERROR | MB_OK);
+        const auto wide = [](const std::string& utf8) {
+            return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())).wstring();
+        };
+        MessageBoxW(nullptr, wide(text).c_str(), wide(programName()).c_str(), MB_ICONERROR | MB_OK);
 #else
         if (g_fatalDialog) g_fatalDialog(text.c_str());
 #endif

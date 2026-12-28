@@ -100,6 +100,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
         .style = CS_HREDRAW | CS_VREDRAW,
         .lpfnWndProc = &Window::staticWndProc,
         .hInstance = hinstance_,
+        .hIcon = LoadIconW(hinstance_, MAKEINTRESOURCEW(1)), // (that of a finished game, editor/GameExport.cpp; else none)
         .hCursor = LoadCursor(nullptr, IDC_ARROW),
         .hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH), // (what shows where nothing is drawn yet: not white)
         .lpszClassName = kClassName,
@@ -264,6 +265,8 @@ void Window::destroy() {
 }
 
 void Window::setTitle(const char* title) { SetWindowTextW(hwnd_, widen(title).c_str()); }
+
+void Window::setIcon(const std::vector<uint8_t>&, int, int) {} // (create takes the one of the program file)
 
 std::string Window::monitorName() const {
     if (!hwnd_) return {};

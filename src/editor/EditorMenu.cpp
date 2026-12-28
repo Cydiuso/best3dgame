@@ -49,6 +49,7 @@ std::vector<Editor::MenuItem> Editor::menuItems() const {
     if (!items.empty()) items.push_back({.separator = true}); // (nothing above it: start page without recent projects)
     if (open)
         items.push_back({.label = tr("Show the folder of the project"), .icon = Icon::Folder, .action = MenuAction::Folder});
+    if (open) items.push_back({.label = tr("Export game ..."), .action = MenuAction::Export});
     items.push_back({.label = tr("Options ..."), .icon = Icon::Options, .action = MenuAction::Options});
     items.push_back({.separator = true});
     items.push_back({.label = tr("Quit"), .icon = Icon::Quit, .action = MenuAction::Quit});
@@ -142,12 +143,12 @@ void Editor::runMenu(const MenuItem& item) {
     case MenuAction::Undo: undo(); break;
     case MenuAction::Redo: redo(); break;
     case MenuAction::Search:
-        optionsOpen_ = false;
+        optionsOpen_ = exportOpen_ = false;
         openSearch({});
         break;
     case MenuAction::Play: play(); break;
     case MenuAction::Projects:
-        optionsOpen_ = false;
+        optionsOpen_ = exportOpen_ = false;
         closeProject();
         break;
     case MenuAction::Recent:
@@ -156,13 +157,15 @@ void Editor::runMenu(const MenuItem& item) {
             !confirmed("open-recent " + item.project,
                        tr("Unsaved changes - save first (Ctrl+S), or choose the project again to discard them")))
             break;
-        optionsOpen_ = false;
+        optionsOpen_ = exportOpen_ = false;
         changed_ = projectDirty_ = false;
         openProject(item.project);
         break;
     case MenuAction::Folder: showProjectFolder(); break;
+    case MenuAction::Export: openExport(); break;
     case MenuAction::Options:
         optionsOpen_ = true;
+        exportOpen_ = false;
         optionsScroll_ = 0;
         ui_->focus(-1);
         break;

@@ -2024,7 +2024,8 @@ int Editor::run(const EditorOptions& options) {
         updateOpening();
         if (rasterizeIcons()) renderer_.uploadUiImages(thumbAtlas_); // the interface has a new size
         // (the small map of the thumbnails is the world right now, or a project is opening)
-        const bool busy = thumbnailsPending() || (opening() && !openingHeld_);
+        updateExport();
+        const bool busy = thumbnailsPending() || (opening() && !openingHeld_) || (exporting() && exportHolds_);
         if (testRun && !busy && frames >= options.maxFrames / 2) {
             measured += frameTime;
             ++measuredFrames;
@@ -2062,11 +2063,13 @@ int Editor::run(const EditorOptions& options) {
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
         screenPictureRect_[2] = 0;
-        const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;
+        const bool gameAlone = game_ && gameFullscreen_ && !coveredByPage() && page_ == Page::Editor;
         if (opening() && !openingUnseen()) {
             drawOpening(); // instead of any page
         } else if (optionsOpen_) {
             drawOptionsPage(); // instead of the page below it
+        } else if (exportOpen_ && page_ == Page::Editor) {
+            drawExportPage(); // likewise
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
         } else if (gameAlone) {
@@ -2139,7 +2142,7 @@ int Editor::run(const EditorOptions& options) {
         }
         ui_->end();
         // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
-        window_->setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor
+        window_->setCursor(dividerBusy() && !coveredByPage() && page_ == Page::Editor
                               ? (dividerVertical_ ? CursorShape::ResizeHorizontal : CursorShape::ResizeVertical)
                               : scrubCursor_ ? CursorShape::ResizeHorizontal // on the label of a number: drag to change it
                               : treeDragging_ || cardDragging_ || tabDragging_ ? CursorShape::Move
@@ -2155,7 +2158,8 @@ int Editor::run(const EditorOptions& options) {
             renderer_.requestScreenshot(options.screenshotPath + ".window.bmp", tabWindows_.front()->shown);
         // The scene: the whole window for a thumbnail, between the areas in the workspace Scene, otherwise not at all
         // (the options show it next to their column: what the graphics levels do)
-        const bool sceneShown = optionsOpen_ ? optionsWidth_ > 0
+        const bool sceneShown = exportOpen_ && !optionsOpen_ ? false
+                                : optionsOpen_ ? optionsWidth_ > 0
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
         // The plants of the project have changed, or the preview of a template took the place of the scene's
@@ -2170,7 +2174,7 @@ int Editor::run(const EditorOptions& options) {
         }
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
         const bool flatShown = sceneShown && !thumbnails() && !optionsOpen_ && flatScene();
-        if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
+        if (game_ && gameFrameReady_ && !coveredByPage()) { // the picture of the game, in its section
             frame = gameFrame_;
             frame.overlay = overlay_;
             frame.windowOverlays = windowOverlays_;
@@ -2206,7 +2210,7 @@ int Editor::run(const EditorOptions& options) {
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
             if (!thumbnails() && !outline_.empty() && !pictureBusy()) frame.outline = &outline_; // (not in a picture)
-        } else if (!optionsOpen_ && page_ == Page::Editor && workspace_ == Workspace::Templates && previewW_ > 0) {
+        } else if (!coveredByPage() && page_ == Page::Editor && workspace_ == Workspace::Templates && previewW_ > 0) {
             // Preview of the chosen template: only the model in front of a plain background, in the section next to the
             // values
             renderer_.setSceneRect((int)previewX_, (int)previewY_, (int)previewW_, (int)previewH_);
