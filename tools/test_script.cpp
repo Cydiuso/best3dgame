@@ -215,6 +215,7 @@ void screens() {
         std::vector<Drawn> drawn;
         int                cells = 0;
         int                slowOnce = 0, slowEach = 0; // ms the engine takes for the tenth thing drawn, for every one
+        bool               waits = false;             // ... only standing still, as on a busy machine, instead of computing
         void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override {
             if (fn == LogicFn::ScreenLayoutNext) {
                 out[0] = cells > 0 ? cells-- : 0;
@@ -223,7 +224,9 @@ void screens() {
             if (fn == LogicFn::ScreenGrid) cells = (int)in[5], out[1] = 50, out[2] = 20;
             if (fn == LogicFn::ScreenArea) cells = 1, out[0] = 300, out[1] = 200;
             drawn.push_back({fn, {in, in + 8}, in[0] >= 0 && in[0] < (double)texts.size() ? texts[(size_t)in[0]] : "", vm.callPlace()});
-            if (const int ms = drawn.size() == 10 ? slowOnce : slowEach) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(drawn.size() == 10 ? slowOnce : slowEach);
+            if (waits) std::this_thread::sleep_until(until);
+            while (std::chrono::steady_clock::now() < until) {}
         }
         void run(const std::string& source) {
             std::vector<LogicError> errors;
@@ -274,6 +277,9 @@ end))");
     screen.slowOnce = screen.slowEach = 5;
     screen.run(boxes);
     check(screen.said.find("took too long") != std::string::npos && screen.drawn.size() < 100, "a screen that is slow all along ends");
+    screen.waits = true;
+    screen.run(boxes);
+    check(screen.said.empty() && screen.drawn.size() == 100, "waiting for a busy machine is not the fault of a screen: " + screen.said);
     check(scriptHead("--!screen pointer\nlocal a").pointer && !scriptHead("-- !screen").screen, "the first line of a script");
 }
 

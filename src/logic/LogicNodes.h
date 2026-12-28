@@ -368,6 +368,9 @@ enum class LogicFn : uint16_t {
     InputLetter,              // position -> character code in the submitted text
     ScreenSendText,           // name, number, text, number 1, number 2 -> the event of a submitted text, without a field
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
+    OutlinePoint,             // x, y, corner -> points so far
+    FillOutline,              // fill, roughness, seed -> changed pixels
+    ClearCrumbs,              // area -> changed pixels
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     // Moments of a match (Server::Moment): its ground of pixels, saved variables and random numbers
     KeepMoment,               // place

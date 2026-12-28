@@ -321,6 +321,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                the rules to build in empty space as well. A set bit in the chunk mask flips the original
                occupancy, so saved games and network updates carry additions and holes in the same format.
                Extending the right or top edge preserves saved positions relative to the bottom left.
+               `match.outline_point` and `match.fill_outline` do the same with a closed line of up to 1024 points
+               (PixelGround::outline): it swings through its points or has corners there, so cliffs overhang, horns
+               end in a tip and caves have a roof - what ellipses cannot say. The points wait on the server until the
+               line is filled or cut. `match.clear_crumbs` takes away what cutting left hanging in the air.
                `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
                Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit
                describes four consecutive pixels, most significant bit first, padded with zeros on the right.

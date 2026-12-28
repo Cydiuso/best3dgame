@@ -25,6 +25,10 @@ void sleepMilliseconds(int ms);
 // Waits this long, about half a millisecond too long at most (sleepMilliseconds(1) may take two)
 void sleepPrecisely(std::chrono::nanoseconds time);
 
+// Seconds the calling thread has computed so far, without the time it waited for a free core (steps of about 16 ms on Windows).
+// Tells what is slow by itself from what only stood still because the machine was busy
+double threadSeconds();
+
 // Login name of the user (UTF-8), empty if unknown
 std::string systemUserName();
 // Language the user has set in the system as a two-letter code ("de", "en", ...), empty if unknown

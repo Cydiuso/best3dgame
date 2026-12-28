@@ -168,6 +168,7 @@ struct LogicSteps {
     // Only in long events (logic/Script.cpp): when a script last looked at the clock, and the seconds counted until then
     std::chrono::steady_clock::time_point looked{};
     double                                spent = 0;
+    double                                computed = 0; // threadSeconds at the first look
 };
 
 class LogicVm {

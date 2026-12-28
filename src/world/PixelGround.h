@@ -113,6 +113,17 @@ public:
         int gone = 0, cracked = 0; // pixels
     };
     Dug  dig(float x0, float y0, float x1, float y1, float radius, std::vector<int>* changed = nullptr);
+    // A closed line through these points, in metres: it swings through a point, or has a corner there
+    struct OutlinePoint {
+        float x = 0, y = 0;
+        bool  corner = false;
+    };
+    static constexpr size_t kOutlinePoints = 1024;
+    // Fills or cuts everything inside of it. Between two corners it runs straight, from a corner to a point it swings in a
+    // bow. A line that crosses itself has no holes. roughness: how far its edge strays to both sides, in metres
+    int outline(std::span<const OutlinePoint> points, bool fill, float roughness, uint32_t seed, std::vector<int>* changed = nullptr);
+    // Takes away every piece that hangs together with nothing else and is smaller than this (m²; hard ground stays)
+    int clearCrumbs(float area, std::vector<int>* changed = nullptr);
     // Stamp an ellipse into the live mask. Radius and optional surface roughness in metres.
     int stamp(float x, float y, float rx, float ry, bool fill, float roughness, uint32_t seed,
               std::vector<int>* changed = nullptr);
@@ -166,6 +177,7 @@ private:
     int brushRow_ = 0;
     void changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed);
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
+    bool shape(int c, int r, bool fill); // one pixel of a stamped shape
     uint64_t& carvedRow(int col, int row);      // the word of the carved bits that holds this pixel
     uint64_t& crackedRow(int col, int row);
     bool      isCarved(int col, int row) const;

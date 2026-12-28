@@ -393,6 +393,21 @@ std::vector<NodeDef> buildCatalog() {
                {{"pixels", "Pixels", T::Number}},
                "Fill or cut an ellipse in the live terrain. The radii are in metres (up to 128). Roughness varies "
                "the outline by up to 2 m. Set groundfill in the scene to build in empty space. Hard terrain stays intact."),
+        action("match.outline_point", "Point of an outline", "Match", LogicFn::OutlinePoint,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"corner", "Corner", T::Bool}}, {{"points", "Points", T::Number}},
+               "Adds a point to an outline in the ground of pixels, in metres (up to 1024 points). The line swings through its "
+               "points in the order they come in and closes by itself; a corner stays pointed. \"Shape ground by outline\" "
+               "uses it up."),
+        action("match.fill_outline", "Shape ground by outline", "Match", LogicFn::FillOutline,
+               {{"fill", "Fill", T::Bool, 1}, {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
+               {{"pixels", "Pixels", T::Number}},
+               "Fills or cuts all the ground inside the points of \"Point of an outline\": cliffs that overhang, horns, caves. "
+               "Afterwards a new outline begins. Roughness lets the edge stray by up to 2 m. Set groundfill in the scene to "
+               "build in empty space. Hard terrain stays intact."),
+        action("match.clear_crumbs", "Clear loose crumbs of ground", "Match", LogicFn::ClearCrumbs, {{"area", "Area", T::Number, 6}},
+               {{"pixels", "Pixels", T::Number}},
+               "Takes away every piece of the ground of pixels that hangs together with nothing else and is smaller than this "
+               "area (m²): what cutting left in the air. Hard terrain stays intact."),
         action("match.stamp_picture", "Stamp terrain picture", "Match", LogicFn::StampPicture,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 5},
                 {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},

@@ -293,6 +293,47 @@ void stamps() {
     check(!copy.stamp(1e30f, 2, 2, 2, true, 0, 1), "ignore distant stamps");
 }
 
+void outlines() {
+    PixelGround ground;
+    std::istringstream definition("0 0 256 256 2 16"); // 16 x 16 m
+    ground.readLine("ground", definition);
+    ground.materials.push_back({});
+    using P = PixelGround::OutlinePoint;
+    const std::vector<P> square{{2, 2, true}, {10, 2, true}, {10, 10, true}, {2, 10, true}};
+    check(!ground.outline(square, true, 0, 1), "an outline in the air requires a fill material");
+    ground.fillMaterial = 1;
+    std::vector<int> changed;
+    check(ground.outline(square, true, 0, 1, &changed) == 128 * 128 && !changed.empty(), "corners make a square of 8 x 8 m");
+    check(!ground.outline(square, true, 0, 1), "idempotent outline");
+    auto solid = [&](float x, float y) { return ground.solid(ground.colOf(x), ground.rowOf(y)); };
+    check(solid(2.1f, 2.1f) && solid(9.9f, 9.9f) && !solid(1.9f, 5) && !solid(5, 10.1f), "it ends at its edges");
+    const std::vector<P> backwards{{4, 4, true}, {4, 6, true}, {6, 6, true}, {6, 4, true}};
+    check(ground.outline(backwards, false, 0, 1) == 32 * 32 && !solid(5, 5) && solid(5, 7), "cut out, the points the other way round");
+    ground.uncarveAll();
+    // A bow from corner to corner through one point, a round shape through points alone
+    ground.outline(std::vector<P>{{2, 2, true}, {8, 6, false}, {14, 2, true}}, true, 0, 1);
+    check(solid(8, 5.9f) && !solid(8, 6.2f) && solid(5, 4.4f) && !solid(3, 6), "a bow swings through its point");
+    ground.uncarveAll();
+    const int round = ground.outline(std::vector<P>{{12, 8}, {10.83f, 10.83f}, {8, 12}, {5.17f, 10.83f}, {4, 8}, {5.17f, 5.17f}, {8, 4}, {10.83f, 5.17f}}, true, 0, 1);
+    check(std::abs(round / 256.f - 3.14159f * 16) < 1.5f, "eight points make about a circle");
+    ground.uncarveAll();
+    // A line across itself has no hole; a rough edge strays no farther than asked
+    ground.outline(std::vector<P>{{2, 2, true}, {12, 2, true}, {12, 12, true}, {4, 12, true}, {4, 4, true}, {9, 4, true}, {9, 14, true}, {2, 14, true}}, true, 0, 1);
+    check(solid(6, 8) && solid(6, 3) && solid(3, 8), "no hole where a line crosses itself");
+    ground.uncarveAll();
+    ground.outline(square, true, .5f, 7);
+    check(solid(2.8f, 5) && !solid(1.2f, 5) && solid(5, 9.2f) && !solid(5, 10.8f), "roughness has its limit");
+    ground.uncarveAll();
+    ground.outline(square, true, 0, 1);
+    ground.stamp(13, 13, .5f, .5f, true, 0, 0);                                                         // a crumb of its own
+    ground.outline(std::vector<P>{{3, 10, true}, {3, 11, true}, {3.5f, 11, true}, {3.5f, 10, true}}, true, 0, 1); // it stands on the square
+    changed.clear();
+    check(ground.clearCrumbs(2, &changed) > 100 && !changed.empty() && !solid(13, 13) && solid(3.2f, 10.8f) && solid(5, 5), "crumbs go, what hangs together stays");
+    check(!ground.clearCrumbs(2) && ground.clearCrumbs(100) > 0 && !solid(5, 5), "the area says what a crumb is");
+    check(!ground.outline(std::vector<P>{{1, 1}, {2, 2}}, true, 0, 1) && !ground.outline(std::vector<P>{{1, 1}, {1e30f, 2}, {2, 2}}, true, 0, 1) &&
+          !ground.outline(std::vector<P>{{1, 1}, {1, 1}, {1, 1}, {1, 1}}, true, 0, 1), "no outline, nothing happens");
+}
+
 void rigidBody() {
     GroundPhysics physics;
     const GroundPhysics::Settings settings{.4, 1, .1, 24, .3, .7};
@@ -1795,6 +1836,7 @@ int main() {
     surface();
     fineGrid();
     stamps();
+    outlines();
     rigidBody();
     groundImage();
     detailedPrint();

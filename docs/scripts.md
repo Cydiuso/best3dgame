@@ -117,6 +117,9 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   `place.offset`, `vector.offset`, `vector.direction` and `vector.angles`.
 - `for who in players() do` walks over all players.
 - `math.random()` (0..1), `math.random(n)`, `math.random(a, b)` as in Lua, from the random numbers of the match.
+- Land with a curved edge: `match.outline_point(x, y, corner)` for every point of a closed line, then
+  `match.fill_outline(true, roughness, seed)` fills it (`false` cuts it out). The line swings through its points; one with `corner` = true
+  stays pointed. `match.stamp_ground` does an ellipse, `match.clear_crumbs(area)` takes away small loose pieces.
 - `match.keep_moment(1)` remembers the match under a place from 1 to 4: the ground of pixels, all variables with `saved` and the
   random numbers. `match.show_moment(1)` brings it back, so the rules can play a scene once more and it ends as it did;
   `match.leave_moment()` returns to the present, which waits meanwhile and is also what gets saved. A variable without
@@ -247,8 +250,8 @@ end)
   a rune has errors. The rest of the project runs.
 - An error while an event runs ends that event only: what it did before stays done. The first one is logged and the
   players are told once.
-- An event has 100,000 steps (rounds of a loop, calls and returns), the same on every machine, and at most a second. A
-  script has 32 MB. `pcall` catches errors, but not the end of the steps.
+- An event has 100,000 steps (rounds of a loop, calls and returns), the same on every machine, and may compute for
+  a second at most (waiting for a busy machine does not count). A script has 32 MB. `pcall` catches errors, but not the end of the steps.
 - `string.find`, `match`, `gmatch`, `gsub` and `split` take texts of 64 KB and patterns of 256 bytes at most.
 - There is `table`, `string`, `math`, `bit32`, `buffer`, `vector`, `utf8` and the basic functions of Luau. There are no files,
   no `os`, `io`, `debug`, `require`, `coroutine`, `getfenv` or `loadstring`: a script of a project from someone else can

@@ -872,6 +872,21 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             if (out[0] > 0) groundSave_ = true;
         }
         break;
+    case LogicFn::OutlinePoint:
+        if (groundOutline_.size() < PixelGround::kOutlinePoints)
+            groundOutline_.push_back({(float)in[0], (float)in[1], in[2] != 0});
+        out[0] = (double)groundOutline_.size();
+        break;
+    case LogicFn::FillOutline:
+        if (std::isfinite(in[2]))
+            out[0] = ground_.outline(groundOutline_, in[0] != 0, (float)in[1], (uint32_t)std::clamp(in[2], 0., 4294967295.), &groundChanged_);
+        if (out[0] > 0) groundSave_ = true;
+        groundOutline_.clear();
+        break;
+    case LogicFn::ClearCrumbs:
+        out[0] = ground_.clearCrumbs((float)in[0], &groundChanged_);
+        if (out[0] > 0) groundSave_ = true;
+        break;
     case LogicFn::StampPicture:
         out[0] = in[4] >= 1 && in[4] <= 255
             ? ground_.print((float)in[0], (float)in[1], (float)in[2], (float)in[3], (int)in[4], in[5] != 0, &groundChanged_)

@@ -265,15 +265,143 @@ int PixelGround::stamp(float x, float y, float rx, float ry, bool fill, float ro
         const float centre = y + (noise ? noise * (2 * fbm(c * pixelSize(), 0, 4, seed) - 1) : 0);
         const int first = std::max(r0, (int)std::ceil((top() - centre - half) * density_ - .5f));
         const int last = std::min(r1, (int)std::floor((top() - centre + half) * density_ - .5f));
-        for (int r = first; r <= last; ++r) {
-            if (solid(c, r) == fill) continue;
-            const int m = material(c, r);
-            if (fill && !m && !fillMaterial) continue;
-            if (!fill && m > 0 && m <= (int)materials.size() && materials[(size_t)m - 1].hard) continue;
-            const uint64_t bit = uint64_t{1} << (c % kChunk);
-            carvedRow(c, r) ^= bit;
-            crackedRow(c, r) &= ~bit;
-            ++count;
+        for (int r = first; r <= last; ++r) count += shape(c, r, fill);
+    }
+    if (count) changedArea(c0, r0, c1, r1, changed);
+    return count;
+}
+
+// One pixel of a stamped shape: whether it changed
+bool PixelGround::shape(int c, int r, bool fill) {
+    if (solid(c, r) == fill) return false;
+    const int m = material(c, r);
+    if (fill && !m && !fillMaterial) return false;
+    if (!fill && m > 0 && m <= (int)materials.size() && materials[(size_t)m - 1].hard) return false;
+    const uint64_t bit = uint64_t{1} << (c % kChunk);
+    carvedRow(c, r) ^= bit;
+    crackedRow(c, r) &= ~bit;
+    return true;
+}
+
+int PixelGround::clearCrumbs(float area, std::vector<int>* changed) {
+    if (empty() || !(area > 0)) return 0;
+    // The solid pixels of every row as runs, joined with those they touch in the row above
+    struct Run { int row, first, end, piece; };
+    std::vector<Run> runs;
+    std::vector<int> into; // piece -> the piece it belongs to (itself: the first of them)
+    auto root = [&](int p) {
+        while (into[(size_t)p] != p) p = into[(size_t)p] = into[(size_t)into[(size_t)p]];
+        return p;
+    };
+    size_t above = 0, aboveEnd = 0;
+    for (int r = 0; r < height_; ++r) {
+        const size_t begin = runs.size();
+        size_t       a = above;
+        for (int c = 0; c < width_; ++c) {
+            if (!solid(c, r)) continue;
+            Run run{r, c, c, (int)into.size()};
+            while (run.end < width_ && solid(run.end, r)) ++run.end;
+            c = run.end;
+            into.push_back(run.piece);
+            while (a < aboveEnd && runs[a].end <= run.first) ++a;
+            for (size_t k = a; k < aboveEnd && runs[k].first < run.end; ++k) {
+                const int p = root(runs[k].piece), q = root(run.piece);
+                into[(size_t)std::max(p, q)] = std::min(p, q);
+            }
+            runs.push_back(run);
+        }
+        above = begin;
+        aboveEnd = runs.size();
+    }
+    std::vector<int64_t> size(into.size());
+    for (const Run& run : runs) size[(size_t)root(run.piece)] += run.end - run.first;
+    const auto least = (int64_t)(std::min(area, 1e6f) * (float)density_ * (float)density_);
+    int count = 0, x0 = width_, x1 = 0, y0 = height_, y1 = 0;
+    for (const Run& run : runs) {
+        if (size[(size_t)root(run.piece)] >= least) continue;
+        for (int c = run.first; c < run.end; ++c) count += shape(c, run.row, false);
+        x0 = std::min(x0, run.first), x1 = std::max(x1, run.end - 1), y0 = std::min(y0, run.row), y1 = std::max(y1, run.row);
+    }
+    if (count) changedArea(x0, y0, x1, y1, changed);
+    return count;
+}
+
+int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float roughness, uint32_t seed, std::vector<int>* changed) {
+    struct Point { float x, y; };
+    constexpr float kFar = 1000, kStep = .2f; // metres: farther away no point counts; the line is made of straights so long
+    if (empty() || !std::isfinite(roughness) || given.size() > kOutlinePoints) return 0;
+    std::vector<OutlinePoint> points; // (without the ones on top of each other: they have no direction)
+    for (const OutlinePoint& p : given) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > kFar || std::abs(p.y) > kFar) return 0;
+        if (points.empty() || std::hypot(p.x - points.back().x, p.y - points.back().y) > .01f) points.push_back(p);
+    }
+    while (points.size() > 1 && std::hypot(points[0].x - points.back().x, points[0].y - points.back().y) <= .01f) points.pop_back();
+    const size_t n = points.size();
+    if (n < 3) return 0;
+    auto at = [&](size_t i) -> const OutlinePoint& { return points[i % n]; };
+    auto length = [&](size_t i) { return std::hypot(at(i + 1).x - at(i).x, at(i + 1).y - at(i).y); }; // of the piece behind i
+    // The direction of the line in a point it swings through: between those to both neighbours, more like that to the closer one
+    auto direction = [&](size_t i) {
+        const float before = length(i + n - 1), behind = length(i), all = before + behind;
+        const OutlinePoint &a = at(i + n - 1), &b = at(i), &c = at(i + 1);
+        return Point{((b.x - a.x) / before * behind + (c.x - b.x) / behind * before) / all,
+                     ((b.y - a.y) / before * behind + (c.y - b.y) / behind * before) / all};
+    };
+    std::vector<Point> line;
+    for (size_t i = 0; i < n; ++i) {
+        const OutlinePoint &a = at(i), &b = at(i + 1);
+        const float l = length(i);
+        const Point straight{(b.x - a.x) / l, (b.y - a.y) / l};
+        Point from = a.corner ? straight : direction(i), to = b.corner ? straight : direction(i + 1);
+        if (a.corner && !b.corner) from = {(3 * straight.x - to.x) / 2, (3 * straight.y - to.y) / 2}; // (a bow without a kink)
+        if (b.corner && !a.corner) to = {(3 * straight.x - from.x) / 2, (3 * straight.y - from.y) / 2};
+        const int steps = std::max(1, (int)std::ceil(l / kStep));
+        for (int k = 0; k < steps; ++k) {
+            const float t = (float)k / (float)steps, t2 = t * t, t3 = t2 * t;
+            const float h0 = 2 * t3 - 3 * t2 + 1, h1 = (t3 - 2 * t2 + t) * l, h2 = 3 * t2 - 2 * t3, h3 = (t3 - t2) * l;
+            line.push_back({h0 * a.x + h1 * from.x + h2 * b.x + h3 * to.x, h0 * a.y + h1 * from.y + h2 * b.y + h3 * to.y});
+        }
+    }
+    if (const float noise = std::clamp(roughness, 0.f, 2.f); noise > 0) {
+        const std::vector<Point> smooth = line;
+        for (size_t i = 0; i < line.size(); ++i) {
+            const Point &a = smooth[(i + line.size() - 1) % line.size()], &b = smooth[(i + 1) % line.size()];
+            const float  l = std::max(std::hypot(b.x - a.x, b.y - a.y), 1e-4f);
+            const float  off = noise * (2 * fbm(smooth[i].x, smooth[i].y, 4, seed) - 1); // (by the place: closes without a step)
+            line[i].x += (b.y - a.y) / l * off;
+            line[i].y -= (b.x - a.x) / l * off;
+        }
+    }
+    float x0 = kFar, x1 = -kFar, y0 = kFar, y1 = -kFar;
+    for (const Point& p : line) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+    if (x1 < left || x0 > right() || y1 < bottom || y0 > top()) return 0;
+    const int c0 = std::max(colOf(x0), 0), c1 = std::min(colOf(x1), width_ - 1);
+    const int r0 = std::max(rowOf(y1), 0), r1 = std::min(rowOf(y0), height_ - 1);
+    if (c1 < c0 || r1 < r0) return 0;
+    // Where the line crosses the middle of every column, and whether it runs to the right there or back
+    struct Crossing { float row; int way; };
+    std::vector<std::vector<Crossing>> crossings((size_t)(c1 - c0 + 1));
+    for (size_t i = 0; i < line.size(); ++i) {
+        const Point &a = line[i], &b = line[(i + 1) % line.size()];
+        const bool   rightward = a.x < b.x;
+        const Point &l = rightward ? a : b, &r = rightward ? b : a;
+        const int    first = std::max(c0, (int)std::ceil((l.x - left) * density_ - .5f));
+        const int    last = std::min(c1, (int)std::ceil((r.x - left) * density_ - .5f) - 1);
+        for (int c = first; c <= last; ++c) {
+            const float t = (left + ((float)c + .5f) * pixelSize() - l.x) / (r.x - l.x);
+            crossings[(size_t)(c - c0)].push_back({(top() - (l.y + (r.y - l.y) * t)) * density_ - .5f, rightward ? 1 : -1});
+        }
+    }
+    int count = 0;
+    for (int c = c0; c <= c1; ++c) {
+        auto& in = crossings[(size_t)(c - c0)];
+        std::ranges::sort(in, {}, &Crossing::row);
+        int turns = 0;
+        for (size_t i = 0; i + 1 < in.size(); ++i) {
+            turns += in[i].way;
+            if (turns == 0) continue;
+            const int first = std::max(r0, (int)std::ceil(in[i].row)), last = std::min(r1, (int)std::ceil(in[i + 1].row) - 1);
+            for (int r = first; r <= last; ++r) count += shape(c, r, fill);
         }
     }
     if (count) changedArea(c0, r0, c1, r1, changed);

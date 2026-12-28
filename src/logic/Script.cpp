@@ -15,6 +15,7 @@
 #include "Luau/Compiler.h"
 #include "Luau/Parser.h"
 #include "core/Log.h"
+#include "core/System.h"
 #include "core/Text.h"
 #include "logic/LogicWatch.h"
 #include "lua.h"
@@ -380,7 +381,7 @@ struct ScriptApi {
         // Building a large map takes a slow computer longer than an event may run. It counts as little as for runes
         // (runFlows): only the steps do
         // The first picture of a scene in depth loads its models and builds its rock
-        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
+        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::FillOutline || fn == LogicFn::ClearCrumbs || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
                             fn == LogicFn::LoadGround || fn == LogicFn::SceneCount || fn == LogicFn::SceneObject || fn == LogicFn::SceneGround ||
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
                             fn == LogicFn::ScreenModel || fn == LogicFn::ScreenSceneModel;
@@ -1040,8 +1041,11 @@ struct ScriptApi {
             // of a new map takes it 0.1 s), that is not the fault of the script. A script that is slow all along ends
             if (steps->looked != std::chrono::steady_clock::time_point{})
                 steps->spent += std::min(std::chrono::duration<double>(now - steps->looked).count(), limit / 5);
+            else
+                steps->computed = threadSeconds();
             steps->looked = now;
-            over = steps->spent > limit;
+            // (on a busy machine the thread may only have waited for its turn: the script itself must have computed that long)
+            over = steps->spent > limit && threadSeconds() - steps->computed > limit;
         }
         if (!over && !steps->aborted) return;
         if (!steps->aborted) {

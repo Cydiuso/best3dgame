@@ -77,6 +77,13 @@ void sleepPrecisely(std::chrono::nanoseconds time) {
     Sleep((DWORD)std::max<long long>(time.count() / 1'000'000, 1)); // (before Windows 10 1803)
 }
 
+double threadSeconds() {
+    FILETIME created, ended, kernel, user;
+    if (!GetThreadTimes(GetCurrentThread(), &created, &ended, &kernel, &user)) return 0;
+    const auto steps = [](const FILETIME& t) { return (double)(((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime); };
+    return (steps(kernel) + steps(user)) * 1e-7; // steps of 100 ns
+}
+
 std::string systemUserName() {
     wchar_t name[256] = {};
     DWORD size = 256;
@@ -240,6 +247,12 @@ LocalTime localTime() {
 void usePreciseWaiting() {}
 
 void sleepPrecisely(std::chrono::nanoseconds time) { std::this_thread::sleep_for(time); }
+
+double threadSeconds() {
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
 
 void sleepMilliseconds(int ms) {
     timespec ts{.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1000000L};
