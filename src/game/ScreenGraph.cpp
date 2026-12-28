@@ -378,7 +378,7 @@ void ScreenGraph::clear() {
     sent_.reset();
     abortTold_ = false;
     for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
-    music_ = {};
+    music_ = {}, speech_ = {};
     loops_.clear();
     vm_ = LogicVm();
     values_ = {};
@@ -424,7 +424,7 @@ bool ScreenGraph::reload(const ScreenStyle& style, const std::vector<std::string
     for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
     edit_.reset();
     presses_.clear();
-    music_ = {}, effects_.clear(), vibrations_.clear(), loops_.clear(); // (they name texts of the old program; the next picture asks for them again)
+    music_ = {}, speech_ = {}, effects_.clear(), vibrations_.clear(), loops_.clear(); // (they name texts of the old program; the next picture asks for them again)
     valueNamesFresh_ = false; // (its texts have other numbers now)
     shown_.clear();
     shownLanguage_ = "?";
@@ -617,7 +617,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
     pointerHidden_ = pointsAtButton_ = false;
-    music_ = {};
+    music_ = {}, speech_ = {};
     loops_.clear();
     if (!active()) return;
     if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
@@ -881,7 +881,7 @@ void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
 }
 
 void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
-    music_ = {};
+    music_ = {}, speech_ = {};
     loops_.clear();
     if (!hasTitle_) return;
     things_.clear(); // (the title stands alone: no draw() before it)
@@ -1654,6 +1654,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         music_ = {};
         if (in[0] >= 0 && in[0] < (double)texts.size()) music_ = {texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2)};
         break;
+    case LogicFn::ScreenSpeech: {
+        speech_ = {};
+        out[0] = out[1] = out[2] = 0;
+        if (!(in[0] >= 0 && in[0] < (double)texts.size()) || texts[(size_t)in[0]].empty()) break;
+        speech_ = {texts[(size_t)in[0]], number(in[1], 0, 1), number(in[2], 0.5, 2)};
+        if (f.speech != speech_.sound) break; // (heard from this picture on)
+        out[0] = f.speaking, out[1] = f.speechLevel, out[2] = f.speechSeconds;
+        break;
+    }
     case LogicFn::ScreenVibrate:
         if (vibrations_.size() < kMostCues) vibrations_.push_back({number(in[0], 0, 1), number(in[1], 0, 1), number(in[2], 0, 5)});
         break;

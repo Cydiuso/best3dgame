@@ -435,6 +435,10 @@ volume. Custom options pages can use `screen.setting` with the key `music_volume
 `screen.loop` keeps further WAVs going beside the music in the same way (wind, surf, a fire): run it in every frame,
 it fades out when it is not run any more.
 
+`screen.speech` says one clip (a narrator, a line of a dialogue) in the language of the player: `Line.wav`, and `Line.de.wav`
+for German. Run it in every frame as long as it may be heard. It breaks off when it is not run any more or names another
+clip, ends by itself, and tells how loud the voice is at this moment - for a mouth that moves with it.
+
 Record a full loop with `--audio-out` and mute music in the Sound options to check that effects
 remain audible. At 48 kHz, a loop of N samples should repeat every N stereo frames in the recording.
 

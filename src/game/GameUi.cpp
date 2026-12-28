@@ -1610,6 +1610,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .buildCost = screenBuildCost_,
             .buildProblem = screenBuildProblem_,
             .buildBack = screenBuildBack_};
+    const GameAudio::Speech& speech = audio_.speaking();
+    frame.speech = speech.name, frame.speaking = speech.playing, frame.speechLevel = speech.level, frame.speechSeconds = speech.seconds;
     fillRaceSideFrame(frame);
     return frame;
 }

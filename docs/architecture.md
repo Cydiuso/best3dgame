@@ -1235,7 +1235,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                All five button outputs are false without a pointer. Cancel a drag when the pointer becomes unavailable.
                A HUD can trigger up to eight local sounds per frame with `screen.sound` (speed and side) without changing
                the music, and keep up to eight loops going beside it with `screen.loop` (GameAudio::loop: they swell and
-               fade by one full loudness per second; the title has them too).
+               fade by one full loudness per second; the title has them too). `screen.speech` says one clip at a time in the language
+               of the player (GameAudio::speech); its state comes back with the next Frame (playing, loudness now, length).
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
                Over a button (`screen.button`, also with `hit only`) the system cursor is a hand.

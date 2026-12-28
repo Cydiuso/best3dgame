@@ -84,6 +84,16 @@ public:
     void beginLoops();
     void loop(std::string_view sound, float gain, bool title, float speed);
     void endLoops(float seconds);
+    // One spoken clip at a time, in the language of the player: call it once per picture. Another name (or none) breaks off
+    // the one before, the same name lets it go on to its end
+    void speech(std::string_view sound, float gain, bool title, float speed, float seconds);
+    struct Speech {
+        std::string name;        // as the script asked for it
+        bool        playing = false;
+        float       level = 0;   // how loud at this moment, as a share of its loudest one
+        float       seconds = 0; // its length at this speed, 0: there is no such file
+    };
+    const Speech& speaking() const { return speech_; }
     void uiClick();
     void uiHover();
 
@@ -133,6 +143,11 @@ private:
         float gain = 0, wanted = 0, speed = 1, wantedSpeed = 1;
     };
     std::vector<Loop> loops_;
+    Speech speech_;
+    std::shared_ptr<const SoundBuffer> speechSound_;
+    Mixer::VoiceId speechVoice_ = 0;
+    float speechAt_ = 0, speechLoudest_ = 0; // s from its beginning; RMS of its loudest moment
+    float speechLoudness(float at) const;    // RMS around this moment (s)
 
     SoundBank            bank_;
     Mixer                mixer_;

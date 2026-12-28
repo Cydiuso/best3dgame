@@ -182,6 +182,10 @@ public:
         bool    padUsed = false;
         std::array<float, input::kAxisCount> padAxes{};
         input::PadBrand padBrand = input::PadBrand::Xbox;
+        // The clip that speaks (GameAudio::speech): its name, whether it still does, how loud at this moment, its length (s)
+        std::string_view speech;
+        bool  speaking = false;
+        float speechLevel = 0, speechSeconds = 0;
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;
@@ -443,6 +447,8 @@ public:
     std::span<const AudioCue> effects() const { return effects_; }
     AudioCue effect() const { return effects_.empty() ? AudioCue{} : effects_.back(); } // (the last one: tests of projects)
     std::span<const AudioCue> loops() const { return loops_; }
+    // The clip that is to be spoken (node "Speech"), and how far the player's audio has come with it, told in the next Frame
+    AudioCue speech() const { return speech_; }
     // What the last picture asked of the gamepad (node "Vibrate")
     std::span<const Input::Vibration> vibrations() const { return vibrations_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
@@ -572,7 +578,7 @@ private:
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
-    AudioCue                   music_;
+    AudioCue                   music_, speech_;
     std::vector<AudioCue>      effects_, loops_;
     std::vector<Input::Vibration> vibrations_;
     ScreenMsg                  values_; // what the rules show: single values and lists

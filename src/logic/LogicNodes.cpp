@@ -1295,6 +1295,14 @@ std::vector<NodeDef> buildCatalog() {
                "Loop a WAV of the project (its name without .wav) beside the music: wind, surf, a fire. Run it in every frame as long as "
                "it is to be heard; up to eight different ones sound at once. It swells and fades within about a second, also when its "
                "loudness jumps."),
+        action("screen.speech", "Speech", "Screen", LogicFn::ScreenSpeech,
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}},
+               {{"playing", "Playing", T::Bool}, {"level", "Level##voice", T::Number}, {"seconds", "Seconds", T::Number}},
+               "Say a WAV of the project once (its name without .wav), in the language of the player if there is a NAME.de.wav. Run it in every "
+               "frame as long as it may be heard: it begins when it is first asked for, ends by itself, and breaks off "
+               "when it is not asked for any more or another one is. Only one speaks at a time, the last choice wins. Level (0 to 1) is how loud the "
+               "voice is at this moment, for a mouth that moves with it. Seconds is the length, 0 without such a "
+               "file and in the first frame."),
         action("screen.music", "Background music", "Screen", LogicFn::ScreenMusic,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
                "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "

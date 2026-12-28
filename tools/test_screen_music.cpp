@@ -51,6 +51,14 @@ node 10 screen.loop 600 400
 value 10 "sound" "Wind"
 value 10 "loudness" 0.1
 flow 6 "out" 10
+node 11 screen.speech 1500 200
+value 11 "sound" "Hello"
+value 11 "loudness" 0.6
+flow 9 "out" 11
+node 12 screen.send_button 1800 200
+value 12 "name" "Spoken"
+data 11 "seconds" 12 "number"
+flow 11 "out" 12
 )");
     std::string line, error;
     while (std::getline(input, line))
@@ -65,13 +73,14 @@ flow 6 "out" 10
     check(screen.music().sound == "Game" && screen.music().loudness == 1 && screen.music().speed == 1, "match track, clamped");
     check(screen.loops().size() == 1 && screen.loops()[0].sound == "Wind" && screen.loops()[0].loudness == 0.5f, "loop beside the music");
     check(screen.effects().size() == 2 && screen.effects()[0].side == -1 && screen.effects()[1].side == 0, "two effects in one frame");
+    check(screen.speech().sound == "Hello" && screen.speech().loudness == 0.6f, "a clip that speaks");
     screen.drawMenu({}, overlay, ui);
     check(screen.music().sound == "Game" && screen.music().loudness == 0.25f && screen.music().speed == 1.12f, "menu overrides level and speed");
     check(screen.loops().size() == 1 && screen.loops()[0].loudness == 0.1f, "menu lowers the loop");
     screen.draw({}, overlay);
     check(screen.music().loudness == 1, "match level restored");
     screen.clear();
-    check(screen.music().sound.empty() && screen.loops().empty(), "old track and loops forgotten on unload");
+    check(screen.music().sound.empty() && screen.loops().empty() && screen.speech().sound.empty(), "old track and loops forgotten on unload");
 }
 
 void language() {

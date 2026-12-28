@@ -718,6 +718,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     if (playing || titleMusic)
         for (const auto& loop : (playing ? screenGraph_ : titleGraph_).loops()) audio_.loop(loop.sound, loop.loudness, titleMusic, loop.speed);
     audio_.endLoops(frameSeconds_);
+    const auto speech = playing ? screenGraph_.speech() : titleMusic ? titleGraph_.speech() : ScreenGraph::AudioCue{};
+    audio_.speech(speech.sound, speech.loudness, titleMusic, speech.speed, frameSeconds_);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
     audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.sunHours(),
                   rainAmount(clock_, serverTime, worldSeed_));
@@ -1088,7 +1090,7 @@ void Game::loadTitle(const std::string& name) {
         for (const std::string& file : projectSoundNames(project)) {
             const std::string stem = file.substr(0, file.size() - 4);
             if (std::ranges::any_of(style.graph.nodes, [&](const LogicNode& node) {
-                    return (node.type == "screen.music" || node.type == "screen.loop") && !node.values.empty() && node.values[0].text == stem;
+                    return (node.type == "screen.music" || node.type == "screen.loop" || node.type == "screen.speech") && !node.values.empty() && node.values[0].text == stem;
                 }) || std::ranges::find(style.scriptTexts, stem) != style.scriptTexts.end())
                 audio_.addTitleSound(file, projectFile(project, file));
         }

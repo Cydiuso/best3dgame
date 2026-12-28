@@ -392,6 +392,7 @@ enum class LogicFn : uint16_t {
     ScreenGroundScatter,      // models strewn over the rock of that scene
     ScreenGroundShock,        // the pressure of an explosion shakes what grows in that scene
     ScreenLoop,               // sound (project WAV), loudness, speed: sounds on while it is asked for in every picture
+    ScreenSpeech,             // sound (project WAV), loudness, speed -> playing, level, seconds: one clip in the language of the player
     ScreenDepthPoint,         // a point of that scene -> its place on the screen, how large things are there
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground
     ScreenFire,               // a burning fire that follows the pixel ground below it

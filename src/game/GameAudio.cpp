@@ -416,6 +416,7 @@ GameAudio::Sounds GameAudio::decodeSounds(const std::vector<std::pair<std::strin
 
 void GameAudio::useProjectSounds(Sounds sounds) {
     music({}, 0, false);
+    speech({}, 0, false, 1, 0);
     for (auto& [name, sound] : projectSounds_)
         if (sound.use_count() > 1) retiredSounds_.push_back(std::move(sound));
     projectSounds_ = std::move(sounds);
@@ -477,6 +478,43 @@ void GameAudio::endLoops(float seconds) {
         if (l.sound.use_count() > 1) retiredSounds_.push_back(l.sound); // (the mixer lets go of it later, in its thread)
         return true;
     });
+}
+
+float GameAudio::speechLoudness(float at) const {
+    constexpr int kWindow = AudioDevice::kSampleRate / 25; // 40 ms: about a syllable's flank
+    const std::vector<float>& samples = speechSound_->samples;
+    const size_t from = std::min((size_t)(std::max(at, 0.0f) * AudioDevice::kSampleRate), samples.size());
+    const size_t to = std::min(from + kWindow, samples.size());
+    float sum = 0;
+    for (size_t i = from; i < to; ++i) sum += samples[i] * samples[i];
+    return std::sqrt(sum / kWindow);
+}
+
+void GameAudio::speech(std::string_view sound, float gain, bool title, float speed, float seconds) {
+    if (sound != speech_.name) {
+        if (speechVoice_) mixer_.stop(speechVoice_), speechVoice_ = 0;
+        if (speechSound_) retiredSounds_.push_back(std::move(speechSound_)); // (the mixer lets go of it later, in its thread)
+        speechSound_ = nullptr;
+        speech_ = {.name = std::string(sound)};
+        const Sounds& sounds = title ? titleSounds_ : projectSounds_;
+        auto found = find(sounds, sound);
+        if (found == sounds.end()) return;
+        if (const auto own = sounds.find(found->first + "." + currentLanguage()); own != sounds.end()) found = own;
+        speechSound_ = found->second;
+        speechAt_ = speechLoudest_ = 0;
+        const float length = (float)speechSound_->samples.size() / AudioDevice::kSampleRate;
+        for (float at = 0; at < length; at += 0.04f) speechLoudest_ = std::max(speechLoudest_, speechLoudness(at));
+        speech_.playing = true;
+        if (ready_) speechVoice_ = mixer_.play(speechSound_, {.gain = gain, .pitch = speed});
+    } else if (speech_.playing) {
+        speechAt_ += seconds * speed;
+        if (speechVoice_) mixer_.setGain(speechVoice_, gain), mixer_.setPitch(speechVoice_, speed);
+    }
+    if (!speechSound_) return;
+    const float length = (float)speechSound_->samples.size() / AudioDevice::kSampleRate;
+    speech_.seconds = length / speed;
+    speech_.playing = speechAt_ < length;
+    speech_.level = speech_.playing && speechLoudest_ > 0 ? speechLoudness(speechAt_) / speechLoudest_ : 0.0f;
 }
 
 bool GameAudio::named(std::string_view file, float gain, const Vec3* position, float speed, float side) {
