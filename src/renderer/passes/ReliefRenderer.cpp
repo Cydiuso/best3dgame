@@ -998,8 +998,10 @@ void ReliefRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target) {
         vkCmdPushConstants(cmd, copyLayout_, kBothStages, 0, sizeof pc, &pc);
         vkCmdDraw(cmd, 3, 1, 0, 0);
     };
-    if (t.fade < 1) lay(t.oldCopy, 1 - t.fade);
-    lay(t.copy, t.fade);
+    // First the new one appears over the old one, which is still all there, then the old one goes behind it: where both
+    // have rock, sky and sea never shine through
+    if (t.fade < 1) lay(t.oldCopy, std::min(1.0f, 2 - 2 * t.fade));
+    lay(t.copy, std::min(1.0f, 2 * t.fade));
 }
 
 void ReliefRenderer::prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, int target, const Shine& shine) {
