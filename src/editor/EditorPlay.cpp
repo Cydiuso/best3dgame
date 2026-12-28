@@ -53,7 +53,7 @@ void Editor::startPlayInEditor(bool project) {
     scriptFaultsKnown_ = 0;
     LogicWatch::begin(); // the server of the match notes which nodes run: the canvas of a rune shows it
     watchRevision_ = projectRevision_;
-    playedTemplates_ = project_.templates;
+    playedTemplates_ = playedBegin_ = project_.templates;
     playedSeen_ = projectRevision_;
     playedWaits_ = false;
     playedLeft_ = 0;

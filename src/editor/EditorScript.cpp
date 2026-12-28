@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -65,6 +66,8 @@ void Editor::forgetScripts() {
     scriptPicker_ = {}, scriptHelp_ = {};
     scriptIndexOf_.clear(); // (read anew)
     scriptTouched_.clear();
+    scriptsFolded_.clear(), scriptsSearch_.clear(), scriptsScroll_ = 0;
+    search_.rows.clear(), search_.revision = ~0ull, search_.index = -1;
     LogicWatch::problems(scriptFaultsSeen_, scriptFaults_); // (what it still tells is of that match)
     scriptFaults_.clear();
     scriptFaultsKnown_ = 0;
@@ -98,10 +101,13 @@ void Editor::drawScriptWorkspace() {
     const float S = s(), W = (float)window_->clientWidth(), rowH = kRowH * S, pad = kPad * S, gap = 6 * S;
     const float top = contentTop(), bottom = contentBottom(), unitsW = W / S, unitsH = (bottom - top) / S;
     const bool  problems = !logicErrors_.empty() || !scriptFaults_.empty();
-    float       x1 = W - std::round(size_[LogicRight] * S);
-    divider(LogicRight, true, x1, top, bottom, -1, kMinSideW + 60, unitsW - kMinCanvas);
+    const bool  listShown = !drawingWindow_; // (a window of its own is for the text)
+    float       x0 = listShown ? std::round(size_[ScriptsList] * S) : 0, x1 = W - std::round(size_[LogicRight] * S);
+    if (listShown) divider(ScriptsList, true, x0, top, bottom, 1, 130, unitsW - kMinCanvas - size_[LogicRight]);
+    divider(LogicRight, true, x1, top, bottom, -1, kMinSideW + 60, unitsW - kMinCanvas - (listShown ? size_[ScriptsList] : 0));
     float y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
-    if (problems) divider(LogicProblems, false, y1, 0, x1, -1, 60, unitsH - 160);
+    if (problems) divider(LogicProblems, false, y1, x0, x1, -1, 60, unitsH - 160);
+    x0 = listShown ? std::round(size_[ScriptsList] * S) : 0;
     x1 = W - std::round(size_[LogicRight] * S);
     y1 = problems ? bottom - std::round(size_[LogicProblems] * S) : bottom;
 
@@ -135,8 +141,8 @@ void Editor::drawScriptWorkspace() {
                 while (end < code.text().size() && (std::isalnum((unsigned char)code.text()[end]) || code.text()[end] == '_')) ++end;
                 link = {place.from, end};
             }
-    const bool  changed = code.draw({.ui = *ui_, .overlay = *overlay_, .input = in, .window = *window_, .theme = th(), .x = 0,
-                                     .y = top + bar, .w = x1, .h = y1 - top - bar, .scale = S, .time = (float)time_, .notes = notes,
+    const bool  changed = code.draw({.ui = *ui_, .overlay = *overlay_, .input = in, .window = *window_, .theme = th(), .x = x0,
+                                     .y = top + bar, .w = x1 - x0, .h = y1 - top - bar, .scale = S, .time = (float)time_, .notes = notes,
                                      .known = [screen](std::string_view name) { return scriptWord(name, false, screen) != nullptr; }, .readOnly = readOnly,
                                      .marked = codeFind_, .link = link, .whole = scriptReadable, .keysTaken = listed}) || taken;
     if (changed) scriptTyped(code);
@@ -165,18 +171,20 @@ void Editor::drawScriptWorkspace() {
         scriptCompile_ = false;
         logicErrors_.clear();
         if (const Rune* rune = project_.findRune(runeOpen_)) logicProgram_ = project_.compileRune(*rune, logicErrors_);
+        if (const auto own = std::ranges::count(logicErrors_, std::string(), &LogicError::script); own > 0) runeErrors_[runeOpen_] = (int)own;
+        else runeErrors_.erase(runeOpen_);
     }
     if (scriptPending_ && scriptTypedIn_ == runeOpen_ && had && !code.focused()) flushScript();
 
     // Above it: finding
-    panelGround(0, top, x1, bar);
-    const float buttonW = 34 * S, findW = std::min(300 * S, x1 - 2 * pad - 2 * (buttonW + gap));
+    panelGround(x0, top, x1 - x0, bar);
+    const float buttonW = 34 * S, findW = std::min(300 * S, x1 - x0 - 2 * pad - 2 * (buttonW + gap)), fx = x0 + pad;
     if (codeFindFocus_) {
         ui_->focusNextText(true);
         codeFindFocus_ = false;
     }
-    const bool found = ui_->textField(tr("Find"), codeFind_, 80, pad, top + gap, findW, rowH);
-    float      bx = pad + findW + gap;
+    const bool found = ui_->textField(tr("Find"), codeFind_, 80, fx, top + gap, findW, rowH);
+    float      bx = fx + findW + gap;
     const bool back = ui_->button("<", bx, top + gap, buttonW, rowH), on = ui_->button(">", bx + buttonW + gap, top + gap, buttonW, rowH);
     if (found || back || on || next) {
         if (!code.find(codeFind_, !(back || (next && in.isKeyHeld(VK_SHIFT)))) && !codeFind_.empty()) say(trf("\"{}\" is not in this script", codeFind_));
@@ -191,13 +199,13 @@ void Editor::drawScriptWorkspace() {
         const float       ry = top + 2 * gap + rowH;
         const std::string one = tr("Replace"), all = tr("Replace all");
         const float       w1 = Overlay::textWidth(one, S, FontStyle::Bold) + 20 * S, w2 = Overlay::textWidth(all, S, FontStyle::Bold) + 20 * S;
-        const bool        entered = ui_->textField(tr("Replace with"), codeReplace_, 200, pad, ry, findW, rowH);
-        if (ui_->button(one, pad + findW + gap, ry, w1, rowH) || entered) {
+        const bool        entered = ui_->textField(tr("Replace with"), codeReplace_, 200, fx, ry, findW, rowH);
+        if (ui_->button(one, fx + findW + gap, ry, w1, rowH) || entered) {
             const unsigned before = code.revision();
             if (!code.replaceFound(codeFind_, codeReplace_) && !codeFind_.empty()) say(trf("\"{}\" is not in this script", codeFind_));
             if (code.revision() != before) scriptTyped(code);
         }
-        if (ui_->button(all, pad + findW + 2 * gap + w1, ry, w2, rowH)) {
+        if (ui_->button(all, fx + findW + 2 * gap + w1, ry, w2, rowH)) {
             const int count = code.replaceAll(codeFind_, codeReplace_);
             if (count > 0) scriptTyped(code);
             say(count > 0 ? trn("{} place replaced", "{} places replaced", count) : trf("\"{}\" is not in this script", codeFind_));
@@ -208,7 +216,8 @@ void Editor::drawScriptWorkspace() {
         overlay_->text(x1 - pad - w, top + gap + (rowH - Overlay::lineHeight(S)) * 0.5f, where, th().textDim, S);
 
     drawScriptWords(code, x1, top, W - x1, bottom - top, readOnly);
-    if (problems) drawScriptProblems(0, y1, x1, bottom - y1);
+    if (problems) drawScriptProblems(x0, y1, x1 - x0, bottom - y1);
+    if (listShown) drawScriptList(0, top, x0, bottom - top);
     drawScriptHelp(code);
     drawScriptPicker();
 
@@ -219,9 +228,134 @@ void Editor::drawScriptWorkspace() {
                        (long long)logicErrors_.size());
         figuresColor_ = th().error;
     } else {
-        figures_ = trf("Script in order: {} lines, {} rules", code.lines(), logicProgram_.entries.size());
+        figures_ = trf("Script in order: {}, {}", trn("{} line", "{} lines", (long long)code.lines()), trn("{} rule", "{} rules", (long long)logicProgram_.entries.size()));
         figuresColor_ = th().ok;
     }
+}
+
+// Left of the text: the runes and scripts of the project. A click opens one; those the project itself names (the rules of
+// every match, its screen) have a colored icon
+void Editor::drawScriptList(float x, float y, float w, float h) {
+    const float  S = s(), line = std::max(1.0f, std::round(S)), step = 20 * S, bottom = y + h, pad = 6 * S, buttonH = kRowH * S;
+    const Input& in = window_->input();
+    panelGround(x, y, w, h);
+    overlay_->rect(x + w - line, y, line, h, th().border);
+    y = panelHeader(x, y, w - line, tr("Runes and scripts")) + 3 * S;
+    listSearch(scriptsSearch_, x + 5 * S, y, w - 10 * S - line);
+    y += 23 * S;
+    std::string wanted = scriptsSearch_;
+    for (char& c : wanted) c = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+    if (scriptsRevealed_ != runeOpen_) // opened from anywhere: the folders around it unfold
+        for (std::string f = pathFolder(runeOpen_); !f.empty(); f = pathFolder(f)) scriptsFolded_.erase(f);
+
+    struct Row {
+        std::string path;
+        int         depth = 0;
+        const Rune* rune = nullptr; // none: a folder
+    };
+    std::vector<Row> rows;
+    const std::function<void(const std::string&, int)> add = [&](const std::string& folder, int depth) {
+        const size_t start = folder.empty() ? 0 : folder.size() + 1;
+        std::string  last;
+        for (const Rune& rune : project_.runes) { // (sorted by their paths)
+            if (start > 0 && !(rune.path.starts_with(folder) && rune.path.size() > start && rune.path[start - 1] == '/')) continue;
+            const size_t slash = rune.path.find('/', start);
+            if (slash == std::string::npos) continue;
+            const std::string inside = rune.path.substr(0, slash);
+            if (inside == last || std::ranges::any_of(rows, [&](const Row& row) { return !row.rune && row.path == inside; })) continue;
+            last = inside;
+            rows.push_back({inside, depth});
+            if (!scriptsFolded_.contains(inside)) add(inside, depth + 1);
+        }
+        for (const Rune& rune : project_.runes)
+            if (pathFolder(rune.path) == folder) rows.push_back({rune.path, depth, &rune});
+    };
+    if (wanted.empty()) add({}, 0);
+    else
+        for (const Rune& rune : project_.runes)
+            if (containsWord(rune.path, wanted)) rows.push_back({rune.path, 0, &rune});
+
+    const float buttonY = bottom - buttonH - 6 * S, listH = buttonY - 6 * S - y;
+    if (scriptsRevealed_ != runeOpen_) {
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].rune && rows[i].path == runeOpen_)
+                if (const float at = (float)i * step; at < scriptsScroll_ || at + step > scriptsScroll_ + listH) scriptsScroll_ = std::max(at - listH * 0.4f, 0.0f);
+        scriptsRevealed_ = runeOpen_;
+    }
+    const float bar = scrollArea(scriptsScroll_, (float)rows.size() * step, x, y, w - kGrip, listH), right = x + w - (bar > 0 ? kGrip + bar : 0) - 3 * S;
+    const bool  over = !dividerBusy() && !scrollDrag_ && in.mouseX() >= x && in.mouseX() < right && in.mouseY() >= y && in.mouseY() < y + listH;
+    std::string clicked;
+    overlay_->setClip(x, y, w - line, listH);
+    for (size_t i = (size_t)(scriptsScroll_ / step); i < rows.size(); ++i) {
+        const Row&  row = rows[i];
+        const float ry = y + (float)i * step - scriptsScroll_, ty = ry + (step - Overlay::lineHeight(S)) * 0.5f;
+        if (ry >= y + listH) break;
+        const bool hot = over && in.mouseY() >= ry && in.mouseY() < ry + step, open = row.rune && row.path == runeOpen_;
+        if (open || hot) overlay_->rect(x + 2 * S, ry, right - x - 2 * S, step, open ? th().selection : th().hover);
+        const float ix = x + pad + (float)row.depth * 12 * S + iconSize() * 0.5f, tx = ix + iconSize() * 0.5f + 5 * S;
+        if (!row.rune) {
+            iconCentered(scriptsFolded_.contains(row.path) ? Icon::ChevronRight : Icon::ChevronDown, ix, ry + step * 0.5f, th().textDim);
+            overlay_->text(tx, ty, fitText(pathName(row.path), right - tx - 4 * S, S), hot ? th().text : th().textDim, S);
+            if (hot && in.wasMouseClicked()) {
+                ui_->focus(-1);
+                if (!scriptsFolded_.erase(row.path)) scriptsFolded_.insert(row.path);
+            }
+            continue;
+        }
+        const bool runs = row.path == project_.screenRune || project_.runsInProject(row.path);
+        const bool wrong = runeErrors_.contains(row.path) || std::ranges::any_of(scriptFaults_, [&](const LogicWatchProblem& f) { return f.path == row.path; });
+        iconCentered(runeIcon(*row.rune), ix, ry + step * 0.5f, runs ? th().accent : th().textDim);
+        if (const std::string key = "script " + row.path; renaming(key)) {
+            std::string name;
+            if (renameField(key, tx - 4 * S, ry, right - tx, step - line, name) && !name.empty() && name != row.rune->name()) {
+                if (!renameRune(std::string(row.path), name)) say(trf("\"{}\" does not work as a name: not valid, or taken already", name));
+                overlay_->noClip();
+                return; // (the list has changed)
+            }
+            continue;
+        }
+        overlay_->text(tx, ty, fitText(wanted.empty() ? row.rune->name() : row.path, right - tx - (wrong ? 14 : 4) * S, S), wrong ? th().error : th().text, S);
+        if (wrong) overlay_->rect(right - 11 * S, ry + 7 * S, 6 * S, 6 * S, th().error);
+        if (hot && in.wasRightClicked()) scriptListMenu(row.path);
+        if (hot && in.wasMouseClicked()) clicked = row.path;
+    }
+    overlay_->noClip();
+    if (rows.empty()) overlay_->text(x + 8 * S, y + 3 * S, tr("Nothing fits"), th().textDim, S);
+    if (ui_->button(tr("+ New script"), x + pad, buttonY, w - 2 * pad - line, buttonH)) {
+        const std::string folder = runeOpen_.starts_with(kPackageMark) ? std::string() : pathFolder(runeOpen_);
+        openPopup({{.label = folder.empty() ? tr("(top level)") : folder},
+                   {.label = tr("Script (rules as text)"), .run = [this, folder] { newScriptBeside(folder, RuneKind::Logic); }},
+                   {.label = tr("Script (screen as text)"), .run = [this, folder] { newScriptBeside(folder, RuneKind::Screen); }}});
+    }
+    if (!clicked.empty() && clicked != runeOpen_) {
+        noteScriptVisit();
+        scriptRune_ = clicked; // (its tab opens at the start of the next frame)
+    }
+}
+
+void Editor::newScriptBeside(const std::string& folder, RuneKind kind) {
+    const std::string name = freeEntryName(folder, tr("New script"));
+    if (!createRune(folder, name, kind, newScriptText(kind))) return;
+    const std::string path = runePath(folder, name);
+    scriptsSearch_.clear();
+    openRune(path);
+    beginRename("script " + path, name);
+}
+
+void Editor::scriptListMenu(const std::string& path) {
+    std::vector<PopupItem> items;
+    items.push_back({.label = tr("Open"), .run = [this, path] { openRune(path); }});
+    items.push_back({.label = tr("Open in its own window"), .run = [this, path] {
+                         openRune(path);
+                         if (tabWindowOf(path) < 0) detachTab(activeTab_);
+                     }});
+    items.push_back({.label = tr("Where it is named"), .key = "Ctrl+Shift+F", .run = [this, path] { openSearch(path, true); }});
+    items.push_back({.separator = true});
+    items.push_back({.label = tr("Rename"), .run = [this, path] { beginRename("script " + path, pathName(path)); }});
+    items.push_back({.label = tr("Delete"), .run = [this, path] {
+                         if (AssetEntry entry; findEntry(path, entry)) deleteEntry(entry);
+                     }});
+    openPopup(std::move(items));
 }
 
 // Below, only while there is something wrong: what the compiler says and what ended in the match. A click leads there, in
@@ -506,15 +640,12 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
         goToDefinition(code, code.caret());
     } else if (w[0] == "script-back" || w[0] == "script-forward") {
         scriptGoBack(w[0] == "script-forward");
-    } else if (w[0] == "script-list" && w.size() > 1) { // script-list functions|all|scripts|line|text [TEXT]
-        const auto kind = w[1] == "functions" ? ScriptPicker::Functions : w[1] == "all" ? ScriptPicker::AllFunctions : w[1] == "scripts" ? ScriptPicker::Scripts
-                          : w[1] == "line" ? ScriptPicker::Line : ScriptPicker::Everywhere;
+    } else if (w[0] == "script-list" && w.size() > 1) { // script-list functions|all|scripts|line [TEXT]
+        const auto kind = w[1] == "functions" ? ScriptPicker::Functions : w[1] == "all" ? ScriptPicker::AllFunctions : w[1] == "line" ? ScriptPicker::Line : ScriptPicker::Scripts;
         openScriptPicker(kind, w.size() > 2 ? w[2] : std::string());
         logInfo("Editor: {} in the list", scriptPicker_.rows.size());
     } else if (w[0] == "script-list-take") { // ... the chosen row, or row N from 1
         takeScriptRow(w.size() > 1 ? std::atoi(w[1].c_str()) - 1 : scriptPicker_.index);
-    } else if (w[0] == "script-next") { // F4
-        stepScriptHit(1);
     } else if (w[0] == "script-replace" && w.size() > 2) { // script-replace TEXT WITH: every place in this script
         codeFind_ = w[1], codeReplace_ = w[2], codeReplaceShown_ = true;
         logInfo("Editor: {} places replaced", code.replaceAll(codeFind_, codeReplace_));

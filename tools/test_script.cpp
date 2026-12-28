@@ -973,8 +973,11 @@ void index() {
     check(made(use + "Tu|rn += 1") == "Rules/State:2", "a variable");
     check(made("use \"Rules/St|ate\"") == "Rules/State:0", "a script");
     check(made("sound.pl|ay(who, \"Horn\")") == "sound.play", "the engine");
-    const auto hits = all.search("MEMBER", true, 10);
+    const auto hits = all.search({.what = "MEMBER", .words = true}, 10);
     check(hits.size() == 1 && hits[0].path == "Rules/Common" && hits[0].line == 6 && hits[0].column == 16, "searching");
+    check(placesOf("aa AA a_a", {.what = "a"}).size() == 6 && placesOf("aa AA", {.what = "aa", .matchCase = true}) == std::vector<size_t>{0},
+          "places of a text: none over another, case");
+    check(placesOf("ball.b, b, b_2, ball", {.what = "b", .words = true}) == std::vector<size_t>{5, 8}, "... as a whole name");
     // Every basic word is there when a script runs
     std::string every = "local _\n";
     for (const ScriptBasic& b : scriptBasics())
@@ -1021,7 +1024,7 @@ void indexTiming(const std::filesystem::path& folder) {
         place = scriptPlace(changed, at + 2);
         offered = std::max(offered, ms([&] { most = std::max(most, all.choices(longest.first, place, at + 2, false, {}).size()); }));
     }
-    const double searched = ms([&] { all.search("function", true, 10000); });
+    const double searched = ms([&] { all.search({.what = "function", .words = true}, 10000); });
     std::printf("%zu scripts, %zu lines: read in %.1f ms, looked through in %.2f ms, searched in %.1f ms; a key in \"%s\" (%zu bytes) at most "
                 "%.2f ms to read, %.2f ms for its place, %.2f ms for up to %zu suggestions\n",
                 files.size(), lines, read, again, searched, longest.first.c_str(), text.size(), typed, signature, offered, most);

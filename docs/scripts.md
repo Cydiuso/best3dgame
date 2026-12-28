@@ -221,7 +221,11 @@ end)
   at the caret is: the comment above a function (or behind a value) is its help.
 - **Finding**: F12 or Ctrl+click goes to where a name was made, in another script too, Alt+Left back; Shift+F12 lists
   every use. Ctrl+Shift+O: functions of the script, Ctrl+T: of all, Ctrl+P: open a script, Ctrl+G: to a line,
-  Ctrl+Shift+F: a text in all scripts (F4: next place), Ctrl+F, F3 and Ctrl+H: find and replace here. A right click lists them.
+  Ctrl+F, F3 and Ctrl+H: find and replace here. A right click lists them.
+- **Finding in the whole project**: Ctrl+Shift+F, in every tab, finds a text in scripts, runes, values of templates and types.
+  A click leads there, F4 and Shift+F4 go on; "Replace" changes scripts and texts of templates, Ctrl+Z takes it back at once.
+- **All scripts** stand left of the text in their folders, red ones have mistakes. A right click opens, renames or
+  deletes one. "Play" opens the line that keeps a match from starting.
 - **Lines**: Ctrl+# (or Ctrl+/) comment, Alt+Up/Down move, Ctrl+D or Shift+Alt+Up/Down double, Ctrl+Shift+K delete, Tab and Shift+Tab
   indent; Enter keeps the indent and closes a block with `end`.
 - **Mistakes while playing**: when a script fails in a match played in the editor (or runs too long), a strip names file and

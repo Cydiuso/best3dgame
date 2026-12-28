@@ -19,7 +19,8 @@ inline constexpr float kButtonPad = 8;                   // left and right of th
 inline constexpr float kPad = 8, kRowH = 22;             // edge of an area; row of a form (field, choice, button)
 inline constexpr float kLauncherW = 1080, kLauncherH = 680; // window of the project selection (units)
 inline constexpr float kScrollBarW = 11;                 // bar at the right edge of a scrolling area
-inline constexpr float kGrip = 5;                        // pixels around an edge in which you grab it
+inline constexpr float kLeastSearchH = 110;              // panel of the search in the project
+inline constexpr float kGrip = 5;                         // pixels around an edge in which you grab it
 
 class Overlay;
 

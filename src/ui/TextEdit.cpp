@@ -135,10 +135,10 @@ void TextEdit::edit(std::string& value, size_t maxBytes, const Input& in, const 
 
 void TextEdit::draw(Overlay& overlay, const std::string& value, float textX, float textY, float room, float s, bool focused,
                     float time, uint32_t textColor, uint32_t selection) {
-    // Too long for the room: with the keyboard in it the text scrolls so that the caret stays visible, otherwise its
-    // end is shown. Only whole characters inside the room are drawn
+    // Too long for the room: with the keyboard in it the text scrolls so that the caret stays visible, otherwise it is
+    // shown from its beginning. Only whole characters inside the room are drawn
     const float total = widthTo(value, value.size(), s);
-    float scroll = std::max(0.0f, total - room);
+    float scroll = focused ? std::max(0.0f, total - room) : 0.0f;
     if (focused) {
         const float caretX = widthTo(value, std::min(caret_, value.size()), s);
         scroll_ = std::clamp(scroll_, std::max(0.0f, caretX - room), caretX);

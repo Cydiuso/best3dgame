@@ -1295,16 +1295,17 @@ void Editor::runScript(int frame) {
     if (cmd == "wait") return; // (one of the steps of "wait N")
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
     // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
-    // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
+    // click-at X Y, right-click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
     // press enter|esc|tab|up|down|pageup|pagedown|f1|f5 (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
     if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
-        cmd == "wheel-at" || cmd == "type" || cmd == "press") {
+        cmd == "right-click-at" || cmd == "wheel-at" || cmd == "type" || cmd == "press") {
         Input& input = window_->input();
         if (cmd.ends_with("-at")) {
             float x = 0, y = 0;
             in >> x >> y;
             if (cmd == "click-at" || cmd == "press-at") input.onClick(x, y);
             if (cmd == "click-at" || cmd == "release-at") input.onRelease(x, y);
+            if (cmd == "right-click-at") input.onRightClick(x, y), input.onRightRelease();
             if (cmd == "move-at" || cmd == "wheel-at") input.onCursor(x, y);
             if (float notches = 0; cmd == "wheel-at" && in >> notches) input.onWheel(notches);
         } else if (cmd == "type") {
@@ -1903,6 +1904,7 @@ int Editor::run(const EditorOptions& options) {
         auto open = [this] {
             const EditorOptions& o = options_;
             loadProject(o.project.empty() ? std::string(kDefaultProject) : o.project);
+            sceneList_ = listScenes(project_.name, project_.map);
             page_ = Page::Editor;
             if (!o.workspace.empty()) runTabScript({"workspace", o.workspace});
             // --project named explicitly: stay with it even if the scene belongs to another one
@@ -2018,6 +2020,11 @@ int Editor::run(const EditorOptions& options) {
         } else if (gameAlone) {
             updatePlayInEditor(); // play mode "Fullscreen": the game has the whole window, the editor draws nothing
         } else {
+            // The search in the project lies over the lower end of every workspace: what is meant for it, they do not see
+            const bool wasCaptured = window_->input().isMouseCaptured();
+            const Input seen = window_->input();
+            const bool searchHas = hideInputOfSearch();
+            if (searchShown()) divider(SearchPanel, false, contentBottom(), 0, (float)window_->clientWidth(), -1, kLeastSearchH, 2000);
             if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
             updateScripts(); // (likewise the strip that names an error of a script in the running match)
             updateAutosave();
@@ -2048,6 +2055,12 @@ int Editor::run(const EditorOptions& options) {
             else if (workspace_ == Workspace::Project) drawProjectWorkspace();
             else if (workspace_ == Workspace::Translations) drawTranslationsWorkspace();
             else drawSceneWorkspace(dt);
+            if (searchHas) {
+                const bool captured = in.isMouseCaptured(); // (a match that begins catches the mouse meanwhile)
+                in = seen;
+                if (captured != wasCaptured) in.setCaptured(captured);
+            }
+            drawSearch();
             drawMainBar();
             drawStatusBar();
             drawDividers();

@@ -65,7 +65,8 @@ float Editor::s() const {
 // (a tab window has the title bar of the system: its content begins at the top with its own strip)
 float Editor::titleBottom() const { return drawingWindow_ ? 0.0f : std::round(kTitleH * s()); }
 float Editor::contentTop() const { return titleBottom() + std::round(kBarH * s()); }
-float Editor::contentBottom() const { return (float)window_->clientHeight() - std::round(kStatusBarH * s()); }
+// (the search in the project takes the lower end of every workspace)
+float Editor::contentBottom() const { return (float)window_->clientHeight() - std::round(kStatusBarH * s()) - searchHeight(); }
 float Editor::viewLeft() const { return std::round(size_[SceneLeft] * s()); }
 float Editor::viewRight() const { return (float)window_->clientWidth() - std::round(size_[SceneRight] * s()); }
 float Editor::viewTop() const { return contentTop() + std::round(kViewBarH * s()); }
@@ -78,12 +79,12 @@ const char* Editor::sizeName(Size size) {
     static constexpr const char* kNames[kSizeCount] = {"scene-left",     "scene-right",    "scene-bottom",
                                                        "logic-left",     "logic-right",    "logic-problems",
                                                        "logic-variables", "templates-list", "templates-values",
-                                                       "assets-tree"};
+                                                       "assets-tree",    "search-panel",   "scripts-list"};
     return kNames[size];
 }
 
 void Editor::resetSizes() {
-    static constexpr float kDefaults[kSizeCount] = {230, 270, 150, 230, 290, 96, 210, 230, 440, 170}; // order of Size
+    static constexpr float kDefaults[kSizeCount] = {230, 270, 150, 230, 290, 96, 210, 230, 440, 170, 210, 200}; // order of Size
     std::copy(std::begin(kDefaults), std::end(kDefaults), std::begin(size_));
 }
 
@@ -445,7 +446,7 @@ void Editor::drawMainBar() {
 }
 
 void Editor::drawStatusBar() {
-    const float S = s(), W = (float)window_->clientWidth(), y = contentBottom(), H = (float)window_->clientHeight() - y;
+    const float S = s(), W = (float)window_->clientWidth(), y = (float)window_->clientHeight() - std::round(kStatusBarH * S), H = std::round(kStatusBarH * S);
     const float line = std::max(1.0f, std::round(S)), scale = S * 0.9f;
     overlay_->rect(0, y, W, H, th().header);
     overlay_->rect(0, y, W, line, th().border);

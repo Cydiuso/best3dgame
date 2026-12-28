@@ -145,6 +145,13 @@ void Editor::revealInTree(uint32_t id) {
     else if (treeListHeight_ > rowH && top + rowH > treeScroll_ + treeListHeight_) treeScroll_ = top + rowH - treeListHeight_;
 }
 
+void Editor::listSearch(std::string& text, float x, float y, float w) {
+    const float S = s(), h = 20 * S, iconW = iconSize();
+    ui_->textField("", text, 40, x, y, w, h, iconW + 6 * S);
+    iconCentered(Icon::Search, x + iconW * 0.5f + 1 * S, y + h * 0.5f, th().textDim);
+    if (text.empty()) overlay_->text(x + iconW + 13 * S, y + (h - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+}
+
 void Editor::drawSceneTree() {
     const float S = s(), x = 0, y = contentTop(), h = contentBottom() - y;
     float w = viewLeft(); // (from the list on without its bar)
@@ -164,10 +171,7 @@ void Editor::drawSceneTree() {
 
     // Field above the list: only rows whose name contains the text
     const float searchY = headBottom + 3 * S, searchH = 20 * S, iconW = iconSize();
-    ui_->textField("", treeSearch_, 40, x + 5 * S, searchY, w - 10 * S - line, searchH, iconW + 6 * S);
-    iconCentered(Icon::Search, x + 5 * S + iconW * 0.5f + 1 * S, searchY + searchH * 0.5f, th().textDim);
-    if (treeSearch_.empty())
-        overlay_->text(x + 5 * S + iconW + 13 * S, searchY + (searchH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+    listSearch(treeSearch_, x + 5 * S, searchY, w - 10 * S - line);
     auto lower = [](std::string text) {
         for (char& c : text)
             if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');

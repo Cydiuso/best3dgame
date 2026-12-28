@@ -518,15 +518,26 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                Own types of templates (Project::types, TemplateType: a weapon, a vehicle): which fields its templates
                have, saved in front of them in templates.txt. Runes of every side read templates with the nodes of the
                category "Templates" (NodeKind::Table): the compiler puts the values into registers (LogicGraph::templates),
-               so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields).
+               so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields,
+               the list of the templates grouped by type with its menus).
                The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find and
                replace, the strip that names an error of a running match) around editor/ui/CodeEdit (lines, colors,
                keys, bracket pairs, undo of its own; Ui::editArea gives it the keyboard). EditorScriptNames.cpp:
-               suggestions while typing, where a name was made, lists of functions, scripts and hits. What it knows of
+               suggestions while typing, where a name was made, lists of functions and scripts. At the left of the text
+               stand all runes and scripts in their folders (Editor::drawScriptList; red: with mistakes, runeErrors_
+               from compileProject and what a running match reported). What it knows of
                names comes from logic/ScriptIndex (no window, tools/test_script.cpp): the outline of every script, read
                with the parser of Luau that goes on behind mistakes, follows `use` and other names for a thing across
                files. A key press reads only the script that is open (1 ms for 1000 lines); compiling waits half a
                second after the last key.
+               Searching the project (EditorSearch.cpp, Ctrl+Shift+F, in every tab): a panel along the lower edge -
+               contentBottom ends above it, so no workspace has to know of it - lists every place of a text in scripts
+               (ScriptIndex::search), values and names of templates, fields of types and nodes and variables of runes,
+               looked up anew when the project has changed (projectRevision_). goToHit leads there, F4 and Shift+F4 go
+               on in any tab. It replaces in scripts and texts of templates only, as one step of undo; names have their
+               own renaming, which follows their uses. Its fields are TextEdits of its own: Ui counts the fields of a
+               frame, they would change with the tab. While it has the keyboard the workspace gets an input without
+               keys (hideInputOfSearch).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
@@ -1746,7 +1757,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                undo - and hands the differences to Game::changeTemplates at most ten times per second (see "Values of
                templates while a match runs"). The tab of a template keeps its lists while playing and shows the game in
                place of the preview (Editor::playedCorner): it has keys and mouse while the mouse is over it. What the
-               game cannot take over is only counted and named in the status bar. While game_ is there the renderer
+               game cannot take over is only counted and named in the status bar. Every value changed since the match
+               began has a mark (Editor::playedState, drawPlayedMark; green = acts already, orange = with the next
+               start) in the form, the table and the list of the templates. While game_ is there the renderer
                holds the models, materials and screen images of the match: nothing of the editor may upload its own.
                Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera
