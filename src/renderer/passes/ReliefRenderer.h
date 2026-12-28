@@ -120,6 +120,7 @@ private:
         uint64_t                  used = 0;
     };
     static constexpr uint32_t kMaxPictures = 64; // more of them at once: those show the first one
+    static constexpr size_t   kNewPictureBytes = 2 * 1024 * 1024; // of new pictures copied in one picture
     void init(const VulkanContext& ctx);
     // null: a white pixel. A new one is copied to the GPU by cmd, which must be outside a pass of rendering then
     const GpuPicture& pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image);
