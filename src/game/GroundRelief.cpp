@@ -281,8 +281,10 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     }
 
     // Take what is done, start what is missing
-    const size_t limit = std::max(2u, std::thread::hardware_concurrency()) - 1;
     const bool   all = wait || (meshes_.empty() && !background);
+    // (during a match half of the cores stay free: the frame, the sea and the own server must not wait for their turn)
+    const size_t cores = std::max(2u, std::thread::hardware_concurrency());
+    const size_t limit = all || !shownWhole_ ? cores - 1 : cores / 2;
     do {
         size_t running = 0;
         for (const std::vector<Tile>* list : {&tiles_, &prints_})

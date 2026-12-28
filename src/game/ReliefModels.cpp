@@ -201,7 +201,9 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
     if (wait || std::ranges::none_of(next_, kept)) next_ = scene.meshes;
     const auto   now = std::chrono::steady_clock::now();
     const bool   renew = now - renewed_ >= std::chrono::milliseconds(500);
-    const size_t most = std::max(std::thread::hardware_concurrency(), 2u) - 1;
+    // (as GroundRelief: with something to show already, half of the cores stay free for the frame)
+    const size_t cores = std::max(std::thread::hardware_concurrency(), 2u);
+    const size_t most = wait || shown_.empty() ? cores - 1 : cores / 2;
     size_t running = 0;
     for (auto& [number, of] : built_) {
         if (of.job.valid() && (wait || of.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
