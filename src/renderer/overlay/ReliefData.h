@@ -104,6 +104,10 @@ struct ReliefPicture {
     static constexpr float  kShockSeconds = 2.5f; // after the front has passed nothing moves any more
     std::vector<Shock> shocks;
     std::vector<ReliefInstance> instances;
+    // Another ground is taking the place of this one (game/ScreenGraph): hold = the picture drawn last stays as it is until
+    // the new one is built; after it, fade goes from 0 (only that old picture) to 1 (only the new one)
+    bool  hold = false;
+    float fade = 1;
     // A scene without a ground of its own (node "Begin a scene in depth"): the eye may stand anywhere beside or above the
     // picture. front: how far it reaches before the plane; shallows: m below the waterline where the last is seen
     bool  open = false;

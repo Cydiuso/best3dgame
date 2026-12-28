@@ -497,7 +497,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     if (screen_ == Screen::Connecting) loadingPictures_ = 2;
     if (loadingPictures_ > 0) --loadingPictures_, fps_.forgetHistory();
     // (which one it was: what happened in the picture before is what took so long, see SlowPart)
-    if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.034f)
+    if (options_.maxFrames > 0 && frames_ > 5 && frameTime > 0.022f) // (16.7 ms of 60 Hz and a third)
         logInfo("Slow frame {}: {:.1f} ms, {:.1f} of them waiting for GPU and display", frames_, frameTime * 1000.0f,
                 (renderer_.lastWaitSeconds() + limiterWait_) * 1000.0f);
     if (options_.maxFrames > 0 && frames_ == options_.maxFrames / 2) renderer_.resetGpuSections();
@@ -4726,7 +4726,8 @@ int Game::pictureParts() const { return (screen_ == Screen::MainMenu ? titleGrap
 void Game::setPicture(const PictureQuality& picture) {
     picture_ = picture;
     pictureSaved_ = true;
-    renderer_.setPicture(picture_);
+    // (pictures of test runs: the same command gives the same picture)
+    renderer_.setPicture(picture_, options_.maxFrames > 0 && !options_.screenshotPath.empty());
     screenGraph_.setPlants(picture_.growth());
     titleGraph_.setPlants(picture_.growth());
     saveSettings();
@@ -4746,7 +4747,7 @@ void Game::applyPictureOptions() {
     if (o.bloom >= 0) p.bloom = o.bloom != 0;
     if (o.ssao >= 0) p.occlusion = o.ssao != 0;
     if (o.plants >= 0) p.plants = std::clamp(o.plants, 0, 3);
-    renderer_.setPicture(p);
+    renderer_.setPicture(p, true); // (before the first picture)
     screenGraph_.setPlants(p.growth());
     titleGraph_.setPlants(p.growth());
 }

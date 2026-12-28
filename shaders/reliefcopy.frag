@@ -8,6 +8,7 @@ layout(push_constant) uniform PC {
     float srgbTarget; // 1 = the target stores sRGB itself
     float scaled;     // the picture is as large as the target: 0, smaller: 1, smaller and soft: 0.5
     vec2  target;     // size of the target (pixels)
+    float faded;      // 0 = as it is .. 1 = not seen (a ground in depth while it gives way to another one)
 } pc;
 
 layout(location = 0) out vec4 outColor;
@@ -34,5 +35,5 @@ void main() {
         vec3 straight = c.rgb / cover;
         c.rgb = mix(straight * 12.92, 1.055 * pow(max(straight, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, straight)) * cover;
     }
-    outColor = c;
+    outColor = c * (1.0 - pc.faded); // (premultiplied: all four)
 }

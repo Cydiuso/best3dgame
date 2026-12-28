@@ -1162,7 +1162,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                a model of the project in place of each printed picture, cut where the picture is carved. A crater
                builds only the tiles around it, the old ones stay until then; a mostly new ground or another look builds
                all of it in the background (a new look at most twice a second) and swaps it as a whole, with what grows on
-               it. Behind a loading screen the screen rune runs unseen (Game::hudUnseen_) until the body is there. The rock (game/ReliefRock) is made of
+               it. Another map (more than a third of the ground came or went, or another size) is not shown half: what the rules
+               moved already stands in the new map, so ReliefRenderer keeps the picture drawn last (ReliefPicture::hold)
+               until the new body and its plants are there (GroundRelief::replacing) and dissolves it into the new one in
+               0.25 s (fade). Behind a loading screen the screen rune runs unseen (Game::hudUnseen_) until the body is there. The rock (game/ReliefRock) is made of
                convex stones with flat faces on a jittered lattice (Stone width, long axis along Slant of the stones):
                a large layer in front, small ones between them and along upright walls, rows behind the plane, over a core that closes the gaps,
                all cut by the distance to the edge of the mask, so the outline in the plane is that of the pixels. Dual
@@ -1200,6 +1203,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (ScreenGraph::pictureParts: ground, sea, sky). Medium is the usual picture; PictureQuality::level names all four
                levels, Renderer::pictureLevelByGpu the one a GPU gets as long as nothing was chosen (high on a discrete GPU is
                richer than the usual picture on purpose; the preview in the editor takes it too).
+               Changing them in a game stops nothing: the pipelines of the new levels (every level compiles the big shaders
+               anew, hundreds of ms) are built on a thread of their own (FlatRenderer::build) while the picture goes on as it
+               was, and taken over between two pictures (adoptQuality); the body of the ground then follows in the
+               background like any other new look. Before the first picture and in pictures of test runs at once.
                Render resolution makes ground, sea and sky smaller (FlatRenderer::drawSoft; reliefcopy.frag enlarges the ground
                with sharp edges), figures, texts and HUD stay as fine as the screen. Shader detail, shadows and occlusion are
                bits of one constant (kLevels in relief.frag; sea and sky: kLevels in flat.frag). Shadows: 1024, 2048 or 4096
