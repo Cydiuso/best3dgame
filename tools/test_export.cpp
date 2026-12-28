@@ -206,13 +206,30 @@ void theGame(const fs::path& dir, const fs::path& root) {
     write(root / "tampered" / kExportList, "exported Kugel\n../precious.txt\n" + (root / "precious.txt").string() + "\n");
     require(run(root / "tampered").problem.empty() && read(root / "precious.txt") == "p", "only files inside the folder are replaced");
 
-    // Cancelled: nothing stays behind
+    // Cancelled or failed: nothing stays behind, and a former export is as it was
+    const auto leftBeside = [&] { return std::distance(fs::directory_iterator(folder.parent_path()), {}) - 1; };
+    const auto former = [&] {
+        return fs::exists(folder / "game.txt") && fs::exists(folder / "game/sounds/New.wav") && !fs::exists(folder / "game/sounds/Later.wav")
+               && fs::exists(folder / "game/own.txt") && leftBeside() == 0;
+    };
     progress.cancel = true;
-    require(!run(root / "cancelled").problem.empty() && !fs::exists(root / "cancelled"), "cancelled: nothing stays");
-    require(!run(folder).problem.empty() && fs::exists(folder / "game/own.txt") && !fs::exists(folder / "game.txt"),
-            "... of a former export neither, but what others put there");
+    require(!run(root / "cancelled").problem.empty() && !fs::exists(root / "cancelled") && !fs::exists(root / "cancelled.exporting"),
+            "cancelled: nothing stays");
+    write(dir / "sounds/Later.wav", "x");
+    require(!run(folder).problem.empty() && former(), "... and the former export stays as it was");
     progress.cancel = false;
-    require(run(folder).problem.empty() && fs::exists(folder / "game.txt"), "and it can be exported there again");
+#ifdef _WIN32
+    { // (a file of the former export is open: it cannot be moved away)
+        const std::ifstream held(folder / "game/project.txt");
+        require(!run(folder).problem.empty() && former(), "failed half way: the former export stays as it was");
+    }
+#endif
+    // What a broken off export left beside the folder goes with the next one
+    fs::path left = folder;
+    left += ".exporting";
+    write(left / kExportList, "exported Kugel\n");
+    write(left / "half", "x");
+    require(run(folder).problem.empty() && fs::exists(folder / "game/sounds/Later.wav") && leftBeside() == 0, "and it can be exported there again");
     write(root / "blocked", "a file");
     require(!run(root / "blocked" / "Game").problem.empty(), "a folder that cannot be made");
 }

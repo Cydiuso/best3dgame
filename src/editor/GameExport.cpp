@@ -255,24 +255,6 @@ fs::path gameFolder(const fs::path& in, const Project& project) {
 }
 
 namespace {
-// Deletes these files, then the folders that are empty now. false: one of them is in use (the game still runs)
-bool removeFiles(const fs::path& folder, const std::vector<fs::path>& files, std::string& problem) {
-    std::error_code    ec;
-    std::set<fs::path> folders;
-    for (const fs::path& file : files) {
-        fs::remove(folder / file, ec);
-        if (ec) {
-            problem = packText("{} cannot be replaced. Is the game still running?", shown(file));
-            return false;
-        }
-        for (fs::path dir = file.parent_path(); !dir.empty(); dir = dir.parent_path()) folders.insert(dir);
-    }
-    for (auto dir = folders.rbegin(); dir != folders.rend(); ++dir) // (deeper ones come later in the order)
-        if (fs::is_empty(folder / *dir, ec) && !ec) fs::remove(folder / *dir, ec);
-    fs::remove(folder / kExportList, ec);
-    return true;
-}
-
 bool isInside(const fs::path& path, const fs::path& folder) {
     std::error_code ec;
     const fs::path relative = fs::weakly_canonical(path, ec).lexically_relative(fs::weakly_canonical(folder, ec));
@@ -284,6 +266,94 @@ bool writeBytes(const fs::path& file, std::string_view bytes) {
     out.write(bytes.data(), (std::streamsize)bytes.size());
     out.close();
     return (bool)out;
+}
+
+// A folder of its own beside the game's, for what is on its way in ("exporting") or out ("former"): a new one, or what an
+// export of this game left there when it was broken off (the computer went off)
+fs::path asideFolder(const fs::path& folder, std::string_view ending, const std::string& project) {
+    std::error_code ec;
+    for (int i = 1;; ++i) {
+        fs::path path = folder;
+        path += std::format(".{}{}", ending, i > 1 ? std::to_string(i) : "");
+        if (!fs::exists(path, ec)) return path;
+        if (ending == "exporting" && formerExport(path).project == project) {
+            fs::remove_all(path, ec);
+            if (!ec) return path;
+        }
+    }
+}
+
+// A program that still runs cannot be written (moving it aside would work, but then two games would be there)
+bool inUse(const fs::path& file) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) return false;
+    return !std::fstream(file, std::ios::in | std::ios::out | std::ios::binary);
+}
+
+// Puts the finished export `fresh` in the place of what is in `folder`: the files of the former one go aside first and
+// come back if a single step fails, so there is always one whole game. What others put into the folder stays
+bool exchange(const fs::path& fresh, const fs::path& folder, const Project& project, const std::vector<fs::path>& former,
+              const std::vector<std::string>& written, std::string& problem) {
+    std::error_code ec;
+    if (!fs::exists(folder, ec) || (fs::is_empty(folder, ec) && !ec)) {
+        fs::remove(folder, ec);
+        fs::rename(fresh, folder, ec);
+        if (ec) problem = packText("{} cannot be created: {}", shown(folder), ec.message());
+        return !ec;
+    }
+    const fs::path aside = asideFolder(folder, "former", project.name);
+    std::string    oldList;
+    if (const auto bytes = readFileBytes(folder / kExportList)) oldList.assign((const char*)bytes->data(), bytes->size());
+    // (both exports in the list while they are being exchanged: broken off here, the next one still knows its files)
+    std::vector<std::string> both = written;
+    for (const fs::path& file : former)
+        if (const std::string name = utf8Of(file); std::ranges::find(both, name) == both.end()) both.push_back(name);
+
+    std::vector<fs::path> out, in; // moved so far, below the folder
+    const auto move = [&](const fs::path& from, const fs::path& to) {
+        fs::create_directories(to.parent_path(), ec);
+        fs::rename(from, to, ec);
+        if (ec) problem = packText("{} cannot be replaced. Is the game still running?", shown(from));
+        return !ec;
+    };
+    const auto back = [&] {
+        for (const fs::path& file : in) fs::rename(folder / file, fresh / file, ec);
+        for (const fs::path& file : out) fs::rename(aside / file, folder / file, ec);
+        if (oldList.empty()) fs::remove(folder / kExportList, ec);
+        else writeBytes(folder / kExportList, oldList);
+        fs::remove_all(aside, ec);
+        return false;
+    };
+    const auto takeOut = [&](const fs::path& file) {
+        if (!fs::exists(folder / file, ec) || fs::is_directory(folder / file, ec)) return true;
+        if (!move(folder / file, aside / file)) return false;
+        out.push_back(file);
+        return true;
+    };
+    const auto putIn = [&](const fs::path& file) {
+        if (!takeOut(file) || !move(fresh / file, folder / file)) return false;
+        in.push_back(file);
+        return true;
+    };
+    if (!writeBytes(folder / kExportList, listText(project, both))) {
+        problem = packText("Nothing can be written into {}. Choose another folder.", shown(folder));
+        return back();
+    }
+    for (const fs::path& file : former)
+        if (!takeOut(file)) return back();
+    for (const std::string& name : written)
+        if (name != kFinishedGameFile && fs::exists(fresh / pathOf(name), ec) && !putIn(pathOf(name))) return back();
+    if (!putIn(kFinishedGameFile)) return back(); // (last: only with it is the folder a game)
+    fs::rename(fresh / kExportList, folder / kExportList, ec);
+
+    std::set<fs::path> emptied; // folders only the former export had something in
+    for (const fs::path& file : former)
+        for (fs::path dir = file.parent_path(); !dir.empty(); dir = dir.parent_path()) emptied.insert(dir);
+    for (auto dir = emptied.rbegin(); dir != emptied.rend(); ++dir)
+        if (fs::is_empty(folder / *dir, ec) && !ec) fs::remove(folder / *dir, ec);
+    fs::remove_all(aside, ec);
+    fs::remove_all(fresh, ec);
+    return true;
 }
 } // namespace
 
@@ -385,9 +455,9 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     const Project&  project = plan.project;
     const auto      fail = [&](std::string problem) { return result.problem = std::move(problem), result; };
     std::error_code ec;
-    if (plan.former.there && !removeFiles(wish.folder, plan.former.files, result.problem)) return result;
-    fs::create_directories(wish.folder, ec);
-    if (ec) return fail(packText("{} cannot be created: {}", shown(wish.folder), ec.message()));
+    for (const Program& program : plan.programs)
+        if (plan.former.there && inUse(wish.folder / pathOf(program.to)))
+            return fail(packText("{} cannot be replaced. Is the game still running?", shown(pathOf(program.to))));
 
     std::vector<std::string> written; // (what stands in the list)
     for (const Program& program : plan.programs) written.push_back(program.to);
@@ -399,18 +469,13 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     if (icon.valid()) written.push_back("icon.png");
     written.push_back(desktop);
 #endif
-    if (!writeBytes(wish.folder / kExportList, listText(project, written)))
+    // Everything is written beside the folder and put in place at the end: cancelled or failed, a former export stays
+    const fs::path fresh = asideFolder(wish.folder, "exporting", wish.project);
+    fs::create_directories(fresh, ec);
+    if (ec || !writeBytes(fresh / kExportList, listText(project, written)))
         return fail(packText("Nothing can be written into {}. Choose another folder.", shown(wish.folder)));
-
-    // From here on a failure takes back what was written
     const auto undo = [&](std::string problem) {
-        std::string none;
-        std::vector<fs::path> files;
-        for (const std::string& file : written) files.push_back(pathOf(file));
-        removeFiles(wish.folder, files, none);
-        fs::remove(wish.folder, ec); // (only if it is empty)
-        // (others have files in it, such as the worlds of a server: it stays a folder the next export may write into)
-        if (fs::exists(wish.folder, ec)) writeBytes(wish.folder / kExportList, listText(project, {}));
+        fs::remove_all(fresh, ec);
         return fail(std::move(problem));
     };
     std::vector<ExportFile> all;
@@ -422,7 +487,7 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     progress.set(trKey("Copying the files ..."));
     for (const ExportFile& file : all) {
         if (progress.cancel) return undo(trKey("The export was cancelled."));
-        const fs::path to = wish.folder / pathOf(file.to);
+        const fs::path to = fresh / pathOf(file.to);
         fs::create_directories(to.parent_path(), ec);
         if (!fs::copy_file(file.from, to, fs::copy_options::overwrite_existing, ec) || ec)
             return undo(packText("{} cannot be copied: {}", file.to, ec.message()));
@@ -436,7 +501,7 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
 
     progress.set(trKey("Name, version and icon ..."));
     for (const Program& program : plan.programs) {
-        const fs::path file = wish.folder / pathOf(program.to);
+        const fs::path file = fresh / pathOf(program.to);
 #ifdef _WIN32
         if (std::string problem; !dressProgram(file, icon, project, problem)) return undo(std::move(problem));
 #else
@@ -448,18 +513,20 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     // program beside itself: %k is the place of this file
     if (icon.valid()) {
         const std::vector<uint8_t> png = encodePng(iconPixels(icon, 256), 256, 256);
-        writeBytes(wish.folder / "icon.png", {(const char*)png.data(), png.size()});
+        writeBytes(fresh / "icon.png", {(const char*)png.data(), png.size()});
     }
     const std::string entry = std::format("[Desktop Entry]\nType=Application\nName={0}\nExec=sh -c 'exec \"$(dirname \"$1\")/{1}\"' sh %k\n"
                                           "Icon={0}\nTerminal=false\nCategories=Game;\nStartupWMClass={0}\n",
                                           project.gameTitle(), plan.programs.front().to);
-    writeBytes(wish.folder / pathOf(desktop), entry);
-    fs::permissions(wish.folder / pathOf(desktop), fs::perms::owner_exec, fs::perm_options::add, ec);
+    writeBytes(fresh / pathOf(desktop), entry);
+    fs::permissions(fresh / pathOf(desktop), fs::perms::owner_exec, fs::perm_options::add, ec);
 #endif
-    // Last: with this file the folder is a game (without it the program only says that something is missing)
+    // With this file the folder is a game (without it the program only says that something is missing)
     const FinishedGame game{.name = project.gameTitle(), .project = project.name, .version = project.game.version};
-    if (!writeBytes(wish.folder / kFinishedGameFile, game.text()))
+    if (!writeBytes(fresh / kFinishedGameFile, game.text()))
         return undo(packText("{} cannot be copied: {}", kFinishedGameFile, "game.txt"));
+    if (progress.cancel) return undo(trKey("The export was cancelled."));
+    if (std::string problem; !exchange(fresh, wish.folder, project, plan.former.files, written, problem)) return undo(std::move(problem));
     progress.share = 1;
     result.program = wish.folder / pathOf(plan.programs.front().to);
     logInfo("Export: {} files, {:.1f} MB in {}", result.files, (double)result.bytes / 1e6, utf8Of(wish.folder));
