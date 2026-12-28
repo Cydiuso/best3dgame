@@ -1155,7 +1155,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                texture of its own with smaller sizes (ScreenGraph::pictureFor, up to 64). The names of the files must stand in the
                script or node as whole texts: screenModelNames sends them to the players with those of the templates.
                `screen.ground_scatter` strews small models over the rock (ReliefStrewer): the triangles of each piece of the
-               body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it. The
+               body say where plants, stones or icicles stand, and all of a piece become one more mesh, built with it - for a new piece
+               (a crater) on another thread: the picture keeps the pieces it had until those taken over are all grown over, so
+               a crater shows a few pictures later and is never bare (pictures of test runs wait for all of it). The
                random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
                They stand evenly or in clusters (its pin). At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
                Graphics levels: a picture drawn by a screen rune has its own set (PictureQuality in passes/ReliefRenderer.h, saved
@@ -1187,8 +1189,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
                and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
                Under the body the painted image rests (Frame::groundBefore: composing a new map takes 50 ms); it is
-               brought up to date in the same picture when the body is missing. What a new body leaves behind on the
-               GPU is freed a few pieces per picture (kFreed).
+               brought up to date in the same picture when the body is missing. The pieces lie in a few large buffers
+               (vulkan/Buffer.h BufferArena): allocating or freeing device memory can take tens of milliseconds, so no crater
+               does either. What no picture shows any more gives its room back there; leaving for the title frees nothing
+               and waits for nothing - the memory, the pictures of the models and the images drawn into stay.
                On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
                of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
                Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along
