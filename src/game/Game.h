@@ -45,6 +45,7 @@
 #include "effects/VehicleEffects.h"
 #include "world/Wind.h"
 #include "game/GrassField.h"
+#include "platform/Online.h"
 #include "platform/Clock.h"
 #include "scene/Scene.h"
 #include "game/Launcher.h"
@@ -70,6 +71,8 @@ struct GameOptions {
     float       spawnY = -1e9f;   // --pos X Z Y: the feet start no lower (a floor of a map; they fall from there)
     float       yawDegrees = 0, pitchDegrees = 0; // view direction at the start
     std::string connectAddress;   // --connect: connect directly to this server
+    uint64_t    joinLobby = 0;    // +connect_lobby NUMBER: a friend's match to join from the title (Steam starts a game so)
+    std::string onlinePlugin, onlineApp; // --online PLUGIN NUMBER: in place of what the project names; test runs use none without it
     bool        host = false;     // --host: host a game directly
     std::string hostWorld;        // --world: host this world (name or path), empty = "hosted"
     bool        alone = false;    // --alone: the landscape or map of --project without its rules and its title, locally
@@ -597,6 +600,15 @@ private:
     void saveSettings() const;
 
     NetSystem              netSystem_; // Winsock, before all sockets
+    // Friends over a service like Steam (platform/Online.h). Before the server and the client: their sockets end first
+    Online                 online_;
+    std::vector<ScreenGraph::Frame::Friend> screenFriends_;
+    std::vector<uint64_t>  screenFriendIds_; // of these, in the same order
+    float                  friendsAskedAt_ = -100; // s (uiTime_): the friends are only looked up while a screen shows them
+    void                   updateOnline();
+    void                   joinLobby(uint64_t lobby);
+    void                   fillFriendsFrame(ScreenGraph::Frame& frame);
+    void                   takeFriendRequests(ScreenGraph& graph); // what its nodes asked for in the picture just drawn
     HostedServer           host_;      // only runs while this player hosts
     bool                   hostSolo_ = false; // host_ is the single-player game of a world with a match
     MatchView            match_;   // a match: match and enemies from the server

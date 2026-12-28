@@ -147,6 +147,21 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                             "larger than it is). With a setting, whoever creates a world chooses its radius in m."),
                          th().textDim, S * 0.9f) + 3 * gap;
     }
+    // Playing with friends over a service: its plugin beside the program, and the number of the game there
+    heading(tr("Playing with friends"));
+    {
+        const std::string before = project_.onlinePlugin + " " + project_.onlineApp;
+        ui_->textField(tr("Service"), project_.onlinePlugin, 32, x, y, w, rowH, labelW + 40 * S);
+        y += rowH + gap;
+        ui_->textField(tr("App number"), project_.onlineApp, 20, x, y, w, rowH, labelW + 40 * S);
+        y += rowH + gap;
+        if (project_.onlinePlugin + " " + project_.onlineApp != before) projectChanged();
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("The name of a plugin beside the program, e.g. steam, and the number of this game there (480 = "
+                            "the free test app of Steam). Friends then find, invite and join each other over it. Empty: "
+                            "only in the own network or by address."),
+                         th().textDim, S * 0.9f) + 3 * gap;
+    }
     // Who brings map and files to a player who joins: the server, or the player's own copy of the project
     if (ui_->checkbox(tr("Every player has the project"), !project_.sendContent, x, y, w, rowH)) {
         project_.sendContent = !project_.sendContent;

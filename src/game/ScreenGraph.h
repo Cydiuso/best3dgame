@@ -263,6 +263,14 @@ public:
             std::array<float, 4> info{};
         };
         std::span<const FoundGame> games;
+        // The friends of the player at a service like Steam (nodes "Friends", "Friend", "Invite a friend"; {friend} of
+        // a text), whether there is one, and whether they can be invited to the match of the player now
+        struct Friend {
+            std::string name;
+            bool        playing = false, invited = false;
+        };
+        std::span<const Friend> friends;
+        bool                    friendsKnown = false, canInvite = false;
         // The choice of a figure of the own character (nodes "Figure choice", "Figure to choose"; {figure} and
         // {figure_text} of a text): the figures offered, in order. x, y: where the feet of its model stand in the
         // picture (units of the interface from the top left; -1 = not in the picture: a map in 2D). picture: the image
@@ -490,6 +498,8 @@ public:
     std::optional<std::string> takeCopy() { return std::exchange(copy_, std::nullopt); } // for the clipboard
     // The graph asked for the games in the network in the last picture: the game looks for them then
     bool takeGamesAsked() { return std::exchange(gamesAsked_, false); }
+    bool takeFriendsAsked() { return std::exchange(friendsAsked_, false); }
+    std::optional<int> takeInvite() { return std::exchange(invite_, std::nullopt); } // the place of a friend, from 1
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
@@ -691,7 +701,8 @@ private:
     std::optional<TitleCamera> titleCamera_;
     std::optional<std::string> join_;
     std::optional<std::string> copy_;
-    bool gamesAsked_ = false;
+    bool gamesAsked_ = false, friendsAsked_ = false;
+    std::optional<int> invite_;
     // What the player typed into the text fields (node "Draw a text field"), by the name of the field
     std::vector<std::pair<std::string, std::string>> fields_;
     std::string& field(std::string_view name);

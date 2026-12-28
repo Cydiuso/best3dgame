@@ -10,6 +10,7 @@
 namespace {
 constexpr double kConnectRetry = 0.5;   // s between connect attempts
 constexpr double kConnectTimeout = 6.0; // s until giving up
+constexpr double kRelayTimeout = 20.0;  // s, instead of it over a relay (net/Socket.h): it has to find its way first
 constexpr double kServerTimeout = 6.0;  // s without a packet -> connection lost
 constexpr double kOwnServerTimeout = 60.0; // s, both of them, if the server runs in this program
 constexpr double kKeepAlive = 0.25;     // s between inputs of sendInput sparse when nothing changes (ping, timeout)
@@ -35,6 +36,8 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
         fail(error);
         return false;
     }
+
+    if (server_.isRelay()) socket_.useRelay(RelayRole::Client);
 
     std::random_device rd;
     connectMsg_.nonce = rd();
@@ -152,7 +155,9 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             requestContent(now);
         }
     } else if (status_ == Status::Connecting) {
-        if (now - connectStarted_ > (ownServer_ ? kOwnServerTimeout : kConnectTimeout)) {
+        if (server_.isRelay() && now - connectStarted_ > kRelayTimeout) {
+            fail(trKey("Your friend does not answer. Is their game still open?"));
+        } else if (!server_.isRelay() && now - connectStarted_ > (ownServer_ ? kOwnServerTimeout : kConnectTimeout)) {
             fail(packText("No answer from {}. Is best3dgame_server running there and is the UDP port open?",
                              server_.toString()));
         } else if (now - lastConnectSent_ > kConnectRetry) {

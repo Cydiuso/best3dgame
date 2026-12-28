@@ -791,6 +791,7 @@ std::vector<int> Game::keySections() {
 
 // The keys for a rune that draws their page (nodes "Key bindings" ...): the section shown and its rows
 void Game::fillKeysFrame(ScreenGraph::Frame& frame) {
+    fillFriendsFrame(frame); // (menus and title; the HUD: drawHud)
     screenKeySections_ = keySections();
     bindSection_ = std::clamp(bindSection_, 0, (int)screenKeySections_.size() - 1);
     screenKeyRows_.clear();
@@ -1287,6 +1288,12 @@ void Game::drawTitleScreen() {
     for (const GameFinder::Game& game : gameFinder_.games())
         if (game.project == titleProject_ && game.protocol == kProtocolVersion)
             titleGames_.push_back({game.name, game.address.toString(), game.players, game.maxPlayers, game.hosted, game.info});
+    // ... and those of friends, over the service of the project (platform/Online.h)
+    if (online_.running() && gameFinder_.running())
+        for (const Online::Game& game : online_.games())
+            if (game.match.project == titleProject_ && game.match.protocol == kProtocolVersion &&
+                std::ranges::find(gameFinder_.games(), game.match.id, &GameFinder::Game::id) == gameFinder_.games().end()) // (not twice)
+                titleGames_.push_back({game.match.name, game.address, game.match.players, game.match.maxPlayers, true, game.match.info});
     frame.games = titleGames_;
     fillKeysFrame(frame);
     // The races of the project (nodes "Races to choose", "Choose a race"): before a world the choice is the wish the
@@ -1335,6 +1342,7 @@ void Game::drawTitleScreen() {
         if (const std::optional<NetAddress> address = parseJoinCode(*join)) join = address->toString();
     if (titleGraph_.takeGamesAsked() && !start && !join) gameFinder_.update(uiTime_); // (not on into a match)
     else if (gameFinder_.running()) gameFinder_.stop();
+    takeFriendRequests(titleGraph_);
     if (const std::optional<std::string> text = titleGraph_.takeCopy()) window_.setClipboardText(*text);
     for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {
         using C = ScreenGraph::Command;
@@ -1634,6 +1642,7 @@ void Game::drawHudPart(int part, Overlay& into, float scale) {
 
 // What nodes of the screen rune asked for while it ran (an entry of its menu, a button on its screen)
 void Game::runScreenCommands(ScreenGraph& graph) {
+    takeFriendRequests(graph);
     if (const std::optional<std::string> text = graph.takeCopy()) window_.setClipboardText(*text);
     auto openMenu = [&] {
         window_.setMouseCaptured(false);
@@ -2392,6 +2401,7 @@ void Game::drawHud(const Camera& camera) {
         const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
         std::vector<std::string> actionKeys;
         ScreenGraph::Frame frame = screenFrame(actionKeys);
+        fillFriendsFrame(frame);
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
         frame.parts = seen ? this : nullptr;
         if ((seen || hudUnseen_) && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {

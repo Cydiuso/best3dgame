@@ -531,6 +531,10 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "landscape" && w.size() > 1) p.landscape = w[1] == "none" ? std::string() : w[1];
             else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
             else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
+            else if (w[0] == "online" && w.size() > 1) { // online PLUGIN [NUMBER]
+                p.onlinePlugin = w[1];
+                p.onlineApp = w.size() > 2 ? w[2] : std::string();
+            }
             else if (w[0] == "play" && w.size() > 1) { // play map | title [PAGE] | save NAME
                 double page = 0;
                 p.playStart = w[1] == "title" ? Project::PlayStart::Title : w[1] == "save" ? Project::PlayStart::Save : Project::PlayStart::Map;
@@ -3064,6 +3068,9 @@ static std::string projectFileText(const Project& p) {
     if (!p.sendContent)
         projectText += "# Map, models, images and sounds: every player has the project, the server sends none of them\n"
                        "content installed\n";
+    if (!p.onlinePlugin.empty())
+        projectText += "# Playing with friends over a service: its plugin and the number of this game there\n" +
+                       std::format("online {} {}\n", quoteText(p.onlinePlugin), quoteText(p.onlineApp));
     if (p.playStart != Project::PlayStart::Map)
         projectText += "# How \"Play\" of the editor starts the game: play map | title [PAGE] | save NAME\n";
     if (p.playStart == Project::PlayStart::Title)

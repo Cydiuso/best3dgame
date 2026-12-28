@@ -599,6 +599,10 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "content" && w.size() > 1) { // content send|installed: who brings map and files to a player
         project_.sendContent = w[1] != "installed";
         projectChanged();
+    } else if (w[0] == "online" && !w.empty()) { // online [PLUGIN NUMBER]: the service for playing with friends
+        project_.onlinePlugin = w.size() > 1 ? w[1] : std::string();
+        project_.onlineApp = w.size() > 2 ? w[2] : std::string();
+        projectChanged();
     } else if (w[0] == "play-start" && w.size() > 1) { // play-start map | title [PAGE] | save NAME: how "Play" starts
         using Start = Project::PlayStart;
         project_.playStart = w[1] == "title" ? Start::Title : w[1] == "save" ? Start::Save : Start::Map;

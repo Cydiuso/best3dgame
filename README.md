@@ -47,7 +47,8 @@ build.bat             :: Release -> build\Release\          (build.bat Debug -> 
 
 **Android** – `build-android.bat` or `./build-android.sh`, see [android/README.md](android/README.md).
 
-The first build downloads Jolt Physics and Luau (CMake FetchContent; both MIT licence). Shaders are compiled into the programs. The build
+The first build downloads Jolt Physics and Luau (CMake FetchContent; both MIT licence).
+Playing with friends over Steam is an optional plugin that needs the Steamworks SDK: [docs/online.md](docs/online.md). Shaders are compiled into the programs. The build
 folder holds `best3dgame`, `best3dgame_editor` and `best3dgame_server`.
 
 ## Playing

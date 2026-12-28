@@ -1619,7 +1619,7 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.network_games", "Games in the network", "Menu", LogicFn::ScreenNetworkGames, {},
               {{"count", "Count", T::Number}},
               "How many games of this project others can join were found in the own network (and on this computer). The "
-              "title screen looks for them as long as it asks for this. \"Game in the network\" says more of each, "
+              "title screen looks for them as long as it asks for this. Matches of friends at a service (\"Friends\") count too. \"Game in the network\" says more of each, "
               "\"Draw text\" with {game} and a place writes its name, \"Join a game of the network\" joins it."),
         value("screen.network_game", "Game in the network", "Menu", LogicFn::ScreenNetworkGame,
               {{"place", "Place", T::Number, 1}},
@@ -1632,6 +1632,20 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.join_game", "Join a game of the network", "Menu", LogicFn::ScreenJoinGame,
                {{"place", "Place", T::Number, 1}}, {},
                "Joins the game at this place of \"Games in the network\". Only on the title screen."),
+        value("screen.friends", "Friends", "Menu", LogicFn::ScreenFriends, {},
+              {{"available", "There is a service", T::Bool}, {"count", "Count", T::Number}, {"open", "Can be invited", T::Bool}},
+              "The friends of the player who are online at the service the project names (project page \"Playing with "
+              "friends\", e.g. Steam). No service: its plugin or its program is not there. They can be invited while the "
+              "player hosts a match others can join (\"Let others join\"). \"Draw text\" with {friend} and a place writes a "
+              "name; who plays this game stands first. Open matches of friends are among the \"Games in the network\"."),
+        value("screen.friend", "Friend", "Menu", LogicFn::ScreenFriend, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"playing", "Plays this game", T::Bool}, {"invited", "Was invited", T::Bool}},
+              "The friend at this place of \"Friends\" (from 1): whether they have this game open right now, and whether "
+              "they were invited to this match already ({friend} of a text is the name)."),
+        action("screen.invite_friend", "Invite a friend", "Menu", LogicFn::ScreenInviteFriend,
+               {{"place", "Place", T::Number, 1}}, {},
+               "Invites the friend at this place of \"Friends\" to the match of the player: the service tells them, and one "
+               "click there brings them here."),
         value("screen.save_value", "Value of a saved world", "Menu", LogicFn::ScreenSaveValue,
               {{"place", "Place", T::Number, 1}, {"name", "Variable", T::Text}, {"entry", "Entry", T::Number, 1}},
               {{"value", "Value", T::Number}},

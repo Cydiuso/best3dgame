@@ -80,7 +80,7 @@ file dropped onto its card; `-` removes its own picture), `project-picture view`
 becomes its picture; with a map in 2D without grid and frames), `projects-folder PATH|-` (the folder of the projects; `-` = the standard one), `add-project PATH` / `forget-project NAME`
 (a project that lies elsewhere into the list and out of it, its files stay), `add-project-field` (the field for its path), `add-project-dialog` (the button "Add project": the dialog
 of the system, in a hidden run the field),
-`project-name NAME` (renames the open project, as typed on its page), `scenes` (list of the scenes),
+`project-name NAME` (renames the open project, as typed on its page), `online [PLUGIN NUMBER]` (the service for playing with friends; nothing: none), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `wait N` (N steps in which nothing happens, 3 frames each – e.g. after
 `play-mode editor; play` until the match runs: `wait 100; rune GameMode` then shows what ran), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),

@@ -396,6 +396,10 @@ struct Project {
     // copy is missing or differs is told so. Without a download the files may be as large as they like.
     // project.txt "content send|installed"
     bool                       sendContent = true;
+    // The service over which friends find and join each other: name of its plugin beside the program and the number of
+    // the game there (platform/Online.h, docs/online.md). Empty = only the own network and addresses.
+    // project.txt "online steam 480"
+    std::string                onlinePlugin, onlineApp;
     // How "Play" of the editor starts the game: a match on the map being edited (a new test world each time, the
     // standard), the game as a player starts it (the title of its screen rune, on a page of its menu: 0 = its first),
     // or a saved world of it, continued - leaving that match leads to the title, its "Quit" back to the editor.

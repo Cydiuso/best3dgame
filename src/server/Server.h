@@ -87,6 +87,16 @@ public:
     // Thread-safe: nobody else is here and nobody may join - the player of a hosted server is alone
     bool alone() const { return alone_; }
 
+    // Thread-safe: what this match tells those who look for a game, and whether they can join now (platform/Online.h)
+    struct Announced {
+        GameAnnouncement match;
+        bool             open = false;
+    };
+    Announced announced() const {
+        std::lock_guard lock(announcedMutex_);
+        return announced_;
+    }
+
     // Thread-safe: line from the console, executed in the next tick
     void queueConsoleLine(std::string line);
     // Thread-safe: values of templates for the running match (changeTemplates), taken over before the next tick
@@ -401,6 +411,8 @@ private:
     bool                       joinable_ = true;
     std::atomic<bool>          alone_ = false;
     GameAnnouncement           announcement_;
+    Announced                  announced_; // copied from it in every tick
+    mutable std::mutex         announcedMutex_;
     int                        answersLeft_ = 0; // to those who look, per second
     void        answerGameQuery(const NetAddress& from, const NetAddress& local, uint32_t nonce);
     double                     shownChangedAt_ = -100;

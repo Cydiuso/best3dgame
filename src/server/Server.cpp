@@ -123,7 +123,11 @@ void Server::queueTemplates(std::span<const TemplateChange> changes) {
     queuedTemplates_.insert(queuedTemplates_.end(), changes.begin(), changes.end());
 }
 
-bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
+bool Server::open(std::string& error) {
+    if (!socket_.isOpen() && !socket_.open(config_.port, error)) return false;
+    socket_.useRelay(RelayRole::Server); // (friends who come over a service, if there is one: platform/Online.h)
+    return true;
+}
 
 // Ticks, player timeouts and absolute deadlines in save data all use this clock.
 double Server::simulationSeconds() const { return nowSeconds() - pausedSeconds_; }
@@ -183,6 +187,11 @@ int Server::run() {
         while (now >= nextTick) {
             alone_ = !joinable_ && activeCount() <= 1;
             if (tick_ % kTickRate == 0) answersLeft_ = 40;
+            {
+                std::lock_guard lock(announcedMutex_);
+                announced_ = {announcement_, joinable_};
+                announced_.match.players = activeCount();
+            }
             tick(now);
             nextTick += kTickDt;
         }

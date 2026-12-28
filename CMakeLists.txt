@@ -538,6 +538,9 @@ set(SOURCES
   src/platform/AudioDevice.h
   src/platform/Clock.h
   src/platform/Input.h
+  src/platform/Online.cpp
+  src/platform/Online.h
+  src/platform/OnlinePlugin.h
   src/platform/Keys.h
   src/platform/Window.h
 
@@ -810,6 +813,50 @@ target_link_libraries(test_bullet_holes PRIVATE b3d_client)
 add_executable(test_discovery EXCLUDE_FROM_ALL tools/test_discovery.cpp)
 apply_project_options(test_discovery)
 target_link_libraries(test_discovery PRIVATE b3d_common)
+
+# --- Plugins for playing with friends (platform/OnlinePlugin.h, docs/online.md): libraries of their own in plugins/
+# beside the programs, loaded at runtime. The engine builds and runs without any of them ---
+function(add_online_plugin target name)
+  apply_project_options(${target})
+  target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  set_target_properties(${target} PROPERTIES PREFIX "" OUTPUT_NAME ${name}
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
+    BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+endfunction()
+
+# Steam: only with the Steamworks SDK. Its licence does not let us pass it on - who needs it downloads it from Valve
+# (https://partner.steamgames.com) and unpacks it so that third_party/steamworks/sdk/public/steam/steam_api.h exists
+set(B3D_STEAM_SDK "${CMAKE_SOURCE_DIR}/third_party/steamworks/sdk" CACHE PATH "Folder \"sdk\" of the Steamworks SDK (optional)")
+if(EXISTS "${B3D_STEAM_SDK}/public/steam/steam_api.h")
+  if(WIN32)
+    set(STEAM_LINK "${B3D_STEAM_SDK}/redistributable_bin/win64/steam_api64.lib")
+    set(STEAM_LIBRARY "${B3D_STEAM_SDK}/redistributable_bin/win64/steam_api64.dll")
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|ARM64")
+    set(STEAM_LIBRARY "${B3D_STEAM_SDK}/redistributable_bin/linuxarm64/libsteam_api.so")
+    set(STEAM_LINK "${STEAM_LIBRARY}")
+  else()
+    set(STEAM_LIBRARY "${B3D_STEAM_SDK}/redistributable_bin/linux64/libsteam_api.so")
+    set(STEAM_LINK "${STEAM_LIBRARY}")
+  endif()
+  add_library(online_steam MODULE plugins/steam/SteamPlugin.cpp)
+  add_online_plugin(online_steam steam)
+  target_include_directories(online_steam SYSTEM PRIVATE "${B3D_STEAM_SDK}/public")
+  target_link_libraries(online_steam PRIVATE "${STEAM_LINK}")
+  add_custom_command(TARGET online_steam POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${STEAM_LIBRARY}" $<TARGET_FILE_DIR:online_steam>)
+  message(STATUS "Plugin steam: built with ${B3D_STEAM_SDK}")
+else()
+  message(STATUS "Plugin steam: not built, no Steamworks SDK (docs/online.md)")
+endif()
+
+# A service that only exists on this computer, to test the way to a friend's match with two games (docs/testing/game.md)
+add_library(online_test MODULE EXCLUDE_FROM_ALL tools/test_online_plugin.cpp)
+add_online_plugin(online_test test)
+target_link_libraries(online_test PRIVATE b3d_common)
+add_executable(test_online EXCLUDE_FROM_ALL tools/test_online.cpp)
+apply_project_options(test_online)
+target_link_libraries(test_online PRIVATE b3d_client)
+add_dependencies(test_online online_test)
 
 # Values of templates that change in the running match: a server and players on a bad line
 add_executable(test_templates EXCLUDE_FROM_ALL tools/test_templates.cpp)

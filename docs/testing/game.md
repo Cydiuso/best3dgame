@@ -144,6 +144,7 @@ $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated s
 # output. Admin commands directly: printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999 (also spawn/killall/say ...)
 # Who may join and what the rules tell those who look for a game: printf 'B3DAI 1 let_join' (0 closes, 1 opens). Codes and
 # the search in the own network: cmake --build "$B" --target test_discovery && "$B/test_discovery"
+# Friends over a service (docs/online.md): --online PLUGIN NUMBER starts it in a test run too, "test" is a simulated one
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
 # NPC: only in a project that names "opponents 1" (no built-in one does; the user project qmatch does); it goes for
 # the players at once - the debug switch F9 or --stop-npcs makes it stand, --run-npcs lets it walk again; it comes out of the enemy camp after ~20 s. The output at the end names its health

@@ -301,6 +301,9 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
         } else if (what == "game") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.games.size() + 1) out += f.games[(size_t)place - 1].name;
+        } else if (what == "friend") {
+            const double place = numbers[std::min(used++, 1)];
+            if (std::isfinite(place) && place >= 1 && place < (double)f.friends.size() + 1) out += f.friends[(size_t)place - 1].name;
         } else if (what.starts_with("save_letters ")) { // NAME COUNT of a saved world: its place, the first entry
             const std::string_view rest = what.substr(13);
             const size_t space = rest.rfind(' ');
@@ -1025,6 +1028,22 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenJoinGame: // place
         if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->games.size() + 1)
             join_ = frame_->games[(size_t)in[0] - 1].address;
+        return;
+    case LogicFn::ScreenFriends:
+        friendsAsked_ = true;
+        out[0] = frame_ && frame_->friendsKnown;
+        out[1] = frame_ ? (double)frame_->friends.size() : 0;
+        out[2] = frame_ && frame_->canInvite;
+        return;
+    case LogicFn::ScreenFriend: { // place
+        const bool exists = frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->friends.size() + 1;
+        out[0] = exists;
+        out[1] = exists && frame_->friends[(size_t)in[0] - 1].playing;
+        out[2] = exists && frame_->friends[(size_t)in[0] - 1].invited;
+        return;
+    }
+    case LogicFn::ScreenInviteFriend: // place
+        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->friends.size() + 1) invite_ = (int)in[0];
         return;
     case LogicFn::ScreenSaveValue: // place, name of a variable, entry
         out[0] = 0;

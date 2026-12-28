@@ -616,7 +616,7 @@ void packages(const fs::path& dir) {
 }
 
 // Numbers that were fixed in the engine once: what a structure gives back, how many ingredients a recipe has, how far
-// a gathering spot is drawn, when the sun rises. A template that does not say them has the values of then
+// a gathering spot is drawn, when the sun rises; and the service for playing with friends. A template that does not say them has the values of then
 void formerlyFixed(const fs::path& dir) {
     writeProject(dir, "Fixed");
     std::ofstream(dir / "templates.txt")
@@ -649,6 +649,11 @@ void formerlyFixed(const fs::path& dir) {
     project->landscape = "Plain";
     world = project->worldSettings({});
     require(world.sunrise == 360 && world.sunset == 1200, "... six and twenty without them");
+    require(project->onlinePlugin.empty(), "no service for friends unless a project names one");
+    project->onlinePlugin = "steam", project->onlineApp = "480";
+    require(project->save(dir, error), "save a project with a service");
+    project = Project::load(dir, error);
+    require(project && project->onlinePlugin == "steam" && project->onlineApp == "480", "the service of a project is kept");
 }
 
 // Texts of the engine in the words of a project: kept in project.txt, sent with the play styles with what they are

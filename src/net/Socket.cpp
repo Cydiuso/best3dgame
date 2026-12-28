@@ -32,6 +32,7 @@ static int  WSAGetLastError() { return errno; }
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cstring>
@@ -110,6 +111,13 @@ std::string ipText(int family, const void* addr) {
 }
 
 // Public IPv6 unicast address (2000::/3), no private (fc00::/7) or link-local ones
+// Addresses of the relay: a private IPv6 prefix nobody has in their network, then the number of the player; port 0,
+// which no packet from the network ever has
+constexpr uint8_t          kRelayPrefix[8] = {0xFD, 'b', '3', 'd', 'R', 'e', 'l', 'y'};
+constexpr std::string_view kRelayText = "relay:";
+std::atomic<PacketRelay*>  packetRelay = nullptr;
+constexpr int              kRelayWaitMs = 4; // nothing wakes a waiting socket when something comes over the relay
+
 bool isGlobalIPv6(const uint8_t* bytes) { return (bytes[0] & 0xE0) == 0x20; }
 
 // Source address the system would use for packets to the internet (UDP connect sends nothing)
@@ -216,6 +224,23 @@ NetAddress NetAddress::fromIPv4(const uint8_t bytes[4], uint16_t port) {
     return a;
 }
 
+NetAddress NetAddress::fromRelay(uint64_t peer) {
+    NetAddress a;
+    std::memcpy(a.ip.data(), kRelayPrefix, 8);
+    for (int i = 0; i < 8; ++i) a.ip[(size_t)(8 + i)] = (uint8_t)(peer >> (56 - 8 * i));
+    return a;
+}
+
+bool NetAddress::isRelay() const { return port == 0 && std::memcmp(ip.data(), kRelayPrefix, 8) == 0; }
+
+uint64_t NetAddress::relayPeer() const {
+    uint64_t peer = 0;
+    for (int i = 8; i < 16; ++i) peer = peer << 8 | ip[(size_t)i];
+    return peer;
+}
+
+void setPacketRelay(PacketRelay* relay) { packetRelay = relay; }
+
 bool NetAddress::isLoopback() const {
     static constexpr std::array<uint8_t, 16> kV6{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
     return ip == kV6 || (isIPv4() && ip[12] == 127); // ::ffff:127.x.x.x
@@ -223,12 +248,14 @@ bool NetAddress::isLoopback() const {
 
 bool NetAddress::isLocalNetwork() const {
     if (isLoopback()) return true;
+    if (isRelay()) return false; // (a player far away)
     if (!isIPv4()) return (ip[0] == 0xFE && (ip[1] & 0xC0) == 0x80) || (ip[0] & 0xFE) == 0xFC; // fe80::/10, fc00::/7
     const uint8_t a = ip[12], b = ip[13];
     return a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
 }
 
 std::string NetAddress::toString() const {
+    if (isRelay()) return std::format("{}{}", kRelayText, relayPeer());
     if (isIPv4()) return std::format("{}:{}", ipText(AF_INET, ip.data() + 12), port);
     return std::format("[{}]:{}", ipText(AF_INET6, ip.data()), port);
 }
@@ -239,6 +266,18 @@ bool resolveAddress(std::string_view text, uint16_t defaultPort, NetAddress& out
     while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
     if (text.empty()) {
         error = trKey("No server address given.");
+        return false;
+    }
+
+    if (text.starts_with(kRelayText)) {
+        const std::string_view number = text.substr(kRelayText.size());
+        uint64_t peer = 0;
+        const auto [end, problem] = std::from_chars(number.data(), number.data() + number.size(), peer);
+        if (problem == std::errc{} && end == number.data() + number.size() && peer != 0 && packetRelay.load()) {
+            out = NetAddress::fromRelay(peer);
+            return true;
+        }
+        error = packText("Server \"{}\" not found.", text);
         return false;
     }
 
@@ -404,6 +443,7 @@ void UdpSocket::close() {
     late_.clear();
     if (socket_ != kInvalid) closesocket((SOCKET)socket_);
     socket_ = kInvalid;
+    relayRole_ = RelayRole::None;
 }
 
 namespace {
@@ -435,6 +475,11 @@ void UdpSocket::sendDue() const {
 
 void UdpSocket::sendNow(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const {
     if (socket_ == kInvalid) return;
+    if (to.isRelay()) {
+        PacketRelay* relay = packetRelay;
+        if (relay && relayRole_ != RelayRole::None) relay->send(to.relayPeer(), relayRole_ == RelayRole::Client, data);
+        return;
+    }
     sockaddr_storage addr{};
     const AddressLength addrLen = toSockaddr(to, ipv6_, addr);
     if (addrLen == 0) return; // IPv6 destination, but this machine has no IPv6
@@ -491,10 +536,20 @@ void UdpSocket::sendNow(const NetAddress& to, std::span<const uint8_t> data, con
            reinterpret_cast<const sockaddr*>(&addr), addrLen);
 }
 
+int UdpSocket::receiveRelay(NetAddress& from, std::span<uint8_t> buffer) const {
+    PacketRelay* relay = packetRelay;
+    if (!relay || relayRole_ == RelayRole::None) return -1;
+    uint64_t peer = 0;
+    const int n = relay->receive(relayRole_ == RelayRole::Server, peer, buffer);
+    if (n >= 0) from = NetAddress::fromRelay(peer);
+    return n;
+}
+
 int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* local) const {
     if (socket_ == kInvalid) return -1;
     sendDue();
     if (local) *local = NetAddress{};
+    if (const int n = receiveRelay(from, buffer); n >= 0) return n;
     for (;;) {
         sockaddr_storage addr{};
 #ifdef _WIN32
@@ -563,6 +618,7 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* 
 
 void UdpSocket::waitReadable(int timeoutMs) const {
     if (socket_ == kInvalid || timeoutMs <= 0) return;
+    if (relayRole_ != RelayRole::None && packetRelay.load()) timeoutMs = std::min(timeoutMs, kRelayWaitMs);
     if (!late_.empty()) timeoutMs = 1; // (what is held back has to go out in time)
     fd_set set;
     FD_ZERO(&set);

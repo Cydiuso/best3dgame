@@ -68,7 +68,10 @@ src/net/       Socket (UDP, non-blocking; setNetTrouble holds back and drops wha
                server, project, players and four numbers of the rules, never longer than the question, only for
                addresses of the own network, 40/s); joinCode / parseJoinCode: IPv4 address and port as 8 letters
                ("K7QM-2XRD", text {code}), accepted by "Join a server". It only leads into the own network - over the
-               internet friends need the address ({internet}); there is no server that would mediate
+               internet friends need the address ({internet}) or a service like Steam (platform/Online, docs/online.md):
+               a plugin beside the program knows friends, their matches and carries packets. Its players have the
+               address "relay:NUMBER" (PacketRelay in net/Socket.h: a socket sends to them through the plugin and
+               reads from it beside UDP), so client, server and protocol know nothing of it
 --- shared (b3d_common, also in the server) ---
 src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap,
                Plants (the species of a project; the engine knows none: PlantCatalog, made by

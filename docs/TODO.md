@@ -231,8 +231,9 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,
   no protection against a deliberately forged one).
 - **Playing over the internet**: a host still needs a reachable address (IPv6 without a closed firewall, or a forwarded
-  port). There is no server that mediates between two players behind routers (hole punching, a relay) and no list of
-  games beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
+  port), unless the project names a service like Steam (docs/online.md: friends only, no search among strangers, not
+  for a dedicated server; tried so far with the simulated service only, not between two Steam accounts). The own search
+  does not go beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
   broadcast of the main network interface: with several networks (VPN, virtual machines) others may not be asked.
 - **Custom events**: they take values and give some back, but have no variables of their own (a helper value is still
   one of the rune) and cannot trigger themselves with values (the values are registers of the event, not of a call:

@@ -527,6 +527,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     connectShown_ = screen_ == Screen::Connecting;
     SlowPart part("network"); // (its last part goes on to the end of the frame, with those of "playing" in it)
+    updateOnline();
     updateNetwork(now_);
     part.next("joining the own server");
     // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
@@ -1096,6 +1097,8 @@ void Game::loadTitle(const std::string& name) {
         }
     }
     titleProject_ = project.name;
+    if (!options_.onlinePlugin.empty()) online_.start(options_.onlinePlugin, options_.onlineApp);
+    else if (!embedded_ && options_.maxFrames == 0) online_.start(project.onlinePlugin, project.onlineApp);
     titleRaces_ = Project::raceCatalogOf(project.templates);
     titleWorld_ = project.hasWorld();
     plants_ = Project::plantCatalogOf(project.templates);
@@ -2444,6 +2447,7 @@ void Game::saveLocal() {
 }
 
 void Game::startOnline(const std::string& address) {
+    if (const uint64_t lobby = Online::parseLobby(address)) return joinLobby(lobby);
     menuMessage_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
@@ -2465,12 +2469,68 @@ void Game::connectNow(const std::string& address) {
     net_.setOwnServer(host_.isRunning());
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
+        online_.leave();
         hostSolo_ = false;
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
         screen_ = Screen::MainMenu;
         if (title_ && titleWorld_ && worldSettings_.empty) loadTitleWorld(); // (the picture behind the title)
     }
+}
+
+// A friend's match (platform/Online.h): first the service lets us in, then it is joined like any other server
+void Game::joinLobby(uint64_t lobby) {
+    if (!online_.running()) {
+        menuMessage_ = tr("The service for playing with friends is not running.");
+        menuMessageIsError_ = true;
+        return;
+    }
+    online_.join(lobby);
+    menuMessage_ = tr("Joining your friend ...");
+    menuMessageIsError_ = false;
+}
+
+void Game::updateOnline() {
+    if (!online_.running()) return;
+    online_.update(uiTime_);
+    if (host_.isRunning() && !hostSolo_) {
+        const Server::Announced match = host_.announced();
+        online_.offer(match.match, match.open);
+    } else {
+        online_.offer(std::nullopt, false);
+    }
+    // An invitation taken in the service itself: also out of a running match (it is saved)
+    uint64_t wanted = online_.takeRequested();
+    if (options_.joinLobby != 0 && screen_ == Screen::MainMenu) wanted = std::exchange(options_.joinLobby, 0);
+    if (wanted != 0) {
+        if (screen_ != Screen::MainMenu) leaveSession({}, false);
+        joinLobby(wanted);
+    }
+    if (online_.joining() && screen_ != Screen::MainMenu) online_.leave(); // (the player started something else meanwhile)
+    if (const std::optional<Online::Joined> joined = online_.takeJoined(titleProject_)) {
+        if (joined->problem.empty()) return startOnline(joined->address);
+        menuMessage_ = trText(joined->problem);
+        menuMessageIsError_ = true;
+    }
+}
+
+void Game::fillFriendsFrame(ScreenGraph::Frame& frame) {
+    screenFriends_.clear();
+    screenFriendIds_.clear();
+    if (uiTime_ - friendsAskedAt_ < 0.5f)
+        for (const Online::Friend& f : online_.friends()) {
+            screenFriends_.push_back({f.name, f.playing, f.invited});
+            screenFriendIds_.push_back(f.id);
+        }
+    frame.friends = screenFriends_;
+    frame.friendsKnown = online_.running();
+    frame.canInvite = online_.canInvite();
+}
+
+void Game::takeFriendRequests(ScreenGraph& graph) {
+    if (graph.takeFriendsAsked()) friendsAskedAt_ = uiTime_;
+    if (const std::optional<int> place = graph.takeInvite(); place && *place >= 1 && *place <= (int)screenFriendIds_.size())
+        online_.invite(screenFriendIds_[(size_t)*place - 1]);
 }
 
 void Game::openWorlds(WorldsPurpose purpose) {
@@ -2631,6 +2691,8 @@ void Game::leaveSession(std::string message, bool isError) {
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     part.next("leaving: the own server");
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
+    online_.leave();
+    online_.offer(std::nullopt, false);
     part.next("leaving: the rest");
     hostSolo_ = false;
     pauseShown_ = false;

@@ -33,6 +33,11 @@ struct NetAddress {
     bool isIPv4() const;
     static NetAddress fromIPv4(const uint8_t bytes[4], uint16_t port);
 
+    // A player reached over a service instead of the network (PacketRelay): their number there, as "relay:NUMBER"
+    static NetAddress fromRelay(uint64_t peer);
+    bool     isRelay() const;
+    uint64_t relayPeer() const;
+
     // "1.2.3.4:8172" or "[2001:db8::1]:8172"
     std::string toString() const;
     bool isLoopback() const;     // this computer
@@ -62,6 +67,22 @@ struct NetTrouble {
 };
 void setNetTrouble(const NetTrouble& trouble);
 
+// Another way for packets than the network: a service such as Steam that passes them on between two players
+// (platform/Online.h). A socket sends what goes to a relay address over it and receives what comes that way - server and
+// client know no difference. Used by the threads of both. Set it while no socket is open, or for good.
+class PacketRelay {
+public:
+    virtual void send(uint64_t peer, bool toServer, std::span<const uint8_t> data) = 0;
+    // Length of the packet or -1 if nothing is pending. asServer: what guests sent to the server of this program
+    // (it may also be the guest of another one)
+    virtual int  receive(bool asServer, uint64_t& peer, std::span<uint8_t> buffer) = 0;
+
+protected:
+    ~PacketRelay() = default;
+};
+void setPacketRelay(PacketRelay* relay);
+enum class RelayRole : uint8_t { None, Server, Client };
+
 class UdpSocket {
 public:
     UdpSocket() = default;
@@ -74,6 +95,8 @@ public:
     // Any free port, IPv4 only, and packets may go to 255.255.255.255: everybody in the own network
     bool openBroadcast(std::string& error);
     void close();
+    // Also take part in what comes over the relay, as one of its two sides (until close)
+    void useRelay(RelayRole role) { relayRole_ = role; }
     bool isOpen() const { return socket_ != kInvalid; }
 
     // local: own sender address (from receive). Without it the system picks one – with IPv6 often a temporary privacy
@@ -88,6 +111,7 @@ public:
     void waitReadable(int timeoutMs) const;
 
 private:
+    int  receiveRelay(NetAddress& from, std::span<uint8_t> buffer) const;
     bool openSocket(bool ipv6, uint16_t port, std::string& error);
     void sendNow(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const;
     void sendDue() const; // what setNetTrouble held back until now
@@ -104,6 +128,7 @@ private:
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
     uintptr_t socket_ = kInvalid; // SOCKET or file descriptor
     bool      ipv6_ = false;      // dual-stack socket; false = IPv4 only (no IPv6 on this machine)
+    RelayRole relayRole_ = RelayRole::None;
     bool      pktInfo_ = false;   // the system reports the destination address of received IPv6 packets
     void*     recvMsg_ = nullptr; // Windows: WSARecvMsg (only reachable via WSAIoctl)
 };

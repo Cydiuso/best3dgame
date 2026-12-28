@@ -403,6 +403,9 @@ enum class LogicFn : uint16_t {
     ScreenNetworkGames,       // -> how many games of the project were found in the own network, whether they can be looked for
     ScreenNetworkGame,        // place -> exists, players, most players, hosted, four numbers of its rules
     ScreenJoinGame,           // place: join that game
+    ScreenFriends,            // -> is there a service for friends, how many are online, whether they can be invited now
+    ScreenFriend,             // place -> exists, plays this game, was invited
+    ScreenInviteFriend,       // place: invite that friend to the match
     ScreenSaveValue,          // place, name of a variable, entry -> its number in that saved world
     ScreenCopy,               // text: into the clipboard
     ScreenDepthScene,         // eye, distance, light, water: a scene in depth of models only, without a ground

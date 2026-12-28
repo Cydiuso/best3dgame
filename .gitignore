@@ -59,3 +59,6 @@ Desktop.ini
 
 # Python (the generators in tools import tools/menu_rules.py)
 __pycache__/
+
+# The Steamworks SDK (its licence does not allow passing it on): unpacked here by hand, see docs/online.md
+third_party/steamworks/

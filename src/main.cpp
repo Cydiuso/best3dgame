@@ -312,6 +312,11 @@ int runGame(const std::vector<std::string>& args) {
             options.figure = arg(++i);           // by its name or its look (person, sprout, car, kart ...)
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
+        } else if (strcmp(a, "+connect_lobby") == 0) {
+            options.joinLobby = strtoull(arg(++i), nullptr, 10);
+        } else if (strcmp(a, "--online") == 0) {
+            options.onlinePlugin = arg(++i);
+            options.onlineApp = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
         } else if (strcmp(a, "--sound") == 0) {
