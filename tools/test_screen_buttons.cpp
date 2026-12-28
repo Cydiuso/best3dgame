@@ -112,6 +112,29 @@ flow 3 "out" 4
     page.requestConfirm();
     pressed = pad(0);
     check(pressed.size() == 1 && pressed[0].button == 0, "one to the left of the default button");
+
+    // A menu over it (no pointer, no gamepad for the HUD) takes nothing away, a mouse does until the gamepad is back
+    const auto at = [&](float pointer, bool padUsed, int x = 0) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.pointerX = frame.pointerY = pointer;
+        frame.arrowX = x, frame.padUsed = padUsed;
+        page.draw(frame, overlay);
+        return page.takePresses();
+    };
+    at(5, true);
+    at(6, true); // (a table that shakes)
+    at(-1, false);
+    at(-1, false);
+    at(5, true);
+    page.requestConfirm();
+    pressed = at(5, true);
+    check(pressed.size() == 1 && pressed[0].button == 0, "the choice is still there after a menu");
+    at(50, false);
+    at(50, true);
+    page.requestConfirm();
+    pressed = at(50, true);
+    check(pressed.size() == 1 && pressed[0].button == 1, "after the mouse the gamepad has the default button at once");
 }
 
 // What the text "{score}" shows cannot be read from here: the graph itself presses a button while the value is 12

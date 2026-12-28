@@ -812,6 +812,8 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
                 window_->input().onKey(key, true);
                 window_->input().onKey(key, false);
             }
+        if (const InputCode button = w[1] == "pad-start" ? input::kPadStart : inputCodeFromKey(w[1]); input::isPad(button))
+            window_->input().onPadButton(button, true), window_->input().onPadButton(button, false);
     } else {
         return false;
     }

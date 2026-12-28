@@ -418,7 +418,8 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
     const float fx = x + labelW, fw = w - labelW, textX = fx + 6 * s, room = std::max(fw - 14 * s, 1.0f);
     if (focused) {
-        typingNow_ = sidewaysUsed_ = true; // (left and right move its caret)
+        typingNow_ = true;
+        sidewaysUsed_ = !input_->padActive(); // (left and right move its caret; a gamepad types nothing and goes on)
         window_->requestTextInput();
         if (textOwner_ != index) { // the keyboard is new in this field
             textOwner_ = index;

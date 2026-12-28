@@ -773,15 +773,26 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
         // Switched on: with a gamepad the default button (without one the first) is chosen at once, there is no other
         // way to press one; with a keyboard the first one, and it only shows from the first arrow key on
         byKeys_ = keysAsked_ && !buttons_.empty(); // (nothing to choose from yet: in the next picture)
-        keysShown_ = byKeys_ && f.padUsed;
+        keysShown_ = keysOfPad_ = byKeys_ && f.padUsed;
         keyFocus_ = keysShown_ ? std::max(defaultButton_, 0) : 0;
         keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
         return;
     }
     const auto known = [&] { return std::ranges::find(buttons_, keyFocus_, &WidgetPlace::index) != buttons_.end(); };
     if (!known()) keyFocus_ = 0; // (another page with fewer buttons)
-    if (f.clicked || f.pointerX != keysPointerX_ || f.pointerY != keysPointerY_) keysShown_ = false;
-    keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
+    // The mouse takes over. Not under a menu, where there is no pointer (the choice is still there afterwards), and not
+    // while the gamepad is what the player uses (a table that shakes)
+    if (f.pointerX >= 0 && f.pointerY >= 0) {
+        const bool moved = f.pointerX != keysPointerX_ || f.pointerY != keysPointerY_;
+        if (!f.padUsed && (f.clicked || moved)) keysShown_ = keysOfPad_ = false;
+        keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
+    }
+    // Back at the gamepad after the mouse: any of its buttons shows the choice again
+    if (f.padUsed && !keysShown_) {
+        keysShown_ = true;
+        if (!std::exchange(keysOfPad_, true) && defaultButton_ >= 0) keyFocus_ = defaultButton_;
+        return;
+    }
     if (buttons_.empty() || edit_ || (f.arrowX == 0 && f.arrowY == 0 && f.tab == 0)) return;
     if (!std::exchange(keysShown_, true)) return; // the first press only shows where they are
     const int count = (int)buttons_.size(), order = f.tab != 0 ? f.tab : f.arrowY;

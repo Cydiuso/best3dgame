@@ -58,8 +58,14 @@ public:
     bool isCodeHeld(InputCode code) const { // also without capture
         if (code == input::kMouseLeft) return isMouseDown();
         if (code == input::kMouseRight) return isRightMouseDown();
-        if (input::isPad(code)) return !textMode_ && !swallowed_ && pad_[code - input::kPadFirst];
+        if (input::isPad(code))
+            return !textMode_ && !swallowed_ && pad_[code - input::kPadFirst] && !padSpent_[code - input::kPadFirst];
         return code > 0 && code < 256 && passes(code) && keys_[code];
+    }
+    // This press of a gamepad button has done its work (an entry of a menu): it counts as held only after it was let go,
+    // so the button that closes a menu is no jump in the game behind it
+    void spendPadPress(InputCode code) {
+        if (input::isPad(code)) padSpent_[code - input::kPadFirst] = pad_[code - input::kPadFirst];
     }
     // Pressed in this frame (keys: including key repeat)
     bool wasCodePressed(InputCode code) const {
@@ -274,6 +280,7 @@ public:
             padMouseY_ = mouseY_;
         }
         pad_[i] = down;
+        if (!down) padSpent_[i] = false;
     }
     void onPadAxis(int axis, float value) {
         if (axis < 0 || axis >= input::kAxisCount) return;
@@ -305,6 +312,7 @@ public:
     void onPadGone() { // unplugged, or the window lost the focus: nothing stays held
         padActive_ = false;
         pad_.fill(false);
+        padSpent_.fill(false);
         padAxis_.fill(0);
         stickWay_ = input::kNone;
         vibrations_.clear();
@@ -373,7 +381,7 @@ private:
     bool        touchUsed_ = false;
     // Gamepad: buttons and stick directions by code - kPadFirst, the sticks themselves
     static constexpr float kStickDead = 0.18f, kStickOn = 0.5f, kStickOff = 0.35f;
-    std::array<bool, input::kPadCodes>     pad_{}, pendingPadPressed_{}, framePadPressed_{};
+    std::array<bool, input::kPadCodes>     pad_{}, pendingPadPressed_{}, framePadPressed_{}, padSpent_{};
     std::array<float, input::kAxisCount>   padAxis_{};
     std::array<bool, 4> pendingStickPressed_{}, frameStickPressed_{}; // by code - kPadUp
     InputCode   stickWay_ = input::kNone;

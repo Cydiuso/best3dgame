@@ -649,6 +649,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     float rh = 28 * s; // height of a row of keys
     Overlay& o = overlay_;
     bindShown_ = true;
+    ui_.arrowsByPlace(); // (three columns of keys: down stays in one, left and right go to the next)
     // How fast the mouse turns the view: the sensitivity and the factor of the vertical axis, side by side - each a
     // slider and a field to type the number exactly (a value taken over from another game)
     {
@@ -842,6 +843,8 @@ void Game::updateBindCapture() {
     } else if (pressed && bindings_.set((size_t)bindRow_, bindSlot_, pressed)) {
         bindRow_ = -1;
         saveSettings();
+    } else if (input::isPad(pressed) && bindSlot_ != kPadSlot) {
+        bindRow_ = -1; // a gamepad cannot press the key this place waits for: it goes on in the menu instead
     } else {
         return; // nothing pressed, or something that does not fit this place: keep waiting
     }

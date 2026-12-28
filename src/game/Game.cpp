@@ -3088,14 +3088,20 @@ void Game::updatePlaying(float dt, double now) {
         choiceSince_ = time_;
     } else if (bindings_.pressed(Command::Character) && !chatOpen_) {
         openCharacter();
-    } else if (escape && !chatTookEsc && !(captured && screenGraph_.requestCancel())) {
+    // (Start is the menu everywhere, Esc and B first leave the page of the HUD that is open)
+    } else if (escape && !chatTookEsc &&
+               !(captured && !input.wasCodePressed(input::kPadStart) && screenGraph_.requestCancel())) {
         if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
         else if (!captured && pauseOptions_) pauseOptions_ = false; // back to the pause menu
         // The menu on another page than its first: back to that one
         else if (!captured && (!embedded_ || pauseMenu_) && menuGraph().menuBack()) ui_.focus(0);
         // Inside the editor Esc only frees the mouse (the game runs on, the editor around it can be used); a second
         // Esc opens the pause menu, a click into the game takes the mouse again (Game::frame)
-        else if (embedded_ && captured) window_.setMouseCaptured(false);
+        // - except with a gamepad: it has nothing to do in the editor, and no click to come back with
+        else if (embedded_ && input.padActive()) {
+            pauseMenu_ = captured || !pauseMenu_;
+            window_.setMouseCaptured(!pauseMenu_);
+        } else if (embedded_ && captured) window_.setMouseCaptured(false);
         else if (embedded_) pauseMenu_ = !pauseMenu_;
         else window_.setMouseCaptured(!captured);
     }
@@ -4427,8 +4433,12 @@ void Game::padMenuKeys() {
         {input::kPadRight, VK_RIGHT}, {input::kPadLeftStickRight, VK_RIGHT}, {input::kPadA, VK_RETURN},
         {input::kPadB, VK_ESCAPE},
     };
-    for (const auto& [button, key] : kKeys)
-        if (input.wasCodePressed(button) && !(input.isMouseCaptured() && (key == VK_RETURN || key == VK_ESCAPE))) input.injectPress(key);
+    for (const auto& [button, key] : kKeys) {
+        const bool decides = key == VK_RETURN || key == VK_ESCAPE;
+        if (!input.wasCodePressed(button) || (input.isMouseCaptured() && decides)) continue;
+        input.injectPress(key);
+        if (decides) input.spendPadPress(button);
+    }
 }
 
 std::vector<int> Game::msaaSteps() const {
@@ -4879,11 +4889,12 @@ void Game::runUiScript(int frame) {
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
         // A test run shows the menu of a match only when asked to (pauseMenuVisible): Esc in a match asks
-        if (arg == "esc" && screen_ == Screen::Playing) options_.showMenu = true;
+        if ((arg == "esc" || arg == "pad-start") && screen_ == Screen::Playing) options_.showMenu = true;
         // A key that moves the caret of a text field: the next "type" goes in there instead of at the end
         if (arg == "left" || arg == "right" || arg == "home" || arg == "delete" || arg == "backspace") uiTypeAtCaret_ = true;
         // ... or anything that can be bound (core/InputCode.h): "key x", "key mouse-right", "key pad-a"
-        if (const InputCode code = known ? input::kNone : inputCodeFromKey(arg); code) {
+        // (Start is the menu, no binding: only here it has a name)
+        if (const InputCode code = known ? input::kNone : arg == "pad-start" ? input::kPadStart : inputCodeFromKey(arg); code) {
             known = true;
             if (input::isPad(code)) input.onPadButton(code, true), input.onPadButton(code, false);
             else if (code == input::kMouseRight) input.onRightClick(input.mouseX(), input.mouseY()), input.onRightRelease();

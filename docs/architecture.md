@@ -1031,7 +1031,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys); actions of a
                character on the directional pad also follow the left stick when nothing used binds it (Bindings::checkStick),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
-               Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
+               Enter, B = Esc (Game::padMenuKeys; a press used there is not held in the game behind the menu:
+               Input::spendPadPress). Nodes "Action is held" for camera and screen runes
                (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client. A screen rune
                reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the
                gamepad vibrate with screen.vibrate (setting "vibration", Options > Controls) and asks with
@@ -1738,7 +1739,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                of the scene, exactly as large as it is shown there (another tab: the whole workspace) – the panels
                around it stay usable; the rules run on its server thread as in single player. In and out quickly: the
                game starts with the mouse; Esc frees it for the editor (the game runs on, Game::pauseMenu_ only on a
-               second Esc), a click into the game takes it back (Game::frame); while the game has the mouse the editor
+               second Esc), a click into the game takes it back (Game::frame), and Start of a gamepad opens and closes the menu directly; while the game has the mouse the editor
                sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).

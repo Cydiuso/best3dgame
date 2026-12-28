@@ -146,6 +146,12 @@ void playStationPad() {
     input.onPadGone();
     check(!input.padActive() && !input.isCodeHeld(input::kPadRT), "Without a gamepad nothing is held");
     input.onPadButton(input::kPadA, true);
+    check(input.isCodeHeld(input::kPadA), "A button is held");
+    input.spendPadPress(input::kPadA);
+    check(!input.isCodeHeld(input::kPadA), "A press a menu has used is not held in the game behind it");
+    input.onPadButton(input::kPadA, false);
+    input.onPadButton(input::kPadA, true);
+    check(input.isCodeHeld(input::kPadA), "The next press counts again");
     input.onWheel(1);
     check(!input.padActive(), "So does the wheel");
     use.walks = true; // now the stick is that of the walk commands
