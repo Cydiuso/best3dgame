@@ -87,6 +87,7 @@ struct GameOptions {
     std::string uiScript;         // --ui: operate the menu by script (test runs, see runUiScript)
     std::string menuPage;         // --page: open this main menu page (mehrspieler, charakter, optionen) or
                                   // play locally with the pause menu open (pause, pause-optionen)
+    bool        performance = false; // --fps: a finished game shows its frame times in a match
     bool        bot = false;      // --bot: the figure walks by itself and swaps equipment (network tests)
     bool        character = false; // --character: start with the character view open
     std::vector<int> equip;        // --equip: equip these items (IDs) locally right away

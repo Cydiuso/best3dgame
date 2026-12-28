@@ -212,6 +212,7 @@ int main() {
     if (const FinishedGame* game = finishedGame()) {
         project = game->project;
         settings.mode = 1;
+        if (config.name == ServerConfig{}.name) config.name = game->name + " Server";
     }
     WorldStore store;
     std::string error;

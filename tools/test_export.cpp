@@ -209,7 +209,10 @@ void theGame(const fs::path& dir, const fs::path& root) {
     // Cancelled: nothing stays behind
     progress.cancel = true;
     require(!run(root / "cancelled").problem.empty() && !fs::exists(root / "cancelled"), "cancelled: nothing stays");
+    require(!run(folder).problem.empty() && fs::exists(folder / "game/own.txt") && !fs::exists(folder / "game.txt"),
+            "... of a former export neither, but what others put there");
     progress.cancel = false;
+    require(run(folder).problem.empty() && fs::exists(folder / "game.txt"), "and it can be exported there again");
     write(root / "blocked", "a file");
     require(!run(root / "blocked" / "Game").problem.empty(), "a folder that cannot be made");
 }

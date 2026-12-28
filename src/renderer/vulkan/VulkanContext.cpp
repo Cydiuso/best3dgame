@@ -4,10 +4,22 @@
 #include <cstring>
 #include <vector>
 
+#include "core/Log.h"
+#include "core/Text.h"
 #include "platform/Window.h"
 #include "renderer/vulkan/VkCheck.h"
 
+// (for players: what they can do, not which feature is missing - dynamic rendering, synchronization2, clip distance)
+std::string VulkanContext::noVulkan() {
+    return tr("This program needs a graphics card with Vulkan 1.3, and this computer has none or its driver is too old. Install the newest "
+              "driver from the website of its maker (NVIDIA, AMD or Intel) and start again.");
+}
+
 void VulkanContext::init(const Window& window) {
+#ifdef _WIN32
+    // (the library of Vulkan comes with the graphics driver and is only loaded now: CMakeLists.txt "DELAYLOAD")
+    if (!LoadLibraryW(L"vulkan-1.dll")) fatalMessage(noVulkan());
+#endif
     createInstance(window);
     createSurface(window);
     pickPhysicalDevice();
@@ -131,7 +143,7 @@ void VulkanContext::createInstance(const Window& window) {
         .ppEnabledExtensionNames = exts.data(),
     };
     VkResult r = vkCreateInstance(&ci, nullptr, &instance_);
-    if (r == VK_ERROR_INCOMPATIBLE_DRIVER) fatal("No Vulkan 1.3 capable driver found.");
+    if (r == VK_ERROR_INCOMPATIBLE_DRIVER) fatalMessage(noVulkan());
     VK_CHECK(r);
 
     if (validation) {
@@ -157,7 +169,7 @@ void VulkanContext::createSurface(const Window& window) {
 void VulkanContext::pickPhysicalDevice() {
     uint32_t n = 0;
     vkEnumeratePhysicalDevices(instance_, &n, nullptr);
-    if (n == 0) fatal("No Vulkan GPU found.");
+    if (n == 0) fatalMessage(noVulkan());
     std::vector<VkPhysicalDevice> gpus(n);
     vkEnumeratePhysicalDevices(instance_, &n, gpus.data());
 
@@ -205,7 +217,7 @@ void VulkanContext::pickPhysicalDevice() {
             queueFamily_ = (uint32_t)family;
         }
     }
-    if (!gpu_) fatal("No GPU with Vulkan 1.3 (dynamic rendering, synchronization2, clip distance) and swapchain found.");
+    if (!gpu_) fatalMessage(noVulkan());
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu_, &props);

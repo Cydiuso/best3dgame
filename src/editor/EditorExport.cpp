@@ -39,7 +39,7 @@ bool Editor::exporting() const { return export_ && !export_->told; }
 
 std::filesystem::path Editor::exportParent() const {
     const std::string typed = trimmed(exportFolder_);
-    return typed.empty() ? homeDir() / "Exported games" : pathOf(typed);
+    return typed.empty() ? homeDir() / "Exported games" : pathOf(typed).make_preferred();
 }
 
 void Editor::openExport() {
@@ -141,21 +141,19 @@ void Editor::drawExportPage() {
                         "editor nor the project."), th().textDim, S * 0.95f) + 14 * S;
     y = drawGameFields(x, y, w);
     const Project::GameInfo before = project_.game;
-    const float half = std::floor((w - gap) * 0.5f);
+    const float half = std::floor((w - 2 * gap) * 0.5f);
     ui_->textField(tr("Version"), project_.game.version, 16, x, y, half, rowH, 60 * S);
-    ui_->textField(tr("Made by"), project_.game.author, 48, x + half + gap, y, w - half - gap, rowH, 60 * S);
+    ui_->textField(tr("Made by"), project_.game.author, 48, x + half + 2 * gap, y, half, rowH, 60 * S);
     if (!(project_.game == before)) projectChanged();
     y += rowH + 16 * S;
 
-    overlay_->text(x, y, tr("Folder"), th().accent, S, true, FontStyle::Bold);
-    y += 22 * S;
     const std::string choose = tr("Choose ...");
     const float chooseW = Overlay::textWidth(choose, S, FontStyle::Bold) + 24 * S;
-    ui_->textField("", exportFolder_, 400, x, y, w - chooseW - gap, rowH);
+    ui_->textField(tr("Folder"), exportFolder_, 400, x, y, w - chooseW - gap, rowH, 60 * S);
     if (ui_->button(choose, x + w - chooseW, y, chooseW, rowH)) window_->chooseFolder(tr("Folder for the game"));
     y += rowH + gap;
     const std::filesystem::path folder = gameFolder(exportParent(), project_);
-    overlay_->text(x, y, fitPath(utf8Of(folder), w, S * 0.9f), th().textDim, S * 0.9f);
+    overlay_->text(x + 60 * S, y, fitPath(utf8Of(folder), w - 60 * S, S * 0.9f), th().textDim, S * 0.9f);
     y += 24 * S;
     if (ui_->checkbox(tr("With a server program"), exportServer_, x, y, w, rowH)) exportServer_ = !exportServer_;
     y += rowH + 16 * S;

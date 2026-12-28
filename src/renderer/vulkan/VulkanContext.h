@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 
 class Window;
 
@@ -17,6 +18,7 @@ public:
     VulkanContext& operator=(const VulkanContext&) = delete;
 
     void init(const Window& window);
+    static std::string noVulkan(); // what is said when it cannot run here (translated)
     void destroy();
 
     VkInstance       instance() const { return instance_; }

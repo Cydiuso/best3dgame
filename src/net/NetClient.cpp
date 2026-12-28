@@ -158,7 +158,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
         if (server_.isRelay() && now - connectStarted_ > kRelayTimeout) {
             fail(trKey("Your friend does not answer. Is their game still open?"));
         } else if (!server_.isRelay() && now - connectStarted_ > (ownServer_ ? kOwnServerTimeout : kConnectTimeout)) {
-            fail(packText("No answer from {}. Is best3dgame_server running there and is the UDP port open?",
+            fail(packText("No answer from {}. Is the game or its server running there, and is the UDP port open?",
                              server_.toString()));
         } else if (now - lastConnectSent_ > kConnectRetry) {
             lastConnectSent_ = now;

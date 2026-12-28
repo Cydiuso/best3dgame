@@ -32,6 +32,7 @@
 //                         (options-display/-sound/-controls); pause, pause-options or debug play locally with the
 //                         pause menu (its options, the debug panel) open
 //   --host-menu           start with the world selection for hosting
+//   --fps                 a finished game shows frames per second and times in a match, as the engine always does
 //   --bot                 the figure walks in a circle by itself and swaps equipment (network tests)
 //   --character           start with the character view open
 //   --viewer [MODEL]      model viewer: figure, sprout, banner, enemy, crystal, bed; with --project also the name of one
@@ -169,6 +170,8 @@ int runGame(const std::vector<std::string>& args) {
             options.screenshotPath = arg(++i);
         } else if (strcmp(a, "--screenshot-from") == 0) {
             options.screenshotFrom = atoi(arg(++i));
+        } else if (strcmp(a, "--fps") == 0) {
+            options.performance = true;
         } else if (strcmp(a, "--bot") == 0) {
             options.bot = true;
         } else if (strcmp(a, "--viewer") == 0) {

@@ -39,11 +39,8 @@ std::string utf8Of(const fs::path& p) {
     const std::u8string s = p.generic_u8string();
     return std::string(s.begin(), s.end());
 }
-// (as the system writes a path, for people)
-std::string shown(const fs::path& p) {
-    const std::u8string s = p.u8string();
-    return std::string(s.begin(), s.end());
-}
+// (for messages: only the last name - the page of the export shows the whole path, which is too long for a sentence)
+std::string shown(const fs::path& p) { return "\"" + utf8Of(p.filename()) + "\""; }
 fs::path pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
 // (the name of a program or a folder: Windows refuses a dot or a space at its end)
@@ -155,22 +152,18 @@ void addFolder(const fs::path& dir, std::string_view to, std::vector<ExportFile>
         if (!startsHidden(file)) files.push_back({dir / file, std::format("{}/{}", to, utf8Of(file))});
 }
 
-// Whether anything of the project says the word "bed": only the built-in look of a structure and the asset of that name
-// draw the bed of the engine, whose files are larger than most games
-bool speaksOfBed(const Project& project, std::span<const ExportFile> files) {
-    const auto says = [](std::string_view text) {
-        for (size_t i = 0; i + 3 <= text.size(); ++i)
-            if ((text[i] == 'b' || text[i] == 'B') && (text[i + 1] == 'e' || text[i + 1] == 'E') && (text[i + 2] == 'd' || text[i + 2] == 'D') &&
-                (i == 0 || !std::isalnum((unsigned char)text[i - 1])) && (i + 3 == text.size() || !std::isalnum((unsigned char)text[i + 3])))
-                return true;
-        return false;
+// Whether the project shows the bed of the engine, whose files are larger than most games: as the look of a structure or
+// as an object of a scene (or of a rune that places one)
+bool usesBed(const Project& project, std::span<const ExportFile> files) {
+    const auto names = [](std::string_view text) {
+        return text.find("\"bed\"") != std::string_view::npos || text.find("model.bed") != std::string_view::npos;
     };
-    if (says(project.text())) return true;
+    if (names(project.text())) return true;
     return std::ranges::any_of(files, [&](const ExportFile& file) {
         const std::string ending = utf8Of(file.from.extension());
         if (ending != ".txt" && ending != ".prefab" && ending != ".rune" && ending != ".luau") return false;
         const auto bytes = readFileBytes(file.from);
-        return bytes && says({(const char*)bytes->data(), bytes->size()});
+        return bytes && names({(const char*)bytes->data(), bytes->size()});
     });
 }
 
@@ -269,7 +262,7 @@ bool removeFiles(const fs::path& folder, const std::vector<fs::path>& files, std
     for (const fs::path& file : files) {
         fs::remove(folder / file, ec);
         if (ec) {
-            problem = packText("{} cannot be replaced. Is the game still running?", shown((folder / file).make_preferred()));
+            problem = packText("{} cannot be replaced. Is the game still running?", shown(file));
             return false;
         }
         for (fs::path dir = file.parent_path(); !dir.empty(); dir = dir.parent_path()) folders.insert(dir);
@@ -355,7 +348,7 @@ bool makePlan(const GameExport& wish, Plan& plan, std::vector<std::string>& note
     if (fs::is_directory(dir, ec)) plan.files = projectFilesToExport(plan.project, dir, inGame);
     addSharedScenes(plan.project, dir, inGame, plan.files);
     addPackages(plan.project, plan.files);
-    const bool bed = speaksOfBed(plan.project, plan.files);
+    const bool bed = usesBed(plan.project, plan.files);
     for (const char* folder : {"lang", "textures", "sounds", "licences"}) addFolder(beside / folder, folder, plan.files);
     std::vector<ExportFile> models;
     addFolder(beside / "models", "models", models);
@@ -416,6 +409,8 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
         for (const std::string& file : written) files.push_back(pathOf(file));
         removeFiles(wish.folder, files, none);
         fs::remove(wish.folder, ec); // (only if it is empty)
+        // (others have files in it, such as the worlds of a server: it stays a folder the next export may write into)
+        if (fs::exists(wish.folder, ec)) writeBytes(wish.folder / kExportList, listText(project, {}));
         return fail(std::move(problem));
     };
     std::vector<ExportFile> all;
@@ -467,7 +462,7 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
         return undo(packText("{} cannot be copied: {}", kFinishedGameFile, "game.txt"));
     progress.share = 1;
     result.program = wish.folder / pathOf(plan.programs.front().to);
-    logInfo("Export: {} files, {:.1f} MB in {}", result.files, (double)result.bytes / 1e6, shown(wish.folder));
+    logInfo("Export: {} files, {:.1f} MB in {}", result.files, (double)result.bytes / 1e6, utf8Of(wish.folder));
     return result;
 }
 

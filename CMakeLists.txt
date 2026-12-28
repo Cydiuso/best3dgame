@@ -928,6 +928,10 @@ if(MSVC)
   foreach(target best3dgame best3dgame_editor)
     target_link_options(${target} PRIVATE
       "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS>"
-      "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>")
+      "$<$<CONFIG:Release>:/ENTRY:mainCRTStartup>"
+      # Without it a computer that has no Vulkan never starts the program and shows a message of Windows nobody
+      # understands; so the program says itself what is missing (VulkanContext::init)
+      /DELAYLOAD:vulkan-1.dll)
+    target_link_libraries(${target} PRIVATE delayimp)
   endforeach()
 endif()

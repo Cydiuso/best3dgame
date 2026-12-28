@@ -701,7 +701,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         if (character_.isOpen()) drawCharacterScreen();
         else if (debugPanel_) drawDebugPanel();
         else if (pauseMenuVisible()) drawPauseMenu(); // can end the session
-        if (screen_ == Screen::Playing) drawPerformance();
+        if (screen_ == Screen::Playing && (!finishedGame() || options_.performance)) drawPerformance();
         break;
     }
     }

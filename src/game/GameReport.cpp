@@ -17,6 +17,7 @@
 #include "core/Text.h"
 #include "game/Game.h"
 #include "game/Launcher.h"
+#include "logic/FinishedGame.h"
 #include "logic/Project.h"
 
 namespace {
@@ -111,14 +112,12 @@ void Game::startReport() {
     // (the project of the world played, else the one whose title is shown)
     const std::string project = playing && !playedProject_.empty() ? playedProject_ : titleProject_;
     std::string built = "?"; // when the program was linked, not this file compiled
-    for (const char* name : {"best3dgame.exe", "best3dgame", "best3dgame_editor.exe", "best3dgame_editor"}) {
-        const auto time = fs::last_write_time(executableDir() / name, ec);
+    if (const auto time = fs::last_write_time(executableFile(), ec); !ec) { // (a finished game: when it was exported)
         using namespace std::chrono;
-        if (!ec && built == "?")
-            built = timeStamp(system_clock::now() - duration_cast<system_clock::duration>(fs::file_time_type::clock::now() - time));
+        built = timeStamp(system_clock::now() - duration_cast<system_clock::duration>(fs::file_time_type::clock::now() - time));
     }
     std::ofstream out(folder / "report.txt", std::ios::binary);
-    out << "Report of best3dgame, " << timeStamp() << "\n"
+    out << "Report of " << programName() << (finishedGame() ? " " + finishedGame()->version : std::string()) << ", " << timeStamp() << "\n"
         << std::format("built: {}, protocol {}\n", built, kProtocolVersion)
         << std::format("window: {} x {}, language {}, interface scale {:.2f}\n", viewWidth(), viewHeight(), currentLanguage(), uiScale())
         << "shows: " << (playing ? "a world" : screen_ == Screen::Connecting ? "connecting" : "a menu") << "\n"
