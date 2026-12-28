@@ -1251,7 +1251,9 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.button_keys", "Buttons by keys", "Screen", LogicFn::ScreenButtonKeys, {}, {},
                "While this node runs in every picture, the arrow keys, Tab and Enter (a gamepad: the stick and A) choose "
                "the buttons of \"Draw button\" while playing as in a menu - for a page of the screen on which nothing is "
-               "played, e.g. a lobby. The keys still reach the actions of the character. The mouse takes over when it moves."),
+               "played, e.g. a lobby. With a gamepad the default button is chosen at once. The choice begins anew after a "
+               "picture without this node: leave it out once when another page appears. The keys still reach the actions "
+               "of the character. The mouse takes over when it moves."),
         action("screen.sound", "HUD sound", "Screen", LogicFn::ScreenSound,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1},
                 {"side", "Side", T::Number}}, {},

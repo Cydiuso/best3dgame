@@ -118,9 +118,15 @@ public:
     // An open menu lies above everything (editor): whoever asks after this call sees no mouse, no clicks, no wheel and
     // no pressed keys for the rest of the frame – so nothing below the menu reacts. The menu reads its input before.
     void swallowFrame() {
-        swallowed_ = true;
+        swallowKeys();
         swallowMouse();
+    }
+    // Only keys, typed text and the gamepad: a field has the keyboard, while the mouse goes on elsewhere
+    void swallowKeys() {
+        swallowed_ = true;
+        const bool middle = framePressed_[0x04], back = framePressed_[0x05], forward = framePressed_[0x06];
         framePressed_.fill(false);
+        framePressed_[0x04] = middle, framePressed_[0x05] = back, framePressed_[0x06] = forward;
         frameText_.clear();
         framePadPressed_.fill(false);
     }

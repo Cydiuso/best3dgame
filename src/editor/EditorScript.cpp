@@ -67,6 +67,7 @@ void Editor::forgetScripts() {
     scriptIndexOf_.clear(); // (read anew)
     scriptTouched_.clear();
     scriptsFolded_.clear(), scriptsSearch_.clear(), scriptsScroll_ = 0;
+    templateSearch_.clear();
     search_.rows.clear(), search_.revision = ~0ull, search_.index = -1;
     LogicWatch::problems(scriptFaultsSeen_, scriptFaults_); // (what it still tells is of that match)
     scriptFaults_.clear();

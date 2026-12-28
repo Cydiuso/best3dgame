@@ -1784,12 +1784,16 @@ private:
         bool                   pressed = false;      // the mouse was pressed in the panel and is still held
         uint64_t               revision = ~0ull;     // projectRevision_ and scriptTypedAt_ the rows are of
         double                 typedAt = 0;
+        uint64_t               seen = ~0ull;         // projectRevision_ of the last frame, and since when it is that one
+        double                 seenAt = 0;
+        bool                   cut = false;          // there are more places than rows
     } search_;
     bool  searchShown() const;
     float searchHeight() const;
     void  openSearch(const std::string& text, bool words = false); // "" = the text looked for last
     void  closeSearch();
     void  findInProject();
+    int   rowOf(const SearchRow& wanted) const; // -1: it is gone
     void  goToHit(int index);
     void  stepSearch(int by);
     void  replaceInProject(int only);  // a row, -1 = all of them

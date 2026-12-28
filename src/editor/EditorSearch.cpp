@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <optional>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -24,7 +25,8 @@
 using namespace logic_ui;
 
 namespace {
-constexpr size_t kMostRows = 2000;
+constexpr size_t kMostRows = 100000; // (the list only draws the rows in view)
+constexpr double kSettled = 0.3;       // seconds without a change until everything is looked up anew
 constexpr float  kRowUnits = 20;
 constexpr size_t kShownBefore = 40; // bytes of a long line that are shown in front of the place
 
@@ -75,6 +77,10 @@ void Editor::openSearch(const std::string& text, bool words) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::findInProject() {
     ProjectSearch& p = search_;
+    // The chosen row stays the same place, wherever it stands afterwards
+    std::optional<SearchRow> chosen;
+    if (p.index >= 0 && p.index < (int)p.rows.size()) chosen = p.rows[(size_t)p.index];
+    p.index = -1, p.cut = false;
     indexScripts();
     p.revision = projectRevision_, p.typedAt = scriptTypedAt_, p.done = p.find;
     p.rows.clear();
@@ -104,6 +110,7 @@ void Editor::findInProject() {
 
     // Scripts; those of packages behind those of the project
     std::vector<ScriptIndex::Hit> found = scriptIndex_.search(p.find, kMostRows);
+    p.cut = found.size() >= kMostRows;
     std::ranges::stable_partition(found, [](const ScriptIndex::Hit& hit) { return !hit.path.starts_with(kPackageMark); });
     for (size_t i = 0; i < found.size(); ++i) {
         const ScriptIndex::Hit&   hit = found[i];
@@ -125,7 +132,10 @@ void Editor::findInProject() {
     double     number = 0;
     const bool isNumber = parseNumberText(p.find.what, number);
     for (const AssetTemplate& t : project_.templates) {
-        if (p.rows.size() > kMostRows) break;
+        if (p.rows.size() > kMostRows) {
+            p.cut = true;
+            break;
+        }
         const BaseTypeDef* type = t.def();
         add({.kind = SearchRow::Value, .path = t.name, .fixed = true}, trf("Name: {}", shownName(t.name)));
         if (!hits.empty() && placesOf(shownName(t.name), p.find).empty()) hits.clear(); // (only the word "Name")
@@ -160,7 +170,11 @@ void Editor::findInProject() {
 
     // Runes: their nodes with what is entered at them, and their variables
     for (const Rune& rune : project_.runes) {
-        if (rune.isScript() || p.rows.size() > kMostRows) continue;
+        if (rune.isScript()) continue;
+        if (p.rows.size() > kMostRows) {
+            p.cut = true;
+            break;
+        }
         for (const LogicVariable& variable : rune.graph.variables)
             add({.kind = SearchRow::Node, .path = rune.path, .fixed = true}, trf("Variable \"{}\"", variable.name));
         for (const LogicNode& node : rune.graph.nodes) {
@@ -174,7 +188,21 @@ void Editor::findInProject() {
         }
         close(runeIcon(rune), rune.path, rune.path);
     }
-    if (p.index >= (int)p.rows.size()) p.index = -1;
+    if (chosen) p.index = rowOf(*chosen);
+}
+
+// The row of the same place. A line may have moved a little: then the nearest one with the same text
+int Editor::rowOf(const SearchRow& wanted) const {
+    int nearest = -1, away = 0;
+    for (size_t i = 0; i < search_.rows.size(); ++i) {
+        const SearchRow& row = search_.rows[i];
+        if (row.kind != wanted.kind || row.path != wanted.path || row.key != wanted.key || row.node != wanted.node) continue;
+        if (row.kind == SearchRow::Line ? row.line == wanted.line && row.text == wanted.text : row.node || !row.key.empty() || row.text == wanted.text)
+            return (int)i;
+        if (row.kind != SearchRow::Line || row.text != wanted.text) continue;
+        if (const int off = std::abs(row.line - wanted.line); nearest < 0 || off < away) nearest = (int)i, away = off;
+    }
+    return nearest;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -241,8 +269,12 @@ void Editor::replaceInProject(int only) {
     if (p.find.what.empty() || p.find.what == p.with) return;
     flushScript();
     updateHistory(true);
-    findInProject(); // (exactly what is there now)
     if (only >= (int)p.rows.size()) return;
+    if (only >= 0) p.index = only;
+    findInProject(); // (exactly what is there now)
+    if (only >= 0 && (only = p.index) < 0) return say(trf("\"{}\" stands nowhere where it can be replaced", p.find.what));
+    if (only < 0 && p.cut) return say(tr("Too many places to replace them all: look for a longer text"));
+    const SearchRow begun = only >= 0 ? p.rows[(size_t)only] : SearchRow();
     int count = 0, files = 0;
     std::string last;
     const auto noteFile = [&](const std::string& path) { files += path != last ? 1 : 0, last = path; };
@@ -281,8 +313,14 @@ void Editor::replaceInProject(int only) {
     projectChanged();
     updateHistory(true);
     ui_->focus(-1);
+    p.field = -1; // (Ctrl+Z is for the project again)
+    p.index = -1;
     findInProject();
-    if (only >= 0) { // on to the next
+    if (only >= 0) { // on to the next - also if the new text contains the one that is looked for
+        const auto isBegun = [&](const SearchRow& row) {
+            return row.kind == begun.kind && row.path == begun.path && row.key == begun.key && row.line == begun.line;
+        };
+        if (only < (int)p.rows.size() && isBegun(p.rows[(size_t)only])) ++only;
         p.index = std::min(only, (int)p.rows.size() - 1);
         if (p.index >= 0 && p.rows[(size_t)p.index].kind == SearchRow::File) ++p.index;
         p.reveal = true;
@@ -322,8 +360,8 @@ bool Editor::hideInputOfSearch() {
     p.pressed = in.isMouseDown() && ours;
     if (in.wasMouseClicked() && !over) p.field = -1;
     if (p.field < 0 && !ours) return false;
-    if (p.field >= 0) in.swallowFrame();
-    else in.swallowMouse();
+    if (p.field >= 0) in.swallowKeys();
+    if (ours) in.swallowMouse();
     return true;
 }
 
@@ -366,7 +404,9 @@ void Editor::drawSearch() {
     const Input&   in = window_->input();
     const float    S = s(), W = (float)window_->clientWidth(), y0 = contentBottom(), bottom = (float)window_->clientHeight() - std::round(kStatusBarH * S);
     const float    line = std::max(1.0f, std::round(S)), rowH = kRowH * S, pad = kPad * S, gap = 6 * S, small = S * 0.9f;
-    if (time_ - scriptTypedAt_ > 0.3 && (p.revision != projectRevision_ || p.typedAt != scriptTypedAt_)) findInProject();
+    if (p.seen != projectRevision_) p.seen = projectRevision_, p.seenAt = time_; // (a value being dragged changes it in every frame)
+    const bool stale = p.revision != projectRevision_ || p.typedAt != scriptTypedAt_;
+    if (stale && time_ - std::max(scriptTypedAt_, p.seenAt) > kSettled) findInProject();
     panelGround(0, y0, W, bottom - y0);
     overlay_->rect(0, y0, W, line, th().border);
 
@@ -374,7 +414,7 @@ void Editor::drawSearch() {
     const bool        looked = p.find.what.size() >= 2 || (p.find.words && !p.find.what.empty());
     const std::string found = p.places == 0 ? tr("nothing found")
                                             : trf("{} in {}", trn("{} place", "{} places##found", (long long)p.places), trn("{} file", "{} files", (long long)p.files)) +
-                                                  (p.rows.size() > kMostRows ? " +" : "");
+                                                  (p.cut ? " +" : "");
     float             y = panelHeader(0, y0 + line, W, tr("Search in the project") + (looked ? "  ·  " + found : ""));
     const float       crossX = W - pad - iconSize(), headMid = y0 + line + (y - y0 - line) * 0.5f;
     const bool        overCross = in.mouseX() >= crossX - 4 * S && in.mouseY() >= y0 + kGrip && in.mouseY() < y;
@@ -417,6 +457,9 @@ void Editor::drawSearch() {
         const bool ctrl = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU);
         if (in.wasKeyPressed(VK_ESCAPE)) return closeSearch();
         if (ctrl && in.wasKeyPressed('S')) saveAll();
+        const bool shift = in.isKeyHeld(VK_SHIFT);
+        if (ctrl && in.wasKeyPressed('Z') && !shift) return undo();
+        if (ctrl && (in.wasKeyPressed('Y') || (in.wasKeyPressed('Z') && shift))) return redo();
         if (in.wasKeyPressed(VK_F1 + 4) && !game_) return play(); // F5
         if (in.wasKeyPressed(VK_TAB)) {
             p.field = 1 - p.field;
@@ -437,7 +480,9 @@ void Editor::drawSearch() {
     const float listH = bottom - y, step = kRowUnits * S;
     if (p.reveal && p.index >= 0) {
         const float at = (float)p.index * step;
-        p.scroll = std::clamp(p.scroll, at + 2 * step - listH, std::max(at - step, 0.0f)); // (with its heading, if it is the first)
+        // (with its heading, if it is the first; a very low panel has no room for that)
+        p.scroll = std::max(std::min(p.scroll, std::max(at - step, 0.0f)), at + step - listH);
+        p.scroll = std::max(p.scroll, 0.0f);
         p.reveal = false;
     }
     const float bar = scrollArea(p.scroll, (float)p.rows.size() * step, 0, y, W, listH, 3 * step), right = W - bar;
@@ -478,7 +523,11 @@ void Editor::drawSearch() {
     }
     overlay_->noClip();
     if (p.field >= 0 || in.mouseY() >= y0) hint_ = tr(kHintSearch);
-    if (clicked >= 0) goToHit(clicked);
+    if (clicked >= 0) {
+        p.index = clicked;
+        if (stale) findInProject();
+        goToHit(p.index);
+    }
 }
 
 // Script steps: search TEXT [words] [case] · search-with TEXT · search-take [N] (row N of the list from 1, headings

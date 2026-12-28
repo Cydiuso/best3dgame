@@ -772,8 +772,8 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
     if (!keysAsked_ || !byKeys_) {
         // Switched on: with a gamepad the default button (without one the first) is chosen at once, there is no other
         // way to press one; with a keyboard the first one, and it only shows from the first arrow key on
-        byKeys_ = keysAsked_;
-        keysShown_ = keysAsked_ && f.padUsed && !buttons_.empty();
+        byKeys_ = keysAsked_ && !buttons_.empty(); // (nothing to choose from yet: in the next picture)
+        keysShown_ = byKeys_ && f.padUsed;
         keyFocus_ = keysShown_ ? std::max(defaultButton_, 0) : 0;
         keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
         return;

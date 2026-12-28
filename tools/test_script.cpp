@@ -977,6 +977,9 @@ void index() {
     check(hits.size() == 1 && hits[0].path == "Rules/Common" && hits[0].line == 6 && hits[0].column == 16, "searching");
     check(placesOf("aa AA a_a", {.what = "a"}).size() == 6 && placesOf("aa AA", {.what = "aa", .matchCase = true}) == std::vector<size_t>{0},
           "places of a text: none over another, case");
+    check(placesOf("\xC3\x9C" "ber \xC3\xBC" "ber", {.what = "\xC3\xBC" "ber"}).size() == 2 &&
+              placesOf("\xC3\x9C" "ber \xC3\xBC" "ber", {.what = "\xC3\xBC" "ber", .matchCase = true}).size() == 1 &&
+              placesOf("2\xC3\x97", {.what = "\xC3\xB7"}).empty(), "letters with dots too");
     check(placesOf("ball.b, b, b_2, ball", {.what = "b", .words = true}) == std::vector<size_t>{5, 8}, "... as a whole name");
     // Every basic word is there when a script runs
     std::string every = "local _\n";

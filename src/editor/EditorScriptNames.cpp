@@ -615,7 +615,13 @@ bool Editor::scriptKeys(CodeEdit& code) {
     const std::string chosen = code.selectedText().find('\n') == std::string::npos ? code.selectedText() : std::string();
     if (any && (in.wasKeyPressed(VK_XBUTTON1) || (alt && !control && in.wasKeyPressed(VK_LEFT)))) return scriptGoBack(false), true;
     if (any && (in.wasKeyPressed(VK_XBUTTON2) || (alt && !control && in.wasKeyPressed(VK_RIGHT)))) return scriptGoBack(true), true;
-    if (drawingWindow_ && in.wasKeyPressed(VK_F1 + 3)) return stepSearch(shift ? -1 : 1), true; // F4 (the main window: hideInputOfSearch)
+    if (drawingWindow_ && in.wasKeyPressed(VK_F1 + 3)) { // F4 (the main window: hideInputOfSearch)
+        if (search_.find.what.empty()) return searchFromScript(chosen, false), true;
+        stepSearch(shift ? -1 : 1);
+        const int at = search_.index;
+        if (at >= 0 && at < (int)search_.rows.size() && search_.rows[(size_t)at].kind != SearchRow::Line) mainWindow_.raise();
+        return true;
+    }
     if (in.wasKeyPressed(VK_F1 + 11)) {                                          // F12, with Shift: every use
         if (!shift) return goToDefinition(code, code.caret()), true;
         if (const std::string word = nameAtCaret(code); !word.empty()) searchFromScript(word, true);

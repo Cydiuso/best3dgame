@@ -939,7 +939,15 @@ std::vector<size_t> placesOf(std::string_view text, const TextSearch& search) {
     std::vector<size_t> places;
     const std::string&  what = search.what;
     if (what.empty()) return places;
-    const auto same = [&](char a, char b) { return search.matchCase ? a == b : lower(a) == lower(b); };
+    // The second byte of a letter such as "Ü" in UTF-8 (after 0xC3) differs from the one of "ü" by the same 32
+    const auto small = [](const char& c, const char* begin) {
+        const auto byte = (unsigned char)c;
+        const bool accented = byte >= 0x80 && byte <= 0x9E && byte != 0x97 && &c != begin && (unsigned char)(&c)[-1] == 0xC3;
+        return accented ? (char)(byte + 32) : lower(c);
+    };
+    const auto same = [&](const char& a, const char& b) {
+        return search.matchCase ? a == b : small(a, text.data()) == small(b, what.data());
+    };
     // (only at the ends that are part of a name themselves: "(" has no name beside it)
     const bool first = search.words && isWord(what.front()), last = search.words && isWord(what.back());
     for (auto from = text.begin();;) {
