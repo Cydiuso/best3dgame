@@ -1540,6 +1540,9 @@ private:
     bool                    projectDirty_ = false; // unsaved
     std::vector<std::string> mapChoices_;          // scenes to choose as the project's map (anew every few seconds)
     double                  mapChoicesAt_ = -100;
+    std::vector<std::string> playSaves_;           // saved worlds of the project ("Play starts: A save"), the same way
+    double                  playSavesAt_ = -100;
+    std::string             playSavesProject_;
     LogicProgram            logicProgram_;         // last compilation (size for the display)
     std::vector<LogicError> logicErrors_;
     uint32_t                logicSelected_ = 0;    // selected node

@@ -201,11 +201,17 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         y += rowH + gap;
     } else if (project_.playStart == Start::Save) {
         // (the saved worlds of this project: those its title lists)
-        std::vector<std::string> saves;
-        for (const WorldInfo& info : WorldStore::list(programDataDir() / "worlds"))
-            if (info.projectNamed && info.project == project_.name) saves.push_back(pathToUtf8(info.dir.filename()));
-        if (pickName(tr("Save##game"), project_.playSave, saves, nullptr, x, y, w)) projectChanged();
-        if (saves.empty()) {
+        // Listing reads every world's files: once a second is enough to see a new save (or another project)
+        if (time_ - playSavesAt_ > 1.0 || playSavesProject_ != project_.name) {
+            playSavesAt_ = time_;
+            playSavesProject_ = project_.name;
+            playSaves_.clear();
+            for (const WorldInfo& info : WorldStore::list(programDataDir() / "worlds"))
+                if (info.projectNamed && info.project == project_.name)
+                    playSaves_.push_back(pathToUtf8(info.dir.filename()));
+        }
+        if (pickName(tr("Save##game"), project_.playSave, playSaves_, nullptr, x, y, w)) projectChanged();
+        if (playSaves_.empty()) {
             overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, tr("No save of this project yet"), th().textDim, S);
             y += rowH + gap;
         }
@@ -273,13 +279,18 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
     styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
     styleRow(tr("Screen"), project_.screenRune, RuneKind::Screen, tr("Standard: built in").c_str());
-    const PlayStyles styles = project_.playStyles({}, {});
-    const CharacterStyle& character = styles.character(0);
+    // (the two runes' own settings only: Project::playStyles would compile every character and camera rune, each
+    // picture - tens of ms in a big project)
+    const Rune* characterFound = project_.findRune(project_.characterRune);
+    const Rune* cameraFound = project_.findRune(project_.cameraRune);
+    const CharacterStyle character = characterFound && characterFound->kind == RuneKind::Character
+                                         ? characterFound->character : CharacterStyle{};
+    const CameraStyle camera = cameraFound && cameraFound->kind == RuneKind::Camera ? cameraFound->camera : CameraStyle{};
     y += wrappedText(*overlay_, x, y, w,
                      trf("{}, {}. A scene can bring its own (inspector of the scene), the logic switches them per player "
                          "(\"Set character\", \"Set camera\").",
                          character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)"),
-                         tr(cameraViewName(styles.camera(0).view))),
+                         tr(cameraViewName(camera.view))),
                      th().textDim, S * 0.9f) + gap;
     const float half = (w - 2 * gap) / 3;
     if (ui_->button(tr("+ Screen"), x + 2 * (half + gap), y, half, rowH)) {
