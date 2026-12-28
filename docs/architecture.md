@@ -1158,7 +1158,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                a model of the project in place of each printed picture, cut where the picture is carved. A crater
                builds only the tiles around it, the old ones stay until then; a mostly new ground or another look builds
                all of it in the background (a new look at most twice a second) and swaps it as a whole, with what grows on
-               it. Behind a loading screen the screen rune runs unseen (Game::hudUnseen_) until the body is there. The rock (game/ReliefRock) is made of
+               it. Another map (more than a third of the ground came or went, or another size) is not shown half: what the rules
+               moved already stands in the new map, so ReliefRenderer keeps the picture drawn last (ReliefPicture::hold)
+               until the new body and its plants are there (GroundRelief::replacing) and dissolves it into the new one in
+               0.25 s (fade). Behind a loading screen the screen rune runs unseen (Game::hudUnseen_) until the body is there. The rock (game/ReliefRock) is made of
                convex stones with flat faces on a jittered lattice (Stone width, long axis along Slant of the stones):
                a large layer in front, small ones between them and along upright walls, rows behind the plane, over a core that closes the gaps,
                all cut by the distance to the edge of the mask, so the outline in the plane is that of the pixels. Dual

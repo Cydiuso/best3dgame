@@ -2428,6 +2428,7 @@ void Game::drawHud(const Camera& camera) {
                                             testPicture, loading);
             };
             frame.groundComing = [this]() -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return groundRelief_.coming(); };
+            frame.groundReplacing = [this] { return groundRelief_.replacing(); };
         }
         // (only a project whose files are the same as those here - no rune of a stranger reads what this computer keeps)
         if (!playedProject_.empty())

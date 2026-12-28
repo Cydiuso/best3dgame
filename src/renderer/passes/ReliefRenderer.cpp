@@ -71,7 +71,7 @@ struct PieceConstants {
 static_assert(sizeof(PieceConstants) == 96);
 
 // must match the push constants of reliefcopy.frag and reliefglow.frag
-struct CopyConstants { float srgbTarget, scaled, target[2]; };
+struct CopyConstants { float srgbTarget, scaled, target[2], faded; };
 struct GlowConstants {
     float light[4], color[4];
     float bloom, threshold, aspect, waterline;
@@ -210,12 +210,12 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots;
     const VkDescriptorPoolSize sizes[] = {
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kSets},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kSets + 4 * kMaxTargets + kMaxPictures},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * kSets + 5 * kMaxTargets + kMaxPictures},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-        .maxSets = kSets + 4 * kMaxTargets + kMaxPictures,
+        .maxSets = kSets + 5 * kMaxTargets + kMaxPictures,
         .poolSizeCount = (uint32_t)std::size(sizes),
         .pPoolSizes = sizes,
     };
@@ -232,7 +232,7 @@ void ReliefRenderer::init(const VulkanContext& ctx) {
     for (auto& ofTarget : sets_)
         for (VkDescriptorSet& set : ofTarget) allocate(setLayout_, set);
     for (Target& t : targets_)
-        for (VkDescriptorSet* set : {&t.copy, &t.seenSet, &t.brightSet, &t.glowSet}) allocate(copySetLayout_, *set);
+        for (VkDescriptorSet* set : {&t.copy, &t.oldCopy, &t.seenSet, &t.brightSet, &t.glowSet}) allocate(copySetLayout_, *set);
     const VkDescriptorSetLayout setLayouts[] = {setLayout_, pictureSetLayout_};
     layout_ = createPipelineLayout(device, sizeof(PieceConstants), setLayouts);
     copyLayout_ = createPipelineLayout(device, sizeof(CopyConstants), copySetLayout_);
@@ -431,6 +431,7 @@ void ReliefRenderer::destroy(VkDevice device) {
         t.samples.destroy(device);
         t.depth.destroy(device);
         t.picture.destroy(device);
+        t.old.destroy(device);
         dropExtras(device, t);
         t = {};
     }
@@ -460,17 +461,40 @@ void ReliefRenderer::resize(const VulkanContext& ctx, Target& t, VkExtent2D exte
     t.samples.destroy(device);
     t.depth.destroy(device);
     t.picture.destroy(device);
+    t.old.destroy(device);
+    t.hasPicture = t.held = t.hasOld = false;
     if (sampleCount_ != VK_SAMPLE_COUNT_1_BIT)
         t.samples.create(ctx, kPictureFormat, extent, sampleCount_,
                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     t.depth.create(ctx, depthFormat_, extent, sampleCount_,
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
-    t.picture.create(ctx, kPictureFormat, extent, VK_SAMPLE_COUNT_1_BIT,
-                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     t.extent = extent;
     t.still = 0;
     dropExtras(device, t);
-    showIn(device, t.copy, pictureSampler_, t.picture.view());
+    createPicture(ctx, t);
+}
+
+void ReliefRenderer::createPicture(const VulkanContext& ctx, Target& t) {
+    t.picture.create(ctx, kPictureFormat, t.extent, VK_SAMPLE_COUNT_1_BIT,
+                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    showIn(ctx.device(), t.copy, pictureSampler_, t.picture.view());
+}
+
+// The picture of the ground that goes stays in `old` while the new one comes over it; its image is given back once no
+// frame on its way reads it any more
+void ReliefRenderer::takeOld(const VulkanContext& ctx, Target& t, const ReliefPicture& look) {
+    if (t.held && !look.hold) {
+        t.held = false;
+        std::swap(t.picture, t.old);
+        std::swap(t.copy, t.oldCopy);
+        if (!t.picture.image()) createPicture(ctx, t);
+        t.hasOld = true;
+        t.still = 0;
+    }
+    if (t.hasOld && look.fade >= 1) t.hasOld = false, t.oldUsed = pictures_;
+    else if (t.hasOld) t.oldUsed = pictures_;
+    if (!t.hasOld && t.old.image() && pictures_ > t.oldUsed + DynamicBuffer::kMaxSlots) t.old.destroy(ctx.device());
+    t.fade = t.hasOld ? look.fade : 1.0f;
 }
 
 void ReliefRenderer::dropExtras(VkDevice device, Target& t) {
@@ -554,7 +578,7 @@ const ReliefRenderer::GpuMesh& ReliefRenderer::meshOf(const VulkanContext& ctx, 
 // (prepare), and the memory, the pictures of the models and the images drawn into stay for the next one - the title after
 // a match finds them there, and nothing is allocated in its first picture
 void ReliefRenderer::release() {
-    for (Target& t : targets_) t.still = 0, t.drawn = false;
+    for (Target& t : targets_) t.still = 0, t.drawn = t.hasPicture = t.held = t.hasOld = false;
 }
 
 const ReliefRenderer::GpuPicture& ReliefRenderer::pictureOf(const VulkanContext& ctx, VkCommandBuffer cmd, const TextureRef& image) {
@@ -606,6 +630,11 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 
     part.next("drawing: new pieces of the ground in depth");
     for (const auto& mesh : look.coming) meshOf(ctx, *mesh);
+    if (look.hold && t.hasPicture) {
+        t.held = t.drawn = true;
+        return true;
+    }
+    takeOld(ctx, t, look);
     part.next("drawing: the ground in depth");
 
     ReliefBlock block{};
@@ -720,6 +749,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         }
     }
     t.still = still;
+    t.hasPicture = true;
 
     const VkBuffer blockBuffer = blocks_[(size_t)target].upload(ctx, frameSlot, std::as_bytes(std::span(&block, 1)));
     const VkDescriptorSet set = sets_[target][frameSlot];
@@ -937,11 +967,15 @@ void ReliefRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target) {
     const Target& t = targets_[target];
     if (!t.drawn) return;
     const bool scaled = t.extent.width != screen.width || t.extent.height != screen.height;
-    const CopyConstants pc{srgb_ ? 1.0f : 0.0f, scaled ? 1.0f : 0.0f, {(float)screen.width, (float)screen.height}};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copyPipeline_);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copyLayout_, 0, 1, &t.copy, 0, nullptr);
-    vkCmdPushConstants(cmd, copyLayout_, kBothStages, 0, sizeof pc, &pc);
-    vkCmdDraw(cmd, 3, 1, 0, 0);
+    const auto lay = [&](VkDescriptorSet picture, float share) {
+        const CopyConstants pc{srgb_ ? 1.0f : 0.0f, scaled ? 1.0f : 0.0f, {(float)screen.width, (float)screen.height}, 1 - share};
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copyLayout_, 0, 1, &picture, 0, nullptr);
+        vkCmdPushConstants(cmd, copyLayout_, kBothStages, 0, sizeof pc, &pc);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+    };
+    if (t.fade < 1) lay(t.oldCopy, 1 - t.fade);
+    lay(t.copy, t.fade);
 }
 
 void ReliefRenderer::prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, int target, const Shine& shine) {

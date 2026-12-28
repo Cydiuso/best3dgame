@@ -108,7 +108,8 @@ void GroundRelief::clear() {
     models_.clear();
     changes_ = 0, width_ = height_ = 0;
     pending_ = false;
-    whole_wanted_ = shownWhole_ = handing_ = false;
+    whole_wanted_ = shownWhole_ = handing_ = replacing_ = false;
+    turnover_ = 0;
     coming_.clear();
 }
 
@@ -119,6 +120,7 @@ bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
     next->chunkCols = ground.chunkCols();
     if (fresh) solid_.assign(held.size() * kChunk, 0);
     int added = 0;
+    size_t gone = 0, solid = 0;
     for (size_t i = 0; i < held.size(); ++i) {
         if (!fresh && held[i] == held_[i]) continue;
         const int c0 = (int)i % ground.chunkCols() * kChunk, r0 = (int)i / ground.chunkCols() * kChunk;
@@ -127,13 +129,19 @@ bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
             for (int c = 0; c < kChunk; ++c) bits |= (uint64_t)ground.solid(c0 + c, r0 + r) << c;
             uint64_t& row = solid_[i * kChunk + (size_t)r];
             added += std::popcount(bits & ~row);
+            gone += std::popcount(row & ~bits);
             row = bits;
         }
     }
     held_ = held;
+    if (making_ == 0) turnover_ = 0;
+    turnover_ += (size_t)added + gone;
+    for (const uint64_t row : solid_) solid += (size_t)std::popcount(row);
     const bool large = (float)added * ground.pixelSize() * ground.pixelSize() > 8;
     // An island is made of many large pieces, which may come over several pictures; what players build is small
     if (large) making_ = kMaking, whole_wanted_ = true;
+    // (more than a third of what there is: no explosion does that)
+    if (!fresh && turnover_ > std::max(solid, (size_t)1) / 3 && !meshes_.empty()) replacing_ = whole_wanted_ = true;
     next->rows = solid_;
     if (!fresh && making_ == 0)
         for (size_t i = 0; i < solid_.size(); ++i) next->rows[i] |= whole_->rows[i];
@@ -152,7 +160,11 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     const bool fresh = width_ != ground.width() || height_ != ground.height();
     bool relook = false;
     if (fresh) {
+        // (a map of another size: the old body is shown until the new one is built - but never in a picture of a test run)
+        std::vector<std::shared_ptr<const ReliefMesh>> old = wait ? decltype(meshes_){} : std::move(meshes_);
         clear();
+        meshes_ = std::move(old);
+        replacing_ = !meshes_.empty();
         look_ = look, width_ = ground.width(), height_ = ground.height(), lookTaken_ = began;
         tiles_.resize((size_t)((width_ + kTile - 1) / kTile) * (size_t)((height_ + kTile - 1) / kTile));
         whole_wanted_ = true;
@@ -262,8 +274,11 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
             for (std::vector<Tile>* list : {&tiles_, &prints_})
                 for (Tile& t : *list) t.awaited = t.shown != t.wanted, t.outdated = t.job.valid();
     }
-    if (begun && whole_wanted_) handing_ = false, coming_.clear(); // (what was on its way is outdated)
-    if (!pending_ && !handing_) return meshes_;
+    if (begun && whole_wanted_) handing_ = false, coming_.clear(), wholeAsked_ = began; // (what was on its way is outdated)
+    if (!pending_ && !handing_) {
+        replacing_ = false;
+        return meshes_;
+    }
 
     // Take what is done, start what is missing
     const size_t limit = std::max(2u, std::thread::hardware_concurrency()) - 1;
@@ -318,7 +333,10 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     auto arrived = [](const Tile& t) { return !t.awaited || (!t.job.valid() && t.shown == t.wanted); };
     const bool done = !pending_ || (whole_wanted_ && std::ranges::all_of(tiles_, arrived) && std::ranges::all_of(prints_, arrived));
     const bool first = !shownWhole_ && done;
-    if (done && whole_wanted_) whole_wanted_ = false, handing_ = !all && !meshes_.empty();
+    if (done && whole_wanted_) {
+        whole_wanted_ = false, handing_ = !all && !meshes_.empty();
+        if (!first) logInfo("Ground in depth: built anew in {:.0f} ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wholeAsked_).count());
+    }
     if (handing_ || (changed_ && !whole_wanted_)) {
         std::vector<std::shared_ptr<const ReliefMesh>> pieces;
         for (const std::vector<Tile>* list : {&tiles_, &prints_})
@@ -330,8 +348,10 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
             changed_ = false;
             coming_.clear();
             meshes_ = std::move(pieces);
+            replacing_ = false;
         }
     }
+    if (!pending_ && !handing_ && !changed_) replacing_ = false;
     shownWhole_ |= first;
     if (first) {
         size_t rock = 0, grown = 0, printed = 0; // triangles
