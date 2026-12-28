@@ -64,7 +64,7 @@ public:
         float   sunDirection[4];
         float   sun[4];
         float   hazeTint[4];
-        float   voidColor[4];    // sRGB
+        float   voidColor[4];    // sRGB; w: length of the view over water, 0 = built in
         int32_t mask[4];         // first column and row, columns and rows
         int32_t lightMap[4];     // first column and row, columns and rows of the light image
         int32_t fillRect[4];     // atlas pixels x, y, width, height

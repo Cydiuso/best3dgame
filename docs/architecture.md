@@ -1202,6 +1202,14 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                The light: sun or moon of the sky of the layer; a low sun is strong and orange and glows on after it has set,
                rock is darker towards the water, and what lies far back fades into the color of the air over the water
                (ReliefPicture::air). FlatRenderer copies only the part of the picture that shows (reliefClip).
+               `screen.depth_scene` begins the same picture without a ground of the map (ReliefPicture::open): the eye stands
+               before a plane and looks at a point that may lie far above the window, so everything is seen from above at a
+               slant while upright things stay upright. `screen.water` with "Length of the view" is the sea it stands in: a true
+               lens with the same horizon, waterline and scale (flat.glsl), foam and the fade under water come from relief.frag.
+               `screen.scene_model` puts the ground of a 2D scene in it: SceneBodies (game/ReliefModels) builds a
+               coarse body of its mask, scale 1 : 8, once in the background, lower and narrower to front and back, with the colors in its
+               corners. The scenes come with the content of the match (net/Content.h kSceneFile, text without heights) if the
+               screen reads scenes (screenShowsScenes) and a template names them.
                `screen.ground_camera` turns the eye about a point of the plane, only then what lies in the plane leaves
                its place: `screen.depth_point` says where (ReliefView, the same sums as relief.vert).
                `screen.ground_shock` (ReliefPicture::shocks, up to 16) is the pressure of an explosion: relief.vert bends whatever

@@ -2404,6 +2404,11 @@ void Game::drawHud(const Camera& camera) {
             };
             frame.groundBefore = [this]() -> const FlatGroundImage& { return groundLook_.last(); };
             frame.model = [this](const std::string& file) { return groundModel(file); };
+            frame.land = &world_->terrain();
+            frame.scene = [this](const std::string& name) {
+                const auto known = contentScenes_.find(name);
+                return known == contentScenes_.end() ? nullptr : known->second;
+            };
             frame.groundBody = [this, testPicture, loading](const GroundRelief::Look& look)
                 -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
                 groundBodyShown_ = true;

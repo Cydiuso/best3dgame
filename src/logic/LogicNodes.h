@@ -56,7 +56,7 @@ constexpr bool pinNeedsLink(PinType type) {
 // Where a node works: in the rules of a match (server), in the graph of a camera rune (client, per frame), of a
 // character rune (per simulation step, server and prediction), of a screen rune (client, per frame) or in all of them
 // (math, flow, variables). The compiler refuses nodes of another side
-enum class NodeDomain : uint8_t { Match, Camera, Character, Screen, Any };
+enum class NodeDomain : uint8_t { Match, Camera, Character, Screen, Any, MatchAndScreen };
 const char* nodeDomainError(NodeDomain side); // text of the error for a node that does not belong on this side
 
 enum class NodeKind : uint8_t {
@@ -404,6 +404,8 @@ enum class LogicFn : uint16_t {
     ScreenJoinGame,           // place: join that game
     ScreenSaveValue,          // place, name of a variable, entry -> its number in that saved world
     ScreenCopy,               // text: into the clipboard
+    ScreenDepthScene,         // eye, distance, light, water: a scene in depth of models only, without a ground
+    ScreenSceneModel,         // the pixel ground of any scene of the project as a small model in such a scene
     ScreenButtonKeys,         // the arrow keys choose the buttons of the HUD in this picture
     Count,
 };
@@ -432,7 +434,8 @@ struct NodeDef {
 };
 // The node can be used in a graph of this side (Match or Camera)
 constexpr bool nodeFits(const NodeDef& def, NodeDomain side) {
-    return def.domain == NodeDomain::Any || def.domain == side;
+    return def.domain == NodeDomain::Any || def.domain == side ||
+           (def.domain == NodeDomain::MatchAndScreen && (side == NodeDomain::Match || side == NodeDomain::Screen));
 }
 
 std::span<const NodeDef> nodeCatalog();

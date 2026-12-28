@@ -104,6 +104,10 @@ struct ReliefPicture {
     static constexpr float  kShockSeconds = 2.5f; // after the front has passed nothing moves any more
     std::vector<Shock> shocks;
     std::vector<ReliefInstance> instances;
+    // A scene without a ground of its own (node "Begin a scene in depth"): the eye may stand anywhere beside or above the
+    // picture. front: how far it reaches before the plane; shallows: m below the waterline where the last is seen
+    bool  open = false;
+    float front = 4, shallows = 0;
     // The eye turned about a point of the plane (m; radians, yaw: it goes to the right, pitch: up). The point keeps its
     // place on the screen, what stands before or behind it moves
     float pivotX = 0, pivotY = 0, yaw = 0, pitch = 0;

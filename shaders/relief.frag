@@ -116,7 +116,7 @@ void main() {
     if (shown < 0.02) discard;
     // What stands far out has its foot in the haze over the water. It fades by covering fewer samples, in a fine pattern:
     // blended, the stones behind its front would show through
-    float out1 = smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
+    float out1 = relief.wet.w > 0.0 ? 0.0 : smoothstep(4.0, 14.0, -vWorld.z - relief.extent.x);
     float foot = mix(1.0, smoothstep(0.0, 2.6, vWorld.y - relief.heights.z), out1);
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     gl_SampleMask[0] = foot >= 1.0 ? ~0 : (1 << int(foot * float(kSamples) + grain)) - 1;
@@ -193,6 +193,17 @@ void main() {
     color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);
     // ... and what stands far out, a ship or a rock in the sea, fades into the distance
     color = mix(color, relief.haze.rgb, 0.82 * (1.0 - exp(-max(-vWorld.z - relief.extent.x - 4.0, 0.0) / 90.0)));
+#ifdef MODELS
+    if (relief.wet.w > 0.0) { // a scene that stands in water: foam laps around it, below it everything fades out
+        float over = vWorld.y - relief.heights.z, t = relief.skyColor.w;
+        float lap = 0.5 + 0.5 * sin(1.3 * t + 1.9 * vWorld.x + 2.7 * vWorld.z + 1.6 * sin(0.9 * vWorld.x - 0.5 * t));
+        float rim = relief.wet.w * (0.05 + 0.13 * lap);
+        float foam = 1.0 - smoothstep(0.55 * rim, rim, abs(over + 0.02 * relief.wet.w));
+        color = mix(color, (relief.sunColor.rgb * 0.30 + relief.skyColor.rgb * 0.75) * relief.rock.w, 0.85 * foam);
+        color *= mix(vec3(1.0), vec3(0.55, 0.85, 0.90), smoothstep(0.0, 0.35 * relief.wet.w, -over));
+        shown *= 1.0 - smoothstep(0.0, relief.wet.w, -over);
+    }
+#endif
     color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, relief.cover.w), 0.0); // saturation
     // Bright places roll off instead of clipping
     color = color * (1.0 + color * 0.10) / (1.0 + color * 0.32);

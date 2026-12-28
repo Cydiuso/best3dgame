@@ -12,6 +12,7 @@
 
 #include "core/Log.h"
 #include "math/Random.h"
+#include "scene/Scene.h"
 
 namespace {
 
@@ -85,6 +86,93 @@ void placeRelief(ReliefInstance& instance, const ReliefPose& pose) {
     const Vec3 x = turned({pose.size * pose.stretch, 0, 0}), y = turned({0, pose.size, 0}), z = turned({0, 0, pose.size});
     const float rows[3][4] = {{x.x, y.x, z.x, pose.position.x}, {x.y, y.y, z.y, pose.position.y}, {x.z, y.z, z.z, pose.position.z}};
     for (int r = 0; r < 3; ++r) std::copy(std::begin(rows[r]), std::end(rows[r]), instance.place[r]);
+}
+
+// --- The ground of a scene as a small model ---
+
+namespace {
+Vec3 linearOf(uint32_t rgb) {
+    const auto channel = [&](int shift) {
+        const float c = (float)(rgb >> shift & 255u) / 255.0f;
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    };
+    return {channel(16), channel(8), channel(0)};
+}
+
+std::shared_ptr<const ReliefMesh> smallBody(const PixelGround& ground, const SceneBodies::Look& look) {
+    constexpr int   kShrink = 8;       // the builder works on 1 : 8, where its stones and cells are large ones of the scene
+    constexpr float kBelow = 7;        // m of rock kept under the level
+    GroundRelief::Look shape;
+    shape.depth = look.depth / kShrink, shape.bulge = 0.35f, shape.plates = look.stones / kShrink;
+    shape.roughness = look.roughness, shape.overhang = 0.22f, shape.blades = shape.leaves = 0;
+    const relief::Mask mask(ground, kShrink, look.level - kBelow);
+    const Vec3 rock = linearOf(look.rock), rockLow = linearOf(look.rockLow), groove = linearOf(look.groove);
+    const Vec3 cover = linearOf(look.cover), coverDry = linearOf(look.coverDry);
+    const auto mixed = [](const Vec3& a, const Vec3& b, float k) { return a * (1 - k) + b * k; };
+    const float middle = (ground.left + ground.right()) / 2, half = std::max((ground.right() - ground.left) / 2, 1.0f);
+    const float near = shape.bulge, far = -shape.depth;
+    auto body = std::make_shared<ReliefMesh>();
+    for (int row = 0; row * relief::kTile < mask.height; ++row)
+        for (int col = 0; col * relief::kTile < mask.width; ++col) {
+            const std::shared_ptr<const ReliefMesh> tile = relief::buildTile(mask, shape, col, row);
+            // Only what is seen: the builder's rock goes on far below the water
+            constexpr uint32_t kNone = ~0u;
+            std::vector<uint32_t> places(tile->vertices.size(), kNone);
+            const auto deep = [&](uint32_t i) { return tile->vertices[i].position.y * kShrink < look.level - kBelow; };
+            for (size_t t = 0; t + 2 < tile->indices.size(); t += 3) {
+                const uint32_t* corner = &tile->indices[t];
+                if (deep(corner[0]) && deep(corner[1]) && deep(corner[2])) continue;
+                for (int k = 0; k < 3; ++k) places[corner[k]] = 0;
+            }
+            auto next = (uint32_t)body->vertices.size();
+            for (uint32_t& place : places)
+                if (place != kNone) place = next++;
+            for (size_t t = 0; t + 2 < tile->indices.size(); t += 3) {
+                const uint32_t* corner = &tile->indices[t];
+                if (deep(corner[0]) && deep(corner[1]) && deep(corner[2])) continue;
+                for (int k = 0; k < 3; ++k) body->indices.push_back(places[corner[k]]);
+            }
+            for (size_t i = 0; i < places.size(); ++i) {
+                if (places[i] == kNone) continue;
+                ReliefVertex v = tile->vertices[i];
+                // What the shader paints on the large rock (reliefrock.glsl), as far as the corners can hold it
+                const Vec3& p = v.position;
+                const float grown = std::max((float)v.color[0] / 127.5f - 1, 0.0f), edge = (float)v.color[1] / 255.0f * 0.5f, gap = (float)v.color[2] / 255.0f;
+                const float upper = (float)v.color[3] / 255.0f, random = (float)v.extra[3] / 255.0f, high = p.y * kShrink - look.level;
+                Vec3 color = mixed(rockLow, rock, smoothstep(-2.0f, 9.0f, high)); // (seen from above the foot would make all of it dark)
+                color = color * ((0.95f + 0.40f * random) * (0.80f + 0.36f * smoothstep(0.05f, 0.95f, upper)));
+                color = color * (1 + 0.55f * (1 - smoothstep(0.02f, 0.13f, edge)));
+                color = mixed(color, groove, 0.7f * (1 - smoothstep(0.02f, 0.14f, gap)));
+                const float fleck = relief::noiseAt(p * 1.7f);
+                color = mixed(color, mixed(coverDry, cover, smoothstep(0.25f, 0.6f, fleck)) * (0.86f + 0.3f * relief::noiseAt(p * 4.1f)),
+                              smoothstep(0.28f, 0.55f, grown * 1.1f + (fleck - 0.5f) * 0.3f));
+                v.color[0] = unorm(toSrgb(std::min(color.x, 1.0f))), v.color[1] = unorm(toSrgb(std::min(color.y, 1.0f)));
+                v.color[2] = unorm(toSrgb(std::min(color.z, 1.0f))), v.color[3] = 255;
+                v.extra[0] = ReliefVertex::Model, v.extra[2] = 255, v.extra[3] = 0;
+                // From above one sees that a ground is a slice: towards its front and back the island gets lower and narrower
+                const float across = (p.z - (near + far) / 2) / ((near - far) / 2), t2 = std::min(across * across, 1.0f);
+                const float above = std::max(high, 0.0f), along = p.x * kShrink - middle;
+                v.position = {along * (1 - 0.22f * t2 * std::min(std::abs(along) / half + 0.4f, 1.0f)), std::min(high, 0.0f) + above * (1 - 0.42f * t2),
+                              across * look.depth / 2};
+                body->vertices.push_back(v);
+            }
+        }
+    body->casters = (uint32_t)body->indices.size();
+    finish(*body);
+    return body;
+}
+} // namespace
+
+std::shared_ptr<const ReliefMesh> SceneBodies::bodyOf(const std::shared_ptr<const Scene>& scene, const Look& look, bool wait) {
+    if (!scene || scene->ground.empty()) return nullptr;
+    auto known = std::ranges::find_if(bodies_, [&](const Body& b) { return b.scene == scene && b.look == look; });
+    if (known == bodies_.end()) {
+        if (bodies_.size() >= 64) bodies_.erase(bodies_.begin()); // (values that follow the time after all)
+        bodies_.push_back({scene, look, nullptr, std::async(std::launch::async, [scene, look] { return smallBody(scene->ground, look); })});
+        known = bodies_.end() - 1;
+    }
+    if (known->job.valid() && (wait || known->job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) known->mesh = known->job.get();
+    return known->mesh;
 }
 
 // --- What is strewn over the rock ---

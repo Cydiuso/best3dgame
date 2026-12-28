@@ -20,6 +20,7 @@
 #include "net/Content.h"
 #include "renderer/image/ImageFile.h"
 #include "renderer/overlay/Overlay.h"
+#include "scene/Scene.h"
 #include "renderer/passes/HudRenderer.h"
 #include "rules/Equipment.h"
 #include "ui/Ui.h"
@@ -394,6 +395,7 @@ void ScreenGraph::clear() {
     pictures_.clear();
     reliefDebris_.clear();
     strewer_ = {};
+    sceneBodies_ = {};
     scene_.reset();
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
@@ -637,7 +639,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     endAreas();
-    bodyShown_ = scene_ != nullptr;
+    bodyShown_ = scene_ && !scene_->open;
     // The ground in depth did not come after all: the painted one is seen, and must be up to date
     if (FlatLayer* land = overlay.groundFlat(); unpainted_ && land && !land->relief) {
         const FlatGroundImage old = land->ground;
@@ -1747,6 +1749,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             layer.waveDrift = number(in[11], -1e7, 1e7);
             layer.wind = number(in[12], -1, 1);
             layer.mist = mist;
+            layer.lens = number(in[23], 0, 65536) * scale;
             if (front) {
                 layer.shimmer = number(in[13], 0, 2);
                 layer.surf = number(in[18], 0, 2);
@@ -1827,7 +1830,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             number(in[2], -65536, 65536), number(in[3], -65536, 65536), number(in[4], 0, 64),
             (int)number(in[5], 0, 48), number(in[6], 0, 200), number(in[7], 0, 80), number(in[8], 0, 5),
             number(in[9], .05, 8), number(in[10], .05, 8)};
-        if (scene_ && !drewDebris_ && f.terrain) { // (in depth: real pieces)
+        if (scene_ && !scene_->open && !drewDebris_ && f.terrain) { // (in depth: real pieces)
             drewDebris_ = true;
             strewer_.strewOver(*scene_, f.waitForScene); // (what grows there is thrown with it)
             reliefDebris_.throwInto(*scene_, *f.terrain, hit);
@@ -1879,7 +1882,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                                         // color; models, their height; time, wind, brightness, saturation; lean,
                                         // strata, edges
         FlatLayer* land = overlay_->groundFlat();
-        if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief) break;
+        if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief || scene_) break;
         // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
         const auto step = [&](double v, double lo, double hi) { return std::round(std::max(number(v, lo, hi), (float)lo) * 100.0f) / 100.0f; };
         const auto tone = [](double v) { return std::isfinite(v) ? (uint32_t)std::clamp(v, 0.0, 16777215.0) : 0u; }; // 0xRRGGBB
@@ -1920,6 +1923,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenModel: drawModel(f, in, texts); break;
+    case LogicFn::ScreenDepthScene: beginDepthScene(f, in); break;
+    case LogicFn::ScreenSceneModel: drawSceneBody(f, in, out, texts); break;
+    case LogicFn::SceneCount:
+    case LogicFn::SceneObject:
+    case LogicFn::SceneGround: { // scene, what, place
+        const auto  named = [&](double i) { return i >= 0 && i < (double)texts.size() ? texts[(size_t)i] : std::string(); };
+        const auto  scene = f.scene && f.land ? f.scene(named(in[0])) : nullptr;
+        if (f.land) askScene(fn, scene.get(), *f.land, fn == LogicFn::SceneGround ? std::string() : named(in[1]), in, out);
+        else std::fill_n(out, fn == LogicFn::SceneCount ? 1 : fn == LogicFn::SceneObject ? 7 : 5, 0.0);
+        break;
+    }
     case LogicFn::ScreenGroundScatter: { // model, place, density, smallest, largest, seed
         const ReliefModel* model = scene_ && !drewDebris_ ? modelOf(f, in[0], texts) : nullptr; // (once a picture: before the fragments)
         if (!model || !model->body) break;
@@ -2008,10 +2022,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
 }
 
 ReliefView ScreenGraph::reliefView() const {
-    const FlatLayer* land = overlay_->groundFlat();
-    if (!scene_ || !land) return {};
-    const FlatQuad& q = land->quads.front();
-    return {*scene_, q.x, q.y, q.w};
+    if (scene_)
+        for (const FlatLayer& layer : overlay_->flats())
+            if (layer.relief == scene_ && !layer.quads.empty()) return {*scene_, layer.quads.front().x, layer.quads.front().y, layer.quads.front().w};
+    return {};
 }
 
 // An image of the atlas as a texture of its own: with smaller sizes of it, and nothing of its neighbours
@@ -2071,6 +2085,68 @@ const ReliefModel* ScreenGraph::modelOf(const Frame& f, double text, std::span<c
     return &known->second;
 }
 
+bool ScreenGraph::tint(ReliefInstance& shown, double color, double glow, double opacity) const {
+    const uint32_t rgb = color >= 0 && color < (double)colors_.size() ? colors_[(size_t)color] : 0xFFFFFFu;
+    for (int i = 0; i < 3; ++i) {
+        const float c = (float)(rgb >> (16 - 8 * i) & 255) / 255.0f;
+        shown.tint[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+    shown.tint[3] = number(opacity, 0, 1);
+    shown.glow = number(glow, 0, 8);
+    return shown.tint[3] > 0;
+}
+
+void ScreenGraph::beginDepthScene(const Frame& f, const double* in) {
+    // x, y; eye x, y, distance; pixels per metre; depth, front; sky angle, daylight; waterline, shallows; time, wind,
+    // brightness, saturation
+    if (scene_ || ++drawn_ > kMaxDraws) return;
+    const float ppm = std::max(number(in[5], 0.01, 4096), 0.01f) * f.scale;
+    auto picture = std::make_shared<ReliefPicture>();
+    picture->open = true;
+    picture->eyeX = number(in[2], -65536, 65536), picture->eyeY = number(in[3], -65536, 65536);
+    picture->distance = std::max(number(in[4], 1, 4096), 1.0f);
+    picture->depth = std::max(number(in[6], 1, 4096), 1.0f), picture->front = number(in[7], 0, 4096);
+    picture->waterline = number(in[10], -65536, 65536), picture->shallows = number(in[11], 0, 256);
+    picture->time = number(in[12], 0, 1e6), picture->wind = number(in[13], -1, 1);
+    picture->brightness = number(in[14], 0, 3), picture->saturation = number(in[15], 0, 2);
+    const auto curve = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    if (air_[3] > 0) picture->air = {curve(air_[0]), curve(air_[1]), curve(air_[2])};
+    // The renderer reads the scale and the place of the plane from the first rectangle, that of the ground: here one that
+    // only stands for it, 100 m wide around the point the eye looks at
+    constexpr float kWide = 100;
+    picture->groundLeft = picture->eyeX - kWide / 2, picture->groundTop = picture->eyeY, picture->groundWidth = kWide;
+    FlatLayer& layer = overlay_->beginFlat(f.left, f.top, f.width, f.height);
+    layer.lit = false;
+    const float angle = number(in[8], 0, 180) * 0.017453293f;
+    layer.sky = {-std::cos(angle), std::sin(angle), number(in[9], 0, 1)};
+    layer.rect(f.left + f.width * 0.5f + number(in[0], -16384, 16384) * f.scale - kWide / 2 * ppm,
+               f.top + f.height * 0.5f + number(in[1], -16384, 16384) * f.scale, kWide * ppm, 1, 0);
+    layer.relief = picture;
+    scene_ = std::move(picture);
+    note(f.left, f.top, f.width, f.height);
+}
+
+void ScreenGraph::drawSceneBody(const Frame& f, const double* in, double* out, std::span<const std::string> texts) {
+    // scene, x, y, z, size, yaw; level, depth, stones, roughness; rock, low, groove, cover, dry; color, glow, opacity -> shown
+    out[0] = 0;
+    if (!scene_ || !f.scene || !(in[0] >= 0 && in[0] < (double)texts.size()) || ++modelsShown_ > kMaxModels) return;
+    const auto step = [](double v, double lo, double hi) { return std::round(std::max(number(v, lo, hi), (float)lo) * 100.0f) / 100.0f; };
+    const auto tone = [](double v) { return std::isfinite(v) ? (uint32_t)std::clamp(v, 0.0, 16777215.0) : 0u; };
+    const SceneBodies::Look look{step(in[6], -4096, 4096), step(in[7], 2, 64), step(in[8], 3, 64), step(in[9], 0, 1),
+                                 tone(in[10]), tone(in[11]), tone(in[12]), tone(in[13]), tone(in[14])};
+    ReliefInstance shown;
+    shown.mesh = sceneBodies_.bodyOf(f.scene(texts[(size_t)in[0]]), look, f.waitForScene);
+    if (!shown.mesh) return;
+    out[0] = 1;
+    ReliefPose pose;
+    pose.position = {number(in[1], -65536, 65536), number(in[2], -65536, 65536), number(in[3], -4096, 4096)};
+    pose.size = number(in[4], 0, 1000);
+    pose.yaw = std::isfinite(in[5]) ? (float)std::remainder(in[5], 360.0) * 0.017453293f : 0.0f;
+    if (pose.size <= 0 || !tint(shown, in[15], in[16], in[17])) return;
+    placeRelief(shown, pose);
+    scene_->instances.push_back(std::move(shown));
+}
+
 void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const std::string> texts) {
     // model, x, y, z, size, yaw, pitch, roll, mirror, squash, squash direction, stretch, image, columns, rows, frame, color, glow, opacity
     const ReliefModel* found = scene_ && ++modelsShown_ <= kMaxModels ? modelOf(f, in[0], texts) : nullptr;
@@ -2084,15 +2160,8 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
     pose.yaw = angle(in[5]), pose.pitch = angle(in[6]), pose.roll = angle(in[7]), pose.mirror = in[8] != 0;
     pose.squash = number(in[9], -0.9, 0.9), pose.squashDirection = angle(in[10]);
     ReliefInstance shown;
-    shown.tint[3] = number(in[18], 0, 1);
-    if (pose.size <= 0 || pose.stretch <= 0 || shown.tint[3] <= 0) return;
+    if (pose.size <= 0 || pose.stretch <= 0 || !tint(shown, in[16], in[17], in[18])) return;
     placeRelief(shown, pose);
-    const uint32_t rgb = in[16] >= 0 && in[16] < (double)colors_.size() ? colors_[(size_t)in[16]] : 0xFFFFFFu;
-    for (int i = 0; i < 3; ++i) {
-        const float c = (float)(rgb >> (16 - 8 * i) & 255) / 255.0f;
-        shown.tint[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-    }
-    shown.glow = number(in[17], 0, 8);
     if (model.body) {
         shown.mesh = model.body;
         scene_->instances.push_back(shown);

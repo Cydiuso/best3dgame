@@ -447,6 +447,14 @@ std::vector<std::string> screenModelNames(const ScreenStyle& style) {
     return names;
 }
 
+bool screenShowsScenes(const ScreenStyle& style) {
+    constexpr std::string_view kNodes[] = {"scene.count", "scene.object", "scene.ground", "screen.scene_model"};
+    if (std::ranges::any_of(style.graph.nodes, [&](const LogicNode& node) { return std::ranges::find(kNodes, node.type) != std::end(kNodes); })) return true;
+    for (const auto& script : style.scripts.scripts)
+        if (script.text.find("scene_model") != std::string::npos || script.text.find("scene.") != std::string::npos) return true;
+    return false;
+}
+
 std::vector<std::string> screenImageNames(const ScreenStyle& style) {
     const LogicGraph&        graph = style.graph;
     std::vector<std::string> names;

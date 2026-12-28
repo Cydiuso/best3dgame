@@ -631,7 +631,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     put(block.rock, look.rock, look.brightness);
     put(block.rockLow, look.rockLow, look.strata);
     put(block.groove, look.groove, look.edges);
-    put(block.wet, look.wet, 0);
+    put(block.wet, look.wet, look.open ? std::max(look.shallows, 0.01f) : 0);
     put(block.cover, look.cover, look.saturation);
     put(block.coverDry, look.coverDry, 0);
     block.heights[0] = look.lowHeight;
@@ -661,7 +661,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, 0);
     }
     // (turned, a side of the scene comes towards the eye)
-    put(block.extent, {look.depth, (float)scorched, (float)lamps}, turned ? std::max(kFront, look.distance * 0.8f) : kFront);
+    put(block.extent, {look.depth, (float)scorched, (float)lamps}, look.open ? std::clamp(look.front, 0.5f, look.distance * 0.9f) : turned ? std::max(kFront, look.distance * 0.8f) : kFront);
     put(block.turn[0], view.rows[0], look.pivotX);
     put(block.turn[1], view.rows[1], look.pivotY);
     put(block.turn[2], view.rows[2], turned ? 1.0f : 0.0f);
@@ -671,11 +671,20 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     // shadows do not crawl while the view moves
     const float back = look.depth + 1.5f;
     const Vec3  sideways = normalize(cross({0, 1, 0}, sun)), upwards = cross(sun, sideways);
-    const Vec3  middle{(left + right) / 2, (top + bottom) / 2, (kFront - back) / 2};
+    Vec3  middle{(left + right) / 2, (top + bottom) / 2, (kFront - back) / 2};
     // (turned, one looks past the edges at what lies deeper)
     const float aside = back * std::tan(std::min(std::abs(look.yaw), 1.2f)) + (right - left) * 0.5f * (1 / std::max(std::cos(look.yaw), 0.3f) - 1);
     const float above2 = back * std::tan(std::min(std::abs(look.pitch), 1.2f)) + (top - bottom) * 0.5f * (1 / std::max(std::cos(look.pitch), 0.3f) - 1);
-    const Vec3  half{(right - left) / 2 * (1 + back / look.distance) + 1 + aside, (top - bottom) / 2 * (1 + back / look.distance) + 1 + above2, (kFront + back) / 2};
+    Vec3  half{(right - left) / 2 * (1 + back / look.distance) + 1 + aside, (top - bottom) / 2 * (1 + back / look.distance) + 1 + above2, (kFront + back) / 2};
+    if (look.open) { // the box around what the window shows from the front of the scene to its back, down to the last of the shallows
+        const float frontal = (look.distance - std::min(look.front, look.distance * 0.9f)) / look.distance, rear = (look.distance + back) / look.distance;
+        const auto  from = [&](float at, float eye) { return std::min(eye + (at - eye) * frontal, eye + (at - eye) * rear); };
+        const auto  to = [&](float at, float eye) { return std::max(eye + (at - eye) * frontal, eye + (at - eye) * rear); };
+        const float low1 = from(left, look.eyeX), high1 = to(right, look.eyeX), high2 = to(top, look.eyeY);
+        const float low2 = std::min(std::max(from(bottom, look.eyeY), look.waterline - look.shallows - 1), high2 - 1);
+        middle = {(low1 + high1) / 2, (low2 + high2) / 2, (look.front - back) / 2};
+        half = {(high1 - low1) / 2 + 1 + aside, (high2 - low2) / 2 + 1 + above2, (look.front + back) / 2};
+    }
     auto reach = [&](const Vec3& axis) { return std::abs(axis.x) * half.x + std::abs(axis.y) * half.y + std::abs(axis.z) * half.z; };
     auto stepped = [](float r) { return std::exp2(std::ceil(std::log2(std::max(r, 1.0f)) * 8) / 8); };
     const float wide = stepped(reach(sideways)), high = stepped(reach(upwards)), deep = reach(sun) + 40.0f;
@@ -736,7 +745,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     // Whether a box of the scene can be in the picture - or, for shadows, lies on the way to the sun
     auto counts = [&](const Vec3& center, const Vec3& size, bool shadows) {
         if (!shadows) { // (the farther out, the more is in the picture)
-            const float wider = 1 + std::max(size.z - center.z - back, 0.0f) / look.distance;
+            const float wider = look.open ? 1 : 1 + std::max(size.z - center.z - back, 0.0f) / look.distance;
             return std::abs(center.x - middle.x) < half.x * wider + size.x && std::abs(center.y - middle.y) < half.y * wider + size.y;
         }
         const float x = std::abs(dot(center, sideways) - cx) - (std::abs(sideways.x) * size.x + std::abs(sideways.y) * size.y + std::abs(sideways.z) * size.z);

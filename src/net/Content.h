@@ -45,6 +45,8 @@ struct ContentPack {
 };
 // Names of the checks of the map (a file name always has an extension and never begins with "*")
 inline constexpr std::string_view kMapCheck = "*map", kHeightsCheck = "*heights";
+// ... and what the name of a file begins with that is the text of a 2D scene a template names (a screen rune shows it)
+inline constexpr std::string_view kSceneFile = "*scene/";
 
 constexpr uint32_t kMaxContentBytes = 16u << 20; // largest map: ±1200 m = 3.7 MB of heights
 

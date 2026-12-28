@@ -524,6 +524,7 @@ void Server::buildContent() {
     // Custom models of the templates (folder "models" of the project) and the model files the objects of the map name
     // (the clients load them in this order: templates, then map). Ones that are too large or missing are left out –
     // the clients then draw the built-in model
+    SlowPart part("server: content: which models the match shows");
     std::vector<std::string> modelFiles = Project::modelFilesOf(project_.templates);
     if (scene_)
         for (const std::string& file : scene_->modelFiles())
@@ -531,12 +532,15 @@ void Server::buildContent() {
                 modelFiles.push_back(file);
     for (const std::string& file : screenModelNames(styles_.screen)) // (and those the screen rune places)
         if (isModelFileName(file) && std::ranges::find(modelFiles, file) == modelFiles.end()) modelFiles.push_back(file);
+    part.next("server: content: reading the models");
     size_t models = 0;
     // (what the materials of the files are called: one named like a material of the project shows that one, so its
     // images travel too - below, with those of the shapes)
     modelMaterials_.clear();
-    for (const std::string& name : modelFiles) {
-        std::vector<uint8_t> bytes = projectFile(project_, name);
+    std::vector<std::vector<uint8_t>> filesRead = projectFiles(project_, modelFiles);
+    for (size_t i = 0; i < modelFiles.size(); ++i) {
+        const std::string&   name = modelFiles[i];
+        std::vector<uint8_t> bytes = std::move(filesRead[i]);
         for (const std::string& material : gltfMaterialNames({(const char*)bytes.data(), bytes.size()})) {
             const auto known = std::ranges::find(modelMaterials_, material, &std::pair<std::string, int>::first);
             if (known == modelMaterials_.end()) modelMaterials_.emplace_back(material, 1);
@@ -547,7 +551,9 @@ void Server::buildContent() {
     // The image files the screen rune draws (folder "images" of the project), the same way - and, a map in 2D, the
     // pictures it is drawn of (game/FlatView.h): its objects and backdrop, its enemies, the figures of the characters
     size_t images = 0;
+    part.next("server: content: which pictures the screen draws");
     std::vector<std::string> imageNames = screenImageNames(styles_.screen);
+    part.next("server: content: reading the pictures");
     const size_t drawnByScreen = imageNames.size();
     auto add = [&](const std::string& name) {
         if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
@@ -598,6 +604,7 @@ void Server::buildContent() {
             add(pixels);
             if (scene_ && scene_->flat && !projectImage(project_, normalMapOf(pixels)).empty()) add(normalMapOf(pixels));
         }
+    filesRead = projectFiles(project_, imageNames);
     for (size_t i = 0; i < imageNames.size(); ++i) {
         const std::string& name = imageNames[i];
         if (!isImageFileName(name)) {
@@ -609,14 +616,18 @@ void Server::buildContent() {
         }
         // (a built-in example brings its own)
         const bool ofMaterial = i >= beforeMaterials && i < beforeMaterials + materialImages;
-        images += offer(name, projectImage(project_, name), kMaxImageFileBytes,
+        images += offer(name, std::move(filesRead[i]), kMaxImageFileBytes,
                         ofMaterial ? "the material shows without it" : "nothing is drawn for it");
     }
     // The sounds of the project (folder "sounds", WAV): every one, the node "Play sound" names them by text (so
     // the server cannot tell which a rule will play) - limited, every client downloads them when it joins
+    part.next("server: content: reading the sounds");
     size_t sounds = 0, soundBytes = 0;
-    for (const std::string& name : projectSoundNames(project_)) {
-        std::vector<uint8_t> bytes = projectFile(project_, name);
+    const std::vector<std::string> soundNames = projectSoundNames(project_);
+    filesRead = projectFiles(project_, soundNames);
+    for (size_t i = 0; i < soundNames.size(); ++i) {
+        const std::string&   name = soundNames[i];
+        std::vector<uint8_t> bytes = std::move(filesRead[i]);
         const size_t size = bytes.size();
         if (bytes.empty()) continue;
         // (all of them together are limited too when sent: whatever is left of kMaxSoundBytes)
@@ -626,6 +637,14 @@ void Server::buildContent() {
             ++sounds;
         }
     }
+    // The 2D scenes the templates name, when the screen rune shows such ones (a map of the levels)
+    if (screenShowsScenes(styles_.screen))
+        for (const std::string& name : Project::scenesOf(project_.templates))
+            if (const Scene* scene = planScene(name); scene && scene->flat) {
+                const std::string text = scene->textWithoutHeights();
+                offer(std::string(kSceneFile) + name, {text.begin(), text.end()}, kMaxContentBytes, "the screen rune cannot show it");
+            }
+    part.next("server: content: putting it together");
     contentFiles_.clear();
     for (const ContentPack::File& file : pack.files) contentFiles_.push_back(file.name);
     for (const ContentPack::Check& known : pack.checks) contentFiles_.push_back(known.name);

@@ -35,6 +35,9 @@ struct Mask {
     std::vector<uint8_t> solid;                  // per pixel: 1 = solid at all
     std::vector<uint8_t> broken;                 // per pixel: 1 = was solid when the island was first seen; empty: none
 
+    // All of the ground on a scale of 1 : shrink, without anything below `floor` (m): its pixels are as large as before, so
+    // the builders make a small body of large stones of it
+    Mask(const PixelGround& g, int shrink, float floor);
     Mask(const PixelGround& g, const GroundRelief::Covers& covers, const GroundRelief::Whole* whole, int col, int row, int w, int h);
     bool isRock(int c, int r) const { return at(rock, c, r); }
     bool isSolid(int c, int r) const { return at(solid, c, r); }

@@ -383,7 +383,7 @@ struct ScriptApi {
         const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
                             fn == LogicFn::LoadGround || fn == LogicFn::SceneCount || fn == LogicFn::SceneObject || fn == LogicFn::SceneGround ||
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
-                            fn == LogicFn::ScreenModel;
+                            fn == LogicFn::ScreenModel || fn == LogicFn::ScreenSceneModel;
         const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
         LogicSteps* steps = s.running_.steps;

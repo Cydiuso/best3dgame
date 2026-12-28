@@ -1021,6 +1021,12 @@ std::string Scene::text() const {
     return out.str();
 }
 
+std::string Scene::textWithoutHeights() const {
+    Scene copy = *this;
+    copy.noGround = true;
+    return copy.text();
+}
+
 std::vector<std::string> Scene::modelFiles() const {
     std::vector<std::string> files;
     for (const SceneEntity& e : entities)
@@ -1401,6 +1407,23 @@ SceneThing sceneThing(const Scene& scene, const Terrain& terrain, std::string_vi
         return thing;
     }
     return {};
+}
+
+void askScene(LogicFn fn, const Scene* scene, const Terrain& terrain, std::string_view what, const double* in, double* out) {
+    if (fn == LogicFn::SceneCount) {
+        out[0] = scene ? countSceneThings(*scene, what) : 0;
+    } else if (fn == LogicFn::SceneObject) {
+        const SceneThing thing = scene && in[2] >= 1 && in[2] < 1e6 ? sceneThing(*scene, terrain, what, (int)in[2]) : SceneThing{};
+        out[0] = thing.found;
+        out[1] = thing.position.x, out[2] = thing.position.y, out[3] = thing.position.z;
+        out[4] = thing.width, out[5] = thing.height, out[6] = thing.left;
+    } else if (fn == LogicFn::SceneGround) {
+        out[0] = scene && !scene->ground.empty();
+        for (int i = 1; i < 5; ++i) out[i] = 0;
+        if (out[0] == 0) return;
+        out[1] = scene->ground.left, out[2] = scene->ground.bottom;
+        out[3] = scene->ground.right() - scene->ground.left, out[4] = scene->ground.top() - scene->ground.bottom;
+    }
 }
 
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {

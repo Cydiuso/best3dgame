@@ -687,6 +687,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         std::copy(l.hazeTint, l.hazeTint + 3, head.hazeTint);
         head.hazeTint[3] = layer.mist;
         std::copy(l.voidColor, l.voidColor + 3, head.voidColor);
+        head.voidColor[3] = layer.lens;
         std::copy(l.ambient, l.ambient + 3, head.ambient);
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);
         std::copy(l.sun, l.sun + 3, head.sun);

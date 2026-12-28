@@ -890,27 +890,9 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (out[0] && ground_.take(plan->ground, &groundChanged_) > 0) groundSave_ = true;
         break;
     }
-    case LogicFn::SceneCount: {
-        const Scene* plan = planScene(text(in[0]));
-        out[0] = plan ? countSceneThings(*plan, text(in[1])) : 0;
-        break;
-    }
-    case LogicFn::SceneObject: {
-        const Scene*     plan = planScene(text(in[0]));
-        const SceneThing thing = plan && in[2] >= 1 && in[2] < 1e6 ? sceneThing(*plan, world_.terrain(), text(in[1]), (int)in[2]) : SceneThing{};
-        out[0] = thing.found;
-        out[1] = thing.position.x, out[2] = thing.position.y, out[3] = thing.position.z;
-        out[4] = thing.width, out[5] = thing.height, out[6] = thing.left;
-        break;
-    }
-    case LogicFn::SceneGround: {
-        const Scene* plan = planScene(text(in[0]));
-        out[0] = plan && !plan->ground.empty();
-        if (!out[0]) break;
-        out[1] = plan->ground.left, out[2] = plan->ground.bottom;
-        out[3] = plan->ground.right() - plan->ground.left, out[4] = plan->ground.top() - plan->ground.bottom;
-        break;
-    }
+    case LogicFn::SceneCount:
+    case LogicFn::SceneObject:
+    case LogicFn::SceneGround: askScene(fn, planScene(text(in[0])), world_.terrain(), fn == LogicFn::SceneGround ? std::string_view() : text(in[1]), in, out); break;
     case LogicFn::SceneTried: out[0] = !config_.tryScene.empty() && text(in[0]) == config_.tryScene; break;
     case LogicFn::KeepMoment: keepMoment((int)in[0]); break;
     case LogicFn::ShowMoment: out[0] = showMoment((int)in[0]); break;

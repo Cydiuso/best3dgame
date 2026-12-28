@@ -291,7 +291,7 @@ vec4 clouds(out vec3 starlight) {
 // a pixel averages away make the surface rough there instead, so it stays calm and glitters as a whole.
 const float kSeaTile[3] = float[3](89.0, 23.0, 5.3); // m, SeaWaves::kMeters
 const vec2  kSeaTurn[3] = vec2[3](vec2(1.0, 0.0), vec2(0.940, 0.342), vec2(0.921, -0.390)); // cos, sin: hides that they repeat
-const float kSeaFocal = 420.0; // units: how wide the view over the water is
+float kSeaFocal = 420.0; // units: how wide the view over the water is (ocean() takes that of the layer)
 const float kSeaSoft = kSea > 2 ? 1.7 : kSea > 1 ? 2.1 : 2.6;    // pixels: waves of less are not drawn but make the surface rough
 const float kSeaWide = 0.62;  // waves are drawn out along the shore: long lying swells instead of slanting furrows
 const float kSeaEye = 15.0, kSeaShore = 31.0; // m: from this height and distance to the shore the far sea is seen, whatever the camera does (seaPlace)
@@ -303,9 +303,11 @@ const float kSeaLong = kSea < 2 ? 3.0 : 8.0; // how much longer than wide the pa
 // shore stay with the rock, and the far ones stand still in the picture, as the horizon does, whether the camera comes closer
 // or climbs (eye: its height, shoreAway: m to the shore)
 float seaSpread(float behind, float z, float shoreAway) { // the distance (m) that says how wide the water is seen there
+    if (layer.voidColor.w > 0.0) return z; // (a true lens, whose eye stands still)
     return behind > 0.0 ? behind + mix(kSeaShore, shoreAway, exp(-behind / 60.0)) : z;
 }
 vec2 seaPlace(float u, float z, float middle, float eye, float shoreAway) {
+    if (layer.voidColor.w > 0.0) return vec2(middle + u * z / kSeaFocal, z - shoreAway);
     float behind = (z - shoreAway) * kSeaEye / eye;
     return vec2(middle + u * seaSpread(behind, z, shoreAway) / kSeaFocal, behind);
 }
@@ -505,6 +507,7 @@ float spray(vec2 at, float t, float wind, float pixel) {
 const float kMistHeight = 0.95; // of the water between horizon and waterline (ScreenGraph.cpp makes the quad as high)
 vec4 ocean(out vec3 glow) {
     glow = vec3(0);
+    if (layer.voidColor.w > 0.0) kSeaFocal = layer.voidColor.w;
     float t = vFx.z, ppm = vFx.y, height = layer.sky.w;
     float pixelsPerUnit = 1.0 / fwidth(vUv.x);
     // (no discard: with one in this branch an AMD driver lost the far water in blocks of 8 pixels)
@@ -613,7 +616,7 @@ vec4 ocean(out vec3 glow) {
     // (behind the island calmer still. In front of it it starts just as calm: on the open sea the two passes meet without a line)
     float calmer = front ? mix(2.1, 1.0, smoothstep(0.0, 7.0 * ppm, vUv.y - height)) : 2.1;
     float pixel = kSeaSoft * calmer * away / (kSeaFocal * pixelsPerUnit), rough;
-    float along = pixel * kSeaFocal / y * kSeaEye / eye; // (a pixel reaches as far into the distance)
+    float along = pixel * kSeaFocal / y * (layer.voidColor.w > 0.0 ? 1.0 : kSeaEye / eye); // (a pixel reaches as far into the distance)
     pixel *= seaSpread(place.y, away, shoreAway) / away;
     vec4 wave = seaSurface(place, pixel, along, kSea > 0 ? 3 : 2, rough) * strength;
     rough = rough * strength * strength + 0.0012;

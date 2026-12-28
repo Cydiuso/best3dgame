@@ -1,6 +1,7 @@
 #include "logic/Project.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <mutex>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <thread>
 
 #include "core/Log.h"
 #include "core/System.h"
@@ -3925,6 +3927,16 @@ AssetTemplate Project::structurePreset(std::string_view name, StructureLook look
     return t;
 }
 
+std::vector<std::string> Project::scenesOf(std::span<const AssetTemplate> templates) {
+    std::vector<std::string> names;
+    for (const AssetTemplate& t : templates)
+        if (t.type)
+            for (const PropertyDef& def : t.type->properties)
+                if (def.kind == PropertyKind::Scene)
+                    if (std::string name(t.text(def.key)); !name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
+    return names;
+}
+
 std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> templates) {
     std::vector<std::string> files;
     for (const AssetTemplate& t : templates) {
@@ -4003,6 +4015,20 @@ std::vector<uint8_t> projectFile(const Project& project, std::string_view name) 
             if (hasPackageFile(project, there)) return projectFile(project, there);
         }
     return {};
+}
+
+std::vector<std::vector<uint8_t>> projectFiles(const Project& project, std::span<const std::string> names) {
+    std::vector<std::vector<uint8_t>> files(names.size());
+    std::atomic<size_t> next = 0;
+    const auto read = [&] {
+        for (size_t i; (i = next++) < names.size();) files[i] = projectFile(project, names[i]);
+    };
+    const size_t others = std::min<size_t>(names.size() / 4, std::clamp(std::thread::hardware_concurrency(), 2u, 8u) - 1);
+    std::vector<std::jthread> threads;
+    for (size_t i = 0; i < others; ++i) threads.emplace_back(read);
+    read();
+    threads.clear(); // (waits for them)
+    return files;
 }
 
 // The files of a folder of the project ("images", "sounds") and of its packages ("@PACKAGE/FILE"), sorted

@@ -637,6 +637,22 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
     if (any) broken = std::move(gone);
 }
 
+Mask::Mask(const PixelGround& g, int shrink, float floor) : pixel(1.0f / 16), left(g.left / (float)shrink), top(g.top() / (float)shrink) {
+    const int per = std::max((int)std::lround((float)shrink * pixel / g.pixelSize()), 1); // pixels of the ground per side of one here
+    width = (g.width() + per - 1) / per, height = (g.height() + per - 1) / per;
+    solid.resize((size_t)width * (size_t)height);
+    for (int r = 0; r < height; ++r) {
+        if (g.top() - (float)(r * per) * g.pixelSize() < floor) break;
+        for (int c = 0; c < width; ++c) {
+            int held = 0;
+            for (int y = 0; y < per; ++y)
+                for (int x = 0; x < per; ++x) held += g.solid(c * per + x, r * per + y);
+            solid[(size_t)r * (size_t)width + (size_t)c] = held * 2 >= per * per;
+        }
+    }
+    rock = solid;
+}
+
 int reachOf(float pixel) { return (kAround + 2) * std::max(1, (int)std::lround(kCell / pixel)); }
 
 std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::Look& look, int tileCol, int tileRow) {

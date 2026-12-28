@@ -900,7 +900,7 @@ std::vector<NodeDef> buildCatalog() {
         value("scene.count", "Count objects of a scene", "Objects", LogicFn::SceneCount,
               {{"scene", "Scene", T::Text}, {"what", "What", T::Text}}, {{"count", "Count", T::Number}},
               "How many objects of any scene of the project are of this template or have this name. The scene is only read, "
-              "nothing of it appears: a level the rules build from it."),
+              "nothing of it appears: a level the rules build from it. A screen rune can read the 2D scenes that templates of the project name."),
         value("scene.object", "Object of a scene", "Objects", LogicFn::SceneObject,
               {{"scene", "Scene", T::Text}, {"what", "What", T::Text}, {"place", "Place", T::Number, 1}},
               {{"found", "Found", T::Bool}, {"position", "Position", T::Vector}, {"width", "Width", T::Number},
@@ -1311,7 +1311,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"air_color", "Color of the air", T::Text}, {"sky_color", "Color of the sky", T::Text},
                 {"light_size", "Size of the light", T::Number, 90}, {"surf", "Foam at the shore", T::Number, 1},
                 {"cave_glow", "Glow in caves", T::Number}, {"cave_color", "Color of that glow", T::Text, 0, "35cfc4"},
-                {"veil", "Veil", T::Number}, {"veil_color", "Color of the veil", T::Text, 0, "ffffff"}}, {},
+                {"veil", "Veil", T::Number}, {"veil_color", "Color of the veil", T::Text, 0, "ffffff"}, {"view", "Length of the view", T::Number}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
                "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes. Shimmer (0 to 2) is "
@@ -1324,7 +1324,7 @@ std::vector<NodeDef> buildCatalog() {
                "gets as wide. Foam at the shore (0 to 2) laps at the ground, with spray in a strong wind. Glow in caves (0 to "
                "2) lights the water below arches and overhangs of the pixel ground. Veil (0 to 1) is how much of its color - rain, "
                "dust - lies over the air and the sky it mirrors, it dims the path of the light too: draw such a veil over your backdrop before the distant water, not "
-               "over it, or the water in front begins with a line."),
+               "over it, or the water in front begins with a line. Length of the view (units): 0 = the wide view that belongs to a camera which moves and zooms; any other value is a true lens for water seen from above at a slant - the larger, the narrower and flatter, with the horizon as far above the window as it takes - whose waves stay in their place (\"Begin a scene in depth\" stands in it)."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},
@@ -1419,6 +1419,35 @@ std::vector<NodeDef> buildCatalog() {
                "The shape of the body is Depth, Bulge, Stone width, Roughness, Slant of the stones, Overhang, Blades, Blade height "
                "and color, Leaves and their color, Models and Model height: another value there builds all of it anew in the "
                "background (the old one stays until then, at most twice a second). The other values change at once."),
+        action("screen.depth_scene", "Begin a scene in depth", "Screen", LogicFn::ScreenDepthScene,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number, 10},
+                {"distance", "Distance", T::Number, 40}, {"ppm", "Pixels per metre", T::Number, 16}, {"depth", "Depth", T::Number, 60},
+                {"front", "Front", T::Number, 4}, {"sun_angle", "Sky angle", T::Number, 60}, {"daylight", "Daylight", T::Number, 1},
+                {"waterline", "Waterline", T::Number, -10000}, {"shallows", "Shallows", T::Number, 1.5},
+                {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
+                {"saturation", "Saturation", T::Number, 1}},
+               {}, "A scene in depth without the ground of the map: a harbour, a shelf, a map of islands. \"Draw model in depth\" and \"Draw the "
+               "ground of a scene small\" put things into it, \"Place in depth\" says where they are on the screen, \"Turn the eye\" turns "
+               "it; one scene in depth per picture. The eye stands Distance metres before the plane z = 0 at the height Eye y and looks at it at a right angle; the point it "
+               "looks at is at x, y of the screen (offsets from its middle, in units), and in that plane a metre is Pixels per metre units wide. "
+               "With y far above the window everything is seen from above at a slant. "
+               "What stands farther than Depth behind the plane or Front before it may lose its shadow or be cut. At the Waterline there is "
+               "foam, and what lies deeper fades out within the metres of Shallows. To stand in \"Draw water plane\" drawn before: its horizon = y, "
+               "its waterline = y + Eye y above the water times Pixels per metre, its length of the view = Distance times Pixels per metre, the same Pixels per metre."),
+        action("screen.scene_model", "Draw the ground of a scene small", "Screen", LogicFn::ScreenSceneModel,
+               {{"scene", "Scene", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number},
+                {"size", "Size", T::Number, 0.1}, {"yaw", "Yaw", T::Number}, {"level", "Level", T::Number},
+                {"depth", "Depth", T::Number, 16}, {"stones", "Stone width", T::Number, 9}, {"roughness", "Roughness", T::Number, 0.6},
+                {"rock", "Rock color", T::Number, 0xA88A63}, {"rock_low", "Lower rock color", T::Number, 0x6E5648},
+                {"groove", "Groove color", T::Number, 0x4A3630}, {"cover", "Cover color", T::Number, 0x6FA03A},
+                {"cover_dry", "Dry cover color", T::Number, 0xA5A04A}, {"color", "Color", T::Text, 0, "ffffff"},
+                {"glow", "Glow", T::Number}, {"opacity", "Opacity", T::Number, 1}},
+               {{"shown", "Shown", T::Bool}}, "The ground of pixels of a scene of the project as a simple body in a scene in depth: a level on a map, a "
+               "model of it on a table. Only 2D scenes named by a template of the project can be shown. The middle of the ground "
+               "at the height Level (metres of the scene) stands at x, y, z. Size 0.1: ten metres of the scene are one. Depth, Stone width and Level are "
+               "metres of the scene, the colors numbers (0xRRGGBB) as the color fields of a template give them. It is built "
+               "once in the background and shown as soon as it is done (Shown); another scene, Level, shape or rock color builds it anew, so none of "
+               "them may follow the time. Color, Glow and Opacity as in \"Draw model in depth\"."),
         action("screen.model", "Draw model in depth", "Screen", LogicFn::ScreenModel,
                {{"model", "Model", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number},
                 {"size", "Size", T::Number, 1}, {"yaw", "Yaw", T::Number}, {"pitch", "Pitch", T::Number}, {"roll", "Roll", T::Number},
@@ -1426,7 +1455,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"stretch", "Stretch", T::Number, 1}, {"image", "Image", T::Text}, {"columns", "Columns", T::Number, 1},
                 {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
                 {"glow", "Glow", T::Number}, {"opacity", "Opacity", T::Number, 1}},
-               {}, "A model file of the project (folder \"models\") in the scene of \"Show the ground in depth\", after that node: lit, with "
+               {}, "A model file of the project (folder \"models\") in the scene of \"Show the ground in depth\" or \"Begin a scene in depth\", after that node: lit, with "
                "shadows, hidden by the rock in front of it. x, y and z are metres of the map, z towards the viewer. Size 1 = the metres of "
                "the file. Stretch lengthens it along its own x, then it is turned by Pitch (about x), Yaw (about y) and Roll (clockwise "
                "on the screen), all in degrees. Squash as in \"Draw image\". The colors are those of its corners. The name of a material "
@@ -1911,6 +1940,7 @@ void assignDomains(std::vector<NodeDef>& catalog) {
         if (key.starts_with("camera.")) def.domain = NodeDomain::Camera;
         else if (key.starts_with("character.")) def.domain = NodeDomain::Character;
         else if (key.starts_with("screen.")) def.domain = NodeDomain::Screen;
+        else if (key == "scene.count" || key == "scene.object" || key == "scene.ground") def.domain = NodeDomain::MatchAndScreen;
         else if (key == "flow.for_each_player" || key == "flow.call_script" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
         else if (key == "event.custom" || key == "event.run" || category == "Flow" || category == "Variables" || category == "Math" ||
                  category == "Comparison" || category == "Vectors" || category == "Places")

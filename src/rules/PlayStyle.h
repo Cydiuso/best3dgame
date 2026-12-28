@@ -235,6 +235,7 @@ std::vector<std::string> screenButtonNames(const ScreenStyle& style);
 // The image files a screen draws (nodes "Draw image", names of image files in scripts), each once: the server sends
 // these files of the project to the clients with the content
 std::vector<std::string> screenModelNames(const ScreenStyle& style); // model files it places in a ground in depth
+bool                     screenShowsScenes(const ScreenStyle& style); // it reads or draws scenes of the project
 std::vector<std::string> screenImageNames(const ScreenStyle& style);
 
 // Adjustable values (editor: number fields; file: "KEY VALUE")

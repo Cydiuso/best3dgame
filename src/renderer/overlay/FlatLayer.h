@@ -104,6 +104,7 @@ struct FlatLayer {
     float toneA[4] = {0, 0, 0, 0}, toneB[4] = {0, 0, 0, 0};
     float cave[4] = {0, 0, 0, 0};  // water under a roof of rock glows: colour (sRGB) and strength
     float lightSize = 0;           // units across the sun or the moon: how wide its path on the water is, no star in it
+    float lens = 0;                // water: length of the view (units), 0 = the wide one of flat.frag
     float surf = 0;                // foam where water meets the ground, 1 = as built in
     float swirl = 0, stars = 0;    // clouds: 0 banks .. 1 bands with curls; brightness of the stars behind them
     std::vector<FlatLight> lights; // at most kMaxLights
@@ -131,7 +132,7 @@ struct FlatLayer {
         sky = {};
         waveDrift = wind = shimmer = mist = 0;
         for (float* f : {toneA, toneB, cave}) std::fill(f, f + 4, 0.0f);
-        lightSize = surf = swirl = stars = 0;
+        lightSize = lens = surf = swirl = stars = 0;
         col0 = row0 = cols = rows = 0;
         lit = true;
     }

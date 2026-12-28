@@ -1140,6 +1140,8 @@ private:
     // Project for new worlds (logic/Project.h; --project or the choice under "Neue Welt"), empty = the example
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
+    // The 2D scenes the templates name, for a screen rune that shows them (they came with the content of the match)
+    std::unordered_map<std::string, std::shared_ptr<const Scene>> contentScenes_;
     std::vector<std::string> contentModelNames_;  // model files that came with the content of the match
     // Models a screen rune may place, read on other threads while the loading screen is up: the first picture of the match
     // would stand still for them (groundModel takes them)

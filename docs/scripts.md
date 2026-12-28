@@ -93,7 +93,9 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   `scene.count("Harbour", "Barrel")` counts the things of a template (or type, or name) that stand on it, and
   `local found, at, width, height, left = scene.object("Harbour", "Barrel", 1)` is the first one: `at.x`, `at.y` its foot in m.
   `scene.ground("Harbour")` gives the size of its ground, `scene.is_tried("Harbour")` whether the editor plays just this scene.
-  What stands there are templates of a type with "Stands on maps"; only the rules read them, the game shows what they make of it.
+  What stands there are templates of a type with "Stands on maps"; the game shows what the rules make of them. A screen script may
+  read the 2D scenes a template of the project names with `scene.count`, `scene.object` and `scene.ground` too, and
+  `screen.scene_model{ scene = "Harbour", ... }` draws the ground of one as a small body (a map of the levels).
 - **Values of templates can change while the match runs** (changed in the editor that plays it, or by the server API `template`). A
   function that reads a value when it needs it has the new one at once - rules, screen, camera and character, for every player. What a
   script has read before stays: a `local` at the top, a number worked out from one, the health of an enemy that is there already.

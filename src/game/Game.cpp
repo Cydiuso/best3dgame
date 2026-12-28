@@ -1437,9 +1437,21 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
     auto same = [](const ContentPack::Check& check, std::span<const uint8_t> bytes) {
         return check.size == bytes.size() && check.hash == contentHash(bytes);
     };
-    for (const ContentPack::Check& check : pack.checks) {
+    std::vector<std::string> names;
+    for (const ContentPack::Check& check : pack.checks) names.push_back(check.name);
+    std::vector<std::vector<uint8_t>> files = projectFiles(project, names); // (what is no file - map, scenes - comes empty)
+    for (size_t i = 0; i < pack.checks.size(); ++i) {
+        const ContentPack::Check& check = pack.checks[i];
         if (check.name == kMapCheck || check.name == kHeightsCheck) continue;
-        std::vector<uint8_t> bytes = projectFile(project, check.name);
+        std::vector<uint8_t> bytes = std::move(files[i]);
+        if (check.name.starts_with(kSceneFile)) { // (as the server made its text)
+            std::string error;
+            if (std::optional<Scene> scene = loadSceneNamed(check.name.substr(kSceneFile.size()), error, project.name)) {
+                project.takeStandIns(*scene);
+                const std::string text = scene->textWithoutHeights();
+                bytes.assign(text.begin(), text.end());
+            }
+        }
         if (!same(check, bytes)) return differs(check.name);
         pack.files.push_back({check.name, std::move(bytes)});
     }
@@ -2648,6 +2660,7 @@ struct Game::MatchContent {
     PlayStyles                   styles;
     GameAudio::Sounds            sounds;
     std::optional<ScreenSprites> sprites;
+    std::unordered_map<std::string, std::shared_ptr<const Scene>> scenes; // (Game::contentScenes_)
 };
 
 struct Game::Joining {
@@ -2681,6 +2694,12 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> conte
     }
     if (!problem.empty()) return made;
     writeContentModels(pack, number);
+    for (const ContentPack::File& file : pack.files)
+        if (std::string error; file.name.starts_with(kSceneFile)) {
+            std::optional<Scene> scene = Scene::parse({(const char*)file.bytes.data(), file.bytes.size()}, {}, error);
+            if (scene) made->scenes[file.name.substr(kSceneFile.size())] = std::make_shared<const Scene>(std::move(*scene));
+            else logInfo("Content of the server: the scene \"{}\" is not readable: {}", file.name.substr(kSceneFile.size()), error);
+        }
     Project::parseTemplates(pack.templates, made->templates, problem);
     made->styles = parsePlayStyles(pack.rules, Project::templateTableOf(made->templates)); // (rules/PlayStyle.h)
     std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
@@ -2866,6 +2885,7 @@ void Game::updateNetwork(double now) {
             part.next("joining: models");
             if (!map) loadProjectModels(pack, nullptr);
             part.next("joining: rules of figures and cameras");
+            contentScenes_ = std::move(unpacked->scenes);
             playStyles_ = std::move(unpacked->styles); // characters and cameras of the match (rules/PlayStyle.h)
             setProjectTexts(playStyles_.texts);
             remotes_.setStyles(&playStyles_); // (the health bars of the others: their characters)

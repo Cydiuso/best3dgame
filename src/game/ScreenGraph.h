@@ -343,6 +343,8 @@ public:
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
         bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
+        std::function<std::shared_ptr<const Scene>(const std::string&)> scene; // a 2D scene a template names; null: none
+        const class Terrain* land = nullptr; // on which things of a scene may stand
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
@@ -587,6 +589,7 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    SceneBodies                sceneBodies_;
     float                      plants_ = 1; // (setPlants)
     int                        pictureParts_ = 0;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
@@ -599,6 +602,9 @@ private:
     ReliefView reliefView() const;                           // of scene_
     TextureRef pictureFor(const std::string& name);
     const ReliefModel* modelOf(const Frame& f, double text, std::span<const std::string> texts); // null: there is none
+    void       beginDepthScene(const Frame& f, const double* in);
+    void       drawSceneBody(const Frame& f, const double* in, double* out, std::span<const std::string> texts);
+    bool       tint(ReliefInstance& shown, double color, double glow, double opacity) const; // false: not to be seen
     void       drawModel(const Frame& f, const double* in, std::span<const std::string> texts);
     bool                       drewDebris_ = false;
     std::vector<GroundScorch>  scorched_; // burnt places for the pixel ground of this picture

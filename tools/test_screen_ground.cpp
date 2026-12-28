@@ -4,7 +4,9 @@
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "renderer/passes/SeaWaves.h"
+#include "scene/Scene.h"
 #include "world/GroundPhysics.h"
+#include "world/Terrain.h"
 #include "world/PixelGround.h"
 #include "server/WorldStore.h"
 
@@ -1055,6 +1057,69 @@ flow 9 "out" 7
     }
 }
 
+// A scene in depth without the ground of the map, and in it the ground of another scene as a small body
+void sceneInDepth() {
+    Scene level;
+    level.flat = true;
+    level.ground.detail = 2;
+    level.ground.resize(640, 256); // 80 m wide, 32 m high
+    for (int c = 120; c < 520; ++c)
+        for (int r = 256 - (c < 320 ? 112 : 176); r < 256; ++r) level.ground.setMaterial(c, r, 1); // 14 m high from x = 15, 22 m from x = 40
+    // As it travels to the clients: without heights, the ground the same
+    std::string error;
+    level.terrainMode = Scene::TerrainMode::Custom, level.grid = std::make_shared<HeightGrid>(), level.grid->reset(100, 0);
+    check(!Scene::parse(level.text(), {}, error), "a map with a terrain asks for its heights");
+    const std::optional<Scene> read = Scene::parse(level.textWithoutHeights(), {}, error);
+    check(read && read->flat && read->ground.right() == level.ground.right() && read->ground.probe(50, 30, 0.5f, 20).height == 22, "the plan needs none");
+    const auto scene = std::make_shared<const Scene>(*read);
+
+    const Terrain land(1, level.grid);
+    ScreenGraph::Frame frame;
+    frame.width = 1280, frame.height = 720, frame.scale = 2;
+    frame.waitForScene = true;
+    frame.land = &land;
+    frame.scene = [&](const std::string& name) { return name == "Level" ? scene : nullptr; };
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.depth_scene 0 0
+value 2 "y" -500
+value 2 "eye_y" 60
+value 2 "distance" 70
+value 2 "ppm" 10
+value 2 "waterline" 0
+value 2 "shallows" 0.5
+node 3 screen.scene_model 0 0
+value 3 "scene" "Level"
+value 3 "x" 5
+value 3 "z" -20
+value 3 "level" 7
+value 3 "size" 0.5
+node 4 screen.scene_model 0 0
+value 4 "scene" "Nowhere"
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    screen.draw(frame, overlay);
+    check(overlay.flats().size() == 1 && overlay.flats()[0].relief, "a layer of its own");
+    const std::shared_ptr<const ReliefPicture> shown = overlay.flats()[0].relief;
+    check(shown->open && shown->meshes.empty() && shown->eyeY == 60 && shown->distance == 70 && shown->shallows == 0.5f, "the eye and the water");
+    check(shown->instances.size() == 1, "the island, and nothing for a scene that is not there");
+    const ReliefInstance& island = shown->instances[0];
+    check(island.place[0][3] == 5 && island.place[2][3] == -20 && island.place[0][0] == 0.5f, "where it was put");
+    // Its body: metres of the level around the middle of its ground, 0 at the height asked for; flat land at 7 and 15 m, rounded
+    // (stones stick out of it by some metres)
+    check(island.mesh->hi.x > 22 && island.mesh->hi.x < 31 && island.mesh->lo.x < -22 && island.mesh->lo.x > -31, "as wide as its land");
+    check(island.mesh->hi.y > 13 && island.mesh->hi.y < 17 && island.mesh->lo.y < -3 && island.mesh->lo.y > -20, "its height, and only a little rock below the water");
+    check(island.mesh->lo.z > -16 && island.mesh->hi.z < 16 && island.mesh->hi.z > 5, "as deep as asked for");
+    overlay.clear();
+    screen.draw(frame, overlay);
+    check(overlay.flats()[0].relief->instances[0].mesh == island.mesh, "built once");
+}
+
 // Fires, their light on the ground and in the water. 20 pixels are a metre, the ground lies at y 280 to 440, x from 560
 void firesAndLight() {
     PixelGround ground;
@@ -1740,6 +1805,7 @@ int main() {
     scorchedGround();
     bodyInDepth();
     modelsInDepth();
+    sceneInDepth();
     firesAndLight();
     groundFragments();
     probeScreenGround();

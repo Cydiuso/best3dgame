@@ -368,7 +368,7 @@ def main():
     pair.add_argument('name', help='name of the pictures')
     pair.add_argument('--ui', help='steps of the first player, who is the host of the lobby')
     pair.add_argument('--ui2', help='steps of the second one')
-    pair.add_argument('--later', type=float, default=2, help='seconds after which the second one joins')
+    pair.add_argument('--later', type=float, default=6, help='seconds after which the second one joins')
     pair.add_argument('--frames', type=int, default=500, help='pictures each player stays, besides the waits of the steps')
     pair.add_argument('--flags', help='further options of the server')
     pair.add_argument('--timeout', type=int, default=100, help='seconds')

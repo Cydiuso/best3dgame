@@ -424,6 +424,9 @@ public:
     std::string              text() const;
     std::span<const uint8_t> heightBytes() const; // empty in seed mode
     static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
+    // The text for who only reads the 2D side of the scene (net/Content.h kSceneFile): it says the map has no terrain, so that
+    // parse() asks for no heights
+    std::string textWithoutHeights() const;
 };
 
 // Block at an object pose: snaps to the grid (see kBlockSize)
@@ -458,6 +461,10 @@ struct SceneThing {
 };
 int        countSceneThings(const Scene& scene, std::string_view what);
 SceneThing sceneThing(const Scene& scene, const class Terrain& terrain, std::string_view what, int place); // place: 1 ..
+// ... as the answer of these nodes (LogicFn SceneCount, SceneObject, SceneGround), for the rules and for a screen rune.
+// scene null: there is none of that name
+enum class LogicFn : uint16_t;
+void askScene(LogicFn fn, const Scene* scene, const class Terrain& terrain, std::string_view what, const double* in, double* out);
 // Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
 // named, otherwise the shared folder
 std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

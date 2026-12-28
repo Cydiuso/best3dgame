@@ -16,6 +16,8 @@
 #include "renderer/overlay/ReliefData.h"
 #include "world/PixelGround.h"
 
+class Scene;
+
 // A model of the project as meshes of the scene: what has the colors of its corners, and the parts whose material is
 // called "image...", which show a picture (null: it has none)
 struct ReliefModel {
@@ -33,6 +35,29 @@ struct ReliefPose {
     bool  mirror = false;                   // left and right swapped
 };
 void placeRelief(ReliefInstance& instance, const ReliefPose& pose);
+
+// The ground of pixels of a scene as a simple model of it (node "Draw the ground of a scene small"): the builder of the
+// large ground makes it of a mask on a smaller scale, its colors are painted into the corners - a few thousand
+// triangles, in metres of the scene around the middle of the ground at the height `level`. Built once in the background
+class SceneBodies {
+public:
+    struct Look {
+        float level = 0, depth = 16, stones = 9, roughness = 0.6f;
+        uint32_t rock = 0xA88A63, rockLow = 0x6E5648, groove = 0x4A3630, cover = 0x6FA03A, coverDry = 0xA5A04A; // sRGB
+        bool operator==(const Look&) const = default;
+    };
+    // Null as long as it is not done. wait: it is done when this returns
+    std::shared_ptr<const ReliefMesh> bodyOf(const std::shared_ptr<const Scene>& scene, const Look& look, bool wait);
+
+private:
+    struct Body {
+        std::shared_ptr<const Scene> scene;
+        Look look;
+        std::shared_ptr<const ReliefMesh> mesh;
+        std::future<std::shared_ptr<const ReliefMesh>> job;
+    };
+    std::vector<Body> bodies_;
+};
 
 // Models strewn over the rock of a ground in depth: small plants, stones, icicles. Each piece of the body gets one more
 // mesh with everything that stands on it, built once with that piece, so hundreds of plants cost one draw call - and go

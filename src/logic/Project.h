@@ -669,6 +669,8 @@ struct Project {
     static AssetTemplate structurePreset(std::string_view name, StructureLook look);
     // Model files the templates name (each once, in template order)
     static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
+    // The scenes they name (properties of the kind Scene), each once
+    static std::vector<std::string> scenesOf(std::span<const AssetTemplate> templates);
     // Its place in `templates`, -1 = does not exist. "@PACKAGE/NAME" finds the stand-in of the project too
     int templateIndex(std::string_view name) const;
     int meantTemplate(std::string_view name) const; // ... as a person writes it (server API, --setting): also without the mark
@@ -763,6 +765,9 @@ std::vector<uint8_t>     projectImage(const Project& project, std::string_view n
 // A model (.glb), image or sound (.wav) of the project by its file name: what a built-in example brings, otherwise the
 // file of its folder "models", "images" or "sounds" (empty = missing or not such a name). What the server sends of them
 std::vector<uint8_t>     projectFile(const Project& project, std::string_view name);
+// Many of them, in the order of the names: several threads read, since opening a file is what takes long (a virus scanner looks
+// at each one)
+std::vector<std::vector<uint8_t>> projectFiles(const Project& project, std::span<const std::string> names);
 std::vector<std::string> projectImageNames(const Project& project);
 // The normal map of a picture of a map in 2D: "NAME_n.png" beside "NAME.png" (x right, y up, z towards the viewer as
 // colours; game/FlatView lights the picture with it). A picture without one is lit as if flat
