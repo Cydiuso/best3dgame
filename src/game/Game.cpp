@@ -357,9 +357,10 @@ bool Game::begin(const GameOptions& options) {
     // engine's own menu shows none (game/Launcher.cpp) - until a game starts there is only the bare ground, which
     // costs nothing
     // (inside the editor only when its project says "play title": otherwise it plays a match right away)
-    if ((!embedded_ || options.title) && !options.project.empty() && !options.host && !options.hostMenu &&
-        options.hostWorld.empty() && options.connectAddress.empty() && options.sceneName.empty() &&
-        !options.alone && !options.viewer && options.menuPage.empty()) {
+    // (a finished game always: a match started from the command line leads back to it)
+    if (finishedGame() || ((!embedded_ || options.title) && !options.project.empty() && !options.host && !options.hostMenu &&
+                           options.hostWorld.empty() && options.connectAddress.empty() && options.sceneName.empty() &&
+                           !options.alone && !options.viewer && options.menuPage.empty())) {
         loadTitle(options.project);
         if (title_ && options.titlePage > 0) titleGraph_.showMenuPage(options.titlePage);
     }

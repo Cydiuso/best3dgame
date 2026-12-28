@@ -410,6 +410,7 @@ int runGame(const std::vector<std::string>& args) {
         options.menuPage.clear();
         options.viewer.reset();
         options.hostMenu = options.showMenu = options.alone = false;
+        options.match = true; // (--host and --world make a world that plays it)
     }
     if (options.freeCamera && cameraFov >= 1 && cameraFov <= 150)
         options.freeCamera->fovYDegrees = cameraFov;
