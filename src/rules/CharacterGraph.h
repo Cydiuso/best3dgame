@@ -25,6 +25,7 @@ public:
     // line each) and leave that character without a graph
     void load(const PlayStyles& styles, std::vector<std::string>* report = nullptr);
     void clear() { characters_.clear(); }
+    void setTemplates(const std::shared_ptr<const TemplateTable>& templates); // LogicVm::setTemplates, of all of them
     bool hasGraph(uint8_t index) const {
         return index < characters_.size() && !characters_[index].vm.program().entries.empty();
     }

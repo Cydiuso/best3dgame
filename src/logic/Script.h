@@ -136,6 +136,8 @@ public:
     // every run (LogicVm::callPlace)
     uint32_t callPlace() const;
     bool     inFunction() const { return calling_ != nullptr; }
+    // LogicVm::setTemplates
+    void     setTemplates(std::shared_ptr<const TemplateTable> templates, const std::vector<std::string>& texts);
 
 private:
     friend struct ScriptApi;      // the functions the script calls (Script.cpp)
@@ -186,6 +188,7 @@ private:
     double* cells(Variable& v) { return declaring_ ? v.start.data() : running_.registers + v.reg; }
 
     std::shared_ptr<const ScriptCode> code_;
+    std::shared_ptr<const TemplateTable> templates_; // as they are now (LogicProgram::templates)
     std::vector<std::string>*         newTexts_ = nullptr; // declaring: texts get their numbers here
     std::vector<std::string>          texts_;
     std::unordered_map<std::string, double> textNumbers_;

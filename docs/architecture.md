@@ -1741,6 +1741,13 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                It plays what the editor has, unsaved changes included: Project::setInMemory / setSceneInMemory hand
                copies to Project::forName and loadSceneNamed in this process (server thread and game) while it runs.
                New code in Game: never window_.clientWidth() (viewWidth), never window_.requestClose() (quitGame).
+               Values of templates act in the running game at once: Editor::updatePlayedTemplates compares the templates
+               with those the game has (templateChanges, logic/Project.h) whenever the project changed - form, table,
+               undo - and hands the differences to Game::changeTemplates at most ten times per second (see "Values of
+               templates while a match runs"). The tab of a template keeps its lists while playing and shows the game in
+               place of the preview (Editor::playedCorner): it has keys and mouse while the mouse is over it. What the
+               game cannot take over is only counted and named in the status bar. While game_ is there the renderer
+               holds the models, materials and screen images of the match: nothing of the editor may upload its own.
                Page Project
                (EditorProjectPage.cpp, three columns, scrolls as a whole): name, map, character and camera
                (choice, open, new; EditorStyleRunes.cpp: the tab of a character is a form – movement, figure, values –
@@ -2148,6 +2155,15 @@ When hosted the server runs in a second thread: server code must not share globa
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
 - The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `FellingMsg`).
   Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
+  Values of templates while a match runs (the editor that plays it, server API `template`): `TemplateChange` = template,
+  property, new value. `Server::changeTemplates` checks it (`changesWhileRunning`: not what is built once - land, plants,
+  boxes of structures, camps; a model or image only if the clients have the file), puts it into `Project::templates`, makes the
+  catalogs anew (items, races, enemies ...), rewrites the tables of the running programs (`LogicVm::setTemplates`; a new text gets a
+  number behind the others, `addTemplateTexts`) and fires the event "Templates changed". The content stays as at the start; every
+  client gets the changes behind it in `TemplatesMsg` (by ascending revision, a value that changed again only once), repeated every
+  0.2 s until `TemplatesKnownMsg` says that it has them - so one that joins later has them too, also with "content installed".
+  `Game::onTemplates` does the same with its copies. Nothing is sent or compared as long as nobody changes a value. From another
+  thread: `Server::queueTemplates`. Not saved: the world begins with the templates of the project the next time.
   A project with "content installed" (project.txt) sends none of its map and files: every player has the project, the
   server only sends checksums to compare (no download limit then).
 

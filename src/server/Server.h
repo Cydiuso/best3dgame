@@ -86,6 +86,8 @@ public:
 
     // Thread-safe: line from the console, executed in the next tick
     void queueConsoleLine(std::string line);
+    // Thread-safe: values of templates for the running match (changeTemplates), taken over before the next tick
+    void queueTemplates(std::span<const TemplateChange> changes);
 
 private:
     struct Client {
@@ -174,6 +176,8 @@ private:
         bool        screenDirty = true;
         double      screenSentAt = -100, screenFullAt = -100; // the last update, the last one with all values
         int         screenUpdates = 0; // how many it got
+        uint32_t    templatesKnown = 0;  // the changes of templates it has (TemplatesKnownMsg)
+        double      templatesSentAt = -100;
         uint16_t    screenUpdate = 0;  // number of the last one
         double      powerUntil[kPowerCount] = {}; // per power: > 0 = then it expires (PlayerState::powers)
     };
@@ -418,6 +422,21 @@ private:
     // Content for the clients (net/Content.h): templates of the project and the map, packed once
     void        buildContent();
     void        sendContent(const Client& client, const ContentRequestMsg& request) const;
+    // Values of templates that changed while the match runs (editor, server API "template"). false + problem: nothing of
+    // it, or not all of it. The rules, the characters and every client have them from then on; what a rune or script
+    // has computed or remembered stays (event "Templates changed"). The content stays as it was: whoever joins gets
+    // the changes behind it (sendTemplates)
+    bool        changeTemplates(std::span<const TemplateChange> changes, std::string& problem);
+    void        takeCatalogs();          // what the engine computes with, from the templates of project_
+    void        sendTemplates(double now);
+    struct ChangedValue {
+        uint32_t    revision = 0;
+        uint16_t    index = 0;           // of the template; the value stands in project_
+        std::string property;
+    };
+    std::vector<ChangedValue> templateChanges_; // by revision; a value that changed again only once, with its newest
+    uint32_t                  templateRevision_ = 0;
+    std::vector<std::string>  contentFiles_;    // the files of the project the clients of this match have
     std::vector<uint8_t>      content_;
     uint32_t                  contentHash_ = 0;
     Project                   project_;
@@ -734,4 +753,5 @@ private:
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;
     std::vector<std::string> consoleLines_;
+    std::vector<TemplateChange> queuedTemplates_;
 };

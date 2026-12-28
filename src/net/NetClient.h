@@ -45,6 +45,9 @@ public:
                    bool sparse = false);
 
     // Send a chat line (the caller repeats it until the server acknowledges it)
+    void sendTemplatesKnown(uint32_t revision) const {
+        if (status_ == Status::Connected) send(TemplatesKnownMsg{revision});
+    }
     void sendChat(const ChatSendMsg& msg) const {
         if (status_ == Status::Connected) send(msg);
     }

@@ -114,6 +114,28 @@ $B/best3dgame_editor --workspace project --frames 160 --novsync --script 'projec
 $B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Schwierigkeit" --screenshot /tmp/n.bmp
 ```
 
+Values of templates while playing (Server::changeTemplates, docs/scripts.md "Functions of the engine"): the project
+`tools/testprojects/live` has rules that say into the log of the server what they read (`now`: when they need it, `copy`: kept
+at the top, `own`: taken again in the event) and a screen that shows its two tools with name, label, damage, bar in their color
+and picture. In the editor, where the game goes on beside the values, and on a server (a second client that joins later
+must show the same; `--net-trouble 60 40 25` loses packets):
+
+```sh
+$B/best3dgame_editor --project tools/testprojects/live --frames 5500 --novsync --script "play-start map; play-mode editor; \
+  play; wait 40; workspace templates; template Drill; wait 300; property Drill damage 80; property Drill picture blue.png; \
+  property Wall box_height 2; property Hammer damage 5; wait 300; undo; wait 1000" --screenshot /tmp/live.bmp
+$B/best3dgame_server --world /tmp/live --project tools/testprojects/live --port 28431 &
+$B/best3dgame --connect 127.0.0.1:28431 --realtime --frames 1300 --screenshot /tmp/client.bmp &
+printf 'B3DAI 1 template Drill damage 77' | nc -u -w1 127.0.0.1 28431      # without a value: what it is
+```
+
+Expected: every value named acts at once, the box of the wall is refused ("counts from the next start", the editor counts it in the
+status bar), "copy of the first" stays 30 until the match begins anew. In a game with a world of its own `--ui "server template NAME FIELD VALUE"`
+does the same. A character whose graph reads a value corrects its prediction once, for the moment until the client has it.
+The way over the network runs without a window: target `test_templates` (tools/test_templates.cpp) has a server and two players
+on a line that loses every fifth packet - the API, changes of the editor, a player who joins later, what is refused, and that
+nothing is sent once everybody has it.
+
 An empty project (test that a project stands on its own): the editor's `new-project NAME` writes it - no templates
 (no items, nothing to gather, craft or build), no map and `landscape none` (it has no world), a
 screen rune that only uses the menu of the package "Standard". Played, the picture is black (only what its screen rune

@@ -93,6 +93,16 @@ struct LogicProgram {
     std::vector<Entry>       entries;   // sorted by event
     std::vector<Variable>    variables;
     std::vector<std::string> texts;     // texts of the nodes (index = value of a text pin)
+    // What the templates of the project say (LogicGraph::templates): the scripts look into it, the nodes of a graph have
+    // tables of numbers in the registers - one per property they ask for, an entry per template (LogicVm::setTemplates)
+    std::shared_ptr<const TemplateTable> templates;
+    struct TableOfTemplates {
+        uint8_t     read = 0;  // TableRead: Number, Text or Link
+        uint16_t    first = 0; // register of the first template
+        uint16_t    count = 0; // templates
+        std::string property;
+    };
+    std::vector<TableOfTemplates> tables;
     int                      nodeCount = 0;
     // For watching a match from the editor (logic/LogicWatch.h), as long as the code: the node whose instruction begins
     // at this word (0 = none), and a second node that counts as run with it (the custom event a "Trigger" calls)
@@ -128,6 +138,9 @@ struct LogicScripts {
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
                           std::vector<std::string> texts = {}, NodeDomain side = NodeDomain::Match,
                           const LogicScripts* scripts = nullptr);
+
+// Before LogicVm::setTemplates: the texts of the templates that have no number yet get one behind the others
+void addTemplateTexts(const TemplateTable& templates, std::vector<std::string>& texts);
 
 const char* logicEventName(uint8_t event); // displayed name of an event (LogicEvent)
 
@@ -176,6 +189,10 @@ public:
 
     void load(LogicProgram program);
     void resetVariables(); // all registers to the start values
+    // Values of templates changed while the program runs (same templates, same order): whoever reads one from now on
+    // gets the new one, what was computed or remembered before stays. texts: those of the program with new ones behind
+    // them (programs of one match share their numbers: all get the same list) - see addTemplateTexts
+    void setTemplates(std::shared_ptr<const TemplateTable> templates, const std::vector<std::string>& texts);
     // Executes all rules for this event
     void run(LogicEvent event, std::span<const double> args, LogicHost& host);
 

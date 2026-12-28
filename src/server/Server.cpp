@@ -118,6 +118,11 @@ void Server::queueConsoleLine(std::string line) {
     consoleLines_.push_back(std::move(line));
 }
 
+void Server::queueTemplates(std::span<const TemplateChange> changes) {
+    std::lock_guard lock(consoleMutex_);
+    queuedTemplates_.insert(queuedTemplates_.end(), changes.begin(), changes.end());
+}
+
 bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
 
 // Ticks, player timeouts and absolute deadlines in save data all use this clock.
@@ -248,6 +253,9 @@ void Server::receivePackets(double now) {
             const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
             if (!chunks.empty()) sendGroundChunks(chunks, client);
             else if (!ground_.empty()) sendGroundRevisions(client);
+        } else if (auto* known = std::get_if<TemplatesKnownMsg>(&*message)) {
+            client->templatesKnown = std::max(client->templatesKnown, std::min(known->revision, templateRevision_));
+            client->templatesSentAt = -100; // (there may be more than fits into one packet)
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
             dropClient(*client, "left the game", false);
         }
@@ -618,6 +626,9 @@ void Server::buildContent() {
             ++sounds;
         }
     }
+    contentFiles_.clear();
+    for (const ContentPack::File& file : pack.files) contentFiles_.push_back(file.name);
+    for (const ContentPack::Check& known : pack.checks) contentFiles_.push_back(known.name);
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
     serverLog("Content for the clients: {} templates{}{}{}{}, {:.1f} KB{}", project_.templates.size(),
@@ -1512,7 +1523,29 @@ void Server::sendLogs(bool all, double now) {
     flush();
 }
 
+void Server::sendTemplates(double now) {
+    if (templateChanges_.empty()) return;
+    for (Client& c : clients_) {
+        if (!c.connected() || !c.playing || c.templatesKnown >= templateRevision_ || now - c.templatesSentAt < 0.2) continue;
+        TemplatesMsg msg;
+        int bytes = 0;
+        for (const ChangedValue& changed : templateChanges_) {
+            if (changed.revision <= c.templatesKnown) continue;
+            const AssetTemplate& t = project_.templates[changed.index];
+            const TemplateProperty* p = t.find(changed.property);
+            TemplatesMsg::Value value{changed.index, changed.property, p ? p->value : 0, p ? p->text : std::string()};
+            if (bytes + value.bytes() > kMaxTemplatesBytes) break; // (the rest when it has these)
+            bytes += value.bytes();
+            msg.revision = changed.revision;
+            msg.values.push_back(std::move(value));
+        }
+        c.templatesSentAt = now;
+        send(c, msg);
+    }
+}
+
 void Server::sendSnapshots(double now) {
+    sendTemplates(now);
     for (Client& c : clients_) // a spawn in this tick replaced the state: character and camera go along anyway
         if (c.active) applyStyle(c);
     // Signals of the rules (camera graph of a client): the open ones with every snapshot, each five times
@@ -1670,10 +1703,13 @@ void Server::writeReport(const std::filesystem::path& folder, double now) {
 
 void Server::executeConsoleCommands() {
     std::vector<std::string> lines;
+    std::vector<TemplateChange> templates;
     {
         std::lock_guard lock(consoleMutex_);
         lines.swap(consoleLines_);
+        templates.swap(queuedTemplates_);
     }
+    if (std::string problem; !templates.empty() && !changeTemplates(templates, problem)) serverLog("Templates: {}", problem);
     for (const std::string& line : lines) {
         std::istringstream in(line);
         std::string command;

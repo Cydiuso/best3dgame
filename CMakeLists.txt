@@ -811,6 +811,11 @@ add_executable(test_discovery EXCLUDE_FROM_ALL tools/test_discovery.cpp)
 apply_project_options(test_discovery)
 target_link_libraries(test_discovery PRIVATE b3d_common)
 
+# Values of templates that change in the running match: a server and players on a bad line
+add_executable(test_templates EXCLUDE_FROM_ALL tools/test_templates.cpp)
+apply_project_options(test_templates)
+target_link_libraries(test_templates PRIVATE b3d_client)
+
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp
                src/editor/EditorChrome.cpp src/editor/ui/EditorLayout.h src/editor/ui/EditorTheme.cpp src/editor/ui/EditorTheme.h

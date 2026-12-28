@@ -193,5 +193,6 @@ The tab of a script (docs/scripts.md) is opened with `script PATH`; the steps th
 A mistake while playing: put one into a copy of a project, then
 `--script "play-start map; play-mode editor; play; wait 100; script-fault; wait 10"`. A screen changed in the running match:
 `... play; wait 60; script SCREEN; script-caret LINE TEXT; script-type "..."; script-save; workspace scene; wait 20`.
+A value of a template in the running match: see "Values of templates while playing" in [projects.md](projects.md).
 What the editor knows of names is tested without a window: `test_script`; `test_script --index FOLDER` measures one key
 press in the largest script of a folder.

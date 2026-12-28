@@ -1739,6 +1739,19 @@ private:
     void startPlayInEditor(bool project);  // project: the match of the project, otherwise the open scene alone
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
+    // Values of templates act in the running game at once: looked at when the project changed (typed, dragged, table,
+    // undo), handed to it at most ten times per second (Game::changeTemplates). What the game cannot take over while
+    // it runs is only counted
+    void updatePlayedTemplates();
+    std::vector<AssetTemplate> playedTemplates_;      // those the running game has
+    int                        playedLeft_ = 0;       // differences that wait for the next start
+    uint64_t                   playedSeen_ = 0;       // projectRevision_ looked at last
+    bool                       playedWaits_ = false;  // ... and not handed on yet
+    double                     playedAt_ = 0;         // not before this time_
+    // The tab of a template while playing: the game goes on in the corner on top at the right, above the look
+    bool playsBesideTemplates() const { return game_ && !gameFullscreen_ && !drawingWindow_ && workspace_ == Workspace::Templates; }
+    bool playedBeside_ = false; // it did so in the last frame
+    void playedCorner(int& x, int& y, int& w, int& h) const;
     bool gameOwnsInput() const;
     std::unique_ptr<Game> game_;
     // PlayMode::Fullscreen plays the same way, with the window of the editor borderless over the whole screen and

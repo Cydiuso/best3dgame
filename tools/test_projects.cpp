@@ -12,6 +12,7 @@
 #include "logic/Project.h"
 #include "models/TreeModels.h"
 #include "net/Content.h"
+#include "net/Protocol.h"
 #include "rules/Resources.h"
 #include "scene/Scene.h"
 #include "world/Details.h"
@@ -94,6 +95,58 @@ void templateTypes(const fs::path& dir) {
 
 // The landscape of a project (base type "landscape"), settings that set a value of a template, and what a world is made
 // of from both (WorldSettings)
+// Which differences between two states of the templates a running match takes over
+void changesOfTemplates() {
+    std::vector<AssetTemplate> was;
+    std::string error;
+    require(Project::parseTemplates(R"(type weapon "Weapon"
+field damage number 2 0 90 "" "Damage" ""
+field hint text 0 0 0 "" "Hint" ""
+template "Orc" enemy
+template "Wall" structure
+template "Drill" weapon
+template "Rope" weapon
+template "Hill" landscape
+)", was, error), "templates to change");
+    std::vector<AssetTemplate> now = was;
+    int left = 0;
+    require(templateChanges(was, now, left).empty() && left == 0, "the same templates differ in nothing");
+    now[0].set("health", 77);
+    now[1].set("box_height", 3); // (those that stand have their box)
+    now[2].set("damage", 5);
+    now[3].setText("hint", "swing");
+    now[4].set("own", 1); // (a new property)
+    const std::vector<TemplateChange> changes = templateChanges(was, now, left);
+    require(changes == std::vector<TemplateChange>{{"Orc", "health", 77, ""}, {"Drill", "damage", 5, ""}, {"Rope", "hint", 0, "swing"}},
+            "the values a running match takes over");
+    require(left == 2, "a box and a new property wait for the next start");
+    require(applyTemplateChanges(was, changes) && !applyTemplateChanges(was, changes), "values are taken over once");
+    require(templateChanges(was, now, left).empty() && left == 2, "nothing more to take over");
+    now = was;
+    std::swap(now[2], now[3]);
+    require(templateChanges(was, now, left).empty() && left == 1, "another order waits");
+    now = was;
+    now.erase(now.begin() + 2);
+    now.push_back(now[0]);
+    now.back().name = "Troll";
+    require(templateChanges(was, now, left).empty() && left == 2, "a template removed and a new one wait");
+    now = was;
+    now[3].setText("hint", std::string(kMaxChangedText + 1, 'x'));
+    require(templateChanges(was, now, left).empty() && left == 1, "a very long text waits");
+
+    // The messages: changes, and that a client has them
+    TemplatesMsg msg{.revision = 70000, .values = {{2, "damage", -1.25, ""}, {3, "hint", 0, std::string(kMaxChangedText, 'y')}}};
+    const std::vector<uint8_t> bytes = encode(ServerMessage(msg));
+    require((int)bytes.size() <= kMaxPacketSize, "changes fit into a packet");
+    const auto read = decodeServerMessage(bytes);
+    const auto* got = read ? std::get_if<TemplatesMsg>(&*read) : nullptr;
+    require(got && got->revision == 70000 && got->values.size() == 2 && got->values[0].index == 2 && got->values[0].value == -1.25 &&
+                got->values[1].property == "hint" && got->values[1].text == msg.values[1].text, "changes of templates over the network");
+    require(!decodeServerMessage(std::span(bytes).first(bytes.size() - 1)), "a message cut short is none");
+    const auto known = decodeClientMessage(encode(ClientMessage(TemplatesKnownMsg{70000})));
+    require(known && std::get_if<TemplatesKnownMsg>(&*known) && std::get<TemplatesKnownMsg>(*known).revision == 70000, "the answer of a client");
+}
+
 void landscapes(const fs::path& dir) {
     fs::create_directories(dir);
     std::ofstream(dir / "project.txt") << "name \"Land\"\nlandscape \"Tal\"\narea 250\nfeatures\n"
@@ -610,6 +663,7 @@ int main() {
     plants(root / "plants");
     otherPlants(root / "otherPlants");
     olderNames();
+    changesOfTemplates();
     details(root / "details");
     grounds(root / "ground");
     packages(root / "packages");

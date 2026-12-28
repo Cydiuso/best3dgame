@@ -46,6 +46,8 @@ int ScreenMsg::List::bytes() const {
 }
 static_assert(5 + 1 + kSignalsPerMsg * (2 + 1 + kMaxSignalNameBytes + 4 + 1 + 12) <= kMaxPacketSize); // SignalMsg
 
+static_assert(5 + 4 + 2 + kMaxTemplatesBytes <= kMaxPacketSize); // TemplatesMsg
+
 namespace {
 
 class Writer {
@@ -59,6 +61,7 @@ public:
     void u16(uint16_t v) { raw(v); }
     void u32(uint32_t v) { raw(v); }
     void f32(float v) { raw(v); }
+    void f64(double v) { raw(v); }
     void str(std::string_view s, size_t maxBytes) {
         s = s.substr(0, std::min<size_t>(maxBytes, 255));
         u8((uint8_t)s.size());
@@ -125,6 +128,11 @@ public:
         float v = raw<float>();
         if (!std::isfinite(v)) ok_ = false; // NaN/Inf have no business in the simulation
         return ok_ ? v : 0.0f;
+    }
+    double   f64() {
+        const double v = raw<double>();
+        if (!std::isfinite(v)) ok_ = false;
+        return ok_ ? v : 0.0;
     }
     std::string str() {
         size_t n = u8();
@@ -306,6 +314,10 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) w.u16(m.chunks[i]);
                 return w.take();
+            } else if constexpr (std::is_same_v<T, TemplatesKnownMsg>) {
+                Writer w(MessageType::TemplatesKnown);
+                w.u32(m.revision);
+                return w.take();
             } else {
                 Writer w(MessageType::ClientDisconnect);
                 return w.take();
@@ -421,6 +433,11 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.chunks.resize((size_t)count);
         for (uint16_t& c : m.chunks) c = r.u16();
         return finish<ClientMessage>(r, std::move(m));
+    }
+    case MessageType::TemplatesKnown: {
+        TemplatesKnownMsg m;
+        m.revision = r.u32();
+        return finish<ClientMessage>(r, m);
     }
     default:
         return std::nullopt;
@@ -641,6 +658,18 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(v.health);
                     w.u16(v.maxHealth);
                     w.u8(v.swings);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, TemplatesMsg>) {
+                Writer w(MessageType::Templates);
+                w.u32(m.revision);
+                w.u16((uint16_t)m.values.size());
+                for (const TemplatesMsg::Value& v : m.values) {
+                    w.u16(v.index);
+                    w.str(v.property, kMaxPropertyBytes);
+                    w.f64(v.value);
+                    w.u16((uint16_t)v.text.size());
+                    w.bytes({(const uint8_t*)v.text.data(), v.text.size()});
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, SignalMsg>) {
@@ -1008,6 +1037,21 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         s.enemiesLeft = r.u8();
         s.changes = r.u8();
         s.pickupsTaken = r.u32();
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Templates: {
+        TemplatesMsg m;
+        m.revision = r.u32();
+        const int count = r.u16();
+        if (count > kMaxTemplatesBytes / 13) return std::nullopt; // (13: a value without a name and a text)
+        m.values.resize((size_t)count);
+        for (TemplatesMsg::Value& v : m.values) {
+            v.index = r.u16();
+            v.property = r.str();
+            v.value = r.f64();
+            const std::vector<uint8_t> text = r.bytes(r.u16());
+            v.text.assign(text.begin(), text.end());
+        }
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Signal: {

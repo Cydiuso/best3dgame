@@ -664,6 +664,10 @@ std::vector<NodeDef> buildCatalog() {
               "name empty = any). Abilities start here: heal, shoot, place something."),
         event("event.day_begins", "Day begins", LogicEvent::DayBegins, {}, {}, "The sun rises."),
         event("event.night_begins", "Night begins", LogicEvent::NightBegins, {}, {}, "The sun sets."),
+        event("event.templates_changed", "Templates changed", LogicEvent::TemplatesChanged, {}, {},
+              "Values of templates of the project were changed while it runs: played in the editor, or by the server API. Whatever "
+              "reads a template at the moment it needs it has the new value anyway - only who keeps a copy of one (a variable, a "
+              "table of a script) reads it again here."),
         event("event.projectile_landed", "Projectile lands", LogicEvent::ProjectileLanded, {{"name", "Name", T::Text}},
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"place", "Place", T::Place}},
               "A projectile (\"Shoot projectile\") hit something or reached the end of its range. Player = who shot it "
@@ -1065,6 +1069,10 @@ std::vector<NodeDef> buildCatalog() {
               {{"name", "Name", T::Text}, {"number", "Number", T::Number}},
               "The rules of the match sent this player a signal (node \"Signal to the camera\"; name empty = any). "
               "Remember it in a variable, e.g. the strength of a shake."),
+        event("screen.templates_changed", "Templates changed", LogicEvent::TemplatesChanged, {}, {},
+              "Values of templates of the project were changed while it runs: played in the editor, or by the server API. Whatever "
+              "reads a template at the moment it needs it has the new value anyway - only who keeps a copy of one (a variable, a "
+              "table of a script) reads it again here."),
         value("screen.health", "Own health", "Screen", LogicFn::ScreenHealth, {},
               {{"health", "Health", T::Number}, {"max", "Maximum", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
         value("screen.stamina", "Own stamina", "Screen", LogicFn::ScreenStamina, {}, {{"share", "Share", T::Number}}, "1 = full."),

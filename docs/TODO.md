@@ -243,9 +243,13 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   compute their places.
 - **Scripts** (docs/scripts.md, logic/Script): the mistakes the compiler names are English in every language. Errors while
   playing reach the editor only from a match played inside it (not from a window of its own or a server), and only
-  screens change in a running match. Suggestions know no types: fields of a table a function returns are not
+  screens change in a running match (and values of templates). Suggestions know no types: fields of a table a function returns are not
   offered. Rules and screens can be a script; characters and
   cameras would need their variables per player and the prediction to run the script again (LogicVm is copied there).
+- **Values of templates in the running match** (Server::changeTemplates) reach only a match played inside the editor; for one
+  in a window of its own or with two players there is the server API `template`. Characters and cameras have no event
+  "Templates changed" (they read at the moment of use). Images and model files a match has not loaded, landscapes, plants, materials
+  and boxes of structures come with the next start.
 - **Runes as text**: large rules and screens are scripts (Cannon Balls has no generated runes any more), but the runes of the
   built-in examples still come from Python scripts (tools/*_rules.py): the .rune file is made for the editor (places and
   node numbers). A readable text form could be compared and merged.

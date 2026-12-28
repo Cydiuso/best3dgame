@@ -2036,10 +2036,15 @@ int Editor::run(const EditorOptions& options) {
             }
             if (compiledRevision_ != projectRevision_) compileProject(); // (changed in another window)
             // (a rune tab shows its canvas while the game runs: what the match does in it, EditorPlay.cpp)
-            const bool gameFills = game_ && workspace_ != Workspace::Logic && !(workspace_ == Workspace::Scene && scene_ && !scenesOpen_);
+            const bool gameFills = game_ && workspace_ != Workspace::Logic && workspace_ != Workspace::Templates &&
+                                   !(workspace_ == Workspace::Scene && scene_ && !scenesOpen_);
             if (gameFills) {} // (the game covers the workspace of this tab)
             else if (workspace_ == Workspace::Logic) drawLogicWorkspace();
-            else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
+            else if (workspace_ == Workspace::Templates) {
+                const uint64_t before = projectRevision_;
+                drawTemplatesWorkspace();
+                if (watchRevision_ == before) watchRevision_ = projectRevision_; // (no graph has changed)
+            }
             else if (workspace_ == Workspace::Project) drawProjectWorkspace();
             else if (workspace_ == Workspace::Translations) drawTranslationsWorkspace();
             else drawSceneWorkspace(dt);
@@ -2049,6 +2054,7 @@ int Editor::run(const EditorOptions& options) {
             drawScriptFault();
             drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
+            if (game_) updatePlayedTemplates();
         }
         if (openingUnseen()) { // the picture made so far goes unseen: the loading screen lies over it
             overlay_->clear();

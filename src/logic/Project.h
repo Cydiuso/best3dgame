@@ -146,6 +146,27 @@ struct AssetTemplate {
     void   fillDefaults();                               // add missing properties of the base type
 };
 
+// A value of a template that is another one now, while a match runs with these templates (played in the editor, or set by
+// the server API "template"): the match takes it over without a restart (Server::changeTemplates). Which template there
+// are, their types, fields and order stay as the match began with them
+struct TemplateChange {
+    std::string name;     // of the template
+    std::string property; // its key (TemplateProperty::name)
+    double      value = 0;
+    std::string text;     // of a property with text
+    bool operator==(const TemplateChange&) const = default;
+};
+inline constexpr size_t kMaxChangedText = 1000; // bytes: a longer text waits for the next start (it goes in one packet)
+// Whether a running match takes over this value: everything is read when it is used, but what is built or handed out
+// once at the start - the land, what grows, lies and stands on it, the box of a structure, the camps, the behavior of
+// enemies - stays as it is
+bool changesWhileRunning(const AssetTemplate& t, std::string_view property);
+// What differs between the templates a match runs with and those of now. left: how many differences are none a running
+// match can take over (a new, removed, renamed or moved template, another type, other fields, one of the values above)
+std::vector<TemplateChange> templateChanges(std::span<const AssetTemplate> running, std::span<const AssetTemplate> now, int& left);
+// Puts the values in; what is not there is left out. false: none has changed
+bool applyTemplateChanges(std::vector<AssetTemplate>& templates, std::span<const TemplateChange> changes);
+
 // A material of the project (a template of the base type "material"): what a shape of a map is covered with instead
 // of one of the built-in looks (SceneEntity::material names it). Its images are files of the folder "images" and
 // repeat every `tile` metres; any of them may be missing. Only to look at - rules and collision know nothing of it,
@@ -568,6 +589,8 @@ struct Project {
     // ... its screen runes and translations as they are in this project now, the rest stays: the screen was changed while
     // it is played (Game::reloadScreen), and the next world of the same game shall begin with it
     static void setScreensInMemory(const Project& project);
+    // ... likewise values of its templates, changed while it is played
+    static void setTemplatesInMemory(std::span<const TemplateChange> changes);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
     bool save(const std::filesystem::path& dir, std::string& error) const;
     // Everything that gets saved as one text (project.txt, templates, folders, every rune). The editor compares it to

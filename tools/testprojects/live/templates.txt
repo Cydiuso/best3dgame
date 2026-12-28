@@ -1,0 +1,22 @@
+# best3dgame templates of the test project "Live"
+type tool "Tool"
+field damage number 10 0 100 "" "Damage" "What the rules and the screen show"
+field color text 0 0 0 "" "Color" "Of the bar on the screen: #RRGGBB"
+field label text 0 0 0 "" "Label" "Shown on the screen"
+field strong flag 0 0 1 "" "Strong" ""
+field next template 0 0 0 "" "Next" "The tool that follows"
+option tool "Tool"
+field picture image 0 0 0 "" "Picture" ""
+template "Drill" tool
+property "damage" 30
+property "color" "#6FD8E8"
+property "label" "drills"
+property "next" "Hammer"
+property "picture" "red.png"
+template "Hammer" tool
+property "damage" 55
+property "color" "#F2B83E"
+property "label" "hits"
+property "picture" "blue.png"
+template "Wall" structure
+property "health" 80

@@ -1423,6 +1423,71 @@ std::span<const BaseTypeDef> baseTypes() {
     return types;
 }
 
+bool changesWhileRunning(const AssetTemplate& t, std::string_view property) {
+    struct Built {
+        std::string_view base, properties; // the keys, each between two spaces; empty: all of them
+    };
+    static constexpr Built kBuilt[] = {
+        {"landscape", ""}, {"plant", ""}, {"detail", ""}, {"material", ""}, // (the world and what is uploaded of it)
+        {"enemy", " behavior "},                                          // (its program was compiled for it)
+        {"item", " pouch_place resource "},                               // (the places in the bag of everyone)
+        {"gather", " look spread density draw_distance model "},          // (the spots are laid out)
+        {"figure", " look model default "},                               // (who has chosen one is what it was)
+        {"faction", " direction distance "},                              // (the camps stand)
+        {"structure", " body_radius grid box_width box_depth box_height door look size "}, // (those that stand)
+    };
+    if (t.type) return true; // (of the project: only its rules and its screen read it)
+    for (const Built& built : kBuilt)
+        if (built.base == t.base) // (a property somebody added himself: only the rules read it)
+            return std::ranges::find(t.def()->properties, property, &PropertyDef::key) == t.def()->properties.end() ||
+                   (!built.properties.empty() && built.properties.find(std::format(" {} ", property)) == std::string_view::npos);
+    return true;
+}
+
+std::vector<TemplateChange> templateChanges(std::span<const AssetTemplate> running, std::span<const AssetTemplate> now, int& left) {
+    std::vector<TemplateChange> changes;
+    left = 0;
+    std::vector<size_t> places; // of those both have: in another order the numbers of the match mean others
+    for (const AssetTemplate& t : now) {
+        const auto was = std::ranges::find(running, t.name, &AssetTemplate::name);
+        if (was == running.end()) {
+            ++left;
+            continue;
+        }
+        places.push_back((size_t)(was - running.begin()));
+        if (was->base != t.base || was->replaces != t.replaces) {
+            ++left;
+            continue;
+        }
+        for (const TemplateProperty& p : t.properties) {
+            const auto before = std::ranges::find(was->properties, p.name, &TemplateProperty::name);
+            if (before == was->properties.end()) ++left; // (a new field, or a new property)
+            else if (before->value == p.value && before->text == p.text) continue;
+            else if (!changesWhileRunning(*was, p.name) || p.text.size() > kMaxChangedText) ++left;
+            else changes.push_back({t.name, p.name, p.value, p.text});
+        }
+        for (const TemplateProperty& p : was->properties)
+            if (!t.find(p.name)) ++left;
+    }
+    left += (int)(running.size() - places.size());
+    if (!std::ranges::is_sorted(places)) ++left;
+    return changes;
+}
+
+bool applyTemplateChanges(std::vector<AssetTemplate>& templates, std::span<const TemplateChange> changes) {
+    bool changed = false;
+    for (const TemplateChange& change : changes) {
+        const auto t = std::ranges::find(templates, change.name, &AssetTemplate::name);
+        if (t == templates.end()) continue;
+        const auto p = std::ranges::find(t->properties, change.property, &TemplateProperty::name);
+        if (p == t->properties.end() || (p->value == change.value && p->text == change.text)) continue;
+        p->value = change.value;
+        p->text = change.text;
+        changed = true;
+    }
+    return changed;
+}
+
 const BaseTypeDef* findBaseType(std::string_view key) {
     for (const BaseTypeDef& type : baseTypes())
         if (key == type.key) return &type;
@@ -1802,6 +1867,11 @@ void Project::setScreensInMemory(const Project& project) {
         else inMemory->runes.push_back(rune);
     }
     inMemory->languages = project.languages;
+}
+
+void Project::setTemplatesInMemory(std::span<const TemplateChange> changes) {
+    const std::lock_guard lock(inMemoryMutex);
+    if (inMemory) applyTemplateChanges(inMemory->templates, changes);
 }
 
 std::optional<Project> Project::builtin(std::string_view name) {

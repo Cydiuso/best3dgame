@@ -190,6 +190,7 @@ enum class LogicEvent : uint8_t {
     ScreenCharacter, // seconds since the last frame, time (s): every picture while the character view is open
     TextSubmitted,     // player, field name, number, length (letter codes available for this event)
     ScreenLoading,     // seconds since the last frame, time (s), share loaded (-1: unknown), another's game: while a world is joined
+    TemplatesChanged,  // values of templates were changed while the match runs (rules and screen)
     Count,
 };
 

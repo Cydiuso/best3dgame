@@ -120,6 +120,7 @@ bool Editor::addType(const std::string& name) {
 // An image of the project, as large as fits. The images of the type shown stand in the atlas of the screen runes; it is
 // built anew when one was chosen or its file changed (looked at once a second), and by the pages that use it otherwise
 float Editor::drawTypeImage(const std::string& file, float x, float y, float w, float h) {
+    if (game_) return drawImageThumb(file, x, y, h, h) ? h : 0; // (that atlas has the images of the running game)
     if (time_ >= typeImagesAt_ || flatSpritesFresh_ || !screenImagesKey_.empty()) {
         typeImagesAt_ = time_ + 1.0;
         std::vector<std::string> names;
