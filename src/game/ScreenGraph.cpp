@@ -452,6 +452,27 @@ bool ScreenGraph::reload(const ScreenStyle& style, const std::vector<std::string
     return true;
 }
 
+// The parts of the built-in HUD a screen asks for anywhere (bit = Part): those its nodes and scripts name by a number, all of
+// them where the number is only known while it runs
+static uint32_t partsNamed(const ScreenStyle& style) {
+    constexpr uint32_t kAll = ~0u;
+    uint32_t parts = 0;
+    for (const LogicNode& node : style.graph.nodes) {
+        if (node.type != "screen.show_part" && node.type != "screen.draw_part") continue;
+        const bool linked = std::ranges::any_of(style.graph.links, [&](const LogicLink& link) { return !link.exec && link.to == node.id && link.toPin == 0; });
+        if (linked || node.values.empty() || !(node.values[0].number >= 0 && node.values[0].number < 32)) return kAll;
+        parts |= 1u << (int)node.values[0].number;
+    }
+    for (const ScriptSet::Source& script : style.scripts.scripts)
+        for (const std::string_view name : {"screen.show_part", "screen.draw_part"})
+            for (size_t at = script.text.find(name); at != std::string::npos; at = script.text.find(name, at + 1)) {
+                const size_t digit = script.text.find_first_not_of(" (", at + name.size());
+                if (digit == std::string::npos || script.text[digit] < '0' || script.text[digit] > '9') return kAll;
+                parts |= 1u << std::min(std::atoi(script.text.c_str() + digit), 31);
+            }
+    return parts;
+}
+
 // Compiles first: with errors nothing has changed
 bool ScreenGraph::build(const ScreenStyle& style, const std::vector<std::string>& buttons, const ScreenSprites* sprites) {
     std::vector<LogicError> errors;
@@ -473,6 +494,8 @@ bool ScreenGraph::build(const ScreenStyle& style, const std::vector<std::string>
     };
     pictureParts_ = (uses("screen.ground_relief") ? PictureGround : 0) | (uses("screen.water") ? PictureSea : 0) |
                     (uses("screen.clouds") ? PictureSky : 0);
+    mayShow_ = partsNamed(style);
+    fitsWindow_ = style.fitsWindow;
     buttonNames_ = buttons;
     sprites_ = sprites;
     nameTexts(program.texts);

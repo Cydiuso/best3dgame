@@ -55,6 +55,7 @@ struct GraphicsPipelineDesc {
     VertexInputDesc           vertexInput;
     bool                      depthTest = false;
     bool                      depthWrite = false;
+    bool                      cameraDepth = false; // a depth image without colors that the eye sees, not the sun: 1 = near wins
     // Depth prepass for cutouts (leaves): first only write the depth (colorWrite = false, cheap shader with discard),
     // then the color only where the depth matches exactly (depthEqual, shader without discard).
     // This way the expensive shader runs once per pixel instead of for each of the overlapping cards – with discard the

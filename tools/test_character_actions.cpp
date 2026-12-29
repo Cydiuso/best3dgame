@@ -406,11 +406,38 @@ void sunHours() {
 }
 } // namespace
 
+// A project calls the actions of its characters by a name of its own in the list of the keys, translated by its language
+// files; two actions it gave the same key on purpose are no clash, one the player made is
+void namedActions() {
+    PlayStyles styles;
+    CommandStyle command;
+    check(parseCommandLine({"key", "action Cycle", "The next weapon"}, command) && command.command == "action Cycle", "The name of an action");
+    check(!parseCommandLine({"key", "nonsense", "Name"}, command), "Neither a command nor an action");
+    command = {.command = "action Cycle", .name = "The next weapon", .names = {{"xx", "Weiter"}}};
+    styles.commands = {command};
+    check(parsePlayStyles(playStylesText(styles)).commands == styles.commands, "The name reaches the players");
+
+    CharacterStyle style;
+    parseCharacterLine({"action", "Cycle", "r", "-", "pad-lb"}, style);
+    parseCharacterLine({"action", "Use", "f", "-", "pad-lb"}, style);
+    Input input;
+    Bindings keys(input);
+    keys.setActions(style.actions);
+    keys.setProject(styles.commands);
+    const size_t cycle = (size_t)Command::Count, use = cycle + 1;
+    check(keys.rowName(cycle) == "The next weapon" && keys.rowName(use) == "Use", "Names in the list");
+    check(!keys.clashes(cycle, kPadSlot) && !keys.clashes(use, kPadSlot), "Shared on purpose");
+    keys.setUse({.walks = false, .back = false, .sprints = false, .strikes = false, .uses = false, .bag = false, .builds = false, .players = false});
+    keys.set(use, 0, 'R');
+    check(keys.clashes(use, 0) && keys.clashes(cycle, 0), "A key the player gave twice");
+}
+
 int main() {
     vitalRules();
     movementRules();
     sunHours();
     playStationPad();
+    namedActions();
     hudConfirmation();
     shortTaps("tab", 9);
     shortTaps("f5", 0x74);

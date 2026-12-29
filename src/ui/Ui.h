@@ -113,11 +113,13 @@ public:
     // Width of an arrow button of choice (pixels), for own calculations of valueWidth
     float choiceArrowWidth() const;
     // On/off as a row "Label ......... [x]": box on the right (at the position of the ">" of a choice row).
-    // A click on the row, Enter or an arrow key toggles; returns true if it was toggled.
+    // A click on the row, Enter or an arrow key toggles; returns true if it was toggled. (With arrowsByPlace the arrow
+    // keys only move: beside a switch may lie another one.)
     // note: small addition left of the box (e.g. a count), empty = none
     bool checkbox(std::string_view label, bool checked, float x, float y, float w, float h, std::string_view note = {});
-    // Tab of a page (side by side): selected in accent color with a line below
-    bool tab(std::string_view label, float x, float y, float w, float h, bool selected);
+    // Tab of a page (side by side): selected in accent color with a line below. byKeys = false: the keys pass it over
+    // (a gamepad changes the tabs with its shoulder buttons)
+    bool tab(std::string_view label, float x, float y, float w, float h, bool selected, bool byKeys = true);
     // Selectable card (the caller draws the content into it afterwards); selected = currently chosen
     bool card(float x, float y, float w, float h, bool selected);
     // Slider: name on the left and value (valueText) on the right at the top, the track below; choose h for two lines.

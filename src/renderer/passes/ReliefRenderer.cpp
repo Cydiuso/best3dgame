@@ -302,6 +302,7 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
             .vertexInput = {kBindings, kAttributes},
             .depthTest = true,
             .depthWrite = true,
+            .cameraDepth = true,
         });
         made.shade = createGraphicsPipeline(device, {
             .vertexSpirv = kCopyVertSpv,

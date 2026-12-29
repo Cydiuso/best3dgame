@@ -26,7 +26,7 @@ constexpr CommandRule kRules[(size_t)Command::Count] = {
     {"attack", BindSection::Actions, &CommandUse::strikes},
     {"use", BindSection::Actions, &CommandUse::uses},
     {"character", BindSection::Actions, &CommandUse::bag}, // (or a figure to choose)
-    {"players", BindSection::Actions, nullptr},
+    {"players", BindSection::Actions, &CommandUse::players},
     {"hotbar1", BindSection::QuickBar, &CommandUse::bag},
     {"hotbar2", BindSection::QuickBar, &CommandUse::bag},
     {"hotbar3", BindSection::QuickBar, &CommandUse::bag},
@@ -115,13 +115,13 @@ void Bindings::setUse(const CommandUse& use) {
 
 std::string Bindings::rowName(size_t index) const {
     const Row& row = rows_[index];
-    if (row.action) return row.name; // (content of the project: not translated)
     for (const CommandStyle& style : commands_) {
         if (style.command != row.key || style.name.empty()) continue;
         for (const auto& [language, text] : style.names)
             if (language == currentLanguage()) return text;
         return style.name;
     }
+    if (row.action) return row.name; // (content of the project: not translated)
     return std::string(tr(row.name));
 }
 
@@ -221,7 +221,10 @@ bool Bindings::clashes(size_t index, int slot) const {
     for (size_t i = 0; i < rows_.size(); ++i) {
         if (i == index || !sameContext(rows_[i].section, rows_[index].section)) continue;
         if (!rows_[i].used) continue;
-        if (std::ranges::find(rows_[i].code, code) != rows_[i].code.end()) return true;
+        for (size_t other = 0; other < (size_t)kBindSlots; ++other)
+            if (rows_[i].code[other] == code &&
+                !(rows_[i].action && rows_[index].action && code == rows_[i].standard[other] && code == rows_[index].standard[(size_t)slot]))
+                return true;
     }
     return false;
 }

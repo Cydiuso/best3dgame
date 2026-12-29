@@ -578,6 +578,12 @@ void Editor::drawScreenInspector(float x, float& y, float w) {
         projectChanged();
     }
     y += rowH + gap;
+    // (its graph measures the window: the player's interface size has nothing to do there)
+    if (ui_->checkbox(tr("Scales itself to the window"), rune->screen.fitsWindow, x, y, w, rowH)) {
+        rune->screen.fitsWindow = !rune->screen.fitsWindow;
+        projectChanged();
+    }
+    y += rowH + gap;
     const bool ofProject = project_.screenRune == rune->path;
     if (ui_->checkbox(tr("Screen of the project"), ofProject, x, y, w, rowH)) {
         project_.screenRune = ofProject ? std::string() : rune->path;
@@ -642,7 +648,7 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         bool ok = false;
         const bool graphLine = line[0] == "node" || line[0] == "value" || line[0] == "flow" || line[0] == "data" || line[0] == "variable";
         if (rune && rune->kind == RuneKind::Character && !graphLine) ok = parseCharacterLine(line, rune->character);
-        if (rune && rune->kind == RuneKind::Screen && line[0] == "pointer") ok = parseScreenLine(line, rune->screen);
+        if (rune && rune->kind == RuneKind::Screen && (line[0] == "pointer" || line[0] == "fits")) ok = parseScreenLine(line, rune->screen);
         // ("style PATH builtin 0|1|none": what the choice "Built-in HUD" says - messages and chat, all of it, nothing)
         if (rune && rune->kind == RuneKind::Screen && line[0] == "builtin" && line.size() > 1) {
             setScreenBuiltinHud(*rune, line[1] == "none" ? 0 : line[1] == "0" ? 1 : 2);

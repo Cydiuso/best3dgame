@@ -122,8 +122,22 @@ float Game::hudScale() const { return uiScale() * kHudScale; }
 
 float Game::uiScale() const {
     const float W = (float)viewWidth(), H = (float)viewHeight();
-    const float wanted = H / 720.0f * (float)uiScalePercent_ / 100.0f;
+    const float wanted = H / 720.0f * (screenFitsWindow() ? 1.0f : (float)uiScalePercent_ / 100.0f);
     return std::max(0.5f, std::min({wanted, H / 540.0f, W / 960.0f}));
+}
+
+// The screen of the game that is played (or whose title is shown) scales itself: the interface size does nothing in it
+bool Game::screenFitsWindow() const {
+    return screen_ == Screen::Playing ? screenGraph_.fitsWindow() : title_ && titleGraph_.fitsWindow();
+}
+
+// Whether the mouse turns the view in what is played, or in the game whose title is shown (without one: maybe)
+bool Game::mouseTurnsView() const {
+    if (screen_ != Screen::Playing && !title_) return true;
+    const PlayStyles& styles = screen_ == Screen::Playing ? playStyles_ : titleStyles_;
+    return !styles.screen.pointer && std::ranges::any_of(styles.cameras, [](const CameraStyle& c) {
+        return c.view == CameraView::FirstPerson || c.view == CameraView::ThirdPerson;
+    });
 }
 
 Camera Game::menuCamera() const { return menuSpot_; }
@@ -569,19 +583,64 @@ void Game::drawOptionsPage(const MenuArea& a) {
         return;
     }
 
-    // Tabs: everything on one page no longer fitted into the panel
+    // Tabs: everything on one page no longer fitted into the panel. A gamepad changes them with its shoulder buttons from
+    // wherever the focus is - its directions then only go through the settings
+    ui_.arrowsByPlace();
+    Input& input = window_.input();
     static constexpr const char* kTabs[] = {trKey("Graphics"), trKey("Display"), trKey("Sound"), trKey("Controls")};
     constexpr int kTabCount = (int)std::size(kTabs);
-    const float tabW = w / (float)kTabCount;
+    const bool pad = input.padActive();
+    const int  firstRow = ui_.nextIndex();
+    if (pad == optionsTabsByKeys_ && ui_.focused() >= firstRow) // (the rows have other numbers now: the focus stays on its row)
+        ui_.moveFocus(std::max(ui_.focused() + (pad ? -kTabCount : kTabCount), firstRow));
+    optionsTabsByKeys_ = !pad;
+    if (pad && bindRow_ < 0)
+        for (const auto& [button, step] : {std::pair(input::kPadLB, kTabCount - 1), std::pair(input::kPadRB, 1)})
+            if (input.wasPadPressed(button)) {
+                input.spendPadPress(button);
+                optionsTab_ = (optionsTab_ + step) % kTabCount;
+                bindRow_ = -1;
+                ui_.focus(firstRow);
+            }
+    const float signW = pad ? 46 * s : 0, tabW = (w - 2 * signW) / (float)kTabCount;
+    if (pad) {
+        const float size = 1.35f * s, y = cy + (bh - Overlay::lineHeight(size)) * 0.5f;
+        o.textCentered(x + signW * 0.5f, y, keyPicture(input::kPadLB, input.padBrand()), pageLook.text, size);
+        o.textCentered(x + w - signW * 0.5f, y, keyPicture(input::kPadRB, input.padBrand()), pageLook.text, size);
+    }
     for (int i = 0; i < kTabCount; ++i)
-        if (ui_.tab(tr(kTabs[i]), x + (float)i * tabW, cy, tabW, bh, optionsTab_ == i)) optionsTab_ = i;
+        if (ui_.tab(tr(kTabs[i]), x + signW + (float)i * tabW, cy, tabW, bh, optionsTab_ == i, !pad)) optionsTab_ = i;
     cy += bh + 14 * s;
 
-    // A row with arrows: returns -1/+1 (back/forward) or 0; with levels, dots show where you are
-    auto row = [&](std::string_view label, std::string_view value, Steps steps = {}) {
-        const int step = ui_.choice(label, value, x, cy, w, bh, steps.index, steps.count);
-        cy += bh + 4 * s;
-        return step;
+    // The settings of a tab: rows below each other, then switches side by side - those that apply to the game on the screen
+    // (setting). A large interface has room for fewer: they draw together instead of running over the panel
+    auto settings = [&](std::initializer_list<const char*> rowKeys, std::initializer_list<const char*> switchKeys) {
+        std::vector<std::pair<const char*, ScreenSettings::Shown>> rows, switches;
+        ScreenSettings::Shown shown;
+        for (const char* key : rowKeys)
+            if (setting(key, &shown, 0)) rows.emplace_back(key, shown);
+        for (const char* key : switchKeys)
+            if (setting(key, &shown, 0)) switches.emplace_back(key, shown);
+        const float count = (float)(rows.size() + (switches.empty() ? 0 : 1)), space = a.y + a.h - m - cy;
+        const float each = std::min(bh + 4 * s, count > 0 ? space / count : 0), high = std::min(bh, each - 2 * s);
+        for (const auto& [key, of] : rows) {
+            if (std::string_view(key) == "max_fps" && !pad) {
+                // Typed freely (digits only; empty = unlimited). A gamepad has no digits: it steps through the usual ones
+                ui_.textField(tr("Max. FPS (empty = unlimited)"), maxFpsInput_, 4, x, cy, w, high);
+                std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
+                if (const int typed = maxFpsInput_.empty() ? 0 : std::atoi(maxFpsInput_.c_str()); typed != maxFps_) setMaxFps(typed);
+            } else if (of.isSwitch) {
+                if (ui_.checkbox(of.label, of.on, x, cy, w, high)) setting(key, nullptr, 1);
+            } else if (const int d = ui_.choice(of.label, of.value, x, cy, w, high, of.position, of.count)) {
+                setting(key, nullptr, d);
+            }
+            cy += each;
+        }
+        const float gapX = 6 * s, toggleW = (w - (float)(switches.size() - 1) * gapX) / (float)std::max(switches.size(), (size_t)1);
+        for (size_t i = 0; i < switches.size(); ++i)
+            if (ui_.checkbox(switches[i].second.label, switches[i].second.on, x + (float)i * (toggleW + gapX), cy, toggleW, high)) setting(switches[i].first, nullptr, 1);
+        if (!switches.empty()) cy += each;
+        return !rows.empty();
     };
     // Hint below the rows – left out if it would run over the panel (large interface: the rows matter more)
     auto note = [&](std::string_view text) {
@@ -590,68 +649,16 @@ void Game::drawOptionsPage(const MenuArea& a) {
         cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s);
     };
 
-    if (optionsTab_ == 0) {
-        // What applies to the game on the screen (setting): a world in 3D has other levels than a picture drawn by a screen rune
-        static constexpr const char* kRows[] = {"graphics_quality", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection",
-                                                "clouds", "light_shafts", "plants"};
-        static constexpr const char* kSwitches[] = {"bloom", "occlusion", "color_grading"};
-        ScreenSettings::Shown shown;
-        std::vector<std::pair<const char*, ScreenSettings::Shown>> rows, switches;
-        for (const char* key : kRows)
-            if (setting(key, &shown, 0)) rows.emplace_back(key, shown);
-        for (const char* key : kSwitches)
-            if (setting(key, &shown, 0)) switches.emplace_back(key, shown);
-        // (a large interface has room for fewer: the rows draw together instead of running over the panel)
-        const float count = (float)(rows.size() + (switches.empty() ? 0 : 1)), space = a.y + a.h - m - cy;
-        const float each = std::min(bh + 4 * s, count > 0 ? space / count : 0), high = std::min(bh, each - 2 * s);
-        for (const auto& [key, of] : rows) {
-            if (const int d = ui_.choice(of.label, of.value, x, cy, w, high, of.position, of.count)) setting(key, nullptr, d);
-            cy += each;
-        }
-        // Post-processing: the switches in one row
-        const float gapX = 6 * s, toggleW = (w - (float)(switches.size() - 1) * gapX) / (float)std::max(switches.size(), (size_t)1);
-        for (size_t i = 0; i < switches.size(); ++i)
-            if (ui_.checkbox(switches[i].second.label, switches[i].second.on, x + (float)i * (toggleW + gapX), cy, toggleW, high)) setting(switches[i].first, nullptr, 1);
-        if (rows.empty()) note(tr("The picture of this game is simple: there is nothing to choose for its graphics."));
+    if (optionsTab_ == 0) { // (a world in 3D has other levels than a picture drawn by a screen rune)
+        if (!settings({"graphics_quality", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds", "light_shafts", "plants"},
+                      {"bloom", "occlusion", "color_grading"}))
+            note(tr("The picture of this game is simple: there is nothing to choose for its graphics."));
     } else if (optionsTab_ == 1) {
-        // Language: every language under its own name; applies at once
-        {
-            const std::vector<Language>& all = languages();
-            int at = 0;
-            for (int i = 0; i < (int)all.size(); ++i)
-                if (all[(size_t)i].code == currentLanguage()) at = i;
-            if (int d = row(tr("Language"), all[(size_t)at].name, {at, (int)all.size()})) cycleLanguage(d);
-        }
-        if (int d = row(tr("Display mode"), displayModeValue(), optionSteps(Option::Display))) cycleDisplayMode(d);
-        if (ui_.checkbox(tr("VSync"), vsync_, x, cy, w, bh)) toggleVsync();
-        cy += bh + 4 * s;
-        // Type Max. FPS freely (digits only; empty = unlimited)
-        ui_.textField(tr("Max. FPS (empty = unlimited)"), maxFpsInput_, 4, x, cy, w, bh);
-        std::erase_if(maxFpsInput_, [](char c) { return c < '0' || c > '9'; });
-        if (const int typed = maxFpsInput_.empty() ? 0 : std::atoi(maxFpsInput_.c_str()); typed != maxFps_)
-            setMaxFps(typed);
-        cy += bh + 4 * s;
-        const std::string bg = backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string(tr("like Max. FPS"));
-        if (int d = row(tr("FPS in the background"), bg, optionSteps(Option::BackgroundFps))) cycleBackgroundFps(d);
-        if (int d = row(tr("Interface size"), std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale)))
-            cycleUiScale(d);
-        // Two switches in one row: with the language there is one row more, and at 130 % the panel was full before
-        const float gapX = 6 * s, halfW = (w - gapX) * 0.5f;
-        if (ui_.checkbox(tr("Screen shake on hits"), screenShake_, x, cy, halfW, bh)) toggleScreenShake();
-        if (ui_.checkbox(tr("Minimap turns with you"), minimapTurns_, x + halfW + gapX, cy, halfW, bh)) {
-            minimapTurns_ = !minimapTurns_;
-            saveSettings();
-        }
-        cy += bh + 4 * s;
+        settings({"language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size"}, {"screen_shake", "minimap_turns"});
         note(tr("VSync: no tearing, but at most as many frames as the monitor shows. Max. FPS and FPS in the "
                 "background (window without focus) save power and heat."));
     } else if (optionsTab_ == 2) {
-        if (int d = row(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
-                        optionSteps(Option::Volume)))
-            cycleVolume(d);
-        if (int d = row(tr("Music volume"), musicVolume_ > 0 ? std::format("{} %", musicVolume_) : std::string(tr("off")),
-                        optionSteps(Option::MusicVolume)))
-            cycleMusicVolume(d);
+        settings({"volume", "music_volume"}, {});
     } else {
         drawControlsOptions(x, cy, w, a.y + a.h - m);
     }
@@ -659,16 +666,17 @@ void Game::drawOptionsPage(const MenuArea& a) {
 
 // Options "Controls": every command of the game with its three places – key, alternative key, button of the gamepad
 // (game/Bindings.h). A click on a place makes it wait for the next key (Game::updateBindCapture). The commands are
-// shown section by section, so the page needs no scrolling and works with the keyboard and the gamepad too
+// shown section by section, a long one in several parts, so the page needs no scrolling and works with the keyboard and
+// the gamepad too
 void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     const float s = uiScale(), bh = kRowHeight * s, gap = 4 * s, lh = Overlay::lineHeight(s);
     float rh = 28 * s; // height of a row of keys
     Overlay& o = overlay_;
     bindShown_ = true;
     ui_.arrowsByPlace(); // (three columns of keys: down stays in one, left and right go to the next)
-    // How fast the mouse turns the view: the sensitivity and the factor of the vertical axis, side by side - each a
-    // slider and a field to type the number exactly (a value taken over from another game)
-    {
+    // How fast the mouse turns the view (where it does): the sensitivity and the factor of the vertical axis, side by side -
+    // each a slider and a field to type the number exactly (a value taken over from another game)
+    if (mouseTurnsView()) {
         const float half = (w - gap * 2) * 0.5f, sh = 38 * s, fieldW = std::floor(64 * s);
         auto number = [&](std::string_view label, float& value, std::string& input, float lo, float hi, float sx) {
             if (ui_.slider(label, value, lo, hi, "", sx, cy, half - fieldW - gap, sh, kMouseStep)) {
@@ -691,18 +699,31 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
         number(tr("Vertical multiplier"), mouseVertical_, mouseVerticalInput_, kMinMouseVertical, kMaxMouseVertical,
                x + half + gap * 2);
         cy += sh + gap;
-        if (ui_.checkbox(tr("Gamepad vibration"), vibration_, x, cy, w, bh)) toggleVibration();
-        cy += bh + 10 * s;
     }
+    if (ui_.checkbox(tr("Gamepad vibration"), vibration_, x, cy, w, bh)) toggleVibration();
+    cy += bh + 10 * s;
     const std::vector<int> sections = keySections(); // (also says which commands are used)
     const std::span<const Bindings::Row> rows = bindings_.rows();
-    bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
+    // What is shown at once: a section, or as many rows of it as the page has room for
+    struct Part { int section, first, count, number, of; };
+    const float listTop = cy + bh + 10 * s + Overlay::lineHeight(s * 0.9f) + 4 * s;
+    const int   room = std::max(1, (int)((bottom - listTop - lh - 8 * s) / (24 * s + gap)));
+    std::vector<Part> parts;
+    for (const int section : sections) {
+        const int count = (int)std::ranges::count_if(rows, [&](const Bindings::Row& r) { return r.used && (int)r.section == section; });
+        const int of = (count + room - 1) / room, each = (count + of - 1) / std::max(of, 1); // (parts of the same length)
+        for (int i = 0; i < of; ++i) parts.push_back({section, i * each, std::min(each, count - i * each), i + 1, of});
+    }
+    if (parts.empty()) return; // (a game without keys)
+    bindSection_ = std::clamp(bindSection_, 0, (int)parts.size() - 1);
+    const Part part = parts[(size_t)bindSection_];
+    std::string partName(tr(bindSectionName((BindSection)part.section)));
+    if (part.of > 1) partName += std::format(" {}/{}", part.number, part.of);
     // One row: the section on the left, "back to the standard" on the right (sized by its label)
     const std::string resetLabel = tr("Standard keys");
     const float resetW = std::min(w * 0.36f, Overlay::textWidth(resetLabel, s, FontStyle::Bold) + 28 * s);
-    if (const int d = ui_.choice(tr("Keys for"), tr(bindSectionName((BindSection)sections[(size_t)bindSection_])), x, cy,
-                                 w - resetW - gap, bh, bindSection_, (int)sections.size())) {
-        bindSection_ = std::clamp(bindSection_ + d, 0, (int)sections.size() - 1);
+    if (const int d = ui_.choice(tr("Keys for"), partName, x, cy, w - resetW - gap, bh, bindSection_, (int)parts.size())) {
+        bindSection_ = std::clamp(bindSection_ + d, 0, (int)parts.size() - 1);
         bindRow_ = -1;
     }
     if (ui_.button(resetLabel, x + w - resetW, cy, resetW, bh) && !bindings_.allStandard()) {
@@ -719,13 +740,13 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                        pageLook.textDim, s * 0.9f);
     cy += Overlay::lineHeight(s * 0.9f) + 4 * s;
     // The rows share the room down to the hint: lower ones where a section has many (a large interface)
-    const int count = (int)std::ranges::count_if(
-        rows, [&](const Bindings::Row& r) { return r.used && (int)r.section == sections[(size_t)bindSection_]; });
-    rh = std::clamp(std::floor((bottom - cy - lh - 8 * s) / (float)std::max(count, 1) - gap), 20 * s, rh);
+    rh = std::clamp(std::floor((bottom - cy - lh - 8 * s) / (float)std::max(part.count, 1) - gap), 20 * s, rh);
+    int at = 0;
     bool clash = false;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Bindings::Row& row = rows[i];
-        if (!row.used || (int)row.section != sections[(size_t)bindSection_]) continue;
+        if (!row.used || (int)row.section != part.section) continue;
+        if (const int place = at++; place < part.first || place >= part.first + part.count) continue;
         if (cy + rh > bottom) break; // small window: better cut off than overflow
         o.text(x, cy + (rh - lh) * 0.5f, fitText(bindings_.rowName(i), labelW - 8 * s, s), pageLook.text, s);
         for (int slot = 0; slot < kBindSlots; ++slot) {
@@ -754,27 +775,30 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? pageLook.accent : clash ? UiColor::kError : pageLook.textDim, s);
 }
 
-// What the world played has for the commands of the game: only those are listed, the movement named after its kind.
-// In the main menu everything, under neutral names: the keys are for whatever project comes
+// What the world played has for the commands of the game: only those are listed, the movement named after its kind. On the
+// title of a project what its character and its screen have; in the main menu everything, under neutral names: the keys
+// are for whatever project comes
 void Game::describeCommands() {
     CommandUse use;
-    if (screen_ != Screen::Playing) {
+    const bool playing = screen_ == Screen::Playing;
+    if (!playing && !title_) {
         bindings_.setProject({});
         bindings_.setActions({});
         bindings_.setUse(use);
         return;
     }
-    const CharacterStyle& character = ownCharacter();
+    const PlayStyles& styles = playing ? playStyles_ : titleStyles_;
+    const CharacterStyle& character = playing ? ownCharacter() : styles.character(0);
     const SideRules& side = character.side;
     // A character rune may read the keys itself (node "Input"), also where no figure is seen
     const bool reads = std::ranges::any_of(character.graph.nodes,
                                            [](const LogicNode& node) { return node.type == "character.input"; });
     const bool sideways = character.movement == Movement::Side, drives = character.movement == Movement::Drive;
-    const bool trees = world_ && !world_->trees().empty();
+    const bool trees = !playing || (world_ && !world_->trees().empty()); // (what will stand there the title does not know)
     const bool items = items_ && !items_->items.empty();
     use.movement = character.movement;
     // (a camera that shows only the screen: no figure is seen, and a click belongs to its buttons)
-    const bool seen = ownCamera().view != CameraView::Screen;
+    const bool seen = (playing ? ownCamera() : styles.camera(0)).view != CameraView::Screen;
     use.walks = seen || reads;
     use.back = use.walks && (!sideways || side.crouchHeight > 0);
     use.sprints = reads || (use.walks && character.movement == Movement::Free);
@@ -786,10 +810,11 @@ void Game::describeCommands() {
                 std::ranges::any_of(live_.objects(), [](const LiveObject& o) { return o.usable; }) ||
                 std::ranges::any_of(structureDefs_, [](const StructureDef& def) { return def.rest > 0; }));
     use.bag = items;
-    use.figures = (sideways || choosingVehicle()) && !choiceFigures().empty();
-    use.builds = !buildKinds().empty();
+    use.figures = playing && (sideways || choosingVehicle()) && !choiceFigures().empty();
+    use.builds = playing ? !buildKinds().empty() : seen;
+    use.players = (playing ? screenGraph_ : titleGraph_).mayShow(ScreenGraph::Players);
     bindings_.setActions(character.actions); // (also before the first step of a match that starts paused)
-    bindings_.setProject(playStyles_.commands);
+    bindings_.setProject(styles.commands);
     bindings_.setUse(use);
 }
 
@@ -804,18 +829,18 @@ std::vector<int> Game::keySections() {
         if (std::ranges::any_of(bindings_.rows(),
                                 [&](const Bindings::Row& r) { return r.used && r.section == section; }))
             sections.push_back((int)section);
-    return sections; // (never empty: the player list is always one)
+    return sections; // (empty: a game without keys)
 }
 
 // The keys for a rune that draws their page (nodes "Key bindings" ...): the section shown and its rows
 void Game::fillKeysFrame(ScreenGraph::Frame& frame) {
     fillFriendsFrame(frame); // (menus and title; the HUD: drawHud)
     screenKeySections_ = keySections();
-    bindSection_ = std::clamp(bindSection_, 0, (int)screenKeySections_.size() - 1);
+    bindSection_ = std::clamp(bindSection_, 0, std::max((int)screenKeySections_.size() - 1, 0));
     screenKeyRows_.clear();
     const std::span<const Bindings::Row> rows = bindings_.rows();
     for (size_t i = 0; i < rows.size(); ++i)
-        if (rows[i].used && (int)rows[i].section == screenKeySections_[(size_t)bindSection_]) screenKeyRows_.push_back(i);
+        if (rows[i].used && !screenKeySections_.empty() && (int)rows[i].section == screenKeySections_[(size_t)bindSection_]) screenKeyRows_.push_back(i);
     frame.keySections = screenKeySections_;
     frame.keySection = bindSection_;
     frame.keyRows = screenKeyRows_;
@@ -1452,6 +1477,7 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
         return levels(tr("FPS in the background"),
                       backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string(tr("like Max. FPS")),
                       optionSteps(Option::BackgroundFps), [&](int d) { cycleBackgroundFps(d); });
+    if (key == "interface_size" && screenFitsWindow()) return false;
     if (key == "interface_size")
         return levels(tr("Interface size"), std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale),
                       [&](int d) { cycleUiScale(d); });
@@ -1461,6 +1487,7 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
     if (key == "music_volume")
         return levels(tr("Music volume"), musicVolume_ > 0 ? std::format("{} %", musicVolume_) : std::string(tr("off")),
                       optionSteps(Option::MusicVolume), [&](int d) { cycleMusicVolume(d); });
+    if ((key == "mouse_sensitivity" || key == "mouse_vertical") && !mouseTurnsView()) return false;
     if (key == "mouse_sensitivity" || key == "mouse_vertical") { // (the arrows of a menu row: steps of 0.05)
         const bool vertical = key == "mouse_vertical";
         float& value = vertical ? mouseVertical_ : mouseSensitivity_;
@@ -1484,6 +1511,8 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
     }
     if (key == "screen_shake") return toggle(tr("Screen shake on hits"), screenShake_, [&] { toggleScreenShake(); });
     if (key == "vibration") return toggle(tr("Gamepad vibration"), vibration_, [&] { toggleVibration(); });
+    if (key == "minimap_turns" && ((screen_ == Screen::Playing && !screenGraph_.mayShow(ScreenGraph::Map)) ||
+                                   (screen_ != Screen::Playing && title_ && !titleGraph_.mayShow(ScreenGraph::Map)))) return false;
     if (key == "minimap_turns")
         return toggle(tr("Minimap turns with you"), minimapTurns_, [&] {
             minimapTurns_ = !minimapTurns_;

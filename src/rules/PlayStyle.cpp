@@ -322,14 +322,14 @@ bool isCommandKey(std::string_view key) {
 }
 
 std::string commandLine(const CommandStyle& style) {
-    std::string out = std::format("key {} {}", style.command, quoteText(style.name));
+    std::string out = std::format("key {} {}", isCommandKey(style.command) ? style.command : quoteText(style.command), quoteText(style.name));
     if (style.ownKeys)
         for (const InputCode code : style.keys) out += std::format(" {}", inputCodeKey(code));
     return out + "\n";
 }
 
 bool parseCommandLine(const std::vector<std::string>& w, CommandStyle& style) {
-    if (w.size() < 3 || w[0] != "key" || !isCommandKey(w[1])) return false;
+    if (w.size() < 3 || w[0] != "key" || (!isCommandKey(w[1]) && !w[1].starts_with(kActionPrefix))) return false;
     style = {.command = w[1], .name = w[2]};
     style.ownKeys = w.size() > 3;
     parseKeys(w, 3, style.keys);
@@ -394,6 +394,7 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
 
 void appendScreenText(const ScreenStyle& style, std::string& out) {
     if (style.pointer) out += "pointer 1\n";
+    if (style.fitsWindow) out += "fits 1\n";
     for (const ScreenStyle::Translation& t : style.translations)
         out += std::format("say {} {} {}\n", t.language, quoteText(t.english), quoteText(t.text));
     for (const std::string& path : style.scripts.runes) out += std::format("part {}\n", quoteText(path));
@@ -488,6 +489,10 @@ bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
     if (w.size() >= 2 && w[0] == "builtin") return true;
     if (w.size() >= 2 && w[0] == "pointer") {
         style.pointer = w[1] != "0";
+        return true;
+    }
+    if (w.size() >= 2 && w[0] == "fits") {
+        style.fitsWindow = w[1] != "0";
         return true;
     }
     if (w.size() >= 4 && w[0] == "say") {
@@ -632,7 +637,7 @@ std::string playStylesText(const PlayStyles& styles) {
     for (const CommandStyle& c : styles.commands) { // (in front of the blocks: parsePlayStyles)
         out += commandLine(c);
         for (const auto& [language, text] : c.names)
-            out += std::format("keyname {} {} {}\n", c.command, language, quoteText(text));
+            out += std::format("keyname {} {} {}\n", quoteText(c.command), language, quoteText(text));
     }
     for (const ProjectText& t : styles.texts) {
         out += projectTextLine(t);

@@ -118,9 +118,9 @@ VkPipeline createGraphicsPipeline(VkDevice device, const GraphicsPipelineDesc& d
         .depthWriteEnable = desc.depthWrite ? VK_TRUE : VK_FALSE,
         // Camera images: reversed depth (perspectiveVk, 1 = near), so the larger value wins. Pure depth targets are the
         // shadow maps with a normal orthographic projection (0 = towards the sun): the smaller one there.
-        .depthCompareOp = desc.depthEqual                            ? VK_COMPARE_OP_EQUAL
-                          : desc.target.color == VK_FORMAT_UNDEFINED ? VK_COMPARE_OP_LESS_OR_EQUAL
-                                                                     : VK_COMPARE_OP_GREATER_OR_EQUAL,
+        .depthCompareOp = desc.depthEqual ? VK_COMPARE_OP_EQUAL
+                          : desc.target.color == VK_FORMAT_UNDEFINED && !desc.cameraDepth ? VK_COMPARE_OP_LESS_OR_EQUAL
+                                                                                          : VK_COMPARE_OP_GREATER_OR_EQUAL,
     };
 
     const VkColorComponentFlags rgba = desc.colorWrite ? VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |

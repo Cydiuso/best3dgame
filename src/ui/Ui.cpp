@@ -180,12 +180,15 @@ bool Ui::menuItem(std::string_view label, float x, float y, float w, float h, bo
     return report(index, hot, clicked || (focus_ == index && enter_)); // Enter even without visible focus
 }
 
-bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool selected) {
-    const int index = count_++;
+bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool selected, bool byKeys) {
+    constexpr int kUnnumbered = 1 << 20; // (no place among the widgets: only its highlight has a number)
+    const int index = byKeys ? count_++ : kUnnumbered + (int)x;
     record(label, selected ? "selected" : "", x, y, w, h);
-    const bool clicked = takeFocusAndClick(index, x, y, w, h);
-    const bool focused = keyboardFocus(index);
-    const bool hot = focused || hovered(x, y, w, h);
+    const bool over = hovered(x, y, w, h);
+    if (!byKeys && over && clickable_) pointsAtControl_ = true;
+    const bool clicked = byKeys ? takeFocusAndClick(index, x, y, w, h) : clickable_ && over && input_->wasMouseClicked();
+    const bool focused = byKeys && keyboardFocus(index);
+    const bool hot = focused || over;
     const float s = scale_;
     if (hot) overlay_->rect(x, y, w, h, theme_.rowHot); // flat, no gradients in the menu
     const float line = std::max(2.0f, 2 * s);
@@ -339,8 +342,9 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     }
     record(label, checked ? "on" : "off", x, y, w, h);
 
-    if (focused && sideways_ != 0) sidewaysUsed_ = true;
-    const bool toggled = clicked || (focus_ == index && enter_) || (focused && sideways_ != 0);
+    const bool pushed = focused && sideways_ != 0 && !byPlace_;
+    if (pushed) sidewaysUsed_ = true;
+    const bool toggled = clicked || (focus_ == index && enter_) || pushed;
     if (toggled) {
         flashIndex_ = index;
         flashUntil_ = time_ + 0.15f;

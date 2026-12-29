@@ -810,7 +810,7 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
                of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
                clears the image and draws the overlay, FrameData::screenOnly; the figure stays unseen in the world);
-               ScreenStyle = the screen rune of the project (graph, built-in HUD on/off, "pointer": the mouse is an absolute
+               ScreenStyle = the screen rune of the project (graph, "fits": it scales itself to the window, "pointer": the mouse is an absolute
                pointer while playing instead of turning the view – Window::setMousePointer, Input::isPointer, its clicks
                then belong to the buttons of the HUD, not to blows or building); PlayStyles = the table of a match,
                text for the content.
@@ -1065,7 +1065,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                lists is one table (Bindings.cpp kRules: command -> what the world must have, filled by
                Game::describeCommands; movement named after its kind), in the main menu all of them; a project names
                them and sets standard keys in project.txt ("key COMMAND "NAME" [KEY ALT PAD]", sent with the play styles,
-               translated by the project's language files) and a command it names is always listed. Options "Controls"
+               translated by the project's language files) and a command it names is always listed. The actions of its
+               characters get a name for the list the same way (key "action NAME" "SHOWN"). Options "Controls"
                (Game::drawControlsOptions: section by section, a click on a place waits for the next key –
                updateBindCapture takes it first in the frame; a red line = the key triggers another command of the
                same context too). New keys of the game: a Command with its standard, never Input::wasKeyPressed
@@ -1393,7 +1394,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (Game::titleMap_, loadTitleWorld: as --scene loads it; pickMenuSpot looks from its first start
                point, from the side for a jump and run: titleSide_; without a map its landscape, titleWorldSettings_), a map in 2D has nothing behind it. A project
                without a world (Project::hasWorld) then never loads one (Game::bareTitle). The engine only
-               keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
+               keeps pages a rune may open: its options page (Game::drawPauseMenu; every row comes from Game::setting, which
+               says no where a setting would do nothing in this game: graphics the picture has not, the speed of the mouse
+               without a view it turns, the minimap without one (ScreenGraph::mayShow), the interface size for a screen that
+               scales itself (ScreenStyle::fitsWindow); L1/R1 change the tabs, the directions of a gamepad pass them over; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the
                colors of the menu it was opened from (ScreenGraph::pageTheme and colors -> the UiTheme and
                PageLook in GameUi.cpp). Every built-in example has its menu in a rune "Menu" of its own that its

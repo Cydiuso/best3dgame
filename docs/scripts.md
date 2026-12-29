@@ -139,7 +139,9 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 ## The screen
 
 A script whose first line is `--!screen` draws the screen in place of a screen rune: the HUD of a match, its menu and
-the title. The first line `--!screen pointer` also gives the player a mouse pointer. In the editor: right click in the
+the title. The first line `--!screen pointer` also gives the player a mouse pointer. A screen that measures the
+window (`screen.size`) and scales what it draws itself says `fits` there too: then the options do not offer "Interface
+size", which would change nothing. In the editor: right click in the
 tab Project, "Script (screen as text)", then "Is the screen of the project" in its tab (project.txt: `screen "Hud"`).
 
 ```lua

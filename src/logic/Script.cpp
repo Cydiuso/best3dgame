@@ -1688,6 +1688,7 @@ ScriptHead scriptHead(std::string_view source) {
         if (!words.empty() && words[0] == "screen") {
             head.screen = true;
             head.pointer = std::ranges::find(words, "pointer") != words.end();
+            head.fits = std::ranges::find(words, "fits") != words.end();
         } else if (!words.empty() && words[0] == "shared") {
             head.shared = true;
         }

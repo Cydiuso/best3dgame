@@ -116,10 +116,12 @@ struct CommandDef {
 };
 std::span<const CommandDef> commandDefs();
 bool isCommandKey(std::string_view key);
+constexpr std::string_view kActionPrefix = "action "; // CommandStyle::command, Bindings::Row::key
 
-// What a project says about one of them (project.txt and the packed styles: "key COMMAND "NAME" [KEY ALT PAD]")
+// What a project says about one of them (project.txt and the packed styles: "key COMMAND "NAME" [KEY ALT PAD]"), or about
+// an action of its characters: what the list of the keys calls it (key "action NAME" "SHOWN"; its keys stand in the rune)
 struct CommandStyle {
-    std::string                        command;     // CommandDef::key
+    std::string                        command;     // CommandDef::key, or "action NAME"
     std::string                        name;        // what the project calls it (content of the project; empty = neutral)
     std::array<InputCode, kActionKeys> keys{};      // its standard keys ...
     bool                               ownKeys = false; // ... if it gives any
@@ -212,6 +214,9 @@ struct ScreenStyle {
     // The mouse shows a pointer while playing instead of turning the view: for the buttons of the HUD (node "Draw
     // button"; a board game, a menu of the rules). Esc still opens the pause menu
     bool        pointer = false;
+    // It measures the window and scales what it draws itself: the setting "Interface size" would change nothing in it, so
+    // the options do not offer it and the pages of the engine keep their usual size
+    bool        fitsWindow = false;
     LogicGraph  graph;
     // What the texts of the graph are called in other languages (the language files of the project and of the
     // projects it uses: folder "lang", Project::languages) - only filled for a match (Project::playStyles), only the

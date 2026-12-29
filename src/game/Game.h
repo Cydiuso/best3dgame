@@ -449,6 +449,8 @@ private:
     void     drawMultiplayerPage(const MenuArea& area);
     void     drawCharacterPage(const MenuArea& area);
     void     drawOptionsPage(const MenuArea& area);
+    bool     screenFitsWindow() const;
+    bool     mouseTurnsView() const;
     void     openViewer();
     void     drawViewer(); // control panel of the model viewer (right)
     MenuArea viewerPanel() const;     // right: model and its settings
@@ -646,6 +648,7 @@ private:
     // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
     // which ones the player has (the logic switches them)
     PlayStyles             playStyles_;
+    PlayStyles             titleStyles_; // those of the project whose title is shown
     // What the templates of the project of the match say besides enemies and structures (from the content of the
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
     // a landscape alone and the menus: none) –, its recipes and its kinds of gathering spots
@@ -1095,6 +1098,7 @@ private:
     bool                vsync_ = true;
     int                 maxFps_ = 0;          // 0 = unlimited
     int                 optionsTab_ = 0;      // options: 0 graphics, 1 display, 2 sound, 3 controls
+    bool                optionsTabsByKeys_ = true; // the tabs had places among the widgets in the last picture
     static constexpr int kMinUiScale = 50, kMaxUiScale = 130; // %; more does not fit (uiScale)
     int                 uiScalePercent_ = 100; // UI size (setting), times the size from the window height
     std::string         language_;             // language of the interface as saved (code; empty = the system's)

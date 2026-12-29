@@ -41,6 +41,7 @@ struct CommandUse {
     bool bag = true;      // items to carry
     bool figures = false; // no items, but a figure to choose (the key of the character changes it)
     bool builds = true;   // structures players place
+    bool players = true;  // a list of the players
     bool operator==(const CommandUse&) const = default;
 };
 constexpr int kBindSlots = kActionKeys; // key, alternative key, gamepad
@@ -51,7 +52,7 @@ class Bindings {
 public:
     struct Row {
         std::string key;  // in the settings: "jump", or "action NAME" for an action of a character
-        std::string name; // English for a command (translate it: rowName), as the project wrote it for an action
+        std::string name; // English for a command, as the project wrote it for an action (shown: rowName)
         BindSection section = BindSection::Movement;
         std::array<InputCode, kBindSlots> standard{}, code{};
         bool action = false;
@@ -95,7 +96,8 @@ public:
     void resetAll();              // everything back to the standard, also for actions not shown now
     bool allStandard() const { return saved_.empty(); }
     // The same code triggers another command that applies at the same time (shown as a warning)
-    // Whether the key of this place also triggers another listed row (one that is not used triggers nothing)
+    // Whether the key of this place also triggers another listed row (one that is not used triggers nothing). Two actions
+    // the project itself gave the same key share it on purpose: they apply at different times
     bool clashes(size_t row, int slot) const;
 
     // --- Settings: lines "bind=KEY1 KEY2 PAD ROWKEY" (keys as inputCodes(), "-" = none) ---

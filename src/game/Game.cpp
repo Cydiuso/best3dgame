@@ -1108,6 +1108,7 @@ void Game::loadTitle(const std::string& name) {
         }
     }
     titleProject_ = project.name;
+    titleStyles_ = project.playStyles(flat ? flat->character : std::string(), flat ? flat->camera : std::string());
     if (!options_.onlinePlugin.empty()) online_.start(options_.onlinePlugin, options_.onlineApp);
     else if (!embedded_ && options_.maxFrames == 0) online_.start(project.onlinePlugin, project.onlineApp);
     titleRaces_ = Project::raceCatalogOf(project.templates);
@@ -1146,7 +1147,7 @@ void Game::loadTitle(const std::string& name) {
     }
     titleSide_.reset();
     if (titleMap_) {
-        const PlayStyles styles = project.playStyles(titleMap_->character, titleMap_->camera);
+        const PlayStyles& styles = titleStyles_ = project.playStyles(titleMap_->character, titleMap_->camera);
         if (const SideRules* side = styles.character(0).sideRules()) {
             const CameraStyle& view = styles.camera(0);
             titleSide_ = TitleSide{side->laneZ};

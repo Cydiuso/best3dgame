@@ -448,6 +448,27 @@ flow 4 "false" 5
     check(!leaves(.7f, false) && !leaves(.2f, true) && leaves(.7f, true), "share and joining reach the rune");
 }
 
+// Settings that would do nothing are not offered: the graph tells which parts of the built-in HUD its rune ever shows, and
+// whether it scales itself to the window
+void neededSettings() {
+    const auto shows = [](const char* part) {
+        ScreenStyle style;
+        std::string error;
+        check(style.graph.parseLine(splitLine("node 1 screen.frame 0 0"), error) &&
+                  style.graph.parseLine(splitLine("node 2 screen.show_part 200 0"), error) &&
+                  style.graph.parseLine(splitLine(std::string("value 2 \"part\" ") + part), error) &&
+                  style.graph.parseLine(splitLine("flow 1 \"out\" 2"), error), error.c_str());
+        check(parseScreenLine({"fits", "1"}, style), "the line of a screen that fits itself");
+        ScreenGraph screen;
+        check(!screen.fitsWindow() && !screen.mayShow(ScreenGraph::Map), "nothing without a rune");
+        screen.load(style);
+        check(screen.fitsWindow(), "it fits itself to the window");
+        return std::pair(screen.mayShow(ScreenGraph::Map), screen.mayShow(ScreenGraph::Players));
+    };
+    check(shows("2") == std::pair(true, false), "only the map");
+    check(shows("6") == std::pair(false, true), "only the players");
+}
+
 // A text sent without a field: what this computer keeps (place 0) goes to the rules as letters
 void sending() {
     ScreenStyle style;
@@ -612,6 +633,7 @@ int main() {
     numbered();
     scrolling();
     loading();
+    neededSettings();
     sending();
     std::puts("Buttons, values and loading screen of a screen rune OK");
 }

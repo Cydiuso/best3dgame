@@ -255,7 +255,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
             for (const char* key : {"view", "distance", "height", "lead", "shoulder", "fov", "pixels", "names", "health"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
-        if (rune.kind == RuneKind::Screen && w[0] == "pointer") return parseScreenLine(w, rune.screen) || true;
+        if (rune.kind == RuneKind::Screen && (w[0] == "pointer" || w[0] == "fits")) return parseScreenLine(w, rune.screen) || true;
         if (w[0] == "use" && w.size() > 1) { // "use PATH": the graph of that rune belongs to this one
             if (std::ranges::find(rune.uses, w[1]) == rune.uses.end()) rune.uses.push_back(w[1]);
             return true;
@@ -2084,6 +2084,7 @@ void Rune::readHead() {
     const ScriptHead head = scriptHead(script);
     kind = head.screen ? RuneKind::Screen : RuneKind::Logic;
     screen.pointer = head.pointer;
+    screen.fitsWindow = head.fits;
 }
 
 void Project::refreshParts() {

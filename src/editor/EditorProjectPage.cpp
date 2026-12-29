@@ -331,16 +331,17 @@ float Editor::drawCommandNames(float x, float y, float w) {
     int remove = -1;
     for (size_t i = 0; i < project_.commands.size(); ++i) {
         CommandStyle& command = project_.commands[i];
-        const CommandDef& def = *std::ranges::find_if(defs, [&](const CommandDef& d) { return command.command == d.key; });
-        overlay_->text(x, y, tr(def.name), th().textDim, S * 0.9f);
+        const auto known = std::ranges::find_if(defs, [&](const CommandDef& d) { return command.command == d.key; });
+        const bool action = known == defs.end(); // (an action of a character: its keys stand in its rune)
+        overlay_->text(x, y, action ? std::string_view(command.command).substr(kActionPrefix.size()) : std::string_view(tr(known->name)), th().textDim, S * 0.9f);
         y += 16 * S;
-        const float nameW = w - keyW - removeW - 2 * gap;
+        const float nameW = w - (action ? 0 : keyW + gap) - removeW - gap;
         const std::string before = command.name;
         ui_->textField("", command.name, 48, x, y, nameW, rowH, 0);
         if (command.name != before) projectChanged();
-        InputCode key = command.ownKeys ? command.keys[0] : def.keys[0];
-        if (keyButton("command " + command.command, key, false, x + nameW + gap, y, keyW, rowH)) {
-            if (!command.ownKeys) command.keys = def.keys;
+        InputCode key = action ? 0 : command.ownKeys ? command.keys[0] : known->keys[0];
+        if (!action && keyButton("command " + command.command, key, false, x + nameW + gap, y, keyW, rowH)) {
+            if (!command.ownKeys) command.keys = known->keys;
             command.keys[0] = key;
             command.ownKeys = true;
             projectChanged();
@@ -356,10 +357,17 @@ float Editor::drawCommandNames(float x, float y, float w) {
     for (const CommandDef& def : defs)
         if (std::ranges::none_of(project_.commands, [&](const CommandStyle& c) { return c.command == def.key; }))
             items.push_back({.value = def.key, .label = tr(def.name)});
+    for (const Rune& rune : project_.runes) // (the actions of its characters)
+        for (const CharacterAction& a : rune.kind == RuneKind::Character ? rune.character.actions : std::vector<CharacterAction>{}) {
+            const std::string key = std::string(kActionPrefix) + a.name;
+            if (std::ranges::none_of(project_.commands, [&](const CommandStyle& c) { return c.command == key; }) &&
+                std::ranges::none_of(items, [&](const DropItem& item) { return item.value == key; }))
+                items.push_back({.value = key, .label = a.name});
+        }
     std::string picked;
     if (dropRow("key name", "", tr("+ Name a key"), "", std::move(items), x, y, w, rowH, picked) && !picked.empty()) {
-        const CommandDef& def = *std::ranges::find_if(defs, [&](const CommandDef& d) { return picked == d.key; });
-        project_.commands.push_back({.command = picked, .name = tr(def.name)});
+        const auto known = std::ranges::find_if(defs, [&](const CommandDef& d) { return picked == d.key; });
+        project_.commands.push_back({.command = picked, .name = known == defs.end() ? picked.substr(kActionPrefix.size()) : std::string(tr(known->name))});
         projectChanged();
     }
     y += rowH + gap;

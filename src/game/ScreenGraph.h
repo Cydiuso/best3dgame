@@ -483,6 +483,10 @@ public:
     // What of a picture with graphics levels (PictureQuality) it can draw: the bits of PicturePart
     enum PicturePart { PictureGround = 1, PictureSea = 2, PictureSky = 4 };
     int  pictureParts() const { return pictureParts_; }
+    // Whether its rune shows this part of the built-in HUD at some time (what belongs to a part needs no setting without it)
+    bool mayShow(Part which) const { return (mayShow_ >> which) & 1; }
+    // It scales itself to the window (rules/PlayStyle.h ScreenStyle::fitsWindow)
+    bool fitsWindow() const { return fitsWindow_; }
     void drawTitle(const Frame& frame, Overlay& overlay, Ui& ui);
     // Between the title and the match (event "Draw the loading screen"), with the variables of the title. share: loaded
     // of the content of the server (0..1, -1 = unknown), joining: a game of others
@@ -621,6 +625,8 @@ private:
     SceneBodies                sceneBodies_;
     float                      plants_ = 1; // (setPlants)
     int                        pictureParts_ = 0;
+    uint32_t                   mayShow_ = 0; // bit = Part
+    bool                       fitsWindow_ = false;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
     bool                           bodyShown_ = false; // the picture before showed a ground in depth
     struct Painting { int material; bool mapped, coverBases; };
