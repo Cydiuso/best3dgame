@@ -1168,7 +1168,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                widget. The position is kept by node and enclosing cells while it is drawn picture after picture. What
                lies outside is cut off (Overlay::setClip -> one scissor and one more draw call per list, also for the
                layers of a map in 2D) and takes no click.
-               By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside), Tab
+               By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside; to the
+               side first within the row, however far, then to another one), Tab
                goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
                through Game::padMenuKeys). "Chosen by keys" tells the graph which button it is.
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.

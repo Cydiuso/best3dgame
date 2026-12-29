@@ -29,6 +29,11 @@ void places() {
     check(widgetBeside(at, 1, 0, 1) == 3 && widgetBeside(at, 3, 0, -1) == 1, "down to the wide one and up again");
     check(widgetBeside(at, 4, 0, 1) == 5 && widgetBeside(at, 5, 0, -1) == 4, "within the column");
     check(widgetBeside(at, 4, -1, 0) == 2, "from the column to the row");
+    // Two values with arrows at their ends, right below a row of buttons: over the gap of a value, not up into that row
+    const std::array<WidgetPlace, 5> dock{{{60, 582, 180, 46, 0}, {248, 582, 180, 46, 1}, {60, 635, 46, 46, 2},
+                                           {286, 635, 46, 46, 3}, {344, 635, 46, 46, 4}}};
+    check(widgetBeside(dock, 2, 1, 0) == 3 && widgetBeside(dock, 3, 1, 0) == 4 && widgetBeside(dock, 4, -1, 0) == 3 &&
+          widgetBeside(dock, 3, -1, 0) == 2 && widgetBeside(dock, 2, 0, -1) == 0, "the row goes first");
     check(widgetBeside(at, 0, -1, 0) == -1 && widgetBeside(at, 0, 0, -1) == -1 && widgetBeside(at, 9, 1, 0) == -1, "nothing there");
 }
 

@@ -28,6 +28,7 @@ int widgetBeside(std::span<const WidgetPlace> places, int from, int dx, int dy) 
     if (at == places.end()) return -1;
     int best = -1;
     float bestWay = 0;
+    bool bestInRow = false;
     for (const WidgetPlace& p : places) {
         // Along the arrow: from the edge here to the edge there; they may overlap by a quarter of the smaller one
         const float ahead = dx > 0   ? p.x - (at->x + at->w)
@@ -41,7 +42,9 @@ int widgetBeside(std::span<const WidgetPlace> places, int from, int dx, int dy) 
         const float aside = dx != 0 ? std::abs(p.y + p.h * 0.5f - at->y - at->h * 0.5f)
                                     : std::abs(p.x + p.w * 0.5f - at->x - at->w * 0.5f);
         const float way = std::max(ahead, 0.0f) + 3 * gap + 0.1f * aside;
-        if (best < 0 || way < bestWay) best = p.index, bestWay = way;
+        // To the side the row goes first, however wide its gap: only without a button there on to another row
+        const bool inRow = dx != 0 && aside < 0.5f * std::max(at->h, p.h);
+        if (best < 0 || inRow > bestInRow || (inRow == bestInRow && way < bestWay)) best = p.index, bestWay = way, bestInRow = inRow;
     }
     return best;
 }
