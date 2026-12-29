@@ -72,7 +72,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
 
     if (inert_) move_ = 0, enter_ = false, sideways_ = 0;
     if (move_ != 0) keyboardMode_ = true;
-    const bool mouseMoved = input.mouseX() != lastMouseX_ || input.mouseY() != lastMouseY_;
+    const bool mouseMoved = !input.mouseResting() && (input.mouseX() != lastMouseX_ || input.mouseY() != lastMouseY_);
     if ((mouseMoved && lastMouseX_ >= 0) || input.wasMouseClicked()) keyboardMode_ = false;
     lastMouseX_ = input.mouseX();
     lastMouseY_ = input.mouseY();
@@ -109,7 +109,7 @@ bool Ui::report(int index, bool hot, bool triggered) {
 }
 
 bool Ui::hovered(float x, float y, float w, float h) const {
-    if (inert_) return false;
+    if (inert_ || input_->mouseResting()) return false; // (a pointer that is not shown points at nothing)
     float mx = input_->mouseX(), my = input_->mouseY();
     return mx >= x && mx < x + w && my >= y && my < y + h && inClip(mx, my);
 }

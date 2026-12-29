@@ -697,6 +697,7 @@ private:
                screenGraph_.active() &&
                !character_.isOpen();
     }
+    void                   updatePointer(); // whether the cursor of the system is seen
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, double serverTime,
                             const Wind& wind);
     // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes

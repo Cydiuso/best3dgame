@@ -90,14 +90,26 @@ public:
     // Size of the drawing surface in pixels
     int clientWidth() const;
     int clientHeight() const;
-    // Capturing only works when the window has focus
+    // Capturing only works when the window has focus, and losing the focus ends it. What was asked for last is remembered
+    // (captureWaits): the program decides whether it takes the mouse again when the window comes back to the front
     void setMouseCaptured(bool captured);
+    bool captureWaits() const { return captureWanted_ && !input_.isMouseCaptured(); }
     // While captured, use absolute pointer input instead of turning the view (a HUD with buttons:
     // ScreenStyle::pointer). Cheap when nothing changes: call it every frame
     void setMousePointer(bool pointer);
-    // Hide only the system cursor during pointer input. Releasing capture restores it.
+    // The program wants no system cursor over its picture: it draws one of its own, or the player uses the gamepad.
+    // Holds until the next call (setMouseCaptured(false) ends it too); say it in every picture. Whatever the system shows
+    // instead - after another window, a menu, the edge of this window - is put right with the next picture
     void setPointerHidden(bool hidden);
+    // Whether the cursor of the system is to be seen over the picture
+    bool pointerShown() const { return !pointerHidden_ && (!input_.isMouseCaptured() || input_.isPointer()); }
     bool hasFocus() const;
+    // Test runs: a hidden window never has the focus and plays as if it had; this takes it away or gives it back
+    void pretendFocus(bool focus) {
+        if (!hidden_) return;
+        pretended_ = focus ? Pretended::Front : Pretended::Behind;
+        if (!focus) loseFocus();
+    }
 
     // A text field has focus: call every frame while typing should be possible. Only then is the system's text input
     // active – on Linux input methods (IBus, Fcitx) would otherwise grab all keys.
@@ -189,6 +201,14 @@ public:
     }
 
 private:
+    void applyCapture(bool captured); // as far as the focus allows it
+    void refreshCursor();             // makes the system show the cursor pointerShown() says, if it does not
+    void loseFocus() {
+        applyCapture(false);
+        input_.releaseAllKeys(); // (releasing one does not arrive while another window is in front)
+    }
+    enum class Pretended : uint8_t { No, Front, Behind } pretended_ = Pretended::No;
+    bool captureWanted_ = false;
 #ifdef _WIN32
     static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);

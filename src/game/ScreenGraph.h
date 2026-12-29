@@ -180,6 +180,8 @@ public:
         bool    clicked = false, secondaryDown = false, primaryDown = false, released = false, secondaryPressed = false;
         // The gamepad: whether the player uses it right now, its sticks and triggers (input::PadAxis), its names of buttons
         bool    padUsed = false;
+        // false: the mouse lies untouched since the gamepad was used, its pointer is hidden (Input::mouseResting)
+        bool    mouseUsed = true;
         std::array<float, input::kAxisCount> padAxes{};
         input::PadBrand padBrand = input::PadBrand::Xbox;
         // The clip that speaks (GameAudio::speech): its name, whether it still does, how loud at this moment, its length (s)

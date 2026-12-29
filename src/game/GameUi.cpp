@@ -1638,6 +1638,9 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .buildCost = screenBuildCost_,
             .buildProblem = screenBuildProblem_,
             .buildBack = screenBuildBack_};
+    frame.padUsed = window_.input().padActive(); // (while playing drawHud says it: not under a menu)
+    frame.padBrand = window_.input().padBrand();
+    frame.mouseUsed = !window_.input().mouseResting();
     const GameAudio::Speech& speech = audio_.speaking();
     frame.speech = speech.name, frame.speaking = speech.playing, frame.speechLevel = speech.level, frame.speechSeconds = speech.seconds;
     fillRaceSideFrame(frame);
@@ -2506,7 +2509,6 @@ void Game::drawHud(const Camera& camera) {
         if (screenGraph_.editing()) window_.requestTextInput();
         if (!chatOpen_ && (editing || screenGraph_.editing())) window_.input().setTextMode(screenGraph_.editing());
         if (auto line = screenGraph_.takeSubmission()) actions_.submitText(line->field, line->number, line->letters);
-        window_.setPointerHidden(screenGraph_.hidesPointer() && !chatOpen_);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)

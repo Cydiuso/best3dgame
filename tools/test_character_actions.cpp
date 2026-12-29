@@ -146,6 +146,17 @@ void playStationPad() {
     check(!input.padActive(), "A gamepad that lies on its trigger does not keep the mouse out");
     input.onPadAxis(input::kAxisRightTrigger, 0);
     check(input.padActive(), "Letting go is using it");
+    check(input.mouseResting(), "The gamepad puts the mouse to rest");
+    input.onKey('W', true);
+    input.onKey('W', false);
+    check(!input.padActive() && input.mouseResting(), "A key does not wake it");
+    input.onPadButton(input::kPadB, true);
+    input.onPadButton(input::kPadB, false);
+    input.placeCursor(400, 300);
+    input.onCursor(403, 300);
+    check(input.mouseResting(), "Nor does a window that comes to the front under it, or a nudge");
+    input.onCursor(408, 300);
+    check(!input.mouseResting() && !input.padActive(), "A movement does");
     input.onPadGone();
     check(!input.padActive() && !input.isCodeHeld(input::kPadRT), "Without a gamepad nothing is held");
     input.onPadButton(input::kPadA, true);

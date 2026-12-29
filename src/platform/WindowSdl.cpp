@@ -262,6 +262,7 @@ bool Window::processMessages() {
         target->handleEvent(&event);
     }
     checkFullscreen();
+    refreshCursor();
     // Vibration (Input::vibrate): only a change is sent; SDL stops by itself when the time given here is over
     const uint64_t now = SDL_GetTicks();
     Input::Vibration wish = input_.nextVibration(vibrationAt_ ? (float)(now - vibrationAt_) / 1000.0f : 0.0f);
@@ -387,7 +388,10 @@ int Window::clientHeight() const {
     return h;
 }
 
-bool Window::hasFocus() const { return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0; }
+bool Window::hasFocus() const {
+    if (hidden_) return pretended_ == Pretended::Front;
+    return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
 
 bool Window::isMaximized() const {
     if (!window_) return false;
@@ -459,22 +463,33 @@ float Window::displayScale() const {
 }
 
 void Window::setMouseCaptured(bool captured) {
+    captureWanted_ = captured;
+    if (!captured) setPointerHidden(false);
+    applyCapture(captured);
+}
+
+void Window::applyCapture(bool captured) {
     if (!window_) return;
     if (hidden_) { // a test run without a window on the screen never has the focus: it plays as if it had the mouse
+        if (captured && pretended_ == Pretended::Behind) return;
         input_.setCaptured(captured);
         return;
     }
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
-    if (!captured) setPointerHidden(false);
     input_.setCaptured(captured);
+    if (captured && SDL_GetMouseFocus() == window_) { // (moved while another window was in front: known without moving again)
+        float x = 0, y = 0;
+        SDL_GetMouseState(&x, &y);
+        const float scale = SDL_GetWindowPixelDensity(window_);
+        input_.placeCursor(x * scale, y * scale);
+    }
     // Relative mode hides and confines the cursor. Absolute input stays free to move.
     SDL_SetWindowRelativeMouseMode(window_, captured && !input_.isPointer());
 }
 
 void Window::setMousePointer(bool pointer) {
     if (pointer == input_.isPointer()) return;
-    if (!pointer) setPointerHidden(false);
     input_.setPointer(pointer);
     if (window_ && !hidden_ && input_.isMouseCaptured()) SDL_SetWindowRelativeMouseMode(window_, !pointer);
 }
@@ -506,11 +521,19 @@ bool Window::chooseFolder(const std::string& title) {
 }
 
 void Window::setPointerHidden(bool hidden) {
-    // SDL cursor visibility is shared by all windows, including extra editor windows.
-    hidden = hidden && window_ && !hidden_ && input_.isMouseCaptured() && input_.isPointer() &&
-             SDL_GetMouseFocus() == window_;
-    if (hidden == pointerHidden_) return;
-    if (hidden ? SDL_HideCursor() : SDL_ShowCursor()) pointerHidden_ = hidden;
+    pointerHidden_ = hidden;
+    refreshCursor();
+}
+
+// Asked in every frame: what SDL shows is compared, not what it was told last. The visibility is one for all windows,
+// including extra ones of the editor, so the cursor is hidden only while the mouse is over this one. (While the mouse
+// turns the view SDL hides it by itself: setMouseCaptured)
+void Window::refreshCursor() {
+    if (!window_ || hidden_ || extra_) return;
+    const bool hide = pointerHidden_ && SDL_GetMouseFocus() == window_;
+    if (SDL_CursorVisible() != hide) return;
+    if (hide) SDL_HideCursor();
+    else SDL_ShowCursor();
 }
 
 std::string Window::clipboardText() const {
@@ -650,15 +673,14 @@ void Window::handleEvent(const void* e) {
         }
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-        setPointerHidden(false);
+        refreshCursor(); // (over another window it is seen)
         if (!titleBarArmedAt(cursorX_, cursorY_)) noteTitleBarPress(); // Wayland, see noteTitleBarPress
         break;
     case SDL_EVENT_MOUSE_WHEEL:
         input_.onWheel(event.wheel.y);
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        setMouseCaptured(false);
-        input_.releaseAllKeys(); // KEY_UP does not arrive if released elsewhere
+        loseFocus();
         break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:

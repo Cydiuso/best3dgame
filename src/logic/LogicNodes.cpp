@@ -1211,9 +1211,11 @@ std::vector<NodeDef> buildCatalog() {
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
                {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool},
-               {"secondary_pressed", "Right button pressed", T::Bool}},
+               {"secondary_pressed", "Right button pressed", T::Bool}, {"mouse", "Mouse in use", T::Bool}},
               "Position from the top left in interface units, as in \"Size of the screen\" - inside an area from its top "
-              "left, in its units. Without a pointer on the screen both coordinates are -1 and Available is false."),
+              "left, in its units. Without a pointer on the screen both coordinates are -1 and Available is false. Mouse in use: false from "
+              "the first use of a gamepad until the player really moves the mouse again - the game hides the cursor of the "
+              "system meanwhile, and a pointer drawn by the screen should not show either."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},

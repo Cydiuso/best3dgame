@@ -41,6 +41,12 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
                until a key is pressed or the mouse clearly moves.
+               The cursor of the system: mouseResting() is true from the first use of a gamepad until the mouse itself is
+               moved (more than 6 pixels), clicked or its wheel turned - meanwhile no cursor is seen anywhere in the game and
+               nothing lights up under it (Game::updatePointer, Ui::hovered, ScreenGraph). Window::setPointerHidden says every
+               frame whether the picture wants none; refreshCursor compares that with what the system really shows and puts it
+               right, whatever another window, a menu or the edge of the window did to it meanwhile (WM_SETCURSOR comes only
+               when the mouse moves). captureWaits(): the mouse was the game's when another window took the focus.
                Vibration: Input::vibrate(strong, weak, seconds) adds an effect, Input::nextVibration mixes the running
                ones (the strongest counts) once per frame and Window::playVibration hands it to the gamepad: XInput,
                the output report of a Sony controller (PlayStationPad.h: motors(), by Bluetooth with a checksum) or SDL.

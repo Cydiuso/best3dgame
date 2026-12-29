@@ -1545,6 +1545,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[5] = here && f.clicked;
         out[6] = available && !f.typing && f.released;
         out[7] = here && f.secondaryPressed;
+        out[8] = available && f.mouseUsed;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
@@ -1639,7 +1640,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
-        const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
+        const bool over = f.mouseUsed && f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         const bool ownClick = takesClick(f, in[1], left, top, w, h);
         if (over && !pressedElsewhere_ && !menu_) pointsAtButton_ = true;
         bool pressed = over && f.clicked && ownClick;

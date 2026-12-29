@@ -715,6 +715,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
+    updatePointer();
     if (!embedded_) window_.setCursor(pointsAtControl() ? CursorShape::Hand : CursorShape::Arrow); // (else the editor does)
     const bool titleMusic = title_ && (screen_ == Screen::MainMenu ||
                                        (screen_ == Screen::Connecting && titleGraph_.hasLoading()));
@@ -3155,6 +3156,15 @@ bool Game::pauseMenuVisible() const {
            !debugPanel_ && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu);
 }
 
+void Game::updatePointer() {
+    const Input& input = window_.input();
+    // A page of the game or its menu lies over the screen rune: the cursor belongs to that
+    const bool covered = pauseMenuVisible() || character_.isOpen() || debugPanel_ || chatOpen_ || screenSpritesWait_ || awaitsMatch();
+    const bool own = screen_ == Screen::Playing && screenGraph_.hidesPointer() && !covered;
+    // (inside the editor the mouse is the game's only while it has caught it)
+    window_.setPointerHidden((own || input.mouseResting()) && (!embedded_ || input.isMouseCaptured()));
+}
+
 bool Game::singlePlayerPaused() const {
     // A hosted multiplayer world keeps running even before a second player connects. A button of the menu that the rules
     // must hear of lets a match alone run on until they have answered. Behind the loading screen nothing pauses, also with
@@ -5000,6 +5010,11 @@ void Game::runUiScript(int frame) {
             else tap(code);
         }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
+    } else if (verb == "focus") { // focus away|back: another window comes to the front, and goes again
+        options_.showMenu = true; // (the menu that opens by itself then is what such a test looks for)
+        window_.pretendFocus(arg == "back");
+    } else if (verb == "pointer") { // whether the cursor of the system is seen now
+        logInfo("UI script: the pointer is {}, the menu {}", window_.pointerShown() ? "shown" : "hidden", pauseMenuVisible() ? "open" : "closed");
     } else if (verb == "key-down" || verb == "key-up") { // held until "key-up": walking, flying ("key-down d; wait 60; key-up d")
         const InputCode code = inputCodeFromKey(arg);
         const bool down = verb == "key-down";

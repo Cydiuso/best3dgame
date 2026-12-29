@@ -358,7 +358,7 @@ enum class LogicFn : uint16_t {
     PlayerActionHeld,         // player, action name -> held
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas, material override
     ScreenGamepad,            // -> used, left x, y, right x, y, left trigger, right trigger
-    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed
+    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed, mouse in use
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
     ResetGround,              // restore the scene ground without restarting the match
