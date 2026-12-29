@@ -351,7 +351,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                which pixels it brought and still owns (inks_, a bit each, only on the server; in the file lines `ink`
                with run lengths): one dug out or filled over since is no longer its own, one a later picture covers goes
                over to that. On the wire it is only another list of pictures and changed chunks.
-               Grounds beyond a match (`match.keep_ground` ..., Server::keepGround; API `kept_ground`): place 0 is a copy in
+               Grounds beyond a match (`match.keep_ground` ..., Server::keepGround; API `kept_ground`): places 0 to -15 are copies in
                memory, 1-64 are files of the project beside its kept values (kept/PROJECT/groundN.txt,
                WorldStore::saveKeptGround: the lines of ground.txt, before them the number of the map they fit -
                PixelGround::mapNumber, a hash of its pixels, place and fill -, after them a checksum). A file that is damaged,

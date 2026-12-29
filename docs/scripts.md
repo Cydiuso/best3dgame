@@ -127,7 +127,7 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 - **A ground a player has built**: `match.keep_ground(5)` keeps the ground of pixels as it is now - dug, filled, with its pictures -
   under a place from 1 to 64 for every later match of the project on this computer (that of the server), `match.show_ground(5)`
   puts it into a match again, `match.has_ground(5)` says whether there is one that fits the map, `match.forget_ground(5)` empties the
-  place. Place 0 lives only in memory: keep it before a step to undo that. Shown, it is a change like a crater - every player gets it,
+  place. Places 0 to -15 live only in memory: keep one before each step to undo them. Shown, it is a change like a crater - every player gets it,
   the match is saved with it. `local removed, frame = match.remove_picture(x, y)` takes the topmost picture of `match.stamp_picture`
   at a point out again, as if it had never been there.
 - `print(...)` writes into the log of the server (at most 20 lines per event and 1000 per match).

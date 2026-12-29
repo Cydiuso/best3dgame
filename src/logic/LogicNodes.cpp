@@ -445,8 +445,8 @@ std::vector<NodeDef> buildCatalog() {
         action("match.keep_ground", "Keep the ground", "Match", LogicFn::KeepGround, {{"place", "Place", T::Number, 1}},
                {{"kept", "Kept", T::Bool}},
                "Keeps the ground of pixels as it is now - dug, filled, with its pictures - under a place from 1 to 64, for every "
-               "later match of the project on this computer (the one of the server): a level a player has built. Place 0 is only "
-               "remembered while the match runs, to undo a step. Writes a file, so do it when the player asks for it and not "
+               "later match of the project on this computer (the one of the server): a level a player has built. Places 0 to -15 are "
+               "only remembered while the match runs, to undo steps. Writes a file, so do it when the player asks for it and not "
                "all the time. Kept: false if there is no ground or it cannot be written."),
         action("match.show_ground", "Show a kept ground", "Match", LogicFn::ShowGround, {{"place", "Place", T::Number, 1}},
                {{"shown", "Shown", T::Bool}},

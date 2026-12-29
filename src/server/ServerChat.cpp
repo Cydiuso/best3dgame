@@ -590,12 +590,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"kept_ground", "keep|show|forget|has PLACE",
          "Keep the ground of pixels as it is now (dug, filled, pictures) for later matches of the project under a place from 1 to "
-         "64 (0: only in memory), show it again, forget it or ask whether there is one - what the rules do with \"Keep the "
+         "64 (0 to -15: only in memory), show it again, forget it or ask whether there is one - what the rules do with \"Keep the "
          "ground\", \"Show a kept ground\", \"Forget a kept ground\" and \"Is a ground kept\"",
          [](Server& s, std::string& args, double) {
              const std::string what = nextWord(args);
-             int place = -1;
-             if (!number(args, place) || place < 0 || place > kKeptGrounds) return fail("Specify keep, show, forget or has and a place from 0 to 64.");
+             int place = 0;
+             if (!number(args, place) || place <= -kGroundsInMemory || place > kKeptGrounds)
+                 return fail("Specify keep, show, forget or has and a place from -15 to 64.");
              if (what == "keep") return s.keepGround(place) ? ok() : fail("There is no ground of pixels, or it cannot be written.");
              if (what == "show") return s.showGround(place) ? ok() : fail("Nothing that fits this map is kept in this place.");
              if (what == "forget") return s.forgetGround(place), ok();

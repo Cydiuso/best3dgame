@@ -370,7 +370,7 @@ public:
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
         uint16_t button = 0;
-        int16_t  number = 0;
+        int32_t  number = 0;
     };
 
     // What a node of the menu asks the game to do (the pages are those of "Open a page of the game", in its order)
@@ -543,7 +543,7 @@ public:
     // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
     struct Submission {
         uint16_t field;
-        int16_t number;
+        int32_t number;
         std::string letters;
     };
     bool editing() const { return edit_.has_value(); }

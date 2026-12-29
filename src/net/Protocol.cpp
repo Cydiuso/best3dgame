@@ -8,7 +8,7 @@
 static_assert(std::endian::native == std::endian::little, "the protocol writes little endian directly");
 // Largest messages: full player list with equipment, felled plants
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
-static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 17 + kMaxPlayerActions * (9 + kMaxFieldLetters) <= kMaxPacketSize);
+static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 17 + kMaxPlayerActions * (11 + kMaxFieldLetters) <= kMaxPacketSize);
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
 // revivals, attacker, time until back
@@ -287,7 +287,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u8(a.to);
                     } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) { // which button, its number
                         w.u16(a.index);
-                        w.u16((uint16_t)a.posX);
+                        w.u32((uint32_t)a.number);
                         if (a.kind == PlayerAction::Kind::SubmitText) w.str(a.letters, kMaxFieldLetters);
                     } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
                         w.u16((uint16_t)a.posX);
@@ -396,7 +396,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.to = r.u8();
             } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) {
                 a.index = r.u16();
-                a.posX = (int16_t)r.u16();
+                a.number = std::clamp((int32_t)r.u32(), -kMaxButtonNumber, kMaxButtonNumber);
                 if (a.kind == PlayerAction::Kind::SubmitText) {
                     a.letters = r.str();
                     if (a.letters.size() > kMaxFieldLetters) return std::nullopt;

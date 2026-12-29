@@ -393,14 +393,14 @@ private:
     void        forgetMoments();
     void        loadMoments();
     void        saveMoments();
-    // Grounds kept beyond the match (nodes "Keep the ground" ...): place 0 in memory, 1 .. kKeptGrounds a file of the
+    // Grounds kept beyond the match (nodes "Keep the ground" ...): places 0 .. -15 in memory, 1 .. kKeptGrounds a file of the
     // project (WorldStore::saveKeptGround). A place that does not exist: false
     bool        keepGround(double place);
     bool        showGround(double place);
     void        forgetGround(double place);
     bool        hasGround(double place);
     int         removePicture(double x, double y); // -> its frame, 0: none there
-    std::optional<PixelGround>                    groundInMemory_;
+    std::array<std::optional<PixelGround>, kGroundsInMemory> groundsInMemory_; // place 0, -1 ...
     std::array<std::optional<bool>, kKeptGrounds> groundKept_; // whether the file of a place fits, once it was looked at
     // Every saved or kept value of a program of the match as it is in the present: fn(variable, name, value)
     void        forEachStored(size_t program, const std::function<void(const LogicProgram::Variable&, std::string, double)>& fn) const;

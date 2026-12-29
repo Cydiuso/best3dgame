@@ -209,7 +209,7 @@ void keptGrounds(const fs::path& folder) {
         wait("the player joins", [&] { return !player.ground.empty(); });
         map = player.ground;
         require(rulesDo(port, Has, 5) == 0 && rulesDo(port, Show, 5) == 0 && rulesDo(port, Show, 0) == 0, "nothing is kept yet");
-        for (double wrong : {-1.0, 65.0, 1.5}) require(rulesDo(port, Keep, wrong) == 0 && rulesDo(port, Has, wrong) == 0, "no such place");
+        for (double wrong : {-16.0, 65.0, 1.5}) require(rulesDo(port, Keep, wrong) == 0 && rulesDo(port, Has, wrong) == 0, "no such place");
         require(rulesDo(port, Fill, 9, 5, 1) > 0 && rulesDo(port, Stamp, 4, 1.5, 1) > 0, "building");
         wait("a picture and a hill reach the player", [&] { return player.ground.prints().size() == 1 && player.ground.solidAt(9, 5); });
         // (what follows shows only in the chunks: the messages of a tick are all there when both have the same)
@@ -229,6 +229,9 @@ void keptGrounds(const fs::path& folder) {
         require(taken(ask(port, "kept_ground keep 6")) && ask(port, "kept_ground has 6").find("\"kept\":true") != std::string::npos &&
                     taken(ask(port, "kept_ground forget 6")) && !taken(ask(port, "kept_ground show 6")) &&
                     !taken(ask(port, "kept_ground keep 65")), "the same by the API");
+        require(taken(ask(port, "kept_ground keep -15")) && taken(ask(port, "kept_ground show -15")) &&
+                    !taken(ask(port, "kept_ground show -14")) && !taken(ask(port, "kept_ground keep -16")),
+                "several steps are remembered in memory");
         require(ask(port, "remove_picture 4 5").find("\"frame\":1") != std::string::npos, "a picture by the API");
         player.net.disconnect();
         server.stop();

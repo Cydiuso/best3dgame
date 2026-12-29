@@ -46,9 +46,10 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 115; // 115: who joins says which version of the project they have; 114: the content brings the scenes a screen shows; 113: templates that stand on maps and name scenes; 112: values of templates changed in the running match; 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
+constexpr uint16_t kProtocolVersion = 116; // 116: the number of a button has 32 bits, so that it can say a place on the map; 115: who joins says which version of the project they have; 114: the content brings the scenes a screen shows; 113: templates that stand on maps and name scenes; 112: values of templates changed in the running match; 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
+constexpr int32_t  kMaxButtonNumber = 1'000'000'000; // numbers of buttons of a screen rune: -this .. this
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
 constexpr bool isFieldLetter(char32_t c) {
     return (c >= 32 && c <= 126) || (c >= 161 && c <= 255 && c != 173);
@@ -149,8 +150,8 @@ struct ConnectMsg {
 //   LieDown: lie down in the structure index (within reach; getting up via movement, see PlayerState::lying)
 //   ChooseFigure: figure choice – play with the figure at place to among the figures of the project (PlayerState::pick)
 //   UseObject: "use" (E) at the live object index of the map (scene/LiveObjects.h; the logic decides what happens)
-//   Button: a click on a button of the screen rune - index = the number of its name (screenButtonNames), posX = the
-//           number of the button; the rules get the event "Player pressed a button"
+//   Button: a click on a button of the screen rune - index = the number of its name (screenButtonNames), number
+//           = the number of the button (within kMaxButtonNumber); the rules get the event "Player pressed a button"
 //   Swing: side view - a blow ahead (SideRules::attackDamage); the server hits the enemies within reach
 //   ChooseRace: to = the race (place among the templates "race" of the project); ChooseSide: to = the faction (a project
 //           with sides) - a screen rune asks for them (nodes "Choose a race", "Choose a side")
@@ -169,7 +170,8 @@ struct PlayerAction {
     uint8_t  from = 0, to = 0;
     uint16_t index = 0; // which tree, enemy, spot, structure or object (per kind, see above)
     uint8_t  target = 0;
-    std::string letters{}; // SubmitText: same target and posX as Button, printable Latin-1 only
+    std::string letters{}; // SubmitText: same index and number as Button, printable Latin-1 only
+    int32_t  number = 0;           // Button, SubmitText
     int16_t  posX = 0, posZ = 0; // PlaceStructure: cell, or position in dm
 };
 

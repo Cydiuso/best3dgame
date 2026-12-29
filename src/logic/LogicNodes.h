@@ -426,7 +426,8 @@ enum class LogicFn : uint16_t {
 
 // Places for the moments of a match (node "Keep this moment"), counted from 1
 inline constexpr int kMoments = 4;
-inline constexpr int kKeptGrounds = 64; // places of "Keep the ground"; 0 is one more, in memory
+inline constexpr int kKeptGrounds = 64; // places of "Keep the ground" in files of the project: 1 .. 64
+inline constexpr int kGroundsInMemory = 16; // ... and only while the match runs: 0, -1 .. -15, the steps one can undo
 
 struct PinDef {
     const char* key;            // in the file (unique within the node)

@@ -191,6 +191,9 @@ std::vector<std::string> wrapped(std::string_view text, float first, float inden
         room = width - indent;
     }
 }
+int32_t buttonNumber(double value) {
+    return std::isfinite(value) ? (int32_t)std::llround(std::clamp(value, (double)-kMaxButtonNumber, (double)kMaxButtonNumber)) : 0;
+}
 // The line at a place (from 1) of a list of the frame, "" if there is none
 std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double place) {
     return std::isfinite(place) && place >= 1 && place < (double)lines.size() + 1 ? std::string_view(lines[(size_t)place - 1].text)
@@ -852,7 +855,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
         !(in[2] >= 0 && in[2] < (double)texts.size())) return;
     const int field = buttonOfText_[(size_t)in[0]];
     if (field < 0) return;
-    const auto id = (int16_t)number(in[1], -32000, 32000);
+    const int32_t id = buttonNumber(in[1]);
     const auto limit = (size_t)number(in[4], 1, kMaxFieldLetters);
     const Frame& f = *frame_;
     const float w = number(in[7], 1, 4000) * f.scale, h = number(in[8], 1, 4000) * f.scale;
@@ -1098,10 +1101,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             out[0] = frame_->saveValue((int)std::clamp(in[0], 0.0, 1e6), texts[(size_t)in[1]], (int)std::clamp(in[2], 0.0, 1e6));
         return;
     case LogicFn::ScreenCopy: // text
-        if (frame_ && in[0] >= 0 && (size_t)in[0] < texts.size())
-            {
-            const double none[2] = {0, 0};
-            copy_ = keyWords(filled(shown_[(size_t)in[0]], none, *frame_, fields_, values_));
+        if (frame_ && in[0] >= 0 && (size_t)in[0] < texts.size()) {
+            const double whole[2] = {1, kMaxFieldLetters}; // ("{letters NAME}": the whole line)
+            copy_ = keyWords(filled(shown_[(size_t)in[0]], whole, *frame_, fields_, values_));
         }
         return;
     case LogicFn::ScreenLeave: commands_.push_back(Command::Leave); return;
@@ -1124,7 +1126,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // Button events: only one per frame (the last button drawn lies on top), only a button with a name the server knows
         const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
         if (button >= 0) {
-            presses_.assign(1, {(uint16_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
+            presses_.assign(1, {(uint16_t)button, buttonNumber(in[1])});
         }
     };
     switch (fn) {
@@ -1147,7 +1149,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const std::string text = keyWords(filled(shown_[(size_t)in[2]], numbers, f, fields_, values_));
         for (size_t pos = 0; pos < text.size() && letters.size() < kMaxFieldLetters;)
             if (const char32_t c = nextCodepoint(text, pos); isFieldLetter(c)) letters.push_back((char)(unsigned char)c);
-        submission_ = Submission{(uint16_t)field, (int16_t)number(in[1], -32000, 32000), std::move(letters)};
+        submission_ = Submission{(uint16_t)field, buttonNumber(in[1]), std::move(letters)};
         break;
     }
     case LogicFn::ScreenHealth:

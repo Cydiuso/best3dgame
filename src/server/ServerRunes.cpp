@@ -237,10 +237,10 @@ void Server::handleButton(Client& client, const PlayerAction& action) {
     if (button < 0 || (size_t)button >= names.size()) return;
     const double player = (double)(&client - clients_.data()), name = logicTextOf(names[(size_t)button]);
     if (action.kind == PlayerAction::Kind::SubmitText) {
-        fireLogic(LogicEvent::TextSubmitted, {player, name, (double)action.posX, (double)action.letters.size()});
+        fireLogic(LogicEvent::TextSubmitted, {player, name, (double)action.number, (double)action.letters.size()});
         logicQueue_.back().letters = action.letters;
     } else {
-        fireLogic(LogicEvent::ButtonPressed, {player, name, (double)action.posX});
+        fireLogic(LogicEvent::ButtonPressed, {player, name, (double)action.number});
     }
 }
 
