@@ -1,7 +1,7 @@
 """Generates the levels of the jump-and-run examples (side view) as scenes: "Sprunglauf" (a world in 3D) into
-assets/scenes/sprunglauf/scene.txt and "Pixelsprung" (a map in 2D: "view 2d", drawn of pixel pictures, game/FlatView.h)
-into assets/scenes/pixelsprung/scene.txt. Usage: python tools/jump_level.py [sprunglauf|pixelsprung|all] [TARGET]
-(without arguments: both). Rebuild afterwards, the scenes are embedded.
+assets/projects/sprunglauf/scenes and "Pixelsprung" (two maps in 2D: "view 2d", drawn of pixel pictures,
+game/FlatView.h) into assets/projects/pixelsprung/scenes. Usage: python tools/jump_level.py
+[sprunglauf|pixelsprung|pixelsprung_hoehlen|all] [TARGET] (without arguments: all). Build afterwards: it copies them.
 
 A level consists of blocks on the 2 m grid (scene/Scene.h, kBlockSize): column i lies at x = 2i .. 2i + 2, the
 ground height of a column in blocks is in its sections (0 = pit down to the terrain - whoever falls in has fallen off).
@@ -133,7 +133,7 @@ def sprunglauf(target):
     # Start, goal, enemies, jump spring
     add("spawn", x_of(-43), top(-43), yaw=90, name="Start")
     # The goal: a crystal to look at, and around it the volume the rules ask about ("Player enters a volume": Ziel)
-    add("model.nexus", x_of(42), top(42), name="Zielkristall")
+    add("model.crystal", x_of(42), top(42), name="Zielkristall")
     add("volume", x_of(42), top(42), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)  # m: width, height, depth of that volume
     for i in (-20, 5, 24):
@@ -185,7 +185,7 @@ def pixelsprung(target):
     dress(level)
 
     add("spawn", x_of(-34), top(-34), yaw=90, name="Start")
-    add("model.nexus", x_of(31), top(31), name="Zielkristall")
+    add("model.crystal", x_of(31), top(31), name="Zielkristall")
     add("volume", x_of(31), top(31), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)
     for i in (-16, 5, 25):
@@ -453,7 +453,7 @@ def pixelsprung_caves(target):
     level.templates["Schleimling"] = "Schleimling"
     add("enemy", 36, stand(36, below=cave(36)), yaw=-90, name="Schleimling")  # (in the large cave)
     add("pickup.spring", 3, stand(3), name="Sprungfeder")  # right in front of the step
-    add("model.nexus", 74, stand(74), name="Zielkristall")
+    add("model.crystal", 74, stand(74), name="Zielkristall")
     add("volume", 74, stand(74), name="Ziel")
     level.boxes["Ziel"] = (4, 6, 4)
 
@@ -480,8 +480,9 @@ def pixelsprung_caves(target):
     level.write("Pixelsprung Höhlen", target, 15.0, 2024, flat=True)
 
 
-LEVELS = {"sprunglauf": sprunglauf, "pixelsprung": pixelsprung, "pixelsprung_hoehlen": pixelsprung_caves}
+LEVELS = {"sprunglauf": (sprunglauf, "sprunglauf/scenes/Sprunglauf"), "pixelsprung": (pixelsprung, "pixelsprung/scenes/Pixelsprung"),
+          "pixelsprung_hoehlen": (pixelsprung_caves, "pixelsprung/scenes/Pixelsprung Höhlen")}
 which = sys.argv[1] if len(sys.argv) > 1 else "all"
-for key, build in LEVELS.items():
+for key, (build, folder) in LEVELS.items():
     if which in ("all", key):
-        build(sys.argv[2] if len(sys.argv) > 2 and which != "all" else f"assets/scenes/{key}/scene.txt")
+        build(sys.argv[2] if len(sys.argv) > 2 and which != "all" else f"assets/projects/{folder}/scene.txt")

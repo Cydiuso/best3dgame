@@ -39,7 +39,7 @@ float flat(const Vec3&) { return 0; }
 
 void stride(int hz, float forward, float right) {
     PlayerPose p;
-    p.rig = (int)ModelId::Count;
+    p.rig = 0;
     PlayerState s;
     s.velForward = forward;
     s.velRight = right;
@@ -73,7 +73,7 @@ void stride(int hz, float forward, float right) {
 void transitions() {
     constexpr float dt = 1.0f / 60;
     PlayerPose p;
-    p.rig = (int)ModelId::Count;
+    p.rig = 0;
     PlayerState s;
     const auto& m = p.animation.motion;
     for (int frame = 0; frame < 60; ++frame)
@@ -127,7 +127,7 @@ void transitions() {
 void remoteSteps() {
     RemotePlayers others;
     PlayerRigs rigs;
-    rigs.fallback = (int)ModelId::Count;
+    rigs.fallback = 0;
     SnapshotPlayer player{.id = 3, .health = 100};
     player.state.velForward = 6.75f;
     int events = 0;

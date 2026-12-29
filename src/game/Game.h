@@ -290,7 +290,7 @@ private:
     void takeCatalogs(const Scene* map);
     void onTemplates(const TemplatesMsg& msg);
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
-    std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
+    std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their numbers (ModelId)
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
     // Play locally: with worldDir in this saved world (creates it with seedIfNew/settings if new; loads and saves
     // felled plants, clock and the own figure), without it in a world without save state (test runs: the landscape or map of
@@ -467,10 +467,6 @@ private:
     // (logic/Project.h) - "FreePlay" in a world without a project, "Menu" for a project that draws none
     void        drawProjectMenu();
     ScreenGraph& menuGraph();
-    void         useEngineModels(); // the models next to the program, before the first world that shows one
-    void         reserveEngineModels(); // their places, empty, before anything of a project goes behind them
-    static bool  showsEngineModels(std::span<const AssetTemplate> templates, std::span<const Scene* const> maps);
-    bool         engineModels_ = false;
     bool         preparedWorld_ = false; // a world has been made: the next one needs no loading picture of its own
     // The screen rune of a project, or - it has none, or one with errors - the rune "Hud" of the package "Standard"
     void         loadScreen(const ScreenStyle& style, const ScreenSprites* sprites);
@@ -702,7 +698,7 @@ private:
                !character_.isOpen();
     }
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, double serverTime,
-                            const Wind& wind, bool bedModel);
+                            const Wind& wind);
     // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes
     bool                   ownBodyShown() const {
         return sideView() || ownCamera().view != CameraView::FirstPerson || cameraAway_;
@@ -733,6 +729,7 @@ private:
     std::string               titleProject_;
     std::shared_ptr<const RaceCatalog> titleRaces_; // its races: the title may offer them before a world (wish race_)
     bool                      title_ = false, titleWorld_ = true;
+    bool                      titleShowsLand_ = true; // its project has a landscape or a map in 3D (Project::showsLand)
     // The settings of the project for a new world and what the title screen chose for each (index of the option;
     // node "Draw a setting" with the key "world:NAME" shows one, "Start a world" plays what was chosen)
     std::vector<ProjectSetting> titleSettings_;
@@ -947,7 +944,7 @@ private:
     GameAudio              audio_;
     MeshData               dynamicObjects_;
     MeshData               toonObjects_; // figures in anime style (toon.frag)
-    std::vector<ModelInstance> modelInstances_; // models from files in this frame (beds, models of the project), anew every frame
+    std::vector<ModelInstance> modelInstances_; // models from files in this frame (models of the project), anew every frame
     GameOptions            options_;
 
     Screen              screen_ = Screen::MainMenu;

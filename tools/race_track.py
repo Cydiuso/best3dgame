@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the map of the example project "Rennen" (assets/scenes/rennen/scene.txt): a figure-eight track on a flat map.
+"""Writes the map of the example project "Rennen" (assets/projects/rennen/scenes/Rennen/scene.txt): a figure-eight track on a flat map.
 
 The course is a lemniscate x = A sin t, z = B sin 2t; where it crosses itself in the middle, the first pass goes over the
 second on a bridge (heights of the road points: BRIDGE). The road is one object "road" (scene/Scene.h SceneRoad) with
@@ -14,7 +14,7 @@ character's value "offroad"). What the rune GameMode of the project plays with:
   - loose objects the cars shove (a slalom of cones, a pyramid of crates), trees around the course, a gantry and torches
     at the start line
 
-Rebuild the program afterwards (the scene is embedded).
+Build afterwards: it copies the example beside the programs.
 
     python tools/race_track.py
 """
@@ -152,7 +152,7 @@ while len(placed) < TREES:
 
 lines = ["scene 1", "name Rennen", f"terrain custom {MAP} flat 0", "seed 2024", "time 15"]
 lines += objects + extra
-out = os.path.join(os.path.dirname(__file__), "..", "assets", "scenes", "rennen", "scene.txt")
+out = os.path.join(os.path.dirname(__file__), "..", "assets", "projects", "rennen", "scenes", "Rennen", "scene.txt")
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(lines) + "\n")

@@ -34,7 +34,7 @@ Requirements:
   `adb shell am start -n org.best3dgame.game/.B3dActivity --es args "--time 22.5 --run-npcs"`
 - `AndroidApk.cmake` / `BuildApk.cmake` pack the APK without Gradle (javac, d8, aapt2, aapt, zipalign, apksigner).
   It is signed with `~/.android/debug.keystore` (created when needed).
-- Ground textures and models lie in the APK under `assets/` and are unpacked into the app storage at the first start
+- Ground textures and the examples lie in the APK under `assets/` and are unpacked into the app storage at the first start
   (or after an update) (`src/platform/AndroidApp.cpp`, list `assets/files.txt`); settings and worlds lie there too.
 - The package is `org.best3dgame.game` (until November 2026 `org.best3dgame.spiel` – an installed old version stays
   as a separate app and can be uninstalled).

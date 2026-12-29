@@ -39,7 +39,7 @@ ModelUpload ModelMotion::prepare(std::span<const ModelData> models, size_t first
         if (model.empty() || model.spins.empty() || overBudget) {
             if (overBudget) logInfo("Models: more than {} rotating nodes, keeping model still", kMaxMovingNodes);
             int source = -1;
-            if (model.gridOf >= 0) source = (int)slot((ModelId)((size_t)ModelId::Count + (size_t)model.gridOf));
+            if (model.gridOf >= 0) source = (int)slot((ModelId)model.gridOf);
             upload.draws.push_back({&model, source});
             groups_.push_back({});
         } else {

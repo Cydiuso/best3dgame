@@ -56,7 +56,6 @@ const char* ModelViewer::subjectName(Subject s) {
     case Subject::Banner: return trKey("Camp banner");
     case Subject::Monster: return trKey("Enemy##viewer");
     case Subject::Crystal: return trKey("Crystal");
-    case Subject::Bed: return trKey("Bed");
     }
     return "";
 }
@@ -128,10 +127,6 @@ bool ModelViewer::select(std::string_view key) {
     }
     if (sameKey(key, "crystal")) {
         subject = Subject::Crystal;
-        return true;
-    }
-    if (sameKey(key, "bed")) {
-        subject = Subject::Bed;
         return true;
     }
     for (size_t i = 0; i < species_.size(); ++i) {
@@ -255,7 +250,6 @@ ModelViewer::Orbit ModelViewer::orbit() const {
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};
     case Subject::Monster: return {stage_ + Vec3{0, 1.1f, 0}, 5.2f};
     case Subject::Crystal: return {stage_ + Vec3{0, 1.4f, 0}, 7.0f};
-    case Subject::Bed: return {stage_ + Vec3{0, 0.45f, 0}, 4.2f};
     case Subject::Sprout: {
         // When zooming in, the look-at point moves from the body center to the face
         const float face = 1.0f - smoothstep(0.3f, 0.9f, distanceScale);
@@ -332,7 +326,7 @@ static void appendFloor(MeshData& mesh, const Vec3& center, float radius) {
         mesh.indices.insert(mesh.indices.end(), {middle, middle + 1 + (uint32_t)((i + 1) % kSides), middle + 1 + (uint32_t)i});
 }
 
-void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models) {
+void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon) {
     if (background == Background::Dark && subject != Subject::Tree)
         appendFloor(mesh, stage_, subject == Subject::Crystal ? 2.6f : 1.4f);
     switch (subject) {
@@ -394,13 +388,6 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
     case Subject::Crystal:
         appendCrystal(mesh, stage_, 1.0f - (float)(look % 4) / 4.0f, anim_.time); // color variant = damage
         break;
-    case Subject::Bed: { // blanket in the player color, muted as in the game (MatchView)
-        const uint32_t blanket = kPlayerColors[look % kPlayerColorCount];
-        if (models) models->push_back({.model = ModelId::Bed, .position = stage_, .yaw = 0,
-                                       .tint = linearColorFromHex(blanket) * 0.85f});
-        else appendBed(mesh, stage_, 0, blanket);
-        break;
-    }
     case Subject::Tree: break; // drawn by the TreeRenderer, the camera flies there
     }
 }

@@ -81,7 +81,7 @@ uint64_t Editor::thumbKey(const AssetDef& def) {
     const uint32_t fixed[] = {kThumbVersion, (uint32_t)kThumbSize, (uint32_t)kThumbFrames};
     mix(fixed, sizeof fixed);
     mix(def.key, std::strlen(def.key));
-    const float values[] = {(float)def.kind, (float)def.model, (float)def.sub};
+    const float values[] = {(float)def.kind, (float)def.sub};
     mix(values, sizeof values);
     return h;
 }

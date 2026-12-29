@@ -202,8 +202,8 @@ void LauncherArt::refresh(Renderer& renderer, std::vector<WorldInfo> worlds) {
     // Own projects first, then the built-in examples - and before both those played last
     std::vector<std::string> all;
     for (const std::string& name : listProjects())
-        if (!isBuiltinProject(name)) all.push_back(name);
-    for (std::string_view name : kBuiltinProjects) all.emplace_back(name);
+        if (!findExample(name)) all.push_back(name);
+    for (const ExampleProject& example : exampleProjects()) all.push_back(example.name);
     projects_.clear();
     recent_.clear();
     for (const WorldInfo& world : worlds) {

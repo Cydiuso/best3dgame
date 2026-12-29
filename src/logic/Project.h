@@ -46,7 +46,7 @@
 // Older projects had the graph of the game mode in mode.txt: loading makes it a rune of the project (saving removes
 // the file); their play style ("play side", "rule KEY VALUE") becomes the runes "Character" and "SideCamera".
 //
-// The example project "Verteidigung" (assets/projects/verteidigung) is embedded into the program: the game mode that
+// The example project "Verteidigung" (assets/projects/verteidigung) is one of the examples beside the program: the game mode that
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
@@ -433,6 +433,12 @@ struct Project {
     // made or loaded (WorldSettings::empty) and the picture is only what the screen rune draws; the editor shows the
     // screen instead of scenes
     bool                       hasWorld() const { return !map.empty() || !landscape.empty(); }
+    // Whether a match of this project shows a world in 3D, with ground and sky: a landscape, or a map that is none in 2D
+    // (reads the head of the file of the map)
+    bool                       showsLand() const;
+    // The places (a bit per GroundZone) where the ground of this landscape is the standard picture of the engine
+    // (textures/terrain): only those are read, and go into an exported game
+    uint32_t                   standardGround(std::string_view shown) const;
     // What a world of this project is made of, besides the seed: its landscape (that of the map, if this is one made
     // from a landscape), the player area, camps of factions. `world` brings its mode and what was chosen for the
     // settings (applied to the templates before: applySettings). Server, game and editor all ask here
@@ -501,12 +507,9 @@ struct Project {
         bool emptied = false; // the editor took its last own text away: saving empties its file
     };
     std::vector<Language>      languages;
-    // Image files a built-in example brings (name, bytes): a project on disk has them in its folder "images" -
-    // projectImage reads both; saving writes these into that folder (a file that is there already stays)
-    std::vector<std::pair<std::string, std::string>> images;
-    // Views into static GLB data of built-in examples. Disk projects use their own files in models/.
-    std::vector<std::pair<std::string, std::string_view>> embeddedModels;
-    std::string_view embeddedModel(std::string_view file) const;
+    // A project made of an example and not saved yet: the folder of the example, whose images, models and sounds it still
+    // uses (projectFilePath). Saving copies them into the folder of the project
+    std::filesystem::path      exampleDir;
     void loadPackages(); // fills packageRunes, adds templates, files and languages (again: after a change in the editor)
     // Marked names ("@NAME/TEMPLATE") the project uses that no package of it has (it was renamed there, or the
     // package is missing): its landscape, settings, templates and nodes. For the messages of server and editor
@@ -570,35 +573,15 @@ struct Project {
     // Paths of the logic runes the templates name as the behavior of their enemies (each once)
     std::vector<std::string> behaviorRunes() const;
 
-    // The embedded example projects: "Verteidigung" and "Sprunglauf" (jump-and-run in side view with its own map,
-    // assets/projects/sprunglauf + assets/scenes/sprunglauf)
-    static Project builtinDefense();
-    static Project builtinSideScroller();
-    // Third example "Runen" (assets/projects/runen + assets/scenes/runen): what runes do beyond the rules – objects
-    // of the map with their own runes, behavior of enemies, a character with a graph and own keys, a screen rune
-    static Project builtinRunes();
-    // Fourth example "Rennen" (assets/projects/rennen + assets/scenes/rennen): an arcade race on a figure-eight track –
-    // a character with the movement Drive, laps counted by volumes in a rune, a screen rune
-    static Project builtinRace();
-    // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the screen", a screen rune
-    // with buttons and the mouse pointer, the board as a list variable of the rules
-    static Project builtinTicTacToe();
-    // Sixth example "Pixelsprung" (assets/projects/pixelsprung + assets/scenes/pixelsprung): a jump and run whose
-    // camera draws the world in large pixels (CameraStyle::pixels), with loose crates as physics objects
-    static Project builtinPixelJump();
-    // Seventh example "Funkstille" (assets/projects/funkstille + assets/scenes/funkstille, tools/funkstille.py):
-    // survival in the rain - a village of shapes in a landscape from a seed, infected that roam it, a pistol with a
-    // lamp and a magazine the rules count, batteries to find and a radio tower to hold; a picture as the title screen
-    static Project builtinFunkstille();
-    // The one of this name (kBuiltinProjects), as it comes with the program; nullopt = no example is called so
-    static std::optional<Project> builtin(std::string_view name);
+    // The example of this name (exampleProjects), as it comes with the program; nullopt = none is called so
+    static std::optional<Project> example(std::string_view name);
     // What a world without a project plays (a server or a test run without one): a flat bare ground and nothing else -
     // no rules, no items, no sides; menu and HUD those of the package "Standard"
     static Project none();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
     // built-in game, no map and no landscape, free movement in first person. What a new project starts from
     static Project empty(std::string_view name);
-    // Project of this name: from the user's folder, otherwise the embedded example of this name. One that is missing or
+    // Project of this name: from the user's folder, otherwise the example of this name. One that is missing or
     // cannot be loaded is never replaced by an example: an empty project of that name comes back with Project::problem
     // set (message in note)
     static Project forName(std::string_view name, std::string& note);
@@ -692,14 +675,16 @@ struct Project {
     int meantTemplate(std::string_view name) const; // ... as a person writes it (server API, --setting): also without the mark
 };
 
-inline constexpr std::string_view kDefaultProject = "Verteidigung";
-inline constexpr std::string_view kSideProject = "Sprunglauf";
-inline constexpr std::string_view kRunesProject = "Runen";
-inline constexpr std::string_view kRaceProject = "Rennen";
-inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
-inline constexpr std::string_view kPixelProject = "Pixelsprung";
-inline constexpr std::string_view kFunkstilleProject = "Funkstille";
-// Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
+// The examples: ordinary projects that lie in the folder "examples" beside the programs (assets/projects), each with a
+// picture for the lists (cover.jpg), found by the name in their project.txt. One applies as long as no project of the
+// same name lies in the user's folder. An exported game has none (logic/FinishedGame.h)
+struct ExampleProject {
+    std::string           name;
+    std::filesystem::path dir;
+};
+const std::vector<ExampleProject>& exampleProjects(); // alphabetical
+const ExampleProject*              findExample(std::string_view name); // nullptr = none is called so
+
 // The project of a world: the one it was created with; none ("": Project::none) for a world of mode 0
 inline std::string_view projectOfWorld(const WorldSettings& settings, std::string_view named) {
     return settings.isMatch() ? named : std::string_view();
@@ -708,13 +693,6 @@ inline std::string_view projectOfWorld(const WorldSettings& settings, std::strin
 // all of them, or only what is no HUD of a figure - messages, chat, the list of the players, the death screen, the
 // choice of a figure, names and crosshair
 inline constexpr std::string_view kStandardHud = "@Standard/Hud", kStandardBasics = "@Standard/Basics";
-inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
-                                                        kTicTacToeProject, kPixelProject, kFunkstilleProject};
-constexpr bool isBuiltinProject(std::string_view name) {
-    for (std::string_view builtin : kBuiltinProjects)
-        if (name == builtin) return true;
-    return false;
-}
 
 // Folder of the projects: userDataDir()/best3dgame/projects, or the folder the user chose in the project selection of
 // the editor (setProjectsDir). The choice lies in userDataDir()/best3dgame/projects-folder.txt, so the game, the server
@@ -729,8 +707,8 @@ std::vector<std::string> listProjects(); // names of the user's projects, the ad
 std::filesystem::path    projectDirFor(std::string_view name);
 // The picture that stands for a project where it is listed (project selection of the editor, main menu of the game):
 // preview.png/.jpg/.jpeg/.bmp in its folder, else the one the editor took of its scene or the game while it was played
-// (autoProjectPicture, in the user's data), else the cover a built-in example comes with (assets/projects/FOLDER/cover.jpg, part of the program and
-// not of the project: no player downloads it, no copy of the example gets it). projectPicture gives the content of the
+// (autoProjectPicture, in the user's data), else the cover of an example (cover.jpg in its folder; no part of the
+// project: no player downloads it, no copy of the example gets it). projectPicture gives the content of the
 // image file (decodeImageFile reads it), empty = it has none
 inline constexpr const char* kPictureExtensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
 std::filesystem::path    ownProjectPicture(std::string_view name); // empty = none
@@ -761,6 +739,8 @@ void                     setOpenProject(std::string_view name, const std::filesy
 // Where a file of a project lies: in its folder "models", "images" or "sounds" - or that of the package its name
 // says ("@PACKAGE/FILE")
 std::filesystem::path    projectFilePath(std::string_view project, const char* folder, std::string_view file);
+// ... also one the project still has from its example (Project::exampleDir)
+std::filesystem::path    projectFilePath(const Project& project, const char* folder, std::string_view file);
 // Valid name of a model file: only a file name (no path, but "@PACKAGE/" in front of one of a package) with the
 // extension .glb
 bool isModelFileName(std::string_view name);
@@ -775,16 +755,16 @@ bool isSoundFileName(std::string_view name);
 constexpr size_t kMaxSoundFileBytes = 2u << 20;  // a sound larger than this is not sent (about 20 s mono at 48 kHz)
 constexpr size_t kMaxSoundBytes = 8u << 20;      // all sounds of a project together (every client downloads them)
 std::vector<std::string> projectSoundNames(const Project& project); // the WAV files of its folder "sounds" (sorted)
-// An image of the project: one the project brings (a built-in example: Project::images) or a file of its folder
-// "images"; empty if there is none. And the names of all of them (sorted)
+// An image of the project: a file of its folder "images"; empty if there is none. And the names of all of them (sorted)
 std::vector<uint8_t>     projectImage(const Project& project, std::string_view name);
-// A model (.glb), image or sound (.wav) of the project by its file name: what a built-in example brings, otherwise the
+// A model (.glb), image or sound (.wav) of the project by its file name: the
 // file of its folder "models", "images" or "sounds" (empty = missing or not such a name). What the server sends of them
 std::vector<uint8_t>     projectFile(const Project& project, std::string_view name);
 // Many of them, in the order of the names: several threads read, since opening a file is what takes long (a virus scanner looks
 // at each one)
 std::vector<std::vector<uint8_t>> projectFiles(const Project& project, std::span<const std::string> names);
 std::vector<std::string> projectImageNames(const Project& project);
+std::vector<std::string> projectModelNames(const Project& project); // (as the images: those of its packages too)
 // The normal map of a picture of a map in 2D: "NAME_n.png" beside "NAME.png" (x right, y up, z towards the viewer as
 // colours; game/FlatView lights the picture with it). A picture without one is lit as if flat
 std::string normalMapOf(std::string_view picture);

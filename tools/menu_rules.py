@@ -13,7 +13,7 @@ editor. This script only saves writing the same nodes five times by hand:
   - Run by itself it writes the rune "Menu" of each of the five examples - a screen rune with nothing but the menu,
     which the screen rune of the project uses (line "use") -, the screen runes "Hud" of "Runen" and "Sprunglauf", and
     the built-in package "Standard" (assets/packages/standard): the plain menu for a project that draws none, in
-    English with a German language file. Rebuild afterwards (everything is embedded).
+    English with a German language file. Build afterwards.
 
     python tools/menu_rules.py
 

@@ -71,7 +71,7 @@ struct MapPlaces;
 // Fog: a box of mist (SceneEntity::size, fogColor, fogDensity), thick at its bottom and thinning upwards - an abyss
 // whose end nobody sees, a misty valley; only to look at (the renderer draws it, rules and collision ignore it)
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Banner, Crystal, EnemySpawn, Enemy, Block, Pickup, Volume, Shape, ModelFile,
+    Group, Tree, Light, Spawn, Resource, Banner, Crystal, EnemySpawn, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
@@ -94,7 +94,6 @@ struct AssetDef {
     const char* name;     // displayed
     const char* category; // tab in the asset browser
     AssetKind   kind;
-    ModelId     model = ModelId::Bed;
     uint8_t     sub = 0; // type within kind (ResourceKind, ShapeKind ...)
 };
 std::span<const AssetDef> assetCatalog();
@@ -437,15 +436,17 @@ void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& plac
 // Gathering spot at an object pose (size by type and scale)
 
 // Where scenes lie. A scene belongs to a project: projects/PROJECT/scenes/NAME (the editor saves there). Scenes from
-// before that lie in the shared folder userDataDir()/scenes and are still found; the built-in examples (assets/scenes,
-// embedded into the program) apply as long as no scene of their name lies in a folder.
+// before that lie in the shared folder userDataDir()/scenes and are still found; the maps of the examples (logic/Project.h
+// exampleProjects) apply as long as no scene of their name lies in a folder.
 std::filesystem::path scenesDir();                                // the shared folder
 std::filesystem::path scenesDirOf(std::string_view project);      // the folder of a project's scenes
-// Names to choose from (alphabetical, each once): the scenes of the project, the shared ones, and the built-in maps of
-// the example whose map is map (the project's line "map"; none when it names no built-in one)
+// Names to choose from (alphabetical, each once): the scenes of the project, the shared ones, and the maps of the
+// example it is, or one of whose maps it plays (map: the project's line "map")
 std::vector<std::string> listScenes(std::string_view project = {}, std::string_view map = {});
-// Scene with this name: of the project if it has one, otherwise the shared one, the built-in example, or – so that a
-// name alone finds it (best3dgame --scene NAME) – the one of any other project
+// Where the scene of this name lies: in the project if it has one, otherwise the shared one, that of an example, or – so
+// that a name alone finds it (best3dgame --scene NAME) – the one of any other project; empty = nowhere
+std::filesystem::path findSceneDir(std::string_view name, std::string_view project = {});
+bool isFlatScene(std::string_view name, std::string_view project = {}); // a map in 2D (Scene::flat), without loading it
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project = {});
 // Playing in the editor: the scene as the editor has it right now, unsaved – loadSceneNamed hands out a copy of it
 // under its name for the time it is set (its own height grid: the editor may shape its own again afterwards).

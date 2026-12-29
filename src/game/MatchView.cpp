@@ -174,7 +174,7 @@ void MatchView::update(float dt, std::optional<double> serverSeconds, float ahea
     }
 }
 
-void MatchView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed,
+void MatchView::appendMeshes(MeshData& mesh, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
                                std::vector<ModelInstance>& figures, const Vec3& eye,
                                std::span<const StructureDef> structureDefs) {
@@ -184,9 +184,9 @@ void MatchView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, 
     for (const StructureView& s : structures_) {
         const StructureDef& def = structureDef(structureDefs, s.kind);
         if (structureIsStatic(def) || length(s.position - eye) > kFigureRange) continue;
-        StructureDraw draw{.time = time, .bedModel = bedModel}; // owner not here: undyed wool
+        StructureDraw draw{.time = time};
         for (const PlayerInfo& p : roster)
-            if (p.id == s.owner) draw.blanket = kPlayerColors[p.color % kPlayerColorCount];
+            if (p.id == s.owner) draw.owner = linearColorFromHex(kPlayerColors[p.color % kPlayerColorCount]) * 0.85f; // (somewhat muted)
         appendStructure(mesh, figures, def, s, &world.terrain(), draw);
     }
     for (auto& [id, m] : monsters_) {

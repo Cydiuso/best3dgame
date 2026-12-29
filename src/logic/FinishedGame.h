@@ -10,8 +10,8 @@
 //   project "CannonBalls"    the name in its project.txt
 //   version "1.0"            only for people
 //
-// The project itself lies in the folder "game" beside it (none: a built-in example, whose files are in the program), the
-// packages of the user it needs in "packages". Such a program knows no other project and has no start page of the engine:
+// The project itself lies in the folder "game" beside it , the packages of the user it needs in
+// "packages". Such a program knows no other project and has no start page of the engine:
 // it begins at the title of its project, and leaving that ends it.
 inline constexpr const char* kFinishedGameFile = "game.txt";
 inline constexpr const char* kFinishedGameFolder = "game";

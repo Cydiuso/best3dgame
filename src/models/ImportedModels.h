@@ -7,8 +7,8 @@
 
 #include "renderer/ModelData.h"
 
-// Models from files (built in Blender, exported as glTF): live next to the program under models/ (source in the
-// project: assets/models, CMake copies them). Which file belongs to which ModelId is listed in ImportedModels.cpp.
+// Models from files (built in Blender, exported as glTF): those of the project that is played, in its folder "models".
+// The engine itself brings none.
 //
 // From Blender: File > Export > glTF 2.0, format "glTF Separate" (or .glb), +Y up, normals, UVs and tangents on; scale
 // 1 = 1 m, foot point at the origin, front towards -Y in Blender (becomes -z in the game).
@@ -20,18 +20,13 @@
 // the figures, otherwise lit like cloth/wood (characterlight.glsl). Normal map strength and occlusion strength from the
 // material are not evaluated (Blender exports 1).
 //
-// Returns one ModelData per ModelId (order = ModelId). If a file is missing or broken, the entry stays empty – the game
-// then draws the built-in fallback model (e.g. appendBed); the output names the reason.
-std::vector<ModelData> loadImportedModels();
-// Starts reading them on another thread (decoding their textures takes most of a second). Call it early when a world
-// is going to be shown: the next loadImportedModels() then takes what was read instead of reading itself.
-void preloadImportedModels();
-
+// A material whose name ends with "OwnerColor" takes its color from the instance instead of the file (its textures count
+// on): on a structure that is the color of the player who owns it - a blanket, a flag -, elsewhere none (white).
 struct Project;
 struct MaterialSet;
-// Models of a project (custom enemies, logic/Project.h property "Modell"): the files files in the folder dir, each a
+// Models of a project (custom enemies, logic/Project.h property "model"): the files files in the folder dir, each a
 // .glb from Blender as above. Result in the same order; what is missing or broken stays empty (the output names the
-// reason) – then the game draws the built-in model. Upload with Renderer::uploadModels(models, (size_t)ModelId::Count)
+// reason) – then the game draws the built-in model. Upload with Renderer::uploadModels
 //
 // materials: the materials of the project (models/Materials.h), loaded and uploaded before. A material of a file
 // whose name is that of one of them shows the images of the project instead of its own - so a file need not embed

@@ -26,7 +26,7 @@ struct ModelVertex {
     Vec3  color;    // base color linear, material in the red channel as in character.frag (red + 2 * material)
     float u = 0, v = 0;   // texture coordinates
     float maps = 0;       // kMap* bits as a number (the same everywhere within a part, interpolation changes nothing)
-    float tinted = 0;     // 1 = base color from the instance (e.g. blanket in the player color)
+    float tinted = 0;     // 1 = base color from the instance (a material "...OwnerColor", ImportedModels.h; a lamp)
     float tangent[4] = {1, 0, 0, 1}; // xyz tangent (direction of u), w = ±1 direction of the bitangent (v)
     float parallaxScale = 0; // UV depth for tiled normal maps with height in alpha
 };
@@ -123,14 +123,13 @@ struct ModelData {
     bool empty() const { return indices.empty(); }
 };
 
-// Which models exist (index into the list when uploading, Renderer::uploadModels). From Count on follow the models of
-// the project (custom enemies, models/ImportedModels.h loadProjectModels) – their index is Count + number in the
-// project
-enum class ModelId : uint32_t { Bed, Count };
+// Number of a model from a file: its place in the list that was uploaded (Renderer::uploadModels). All of them are those
+// of the project (models/ImportedModels.h loadProjectModels) - the engine brings none
+enum class ModelId : uint32_t {};
 
 // A placed model in this frame
 struct ModelInstance {
-    ModelId model = ModelId::Bed;
+    ModelId model{};
     Vec3    position; // foot point (m)
     float   yaw = 0;  // rotation about the vertical axis like the view direction (radians; model front -z points there)
     Vec3    tint{1, 1, 1}; // color (linear) for vertices with tinted = 1

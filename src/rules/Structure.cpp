@@ -50,7 +50,7 @@ bool footprint(const StructureDef& def, const StructureView& s, float& hx, float
 
 const char* structureLookKey(StructureLook look) {
     static const char* const keys[kStructureLooks] = {"crystal", "floor",    "wood_wall", "stone_wall",
-                                                      "door",    "palisade", "workbench", "bed"};
+                                                      "door",    "palisade", "workbench"};
     return keys[std::min((size_t)look, (size_t)kStructureLooks - 1)];
 }
 

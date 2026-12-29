@@ -17,7 +17,7 @@ class Terrain;
 // Objects of a scene that no dedicated renderer draws (trees stand in the World) – shared by editor and game
 // (best3dgame --scene), so both show the same.
 //
-// Split by cost: the static things (camp banner, gathering spots, building pieces, fallback bed) are built once and
+// Split by cost: the static things (camp banner, gathering spots, building pieces) are built once and
 // uploaded fixed; the moving things (the crystal, torches with flame and light, models from files) every frame.
 //
 // parts (optional): which object of the scene produced which triangles and model placements – the editor draws the
@@ -72,7 +72,7 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
 size_t sceneModelIndex(const SceneEntity& entity, std::span<const ModelSpec> files);
 
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
-// modelFiles: the model files of the project as uploaded behind the fixed models (index = ModelId::Count + position;
+// modelFiles: the model files of the project as uploaded (index = position;
 // models/ImportedModels.h loadProjectModels) – objects of the kind ModelFile show theirs; one that is not loaded is a
 // bare pole, so it can still be seen and selected
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
@@ -111,11 +111,10 @@ void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<co
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
 
 // A structure (rules/Structure.h) with the look of its template: its model from the project, otherwise the built-in
-// one – a crystal above a stone base that shows the damage, a building piece (models/StructureModels.h), a bed
+// one – a crystal above a stone base that shows the damage, a building piece (models/StructureModels.h)
 struct StructureDraw {
     float    time = 0;            // s (the crystal moves)
-    uint32_t blanket = 0x7A6A58;  // a bed: the color of its owner (sRGB; nobody: undyed wool)
-    bool     bedModel = false;    // the bed from its model file is loaded (otherwise the fallback model)
+    Vec3     owner{1, 1, 1};      // the color of who owns it (linear), for the materials "...OwnerColor" of its model
     bool     ghost = false;       // preview while building: glowing green (ok) or red
     bool     ok = true;
 };
@@ -131,7 +130,7 @@ StructureView sceneStructureView(const StructureDef& def, const WorldPlacement& 
 // Placed structures (AssetKind::Structure) – only for viewing (editor, scene alone): in a match the server places them
 // and they come from there. defs: the templates of the project (StructureDef::name; empty = the built-in look)
 void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
-                           bool bedModel, MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts = nullptr);
+                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts = nullptr);
 // Template of a placed structure: the one with its name ("look:KEY" from an older scene: the first with that look),
 // otherwise the first of the base type (without: the default)
 const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs);

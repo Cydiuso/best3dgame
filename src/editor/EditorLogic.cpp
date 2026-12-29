@@ -63,7 +63,7 @@ void Editor::loadProject(const std::string& nameOrPath, const std::string& examp
             // A name without a project (--project NAME, script step "project NAME"): a new one, empty like every other -
             // or a copy of the example the step names
             note = std::format("Project \"{}\" is new - it begins empty", name);
-            if (std::optional<Project> copy = Project::builtin(example)) {
+            if (std::optional<Project> copy = Project::example(example)) {
                 project_ = std::move(*copy);
                 note = std::format("Project \"{}\" is new - it begins as a copy of the example \"{}\"", name, example);
             } else if (!example.empty()) {
@@ -89,10 +89,6 @@ void Editor::loadProject(const std::string& nameOrPath, const std::string& examp
     assetFolder_.clear();
     cardChosen_.clear();
     dropEngineAssets(); // an older project listed the assets of the engine among its own
-    if (!engineModels_ && !project_.map.empty()) { // (its map asks for those of the engine: they go before its own)
-        projectModelFiles_.clear();
-        useEngineModels();
-    }
     ++documents_;        // another project: nothing to undo
     keepValidTabs(); // a rune or template of the same name in the new project stays open (compiles)
     reloadProjectModels(true);
@@ -101,7 +97,8 @@ void Editor::loadProject(const std::string& nameOrPath, const std::string& examp
 }
 
 std::vector<std::string> Editor::projectNames() const {
-    std::vector<std::string> names(std::begin(kBuiltinProjects), std::end(kBuiltinProjects));
+    std::vector<std::string> names;
+    for (const ExampleProject& example : exampleProjects()) names.push_back(example.name);
     for (const std::string& name : listProjects())
         if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
     return names;
@@ -156,7 +153,7 @@ void Editor::reloadProjectModels(bool force) {
     }
     projectModelFiles_ = std::move(specs);
     appendGridModels(projectMeshes_, projectModelFiles_);
-    renderer_.uploadModels(std::span(projectMeshes_).subspan(first), (size_t)ModelId::Count + first);
+    renderer_.uploadModels(std::span(projectMeshes_).subspan(first), first);
     for (auto& mesh : projectMeshes_) mesh.parts.clear();
 }
 
@@ -165,7 +162,7 @@ uint64_t Editor::materialFilesStamp() const {
     std::error_code ec;
     for (const MaterialDef& def : materialDefs_)
         for (const std::string& name : def.images()) {
-            const auto written = std::filesystem::last_write_time(projectFilePath(project_.name, "images", name), ec);
+            const auto written = std::filesystem::last_write_time(projectFilePath(project_, "images", name), ec);
             if (!ec) stamp = stamp * 1099511628211ull + (uint64_t)written.time_since_epoch().count();
         }
     return stamp;
@@ -228,7 +225,7 @@ void Editor::reloadGround(bool force) {
 
 const ModelData* Editor::placedMesh(const SceneEntity& e) const {
     for (size_t i = 0; i < projectModelFiles_.size(); ++i)
-        if (projectModelFiles_[i].matches(e.model, e.grid.cells) && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+        if (projectModelFiles_[i].matches(e.model, e.grid.cells) && renderer_.hasModel((ModelId)i))
             return &projectMeshes_[i];
     return nullptr;
 }
@@ -236,7 +233,7 @@ const ModelData* Editor::placedMesh(const SceneEntity& e) const {
 const GridLayout* Editor::gridLayout(const SceneEntity& e) const {
     const int id = projectModelIndex(e.model);
     if (id < 0) return nullptr;
-    const auto& layout = projectMeshes_[(size_t)id - (size_t)ModelId::Count].grid;
+    const auto& layout = projectMeshes_[(size_t)id].grid;
     return layout.ranges.empty() ? nullptr : &layout;
 }
 
@@ -260,8 +257,8 @@ bool Editor::resizeGridModel(SceneEntity& e, CellCounts cells) {
 
 int Editor::projectModelIndex(const std::string& file) const {
     for (size_t i = 0; i < projectModelFiles_.size(); ++i)
-        if (projectModelFiles_[i].file == file && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
-            return (int)((size_t)ModelId::Count + i);
+        if (projectModelFiles_[i].file == file && renderer_.hasModel((ModelId)i))
+            return (int)i;
     return -1;
 }
 
@@ -2343,7 +2340,6 @@ void Editor::drawTemplatesWorkspace() {
 
         if (besideGame) { // (no preview: the renderer shows the game)
         } else if (t.base == "structure") { // a structure: it stands, the camera circles
-            useEngineModels();
             StructureDef look = Project::structureDefsOf({&t, 1}).front();
             look.modelIndex = look.model.empty() ? -1 : projectModelIndex(look.model);
             previewMesh_ = {};
@@ -2356,7 +2352,7 @@ void Editor::drawTemplatesWorkspace() {
             shown.health = (uint16_t)std::lround((look.health > 0 ? health : 1.0f) * (float)look.health);
             shown.grid = look.inGrid();
             appendStructure(previewMesh_, previewModels_, look, shown, nullptr,
-                            {.time = (float)time_, .blanket = 0xB8402C, .bedModel = renderer_.hasModel(ModelId::Bed)});
+                            {.time = (float)time_, .owner = linearColorFromHex(0xB8402C)});
             const float tall = std::max(look.height, 1.0f);
             const float angle = 0.5f + (float)time_ * 0.25f;
             const float distance = (2.2f * tall + 2.0f * look.radius) * std::max(1.0f, previewH_ / previewW_);

@@ -362,23 +362,20 @@ void Editor::refreshMedia() {
     mediaList_.clear();
     std::error_code ec;
     for (const bool sound : {false, true}) {
-        const std::filesystem::path dir = projectDirFor(project_.name) / (sound ? "sounds" : "images");
-        for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-            const std::string name = utf8Name(it->path().filename());
-            if (!it->is_regular_file(ec) || !(sound ? isSoundFileName(name) : isImageFileName(name))) continue;
-            const auto changed = it->last_write_time(ec);
-            const uint64_t bytes = it->file_size(ec);
-            mediaList_.push_back({.name = name, .sound = sound, .stamp = ec ? 0 : (uint64_t)changed.time_since_epoch().count() ^ bytes,
-                                  .bytes = bytes});
+        for (const std::filesystem::path& of : {projectDirFor(project_.name), project_.exampleDir}) {
+            if (of.empty()) continue;
+            for (std::filesystem::directory_iterator it(of / (sound ? "sounds" : "images"), ec), end; !ec && it != end; it.increment(ec)) {
+                const std::string name = utf8Name(it->path().filename());
+                if (!it->is_regular_file(ec) || !(sound ? isSoundFileName(name) : isImageFileName(name))) continue;
+                const bool ofExample = of == project_.exampleDir;
+                if (ofExample && std::ranges::find(mediaList_, name, &MediaFile::name) != mediaList_.end()) continue;
+                const auto changed = it->last_write_time(ec);
+                const uint64_t bytes = it->file_size(ec);
+                mediaList_.push_back({.name = name, .sound = sound, .ofExample = ofExample,
+                                      .stamp = ec ? 0 : (uint64_t)changed.time_since_epoch().count() ^ bytes, .bytes = bytes});
+            }
+            ec.clear();
         }
-        ec.clear();
-    }
-    for (const auto& [name, data] : project_.images) {
-        const bool sound = isSoundFileName(name);
-        if (name.starts_with(kPackageMark) || (!sound && !isImageFileName(name)) ||
-            std::ranges::find(mediaList_, name, &MediaFile::name) != mediaList_.end())
-            continue;
-        mediaList_.push_back({.name = name, .sound = sound, .embedded = true, .stamp = data.size(), .bytes = data.size()});
     }
     std::ranges::sort(mediaList_, {}, &MediaFile::name);
     mediaStamp_ = 0;
@@ -465,7 +462,7 @@ const MediaData* Editor::mediaData(const std::string& name) {
         item.stamp = file->stamp;
         item.asked = true;
         MediaJob job{.name = name, .stamp = file->stamp, .sound = sound};
-        if (file->embedded) job.bytes = projectFile(project_, name);
+        if (file->ofExample) job.bytes = projectFile(project_, name);
         else job.file = projectDirFor(project_.name) / (sound ? "sounds" : "images") / utf8Path(name);
         m.add(std::move(job));
     }
@@ -619,7 +616,7 @@ void Editor::openMediaView(const std::string& path) {
         m.largeData = {};
         m.largeUploaded = false;
         MediaJob job{.name = file->name, .stamp = file->stamp, .large = true};
-        if (file->embedded) job.bytes = projectFile(project_, file->name);
+        if (file->ofExample) job.bytes = projectFile(project_, file->name);
         else job.file = projectDirFor(project_.name) / "images" / utf8Path(file->name);
         m.add(std::move(job));
     }
@@ -861,7 +858,7 @@ std::vector<Editor::MediaUse> Editor::mediaUses(const MediaFile& file, const std
     // Pixel pictures that take their pixels from it
     std::error_code ec;
     for (const MediaFile& other : mediaList_) {
-        if (other.sound || other.embedded || !other.name.ends_with(".pix")) continue;
+        if (other.sound || other.ofExample || !other.name.ends_with(".pix")) continue;
         const std::filesystem::path path = projectDirFor(project_.name) / "images" / utf8Path(other.name);
         std::ifstream in(path, std::ios::binary);
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -951,7 +948,7 @@ bool Editor::renameMedia(const std::string& path, std::string name) {
         }
         name += ending;
     }
-    if (file.embedded) {
+    if (file.ofExample) {
         say(tr("A built-in example brings this file: it keeps its name"), 5);
         return false;
     }
@@ -978,7 +975,7 @@ bool Editor::renameMedia(const std::string& path, std::string name) {
     const std::string stem = file.name.substr(0, file.name.rfind('.')), renamed = name.substr(0, name.rfind('.'));
     std::vector<std::pair<MediaFile, std::string>> companions;
     for (const MediaFile& other : mediaList_) {
-        if (other.embedded || other.sound != file.sound || other.name == file.name) continue;
+        if (other.ofExample || other.sound != file.sound || other.name == file.name) continue;
         std::string follows;
         if (file.sound) {
             const std::string base = other.name.substr(0, other.name.rfind('.'));
@@ -1050,7 +1047,7 @@ bool Editor::deleteMedia(const std::string& path, bool asked) {
     const MediaFile* found = findMedia(path);
     if (!found) return false;
     const MediaFile file = *found;
-    if (file.embedded) {
+    if (file.ofExample) {
         say(tr("A built-in example brings this file: it cannot be deleted"), 5);
         return false;
     }
@@ -1163,14 +1160,14 @@ void Editor::mediaTip(const std::string& path, std::vector<TipLine>& lines) {
 void Editor::mediaMenu(const std::string& path, std::vector<PopupItem>& items) {
     const MediaFile* file = findMedia(path);
     if (!file) return;
-    const bool sound = file->sound, embedded = file->embedded;
+    const bool sound = file->sound, ofExample = file->ofExample;
     const std::string name = file->name;
     items.push_back({.label = tr("Show the folder"), .run = [this, sound] { showFolder(projectDirFor(project_.name) / (sound ? "sounds" : "images")); },
-                     .enabled = !embedded});
+                     .enabled = !ofExample});
     items.push_back({.label = tr("Used by"), .run = [this, path] { usesMenu(path); }});
     items.push_back({.separator = true});
-    items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path, name] { beginRename("card " + path, name); }, .enabled = !embedded});
-    items.push_back({.label = tr("Delete"), .key = "Del", .run = [this, path] { deleteMedia(path); }, .enabled = !embedded});
+    items.push_back({.label = tr("Rename"), .key = "F2", .run = [this, path, name] { beginRename("card " + path, name); }, .enabled = !ofExample});
+    items.push_back({.label = tr("Delete"), .key = "Del", .run = [this, path] { deleteMedia(path); }, .enabled = !ofExample});
 }
 
 void Editor::drawMediaInspector(const std::string& path, float x, float& y, float w) {
@@ -1180,11 +1177,11 @@ void Editor::drawMediaInspector(const std::string& path, float x, float& y, floa
     const float S = s(), rowH = kRowH * S, gap = 6 * S;
     overlay_->text(x, y, file.sound ? tr("Sound") : tr("Image"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
-    if (std::string name; !file.embedded && nameField(tr("Name"), file.name, name, x, y, w, rowH, 70 * S)) {
+    if (std::string name; !file.ofExample && nameField(tr("Name"), file.name, name, x, y, w, rowH, 70 * S)) {
         renameMedia(path, name);
         return;
     }
-    if (file.embedded) overlay_->text(x, y + 4 * S, fitText(file.name, w, S), th().text, S);
+    if (file.ofExample) overlay_->text(x, y + 4 * S, fitText(file.name, w, S), th().text, S);
     y += rowH + gap;
     const MediaData* data = mediaData(file.name);
     std::string facts = sizeText(file.bytes);
@@ -1223,6 +1220,6 @@ void Editor::drawMediaInspector(const std::string& path, float x, float& y, floa
     }
     if (uses.size() > 8) overlay_->text(x, y, trf("and {} more", uses.size() - 8), th().textDim, S), y += 20 * S;
     y += 2 * gap;
-    if (!file.embedded && ui_->button(tr("Delete"), x, y, w, rowH)) deleteMedia(path);
+    if (!file.ofExample && ui_->button(tr("Delete"), x, y, w, rowH)) deleteMedia(path);
     y += rowH + gap;
 }

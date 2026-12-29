@@ -27,6 +27,7 @@ class TerrainTextures {
 public:
     static constexpr uint32_t kSize = 1024; // pixels per edge (terrainbake.frag)
     static constexpr uint32_t kLayers = (uint32_t)kGroundZones;
+    static constexpr uint32_t kAllLayers = (1u << kLayers) - 1;
 
     void create(const VulkanContext& ctx); // the two arrays, still empty
     // The pictures of the landscape (nullptr = the standard one): in place with the next prepareWorld(). One that is in
@@ -36,8 +37,8 @@ public:
     // every frame that shows a ground. A game of screens never pays for it.
     void prepareWorld(const VulkanContext& ctx);
     // Starts reading the image files on other threads. Call it early when a world is going to be shown:
-    // prepareWorld() then finds them read instead of waiting for them.
-    static void precompute();
+    // prepareWorld() then finds them read instead of waiting for them. places: a bit for each one it needs
+    static void precompute(uint32_t places = kAllLayers);
     void destroy(VkDevice device);
 
     VkImageView albedoView() const { return albedo_.arrayView; }
@@ -52,10 +53,10 @@ private:
         VkImageView    arrayView = VK_NULL_HANDLE;
     };
     using LayerImages = GroundPicture; // pixels in the format of the arrays (empty = bake)
-    static constexpr uint32_t kAllLayers = (1u << kLayers) - 1;
     void createTexture(const VulkanContext& ctx, Texture& t, VkFormat format);
     static std::vector<LayerImages> loadFiles(uint32_t places); // the standard pictures; bit per place
-    static inline std::future<std::vector<LayerImages>> earlyFiles; // started by precompute(), taken by create()
+    static inline std::future<std::vector<LayerImages>> earlyFiles; // started by precompute(), taken by prepareWorld()
+    static inline uint32_t earlyPlaces = 0; // ... which ones
     void fill(const VulkanContext& ctx, std::span<const LayerImages* const> layers); // (nullptr: the layer stays)
 
     Texture   albedo_, normal_;

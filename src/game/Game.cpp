@@ -265,18 +265,17 @@ bool Game::begin(const GameOptions& options) {
     if (!embedded_) {
         // A world is going to be shown unless the project named has none (a server says later what it plays): what
         // its first picture needs from the processor is computed beside the start of window and GPU
-        bool worldExpected = options.connectAddress.empty();
-        bool bedExpected = false;
+        bool     worldExpected = options.connectAddress.empty();
+        uint32_t ground = ~0u; // the standard pictures it shows, a bit per place
         if (worldExpected && !options.project.empty()) {
             std::string note;
             const Project project = Project::forName(options.project, note);
-            worldExpected = project.hasWorld();
-            bedExpected = showsEngineModels(project.templates, {});
+            worldExpected = project.showsLand();
+            ground = project.standardGround(project.landscape);
         }
         if (worldExpected) {
-            Renderer::precomputeWorld();
+            Renderer::precomputeWorld(ground);
             SoundBank::precompute();
-            if (bedExpected) preloadImportedModels();
         }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
@@ -370,10 +369,6 @@ bool Game::begin(const GameOptions& options) {
     if (options.sceneName.empty() && !options.alone && (!embedded_ || title_)) {
         WorldSettings background;
         background.empty = !title_ || bareTitle();
-        // ... and the models of the engine (files of several MB) wait until something shows one: their places stay empty
-        // (inside the editor its renderer has them: reading the files again would cost most of a second)
-        if (embedded_) engineModels_ = true;
-        else reserveEngineModels();
         if (title_ && !background.empty) loadTitleWorld();
         else {
             if (options.viewer && !options.project.empty()) { // (--viewer NAME of a figure, or of a plant: its landscape)
@@ -389,10 +384,6 @@ bool Game::begin(const GameOptions& options) {
             }
             loadWorld(kLocalSeed, background);
         }
-    } else if (embedded_) {
-        engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
-    } else {
-        reserveEngineModels();
     }
     // Test runs always show the same places in the menu (before/after comparable), otherwise different ones each time
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
@@ -449,7 +440,7 @@ bool Game::begin(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unknown model \"{}\" - allowed: figure, sprout, banner, enemy, crystal, bed or the name of a race, a "
+            logInfo("Unknown model \"{}\" - allowed: figure, sprout, banner, enemy, crystal or the name of a race, a "
                     "figure or a plant of the project (--project)", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
         // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles
@@ -528,9 +519,6 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     toonObjects_.clear();
     modelInstances_.clear();
     liveSurfaces_.clear();
-    // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
-    const bool bedModel = renderer_.hasModel(ModelId::Bed);
-    std::vector<ModelInstance>* bedModels = bedModel ? &modelInstances_ : nullptr; // (model viewer)
     if (uiScreen_ != screen_) {
         ui_.focus(0);
         uiScreen_ = screen_;
@@ -538,7 +526,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
 
     // (uiScreen_: the picture before this one was already the loading picture)
     if (connectPending_ && screen_ == Screen::Connecting && connectShown_) {
-        renderer_.prepareScene(); // makes everything a world is drawn with
+        if (!title_ || titleShowsLand_) renderer_.prepareScene(); // makes everything a world is drawn with
         connectNow(*std::exchange(connectPending_, std::nullopt));
     }
     connectShown_ = screen_ == Screen::Connecting;
@@ -622,7 +610,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         const MenuArea left = viewerViewPanel();
         const float gapCenter = (left.x + left.w + viewerPanel().x) * 0.5f;
         camera = viewer_.camera(W / (float)std::max(1, viewHeight()), gapCenter / W);
-        viewer_.appendMeshes(dynamicObjects_, toonObjects_, bedModels);
+        viewer_.appendMeshes(dynamicObjects_, toonObjects_);
         break;
     }
     case Screen::Playing: {
@@ -684,7 +672,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         }
         cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
         // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
-        if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
+        if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind);
         // A Screen camera composes the map itself, including where the ground sits among its other layers.
         if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
         // (awaited also while its images still go up: until then the renderer holds those of the title)
@@ -790,7 +778,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
 // What the world of a match shows in this frame (figures, enemies, structures, gathering spots, effects, ambience,
 // torches, the objects of the map): built anew every frame into dynamicObjects_, modelInstances_, particles_, lights_
 void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight,
-                              double serverTime, const Wind& wind, bool bedModel) {
+                              double serverTime, const Wind& wind) {
     // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
     walkers_.clear();
     walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
@@ -798,7 +786,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     for (const MatchView::Shown& m : match_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
     grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
     if (worldSettings_.factions) appendMesh(dynamicObjects_, camps_); // (the camps of the factions, where a project has them)
-    match_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+    match_.appendMeshes(dynamicObjects_, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
                           modelInstances_, camera.position, structureDefs_);
     if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
         const StructureView spot = buildCandidate();
@@ -889,7 +877,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
         if (!sceneMatch_) {
             appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
                                modelInstances_);
-            appendSceneStructures(*scene_, world_->terrain(), {}, time_, bedModel, dynamicObjects_, modelInstances_);
+            appendSceneStructures(*scene_, world_->terrain(), {}, time_, dynamicObjects_, modelInstances_);
         } else // pickups: what currently lies there (the server keeps track)
             for (size_t i = 0; i < scenePickups_.size(); ++i)
                 if (!(match_.state().pickupsTaken >> i & 1u))
@@ -1168,9 +1156,11 @@ void Game::loadTitle(const std::string& name) {
     titleOptions_.clear();
     for (const ProjectSetting& setting : titleSettings_) titleOptions_.push_back(setting.standard);
     if (title_) logInfo("Title screen of the project \"{}\"{}", project.name, titleWorld_ ? "" : " (no world behind it)");
-    // What a world is drawn with is made now, not in the first picture of a match behind a moving loading screen
-    if (title_) renderer_.prepareScene();
-    else titleGraph_.clear();
+    // What a world is drawn with is made now, not in the first picture of a match behind a moving loading screen.
+    // A game in 2D never shows one: its passes, clouds, leaves and grass would only cost time and memory
+    titleShowsLand_ = project.showsLand();
+    if (title_ && titleShowsLand_) renderer_.prepareScene();
+    if (!title_) titleGraph_.clear();
 }
 
 // "Start a world" of the title screen: a match of the project in the world of that name, as --world NAME --match
@@ -1296,8 +1286,6 @@ void Game::loadTitleWorld() {
     if (title_) {
         std::string note;
         const Project project = Project::ofWorld(titleProject_, options_.settings, note);
-        const Scene* map = titleMap_ ? &*titleMap_ : nullptr;
-        if (showsEngineModels(project.templates, {&map, 1})) useEngineModels();
         loadGround(project.templates, project.groundLandscape(titleMap_ ? &*titleMap_ : nullptr),
                    [&](const std::string& name) { return projectImage(project, name); });
     } else {
@@ -1316,33 +1304,6 @@ void Game::loadTitleWorld() {
     day.setWorld(titleWorldSettings_);
     localClock_ = clockAtHours(hours, 0.5f, day);
     applyClockOptions(localClock_);
-}
-
-// The models of the engine (models/ next to the program, from Blender: the bed, ~50 MB of textures) fill the first places
-// of the renderer (ModelId). Loaded only when a match, title or map shows one (showsEngineModels) - until then the places
-// stay empty, and what a rune places unannounced is drawn with the built-in fallback model.
-// Call it before the models of a project are uploaded: they stand behind these and would be dropped
-void Game::useEngineModels() {
-    if (engineModels_) return;
-    engineModels_ = true;
-    renderer_.uploadModels(loadImportedModels());
-}
-
-void Game::reserveEngineModels() {
-    if (!engineModels_) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
-}
-
-// The bed: as the look of a structure players may build or a rule places, or as an object of one of the maps
-bool Game::showsEngineModels(std::span<const AssetTemplate> templates, std::span<const Scene* const> maps) {
-    const std::vector<StructureDef> structures = Project::structureDefsOf(templates);
-    if (std::ranges::any_of(structures, [](const StructureDef& d) { return d.structure && d.look == StructureLook::Bed; }))
-        return true;
-    return std::ranges::any_of(maps, [](const Scene* map) {
-        return map && std::ranges::any_of(map->entities, [](const SceneEntity& e) {
-            const AssetDef* def = findAsset(e.asset);
-            return def && def->kind == AssetKind::Model;
-        });
-    });
 }
 
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
@@ -1555,7 +1516,7 @@ DetailSet Game::landDetails() const {
     const bool files = std::ranges::any_of(land_.details, [](const DetailDef& d) { return !d.model.empty(); });
     if (!files || landProject_.empty()) return loadDetails(land_.details, contentModelsDir(), &materials_);
     std::string note;
-    const Project project = Project::forName(landProject_, note); // (a built-in example has its files in the program)
+    const Project project = Project::forName(landProject_, note); // (an example has its files beside the program)
     return loadDetails(land_.details, projectDirFor(landProject_) / "models", &materials_, &project);
 }
 
@@ -1593,7 +1554,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
         source = rigs.at(source);
     }
     if (playerRigs_.fallback >= 0) playerRigs_.fallback = rigs.at(playerRigs_.fallback);
-    renderer_.uploadModels(models, (size_t)ModelId::Count);
+    renderer_.uploadModels(models);
     if (map && !map->flat) {
         std::vector<size_t> meshes(projectModelFiles_.size(), SIZE_MAX);
         for (const SceneEntity& e : map->entities) {
@@ -1601,7 +1562,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
             const AssetDef* def = findAsset(e.asset);
             if (!def || def->kind != AssetKind::ModelFile) continue;
             const size_t i = sceneModelIndex(e, projectModelFiles_);
-            if (i == meshes.size() || !renderer_.hasModel((ModelId)((size_t)ModelId::Count + i))) continue;
+            if (i == meshes.size() || !renderer_.hasModel((ModelId)i)) continue;
             if (meshes[i] == SIZE_MAX) meshes[i] = bulletHoles_.addModel(models[i]);
             const WorldPlacement p = map->placement(e, world_->terrain());
             bulletHoles_.place(meshes[i], p.position, p.yaw, p.scale);
@@ -1615,8 +1576,8 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     for (int& base : playerRigs_.byPick) checkRig(base);
     projectModelCount_ = models.size();
     for (size_t i = 0; i < files.size(); ++i)
-        if (!files[i].empty() && !models[i].empty() && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
-            modelNumbers_.emplace(files[i], (int)((size_t)ModelId::Count + i));
+        if (!files[i].empty() && !models[i].empty() && renderer_.hasModel((ModelId)i))
+            modelNumbers_.emplace(files[i], (int)i);
     giveModelNumbers();
 }
 
@@ -1687,7 +1648,14 @@ ModelData Game::groundModel(const std::string& file) const {
     // - or, without a server, lie in the project itself
     const bool alone = !sceneMatch_ && !options_.project.empty();
     if (!isModelFileName(file) || (!alone && std::ranges::find(contentModelNames_, file) == contentModelNames_.end())) return {};
-    auto models = ::loadProjectModels(alone ? projectDirFor(options_.project) / "models" : contentModelsDir(), std::span(&file, 1), nullptr, &materials_);
+    std::filesystem::path dir = contentModelsDir();
+    if (alone) {
+        dir = projectDirFor(options_.project) / "models";
+        std::error_code ec;
+        const ExampleProject* example = findExample(options_.project);
+        if (example && !std::filesystem::exists(projectFilePath(options_.project, "models", file), ec)) dir = example->dir / "models";
+    }
+    auto models = ::loadProjectModels(dir, std::span(&file, 1), nullptr, &materials_);
     return models.empty() ? ModelData{} : std::move(models.front());
 }
 
@@ -1704,7 +1672,7 @@ void Game::loadSceneModels() {
     auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", files, &project, &materials_);
     projectModelFiles_ = modelSpecs(files, &*scene_, models);
     appendGridModels(models, projectModelFiles_);
-    renderer_.uploadModels(models, (size_t)ModelId::Count);
+    renderer_.uploadModels(models);
     projectModelCount_ = models.size();
 }
 
@@ -2367,8 +2335,6 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         worldSettings.factions = false;
         const float hours = scene->hours;
         showGround(&*scene);
-        const Scene* shown = &*scene;
-        if (showsEngineModels({}, {&shown, 1})) useEngineModels();
         loadScene(std::move(*scene), worldSettings);
         loadSceneMaterials();
         loadSceneModels();
@@ -2506,8 +2472,7 @@ void Game::startOnline(const std::string& address) {
     bool worldComing = !title_ && !embedded_ && !preparedWorld_;
     if (std::string note; worldComing && !menuProject_.empty()) { // (unknown: a server joined says it later)
         const Project project = Project::forName(menuProject_, note);
-        worldComing = project.hasWorld();
-        if (worldComing && showsEngineModels(project.templates, {})) preloadImportedModels();
+        worldComing = project.showsLand();
     }
     if (worldComing) connectPending_ = address;
     else connectNow(address);
@@ -2602,9 +2567,11 @@ void Game::openNewWorld() {
     newWorldSettings_ = {};
     newWorldSettings_.mode = 1; // a new world plays a project
     // Projects to choose from (a match): the built-in example and those from the editor
-    projectChoices_.assign(std::begin(kBuiltinProjects), std::end(kBuiltinProjects)); // the built-in examples
+    projectChoices_.clear();
+    for (const ExampleProject& example : exampleProjects()) projectChoices_.push_back(example.name);
     for (const std::string& name : listProjects())
-        if (!isBuiltinProject(name)) projectChoices_.push_back(name);
+        if (!findExample(name)) projectChoices_.push_back(name);
+    if (projectChoices_.empty()) projectChoices_.emplace_back(); // (no project at all: a bare ground)
     projectGrounds_.clear();
     projectSettings_.clear();
     newWorldOptionsOf_ = "\n"; // (no project: the page takes the standards of the one chosen)
@@ -2975,12 +2942,6 @@ void Game::updateNetwork(double now) {
             }
             SlowPart part("joining: sounds");
             audio_.useProjectSounds(std::move(unpacked->sounds));
-            part.next("joining: models of the engine");
-            // (before those of the project: they stand behind; a map in 2D shows none of them)
-            // (also for the maps the match may change to; a map in 2D shows none of them)
-            std::vector<const Scene*> maps{map ? &*map : nullptr};
-            for (const auto& [name, other] : unpacked->scenes) maps.push_back(other.get());
-            if (((map && !map->flat) || (!map && !welcome->world.empty)) && showsEngineModels(templates, maps)) useEngineModels();
             // The materials the shapes of the map are covered with and the model files name - their images came
             // with the content -, then the models: they take the images of those materials from here
             std::vector<std::string> named;

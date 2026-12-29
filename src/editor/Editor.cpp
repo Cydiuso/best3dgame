@@ -361,13 +361,6 @@ void Editor::playScene() {
     logInfo("Editor: {}", status_);
 }
 
-void Editor::useEngineModels() {
-    if (engineModels_) return;
-    engineModels_ = true;
-    renderer_.uploadModels(loadImportedModels()); // (drops those of the project behind them: load them again)
-    if (!projectModelFiles_.empty()) reloadProjectModels(true);
-}
-
 Project Editor::shownProject() const {
     Project shown = project_;
     shown.applySettings({});
@@ -394,7 +387,6 @@ WorldClock Editor::sceneClock() const {
 }
 
 void Editor::loadSceneWorld(bool fresh) {
-    useEngineModels();
     Clock clock;
     if (fresh) {
         ++documents_; // another scene: nothing to undo
@@ -1171,8 +1163,7 @@ void Editor::buildSceneMeshes() {
     if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "structure"; })) {
         std::vector<StructureDef> defs = project_.structureDefs();
         for (StructureDef& def : defs) def.modelIndex = def.model.empty() ? -1 : projectModelIndex(def.model);
-        appendSceneStructures(shown, terrain, defs, (float)time_, renderer_.hasModel(ModelId::Bed), meshes_, models_,
-                              &sceneParts_);
+        appendSceneStructures(shown, terrain, defs, (float)time_, meshes_, models_, &sceneParts_);
     }
     // A standalone point light has no housing. Give it a pickable marker in the editor.
     for (const SceneEntity& e : shown.entities) {
@@ -1424,7 +1415,7 @@ void Editor::runScript(int frame) {
         closeProject();
         return;
     }
-    // new-project NAME [EXAMPLE] (the name of a built-in example: kBuiltinProjects; without: empty); open-project NAME
+    // new-project NAME [EXAMPLE] (the name of an example: exampleProjects; without: empty); open-project NAME
     // (a name with spaces in quotes: new-project "Rennen (wird ersetzt)" Rennen)
     if (cmd == "new-project" || cmd == "open-project") {
         std::string name, base;
@@ -1433,8 +1424,8 @@ void Editor::runScript(int frame) {
             openProject(name);
         } else {
             newProjectName_ = name;
-            const auto example = std::ranges::find(kBuiltinProjects, base);
-            newProjectBase_ = example == std::end(kBuiltinProjects) ? 0 : 1 + (int)(example - std::begin(kBuiltinProjects));
+            const ExampleProject* example = findExample(base);
+            newProjectBase_ = example ? 1 + (int)(example - exampleProjects().data()) : 0;
             if (newProjectBase_ == 0 && !base.empty() && base != "empty")
                 logInfo("Editor: no example is called \"{}\" - {} starts empty", base, name);
             refreshProjects();
@@ -1943,19 +1934,21 @@ int Editor::run(const EditorOptions& options) {
     screenPreview_.setPlants(renderer_.picture().growth());
     for (int i = 0; i < kGfxCount; ++i) // graphics of the preview as chosen in the options
         if (gfx_[i] >= 0) setGfxLevel((Gfx)i, gfx_[i]);
-    // (the places of the engine's models stay empty until something shows one: useEngineModels)
-    renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
     initThumbnails(options.rebuildThumbnails);
     sceneList_ = listScenes(project_.name, project_.map);
     refreshProjects();
     ui_->focus(-1);
 
-    // Named on the command line what to edit: straight into the project (the example if none is named). Otherwise the
+    // Named on the command line what to edit: straight into the project (an example if none is named). Otherwise the
     // project selection. Building a world waits for the thumbnails (whenReady)
     if (direct) {
-        auto open = [this] {
+        const auto firstProject = [this] {
+            const auto& examples = exampleProjects();
+            return !options_.project.empty() || examples.empty() ? options_.project : examples.back().name;
+        };
+        auto open = [this, firstProject] {
             const EditorOptions& o = options_;
-            loadProject(o.project.empty() ? std::string(kDefaultProject) : o.project);
+            loadProject(firstProject());
             sceneList_ = listScenes(project_.name, project_.map);
             page_ = Page::Editor;
             if (!o.workspace.empty()) runTabScript({"workspace", o.workspace});
@@ -1969,8 +1962,8 @@ int Editor::run(const EditorOptions& options) {
             ui_->focus(-1);
         };
         if (testRun) whenReady(open);
-        else whenReady([this, open] {
-            beginOpening(options_.project.empty() ? std::string(kDefaultProject) : options_.project,
+        else whenReady([this, open, firstProject] {
+            beginOpening(firstProject(),
                          {{trKey("Reading the project ..."), open}});
         });
     } else if (openLastAtStart_ && !recent_.empty()) {
@@ -2017,9 +2010,11 @@ int Editor::run(const EditorOptions& options) {
         overlay_->clear();
         ++frameNo_;
         if (frameNo_ > 1) updateThumbnails(); // (first the window appears: the map of the thumbnails takes a moment)
-        if (frameNo_ == 2) { // what the first picture of a world needs is computed while the user still chooses a project
-            Renderer::precomputeWorld();
-            preloadImportedModels();
+        if (frameNo_ == 2) { // what the first picture of a world needs is computed while the user still chooses a project:
+            std::string note; // most likely the one opened last - a game in 2D needs nothing of it
+            const std::string likely = !options_.project.empty() || recent_.empty() ? options_.project : recent_.front();
+            if (const Project project = Project::forName(likely, note); likely.empty() || project.showsLand())
+                Renderer::precomputeWorld(likely.empty() ? ~0u : project.standardGround(project.landscape));
         }
         updateOpening();
         if (rasterizeIcons()) renderer_.uploadUiImages(thumbAtlas_); // the interface has a new size

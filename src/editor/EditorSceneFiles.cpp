@@ -1,7 +1,7 @@
 // Scenes as files, from the asset browser – see Editor.h.
 //
 // A scene is a folder (scene.txt, heights.bin) in the folder of its project; scenes from before the projects had their
-// own lie in the shared folder, the built-in examples in the program. Renaming, duplicating and deleting work on that
+// own lie in the shared folder, those of the examples beside the program. Renaming, duplicating and deleting work on that
 // folder right away – unlike the rest of the project these steps are not taken back with Ctrl+Z (deleting asks
 // twice). What names the scene follows: the map of the project, the folder of its card, the open scene.
 #include <algorithm>

@@ -28,9 +28,6 @@ const uint32_t kBakeFragSpv[] = {
 #include "terrainbake.frag.inc"
 };
 
-// The standard pictures: file names per place (GroundZone) - what the picture shows
-const char* const kNames[TerrainTextures::kLayers] = {"meadow", "dirt", "litter", "rock", "scree", "snow", "mud"};
-
 constexpr uint32_t kMipLevels = std::bit_width(TerrainTextures::kSize); // 512 -> 10 levels down to 1x1
 
 struct BakeConstants { // must match terrainbake.frag
@@ -97,8 +94,11 @@ void TerrainTextures::createTexture(const VulkanContext& ctx, Texture& t, VkForm
     VK_CHECK(vkCreateImageView(device, &view, nullptr, &t.arrayView));
 }
 
-void TerrainTextures::precompute() {
-    if (!earlyFiles.valid()) earlyFiles = std::async(std::launch::async, [] { return loadFiles(kAllLayers); });
+void TerrainTextures::precompute(uint32_t places) {
+    places &= kAllLayers;
+    if (earlyFiles.valid() || places == 0) return;
+    earlyPlaces = places;
+    earlyFiles = std::async(std::launch::async, [places] { return loadFiles(places); });
 }
 
 void TerrainTextures::create(const VulkanContext& ctx) {
@@ -132,7 +132,16 @@ void TerrainTextures::prepareWorld(const VulkanContext& ctx) {
     uint32_t standard = 0; // bit per layer that shows its standard picture (again)
     for (uint32_t i = 0; i < kLayers; ++i)
         if ((stale_ & (1u << i)) && !pictures_[i]) standard |= 1u << i;
-    const std::vector<LayerImages> files = earlyFiles.valid() ? earlyFiles.get() : loadFiles(standard);
+    std::vector<LayerImages> files(kLayers);
+    if (earlyFiles.valid()) {
+        files = earlyFiles.get();
+        standard &= ~earlyPlaces;
+    }
+    if (standard != 0) { // (what was not read early)
+        std::vector<LayerImages> read = loadFiles(standard);
+        for (uint32_t i = 0; i < kLayers; ++i)
+            if (standard & (1u << i)) files[i] = std::move(read[i]);
+    }
     std::array<const LayerImages*, kLayers> layers{};
     int own = 0, baked = 0, count = 0;
     for (uint32_t i = 0; i < kLayers; ++i) {
@@ -159,9 +168,9 @@ std::vector<TerrainTextures::LayerImages> TerrainTextures::loadFiles(uint32_t pl
     std::vector<std::thread> pool;
     for (uint32_t i = 0; i < kLayers; ++i)
         if (places & (1u << i)) pool.emplace_back([&, i] {
-            const ImageFile color = loadImageFile(dir / std::format("{}_color.jpg", kNames[i]), 3);
-            const ImageFile normal = loadImageFile(dir / std::format("{}_normal.jpg", kNames[i]), 3);
-            const ImageFile height = loadImageFile(dir / std::format("{}_height.jpg", kNames[i]), 1);
+            const ImageFile color = loadImageFile(dir / std::format("{}_color.jpg", kGroundPictureNames[i]), 3);
+            const ImageFile normal = loadImageFile(dir / std::format("{}_normal.jpg", kGroundPictureNames[i]), 3);
+            const ImageFile height = loadImageFile(dir / std::format("{}_height.jpg", kGroundPictureNames[i]), 1);
             auto fits = [](const ImageFile& f) { return f.valid() && f.width == (int)kSize && f.height == (int)kSize; };
             if (!fits(color) || !fits(normal) || !fits(height)) return; // then bake
             LayerImages& l = layers[i];
@@ -181,7 +190,7 @@ std::vector<TerrainTextures::LayerImages> TerrainTextures::loadFiles(uint32_t pl
     for (std::thread& t : pool) t.join();
     for (uint32_t i = 0; i < kLayers; ++i)
         if ((places & (1u << i)) && layers[i].albedo.empty())
-            logInfo("Ground texture {} missing or not {}² ({}) - baking it", kNames[i], kSize, dir.string());
+            logInfo("Ground texture {} missing or not {}² ({}) - baking it", kGroundPictureNames[i], kSize, dir.string());
     return layers;
 }
 

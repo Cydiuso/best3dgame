@@ -30,7 +30,7 @@ struct Camera;
 // stands too (uploadSurfaces); what moves or is being edited comes per frame (prepare).
 class ModelRenderer {
 public:
-    // Farther away a model is not drawn (a bed is only a few pixels large there, but costs all triangles)
+    // Farther away a model is not drawn (a piece of furniture is only a few pixels large there, but costs all triangles)
     static constexpr float kMaxDistance = 250.0f; // m
 
     void init(const VulkanContext& ctx); // before the pipeline layouts (setLayout)

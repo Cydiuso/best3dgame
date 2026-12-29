@@ -394,7 +394,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         std::string imagesKey = std::format("{};", std::hash<std::string>{}(pack.templates));
         for (const std::string& name : screenImageNames(style)) {
             if (!isImageFileName(name)) continue;
-            const std::filesystem::path file = projectFilePath(project_.name, "images", name);
+            const std::filesystem::path file = projectFilePath(project_, "images", name);
             std::vector<uint8_t> bytes = projectImage(project_, name); // (or one a built-in example brings)
             if (bytes.empty()) continue;
             std::error_code ec;

@@ -18,7 +18,7 @@ class VulkanContext;
 //   so light falls through the gaps) – near detail level – and one for the stump alone
 //   - one BLAS for the terrain
 //   - one BLAS for the player figures, rebuilt every frame
-//   - per model from a file (ModelRenderer, e.g. the bed) a fixed BLAS
+//   - per model from a file (ModelRenderer) a fixed BLAS
 //   - one BLAS for the surfaces of a map that stand (shapes covered with a material); those of the frame (what moves
 //   or is being edited) are a second geometry in the BLAS of the figures
 //   - on top a TLAS with terrain, all trees (as instances of their model), the figures and the placed models, rebuilt

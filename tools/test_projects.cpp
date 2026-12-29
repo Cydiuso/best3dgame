@@ -604,6 +604,12 @@ void packages(const fs::path& dir) {
     const auto empty = Project::load(dir / "empty", error);
     require(empty && empty->templates.empty(), "nothing in a project that does not use it");
     std::string note;
+    { // an option of an older or newer engine: the project still opens, with the standard
+        std::vector<AssetTemplate> read;
+        std::string                why;
+        require(Project::parseTemplates("template \"Bett\" structure\nproperty \"look\" \"bed\"\nproperty \"rest\" 10\n", read, why)
+                    && read.size() == 1 && read[0].value("look") == 0 && read[0].value("rest") == 10, "unknown option");
+    }
     for (const char* name : {"Verteidigung", "Funkstille", "Rennen", "Sprunglauf"}) {
         const Project example = Project::forName(name, note);
         require(example.problem.empty() && example.missingTemplates().empty() && !Project::plantCatalogOf(example.templates)->plants.empty(), name);

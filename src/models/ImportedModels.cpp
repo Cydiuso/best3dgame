@@ -1,12 +1,12 @@
 #include "models/ImportedModels.h"
 
-#include <future>
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <future>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -22,7 +22,7 @@
 
 namespace {
 
-// Larger textures are halved when loading until they fit: a model like the bed is only ~2 m large, even 1024² over the
+// Larger textures are halved when loading until they fit: a piece of furniture is only ~2 m large, even 1024² over the
 // whole atlas is ~2 mm per pixel – 2048² with three textures would cost ~64 MB instead of ~16 MB of video memory
 constexpr int kMaxTextureSize = 1024;
 // Keep finer colour and surface detail for shared grid atlases, relief textures and close-up skin.
@@ -30,18 +30,9 @@ constexpr int kSurfaceDetailSize = 2048;
 // Unlit backgrounds may fill the entire view. Keep the extra resolution for their colour map only.
 constexpr int kUnlitDetailSize = 2048;
 
-struct ModelSource {
-    ModelId          id;
-    const char*      file;         // relative to models/ next to the program
-    // Materials whose name ends like this get the color of the instance (empty = none). At the end, because Blender
-    // likes to prepend the object name when baking ("BasicBed_Blanket")
-    std::string_view tintMaterial;
-};
-// Bed: blanket (own material) in the owner's color
-constexpr ModelSource kSources[] = {
-    {ModelId::Bed, "bed/BasicBed.gltf", "Blanket"},
-};
-static_assert(std::size(kSources) == (size_t)ModelId::Count, "one source per ModelId");
+// Materials whose name ends like this get the color of the instance (ImportedModels.h). At the end, because Blender
+// likes to prepend the object name when baking ("Bed_OwnerColor")
+constexpr std::string_view kTintMaterial = "OwnerColor";
 
 // Normals per vertex from the triangles (weighted by area), in case the file has none
 std::vector<Vec3> computeNormals(const GltfPrimitive& p) {
@@ -194,7 +185,7 @@ TextureRef makeOrm(TextureCache& cache, const GltfScene& scene, const GltfMateri
 std::string textureSize(const TextureRef& t) { return t ? std::format("{}x{}", t->width, t->height) : std::string("-"); }
 
 // One part per material (own textures, one draw); primitives without a material form a part with default values
-ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file, TextureCache& cache,
+ModelData convert(const GltfScene& scene, const char* file, TextureCache& cache,
                   const MaterialSet* materials) {
     ModelData model;
     model.grid = scene.grid;
@@ -274,7 +265,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         const Vec3 color{std::clamp(base.x, 0.0f, 0.999f),
                          std::clamp(base.y, 0.0f, 1.0f), std::clamp(base.z, 0.0f, 1.0f)};
         const bool tinted = (unlit && scene.light.reach > 0) ||
-                            (!tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial));
+                            std::string_view(mat.name).ends_with(kTintMaterial);
 
         for (const GltfPrimitive& p : scene.primitives) {
             if (materialOf(p) != material) continue;
@@ -317,7 +308,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         part.indexCount = (uint32_t)model.indices.size() - part.firstIndex;
         logInfo("Model {}: part {}{}{} - {} triangles, textures color {} normals {} ORM {}", file,
                 mat.name.empty() ? "without material" : mat.name, look ? " (material of the project)" : "",
-                tinted ? " (player color)" : "", part.indexCount / 3, textureSize(part.baseColor),
+                tinted ? " (color of the instance)" : "", part.indexCount / 3, textureSize(part.baseColor),
                 textureSize(part.normal), textureSize(part.orm));
         model.parts.push_back(std::move(part));
     }
@@ -404,17 +395,17 @@ ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material,
 }
 
 // Load and convert one file; empty on error (with message)
-ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label,
-                    TextureCache& cache, std::string_view bytes = {}, const MaterialSet* materials = nullptr) {
+ModelData loadModel(const std::filesystem::path& path, const char* label,
+                    TextureCache& cache, const MaterialSet* materials = nullptr) {
     const auto start = std::chrono::steady_clock::now();
     std::string error;
-    const std::optional<GltfScene> scene = loadGltf(path, error, bytes);
+    const std::optional<GltfScene> scene = loadGltf(path, error);
     if (!scene) {
         logInfo("Model {} not loaded ({}) - fallback model", label, error);
         return {};
     }
     for (const std::string& w : scene->warnings) logInfo("Model {}: {}", label, w);
-    ModelData model = convert(*scene, tintMaterial, label, cache, materials);
+    ModelData model = convert(*scene, label, cache, materials);
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     // Video memory of the textures: 4 bytes per pixel, mipmaps one third on top (an image several parts or models
     // share counts with each of them here - the renderer keeps it once and says what all of them take together;
@@ -429,24 +420,7 @@ ModelData loadModel(const std::filesystem::path& path, std::string_view tintMate
     return model;
 }
 
-std::future<std::vector<ModelData>> earlyModels; // started by preloadImportedModels(), taken by loadImportedModels()
-
-std::vector<ModelData> readImportedModels() {
-    std::vector<ModelData> models((size_t)ModelId::Count);
-    const std::filesystem::path dir = executableDir() / "models";
-    TextureCache cache;
-    for (const ModelSource& source : kSources)
-        models[(size_t)source.id] = loadModel(dir / source.file, source.tintMaterial, source.file, cache);
-    return models;
-}
-
 } // namespace
-
-void preloadImportedModels() {
-    if (!earlyModels.valid()) earlyModels = std::async(std::launch::async, readImportedModels);
-}
-
-std::vector<ModelData> loadImportedModels() { return earlyModels.valid() ? earlyModels.get() : readImportedModels(); }
 
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
                                          const Project* project, const MaterialSet* materials) {
@@ -454,9 +428,8 @@ std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::
     TextureCache cache; // (the files of a project often hold the same images)
     for (const std::string& file : files)
         if (file.empty()) models.emplace_back(); // (its place stays, but nobody needs it: Game::loadProjectModels)
-        else models.push_back(loadModel(project && file.starts_with(kPackageMark) ? projectFilePath(project->name, "models", file)
-                                       : dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
-                                   cache, project ? project->embeddedModel(file) : std::string_view{}, materials));
+        else models.push_back(loadModel(project ? projectFilePath(*project, "models", file)
+                                           : dir / std::filesystem::path(std::u8string(file.begin(), file.end())), file.c_str(), cache, materials));
     return models;
 }
 

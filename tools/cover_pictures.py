@@ -4,7 +4,7 @@ where projects are listed (main menu of the game, project selection of the edito
 
 Each cover is a scene of the example as anyone could play it: the game runs hidden with a camera, a time of day and
 lines of the server API that put everyone in place (SCENES below), and what it draws is cropped, scaled down and graded
-a little. Run it again when the look of the game has changed, then rebuild (the covers are embedded):
+a little. Run it again when the look of the game has changed, then build (it copies them):
 
     python tools/cover_pictures.py                          # all of them, with the game in build/Release|linux-Release
     python tools/cover_pictures.py --only Rennen Runen      # only these examples

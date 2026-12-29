@@ -20,8 +20,6 @@
 
 void Editor::startPlayInEditor(bool project) {
     if (game_) stopPlayInEditor();
-    // The game takes the models of the engine from this renderer (Game::begin, embedded): a world can show them
-    if (!project || project_.hasWorld()) useEngineModels();
     GameOptions options;
     options.project = project_.name;
     using Start = Project::PlayStart;
@@ -110,8 +108,7 @@ void Editor::stopPlayInEditor() {
     // The renderer holds the world of the game now: the editor's scene, models and graphics levels again
     for (int g = 0; g < kGfxCount; ++g)
         if (gfxLevel((Gfx)g) != gfxBeforeGame_[g]) setGfxLevel((Gfx)g, gfxBeforeGame_[g]);
-    // (the models of the engine stayed in their places: the game only uploads those of its project behind them)
-    renderer_.uploadModels({}, (size_t)ModelId::Count);
+    renderer_.uploadModels({}); // (those of its project)
     projectModelFiles_.clear();
     // (likewise the surfaces of its map and its materials: ours again, read anew - our images left the video memory;
     // before the models, which take the images of the materials their files name)

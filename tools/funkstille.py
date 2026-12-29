@@ -13,9 +13,9 @@ ammunition lie about. Everything is made of what the editor makes: shapes, templ
         HUD painted into the picture); without --image the image already there stays. The one built in:
         --image 01-Radio-Ridge.png --hide 1060,600,180,95 --hide 120,338,270,40
 
-Writes assets/projects/funkstille (project.txt, templates.txt, runes, images) and assets/scenes/funkstille. Its menu
-and title screen are written by tools/menu_rules.py like those of the other examples. Rebuild afterwards (everything
-is embedded).
+Writes assets/projects/funkstille (project.txt, templates.txt, runes, images, its map in scenes). Its menu
+and title screen are written by tools/menu_rules.py like those of the other examples. Build afterwards: it
+copies the example beside the programs.
 """
 import argparse
 import os
@@ -26,7 +26,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "assets", "projects", "funkstille")
-SCENE = os.path.join(ROOT, "assets", "scenes", "funkstille")
+SCENE = os.path.join(ROOT, "assets", "projects", "funkstille", "scenes", "Funkstille")
 
 MAGAZINE = 9        # bullets in a full magazine of the pistol
 RESERVE = 18        # bullets in reserve at the start

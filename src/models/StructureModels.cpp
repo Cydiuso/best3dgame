@@ -141,6 +141,6 @@ void appendStructurePiece(MeshData& mesh, StructureLook look, const PieceSpot& s
         addBox(mesh, t, {0.2f, 0.92f, 0.05f}, {0.6f, 0.95f, 0.12f}, col(0x9AA3AD, kMetal));  // saw
         break;
     }
-    default: break; // (the crystal and the bed: models/MonsterModel.h)
+    default: break; // (the crystal: models/MonsterModel.h)
     }
 }

@@ -303,80 +303,13 @@ set(COMMON_SOURCES
   src/logic/FinishedGame.h
 )
 
-# --- Example projects (assets/projects) as lists of numbers into the program (logic/Project.cpp, scene/Scene.cpp),
-# likewise the built-in language files (assets/lang, core/Text.cpp) ---
+# --- The built-in packages (assets/packages), the pixel looks and German (assets/lang) as strings of their bytes into the
+# program (logic/Project.cpp, core/Text.cpp). The examples are no part of it: they lie beside it (program_files) ---
 set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
-# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, "Runen",
-# "Rennen", "TicTacToe", "Pixelsprung" with its map, "Funkstille" with its map, German
+# Source under assets | name of the embedded file
 set(EMBED_FILES
-  "projects/verteidigung/project.txt|project.txt"
-  "projects/verteidigung/templates.txt|templates.txt"
-  "projects/verteidigung/runes/GameMode.rune|gamemode.rune"
-  "projects/verteidigung/runes/ShakeCamera.rune|shakecamera.rune"
-  "projects/verteidigung/runes/Verteidiger.rune|verteidiger.rune"
-  "projects/verteidigung/runes/Hud.rune|verteidigung-hud.rune"
-  "projects/verteidigung/runes/Menu.rune|verteidigung-menu.rune"
-  "projects/verteidigung/lang/de.txt|verteidigung-lang-de.txt"
-  "projects/sprunglauf/project.txt|sprunglauf-project.txt"
-  "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
-  "projects/sprunglauf/runes/GameMode.rune|sprunglauf-gamemode.rune"
-  "projects/sprunglauf/runes/Character.rune|sprunglauf-character.rune"
-  "projects/sprunglauf/runes/SideCamera.rune|sprunglauf-sidecamera.rune"
-  "projects/sprunglauf/runes/Hud.rune|sprunglauf-hud.rune"
-  "projects/sprunglauf/runes/Menu.rune|sprunglauf-menu.rune"
-  "scenes/sprunglauf/scene.txt|sprunglauf-scene.txt"
-  "projects/runen/project.txt|runen-project.txt"
-  "projects/runen/templates.txt|runen-templates.txt"
-  "projects/runen/runes/GameMode.rune|runen-gamemode.rune"
-  "projects/runen/runes/Hero.rune|runen-hero.rune"
-  "projects/runen/runes/ChaseCamera.rune|runen-chasecamera.rune"
-  "projects/runen/runes/TopDown.rune|runen-topdown.rune"
-  "projects/runen/runes/Eyes.rune|runen-eyes.rune"
-  "projects/runen/runes/Orbit.rune|runen-orbit.rune"
-  "projects/runen/runes/Hud.rune|runen-hud.rune"
-  "projects/runen/runes/Menu.rune|runen-menu.rune"
-  "projects/runen/runes/Archer.rune|runen-archer.rune"
-  "projects/runen/runes/Objects/Door.rune|runen-door.rune"
-  "projects/runen/runes/Objects/Lift.rune|runen-lift.rune"
-  "projects/runen/runes/Objects/Trap.rune|runen-trap.rune"
-  "projects/runen/runes/Objects/Sundial.rune|runen-sundial.rune"
-  "scenes/runen/scene.txt|runen-scene.txt"
-  "projects/rennen/project.txt|rennen-project.txt"
-  "projects/rennen/templates.txt|rennen-templates.txt"
-  "projects/rennen/runes/GameMode.rune|rennen-gamemode.rune"
-  "projects/rennen/runes/Auto.rune|rennen-auto.rune"
-  "projects/rennen/runes/Verfolger.rune|rennen-verfolger.rune"
-  "projects/rennen/runes/Hud.rune|rennen-hud.rune"
-  "projects/rennen/runes/Menu.rune|rennen-menu.rune"
-  "scenes/rennen/scene.txt|rennen-scene.txt"
-  "projects/tictactoe/project.txt|tictactoe-project.txt"
-  "projects/tictactoe/templates.txt|tictactoe-templates.txt"
-  "projects/tictactoe/runes/GameMode.rune|tictactoe-gamemode.rune"
-  "projects/tictactoe/runes/Bildschirm.rune|tictactoe-screen.rune"
-  "projects/tictactoe/runes/Brett.rune|tictactoe-brett.rune"
-  "projects/tictactoe/runes/Menu.rune|tictactoe-menu.rune"
-  "projects/pixelsprung/project.txt|pixelsprung-project.txt"
-  "projects/pixelsprung/templates.txt|pixelsprung-templates.txt"
-  "projects/pixelsprung/runes/GameMode.rune|pixelsprung-gamemode.rune"
-  "projects/pixelsprung/runes/Character.rune|pixelsprung-character.rune"
-  "projects/pixelsprung/runes/PixelKamera.rune|pixelsprung-pixelkamera.rune"
-  "projects/pixelsprung/runes/Hud.rune|pixelsprung-hud.rune"
-  "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
-  "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
-  "scenes/pixelsprung_hoehlen/scene.txt|pixelsprung-hoehlen-scene.txt"
-  "projects/funkstille/models/Wohnhaus.glb|funkstille-wohnhaus.glb"
-  "projects/funkstille/project.txt|funkstille-project.txt"
-  "projects/funkstille/templates.txt|funkstille-templates.txt"
-  "projects/funkstille/runes/GameMode.rune|funkstille-gamemode.rune"
-  "projects/funkstille/runes/Überlebender.rune|funkstille-character.rune"
-  "projects/funkstille/runes/Schulter.rune|funkstille-camera.rune"
-  "projects/funkstille/runes/Hud.rune|funkstille-hud.rune"
-  "projects/funkstille/runes/Menu.rune|funkstille-menu.rune"
-  "projects/funkstille/runes/Objects/Munition.rune|funkstille-ammo.rune"
-  "projects/funkstille/runes/Objects/Logbuch.rune|funkstille-logbook.rune"
-  "scenes/funkstille/scene.txt|funkstille-scene.txt"
   "pixel/looks.txt|pixel-looks.txt"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
   "packages/standard/runes/Hud.rune|standard-hud.rune"
@@ -412,56 +345,6 @@ foreach(entry ${EMBED_FILES})
     COMMENT "Embedding project file: ${file}")
   list(APPEND EMBED_INCS ${out})
 endforeach()
-
-# The images of an example (assets/projects/FOLDER/images: PNG and JPEG) the same way, every file of the folder;
-# FOLDER-images.inc lists them for logic/Project.cpp as TABLE (EmbeddedImage: name, bytes, size). "Pixelsprung" (written
-# by tools/pixel_art.py) and "Funkstille" (its title picture, tools/funkstille.py)
-function(embed_project_images folder table)
-  file(GLOB images CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/images/*.png
-       ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/images/*.jpg)
-  list(SORT images)
-  set(arrays "")
-  set(rows "")
-  set(incs ${EMBED_INCS})
-  foreach(src ${images})
-    get_filename_component(name ${src} NAME)
-    string(MAKE_C_IDENTIFIER ${name} id)
-    set(out ${EMBED_OUT}/${folder}-image-${name}.inc)
-    add_custom_command(
-      OUTPUT ${out}
-      COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-      COMMENT "Embedding image: ${folder}/${name}")
-    list(APPEND incs ${out})
-    string(APPEND arrays "const unsigned char k${table}_${id}[] = {\n#include \"${folder}-image-${name}.inc\"\n};\n")
-    string(APPEND rows "    {\"${name}\", k${table}_${id}, sizeof(k${table}_${id})},\n")
-  endforeach()
-  file(CONFIGURE OUTPUT ${EMBED_OUT}/${folder}-images.inc
-       CONTENT "${arrays}constexpr EmbeddedImage k${table}[] = {\n${rows}};\n")
-  set(EMBED_INCS ${incs} PARENT_SCOPE)
-endfunction()
-embed_project_images(pixelsprung PixelImages)
-embed_project_images(funkstille FunkstilleImages)
-
-# The covers of the examples (assets/projects/FOLDER/cover.jpg, tools/cover_pictures.py; the folder is the name in small
-# letters): covers.inc lists them for logic/Project.cpp as kCovers. No files of the projects: only the lists show them
-set(COVER_ARRAYS "")
-set(COVER_ROWS "")
-foreach(name Verteidigung Sprunglauf Runen Rennen TicTacToe Pixelsprung Funkstille)
-  string(TOLOWER ${name} folder)
-  set(src ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/cover.jpg)
-  set(out ${EMBED_OUT}/${folder}-cover.jpg.inc)
-  add_custom_command(
-    OUTPUT ${out}
-    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-    COMMENT "Embedding cover: ${name}")
-  list(APPEND EMBED_INCS ${out})
-  string(APPEND COVER_ARRAYS "const unsigned char kCover${name}[] = {\n#include \"${folder}-cover.jpg.inc\"\n};\n")
-  string(APPEND COVER_ROWS "    {\"${name}\", kCover${name}, sizeof(kCover${name})},\n")
-endforeach()
-file(CONFIGURE OUTPUT ${EMBED_OUT}/covers.inc
-     CONTENT "${COVER_ARRAYS}constexpr EmbeddedImage kCovers[] = {\n${COVER_ROWS}};\n")
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
@@ -886,18 +769,15 @@ target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
 apply_project_options(best3dgame_editor)
 target_link_libraries(best3dgame_editor PRIVATE b3d_client)
 
-# Ground textures (assets/terrain, ambientCG), models from Blender (glTF, models/ImportedModels.h) and the language
-# files (assets/lang, core/Text.h: German is embedded as well, further languages only lie here) next to the programs
-foreach(target best3dgame best3dgame_editor)
-  add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/terrain
-            $<TARGET_FILE_DIR:${target}>/textures/terrain
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/models
-            $<TARGET_FILE_DIR:${target}>/models
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/lang
-            $<TARGET_FILE_DIR:${target}>/lang
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/licences
-            $<TARGET_FILE_DIR:${target}>/licences)
+# Ground textures (assets/terrain, ambientCG), the examples (assets/projects), licences and further languages beside the
+# programs
+add_custom_target(program_files
+  COMMAND ${CMAKE_COMMAND} -DASSETS=${CMAKE_SOURCE_DIR}/assets -DOUT=$<TARGET_FILE_DIR:best3dgame>
+          -P ${CMAKE_SOURCE_DIR}/cmake/ProgramFiles.cmake
+  COMMENT "Files beside the programs: ground textures, examples, licences, languages"
+  VERBATIM)
+foreach(target best3dgame best3dgame_editor best3dgame_server test_projects)
+  add_dependencies(${target} program_files)
 endforeach()
 
 # What the editor puts beside a game it exports (editor/GameExport.cpp, docs/export.md) so it runs on a computer without

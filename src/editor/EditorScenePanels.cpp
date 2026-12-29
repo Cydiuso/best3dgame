@@ -837,7 +837,7 @@ void Editor::drawInspector() {
         e = scene_->find(before); // (its objects may have been replaced: the list has moved in memory)
         if (!e || count != scene_->entities.size()) return;
     }
-    if (def && (shape || def->kind == AssetKind::Volume || def->kind == AssetKind::Block || def->kind == AssetKind::Group || def->kind == AssetKind::Model ||
+    if (def && (shape || def->kind == AssetKind::Volume || def->kind == AssetKind::Block || def->kind == AssetKind::Group ||
                 def->kind == AssetKind::Light || def->kind == AssetKind::Banner)) {
         // Live object: the logic of the match can move, turn and hide it (with everything below it in the tree); with
         // a rune of its own it does so by itself (a door, a lift, a trap)

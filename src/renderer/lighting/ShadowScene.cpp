@@ -420,7 +420,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     VkDevice device = ctx.device();
 
     // Instances: terrain, trees (falling ones additionally with the stump), figures, placed models. The TLAS is only
-    // recreated when it becomes too small – room for models in steps of 16, so not every new bed does that
+    // recreated when it becomes too small – room for models in steps of 16, so not every new model does that
     const uint32_t modelRoom = ((uint32_t)models.size() + 15) / 16 * 16;
     const uint32_t capacity = 2 * (uint32_t)trees_.size() + 3 + modelRoom; // at most two per tree (stump and rest)
     ensureHostBuffer(ctx, s.instances, s.instancesMapped, capacity * sizeof(VkAccelerationStructureInstanceKHR),

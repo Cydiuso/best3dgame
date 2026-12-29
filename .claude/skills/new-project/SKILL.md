@@ -19,9 +19,10 @@ docs/TODO.md first (open work in that direction) and add what the new project le
   own git repository): add it in the project selection of the editor ("Add project", or drop
   its folder onto the window), or write its path as a line into `userDataDir()/best3dgame/added-projects.txt`. Game,
   server and editor then find it by the `name` in its project.txt, whatever its folder is called.
-- Built-in examples are different: assets/projects/NAME and assets/scenes/NAME, embedded at build time, written by a
-  generator in tools/ (tools/funkstille.py is the newest and fullest one), entered in Project.cpp/Scene.cpp, the
-  editor's "New project" list and docs/testing/examples.md. Only make one when the user asks for an example.
+- The engine's examples are whole projects in assets/projects/NAME (project.txt, runes, scenes, images, models,
+  cover.jpg), copied to `examples/` beside the programs at every build and found there without any entry in the code,
+  written by a generator in tools/ (tools/funkstille.py is the newest and fullest one) and described in
+  docs/testing/examples.md. Only make one when the user asks for an example.
 
 ## 2. Start it
 

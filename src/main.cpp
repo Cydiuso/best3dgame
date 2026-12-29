@@ -35,7 +35,7 @@
 //   --fps                 a finished game shows frames per second and times in a match, as the engine always does
 //   --bot                 the figure walks in a circle by itself and swaps equipment (network tests)
 //   --character           start with the character view open
-//   --viewer [MODEL]      model viewer: figure, sprout, banner, enemy, crystal, bed; with --project also the name of one
+//   --viewer [MODEL]      model viewer: figure, sprout, banner, enemy, crystal; with --project also the name of one
 //                         of its races, figures or plants
 //   --anim NAME           animation in the model viewer: idle, walk, run, jump, strike, hit, die
 //   --studio              model viewer in front of a white background without control panels (only the model)

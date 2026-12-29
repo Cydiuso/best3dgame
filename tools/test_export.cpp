@@ -168,9 +168,9 @@ void theGame(const fs::path& dir, const fs::path& root) {
     const ExportResult first = run(folder);
     require(first.problem.empty(), "export: " + plainText(first.problem));
     require(progress.share == 1 && first.files > 5 && first.program.parent_path() == folder && fs::exists(first.program), "the program is there");
-    for (const char* file : {"game/project.txt", "game/images/icon.png", "game.txt", "lang/de.txt", "licences/THIRD-PARTY.txt", "licences/LICENCE.txt"})
+    for (const char* file : {"game/project.txt", "game/images/icon.png", "game.txt", "licences/THIRD-PARTY.txt", "licences/LICENCE.txt"})
         require(fs::exists(folder / file), std::string(file) + " is there");
-    for (const char* file : {"game/tools", "game/.git", "game/artworks", "game/sounds/Draft 1.wav", "best3dgame.exe", "models/bed"})
+    for (const char* file : {"game/tools", "game/.git", "game/artworks", "game/sounds/Draft 1.wav", "best3dgame.exe", "models", "examples", "lang"})
         require(!fs::exists(folder / file), std::string(file) + " stays out");
 #ifdef _WIN32
     programLooks(first.program);
@@ -234,6 +234,22 @@ void theGame(const fs::path& dir, const fs::path& root) {
     require(!run(root / "blocked" / "Game").problem.empty(), "a folder that cannot be made");
 }
 
+// An example nobody has saved as a project of their own: its files, and over them what the user has changed of it
+void anExample(const fs::path& root) {
+    const fs::path own = root / "best3dgame/projects/Pixelsprung";
+    write(own / "scenes/Pixelsprung/scene.txt", "b3dscene 1\nmine\n");
+    write(own / "images/mine.png", "x");
+    ExportProgress progress;
+    const fs::path folder = root / "example";
+    require(exportGame({.project = "Pixelsprung", .folder = folder}, progress).problem.empty(), "an example can be exported");
+    require(read(folder / "game/scenes/Pixelsprung/scene.txt").find("mine") != std::string::npos && fs::exists(folder / "game/images/mine.png"),
+            "what the user changed of an example comes along");
+    require(fs::exists(folder / "game/images/berge.png") && fs::exists(folder / "game/runes/GameMode.rune"), "and the rest of it");
+    require(!fs::exists(folder / "textures"), "a game in 2D has no pictures of the ground");
+    require(exportGame({.project = "Rennen", .folder = root / "race"}, progress).problem.empty()
+                && fs::exists(root / "race/textures/terrain/meadow_color.jpg"), "a map with ground has them");
+}
+
 void gameFile(const fs::path& root) {
     FinishedGame game;
     require(!readFinishedGame(root / "nowhere", game), "no game.txt");
@@ -262,6 +278,7 @@ int main() {
     whatBelongs(dir);
     iconPictures(dir);
     theGame(dir, root);
+    anExample(root);
     gameFile(root);
     setOpenProject({}, {});
     fs::remove_all(root);

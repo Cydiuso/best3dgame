@@ -537,8 +537,7 @@ void Renderer::uploadBuildings(const MeshData& buildings) {
     world_.uploadBuildings(ctx_, buildings); }
 
 void Renderer::uploadModels(std::span<const ModelData> models, size_t first) {
-    // Only empty places (a game that shows no world yet keeps the numbers of the engine's models free): no scene is
-    // made for them, createScene() puts them there
+    // Only empty places (a game that shows no world yet): no scene is made for them, createScene() puts them there
     if (!sceneReady_ && std::ranges::all_of(models, [](const ModelData& m) { return m.empty(); })) {
         emptyModelSlots_ = first + models.size();
         return;
@@ -859,9 +858,9 @@ void Renderer::setGround(const GroundLook& look) {
     probe_.invalidate();
 }
 
-void Renderer::precomputeWorld() {
+void Renderer::precomputeWorld(uint32_t groundPlaces) {
     CloudRenderer::precompute();
-    TerrainTextures::precompute();
+    TerrainTextures::precompute(groundPlaces);
 }
 
 void Renderer::drawFrame(const FrameData& frame) {

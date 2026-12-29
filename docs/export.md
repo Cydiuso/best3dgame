@@ -31,14 +31,18 @@ A square picture of 256 pixels or more with clear edges makes the best icon.
 | `game.txt` | which game this is, see below |
 | `game/` | project.txt, templates.txt, `runes`, `scenes`, `models` (.glb), `images`, `sounds` (.wav), `lang` |
 | `packages/` | packages of the user the project uses; those of the engine are in the program |
-| `lang/`, `textures/`, `models/` | what the engine reads (`models`, the bed, only if the project shows it) |
+| `lang/` | further languages of the engine, if there are any |
+| `textures/` | the standard pictures of the ground, only of the places the maps and landscapes of the project show without a picture of their own |
 | `plugins/` | only the plugin the project names (docs/online.md) and the library of its service |
 | `licences/` | notices of the libraries in the program, and LICENCE and CREDITS files of the project |
 | `*.dll` (Linux: `libs/`) | the runtime of the C++ compiler (Linux: SDL) |
 | `files.txt` | the list of all this, for the next export |
 
-Everything else in the folder of the project stays out: tools, docs, sources, `.git`, drawings in other formats, notes. An
-export of an example nobody has changed needs no `game/`: the program brings it.
+Everything else in the folder of the project stays out: tools, docs, sources, `.git`, drawings in other formats, notes. The
+examples of the engine stay out as well.
+
+What lies in `images`, `models` and `sounds` of the project all goes along, also what nothing names: a script may put a name
+together. `game without` keeps such a file out.
 
 **Exporting again** into the same folder replaces exactly the files `files.txt` lists. What others put there stays, such as
 the worlds of a server. A folder that is not empty and holds no earlier export of this game is never touched.

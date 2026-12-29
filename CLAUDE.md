@@ -85,7 +85,7 @@ multilingual: the English text stands in the source and is the key, every furthe
    names, colors and camps of the sides are the project's). Plants went the same way: a species of tree
    is a template "plant" (world/Plants.h: two generic ways to grow, the rest numbers and colors), and without one
    nothing grows. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
-   built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
+   built-in looks a template may choose - and no model file of its own. There is no free play any more (it was once the engine, then the built-in
    project "Freies Spiel"; removed on 2026-12-11): a world without a project is a flat bare ground - no
    items, no rules, no sides (Project::none; test runs) -, every new world plays a project, and
    a new project starts empty. Factions, camps and computer opponents are properties any project may name ("sides
@@ -218,7 +218,8 @@ shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded 
 tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py, plant_templates.py,
                race_rules.py, jump_level.py, pixel_art.py, example_projects.py, defense_rules.py, tictactoe_rules.py, menu_rules.py,
                funkstille.py, cover_pictures.py, test_model.py)
-assets/        lang, the built-in example projects and scenes (embedded), icons (SVG), models (glTF), terrain textures
+assets/        lang, the example projects with their maps, models and images (copied to examples/ beside the programs, none in
+               them), packages (embedded), icons (SVG), terrain textures
 ```
 
 `b3d_common` (CMake) contains everything game **and** server need – no Vulkan, no window there.

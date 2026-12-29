@@ -16,8 +16,7 @@ of the phases are rules and a HUD like those of any project. The script writes
     of the template "Bett" in front of them (the template limits it to one per player: a second one moves it); whether
     a player has one goes to the screen rune as their value "Bett".
 
-Both are graphs like any other and can be edited in the editor. Rebuild the program afterwards (the project is
-embedded).
+Both are graphs like any other and can be edited in the editor. Build afterwards: it copies the example.
 
     python tools/defense_rules.py
 """

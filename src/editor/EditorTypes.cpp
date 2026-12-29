@@ -75,19 +75,7 @@ std::vector<std::string> Editor::soundChoices() const {
 void Editor::findModelChoices() {
     if (time_ - modelChoicesAt_ <= 2.0) return;
     modelChoicesAt_ = time_;
-    modelChoices_.clear();
-    std::error_code ec;
-    for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(projectDirFor(project_.name) / "models", ec)) {
-        const std::u8string u8 = d.path().filename().u8string();
-        if (const std::string name(u8.begin(), u8.end()); d.is_regular_file() && isModelFileName(name)) modelChoices_.push_back(name);
-    }
-    for (const std::string& package : project_.packages) // (those of its packages: "@PACKAGE/FILE")
-        for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(packagesDir() / package / "models", ec)) {
-            const std::u8string u8 = d.path().filename().u8string();
-            const std::string   name = std::format("{}{}/{}", kPackageMark, package, std::string(u8.begin(), u8.end()));
-            if (d.is_regular_file() && isModelFileName(name)) modelChoices_.push_back(name);
-        }
-    std::ranges::sort(modelChoices_);
+    modelChoices_ = projectModelNames(project_);
 }
 
 // What a field of the kind sound, model or template offers (own: the template that has the field)
@@ -134,7 +122,7 @@ float Editor::drawTypeImage(const std::string& file, float x, float y, float w, 
         std::string key;
         for (const std::string& name : names) {
             std::error_code ec;
-            const auto changed = std::filesystem::last_write_time(projectFilePath(project_.name, "images", name), ec);
+            const auto changed = std::filesystem::last_write_time(projectFilePath(project_, "images", name), ec);
             key += std::format("{}:{};", name, ec ? 0 : changed.time_since_epoch().count());
         }
         if (key != typeImagesKey_ || flatSpritesFresh_ || !screenImagesKey_.empty()) {

@@ -47,7 +47,6 @@ const char* assetKindHelp(const AssetDef& def) {
     switch (def.kind) {
     case AssetKind::Group: return trKey("Empty object that holds others together");
     case AssetKind::Tree: return trKey("Plant of a template of the project - it stands, casts shade and can be felled if the template says so");
-    case AssetKind::Model:
     case AssetKind::Banner: return trKey("Model of the engine");
     case AssetKind::Light: return def.sub == 1 ? trKey("Point light") : trKey("Point light with a flame");
     case AssetKind::Spawn: return trKey("Where players enter the match");
@@ -1126,9 +1125,7 @@ void Editor::entryTip(const AssetEntry& entry) {
         } else if (asset.key == kModelFileKey) {
             add(trf("Model file: {}", asset.data));
             std::error_code ec;
-            const auto embedded = project_.embeddedModel(asset.data);
-            const auto bytes = embedded.empty() ? std::filesystem::file_size(projectFilePath(project_.name, "models", asset.data), ec)
-                                                : embedded.size();
+            const auto bytes = std::filesystem::file_size(projectFilePath(project_, "models", asset.data), ec);
             if (ec) add(tr("The file is missing in the folder \"models\" of the project"), th().error);
             else add(trf("{} KB", (bytes + 1023) / 1024));
         }

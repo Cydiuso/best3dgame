@@ -784,7 +784,7 @@ int appendPlayerRig(std::vector<ModelData>& models, size_t source) {
     }
     for (const auto& bone : bones)
         if (bone.empty()) return -1;
-    const int first = (int)ModelId::Count + (int)models.size();
+    const int first = (int)models.size();
     for (auto& bone : bones) models.push_back(std::move(bone));
     return first;
 }

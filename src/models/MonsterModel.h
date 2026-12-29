@@ -48,11 +48,6 @@ ModelInstance monsterModelInstance(const MonsterPose& pose);
 // glow: color of the crystal while it is well (sRGB 0xRRGGBB), scale: factor on the whole model
 void appendCrystal(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glow = 0x6FD3FF, float scale = 1.0f);
 
-// Bed of a player (spawn point) as a fallback model in case the bed from Blender (models/bed, ImportedModels.h) is
-// missing: wooden frame, straw mattress, blanket in the player color, pillow. yaw like the view direction when placing:
-// the head end lies in this direction
-void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket);
-
 // The camp at an enemy spawn point (node "Place enemy spawn point"): huts of roots and bark around a totem with
 // glowing eyes
 void appendCamp(MeshData& mesh, const Terrain& terrain, const Vec3& center, uint32_t seed);

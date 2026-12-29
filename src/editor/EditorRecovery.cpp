@@ -110,6 +110,7 @@ void Editor::restoreRecovery() {
     bool        any = false;
     if (std::optional<Project> saved = Project::load(dir / "project", error)) {
         saved->name = project_.name;
+        saved->exampleDir = project_.exampleDir; // (a copy of an example nobody saved: its files are still there)
         project_ = std::move(*saved);
         dropEngineAssets();
         keepValidTabs();

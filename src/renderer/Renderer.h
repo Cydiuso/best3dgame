@@ -133,7 +133,7 @@ struct FrameData {
     size_t           dynamicShadowIndices = SIZE_MAX; // only this many indices of it cast shadows (behind them e.g.
                                                       // the axe in front of the own camera)
     const MeshData*  toonObjects = nullptr;      // figures in anime style (toon.frag), world coordinates, cast shadows
-    std::span<const ModelInstance> models;       // placed models from files (uploadModels), e.g. beds
+    std::span<const ModelInstance> models;       // placed models from files (uploadModels)
     // Surfaces of this frame covered with materials of the project (uploadMaterials): what moves (live objects of a
     // match) or is being edited - what stands is uploaded once (uploadSurfaces)
     const SurfaceMesh* surfaces = nullptr;
@@ -202,7 +202,7 @@ public:
     void uploadBuildings(const MeshData& buildings);   // fixed things of a map and structures that are building pieces; waits for the GPU
     // Models from files (index = ModelId, models/ImportedModels.h), waits for the GPU. Every frame draws what
     // FrameData::models places; hasModel: loaded (otherwise the game takes a fallback model)
-    // first > 0: only replace the models from this index on (those of a project behind the fixed ones, ModelId::Count)
+    // first > 0: only replace the models from this index on
     void uploadModels(std::span<const ModelData> models, size_t first = 0);
     bool hasModel(ModelId id) const { return models_.has(modelMotion_.slot(id)); }
     // The materials of the project for surfaces (models/Materials.h; SurfaceMesh::Part::material is the index
@@ -223,7 +223,8 @@ public:
     void drawFrame(const FrameData& frame);
     // Starts on other threads what the first picture of a world needs from the processor (cloud noise, the files of
     // the ground textures). Call it before init() when a world is going to be shown; without it that picture waits.
-    static void precomputeWorld();
+    // groundPlaces: which standard pictures of the ground it needs, a bit per GroundZone
+    static void precomputeWorld(uint32_t groundPlaces = ~0u);
 
     // Saves the next drawn image as BMP (developer tool). overlayWindow >= 0: the picture of that further window
     void requestScreenshot(std::string path, int overlayWindow = -1) {

@@ -20,38 +20,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-// Built-in example scene (assets/scenes/sprunglauf: level of the example project "Sprunglauf"), embedded by CMake
-const unsigned char kBuiltinSideLevel[] = {
-#include "sprunglauf-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinSideLevelName = "Sprunglauf";
-// The map of the example project "Runen" (assets/scenes/runen): a door, a lift, a trap – live objects with runes
-const unsigned char kBuiltinRunesMap[] = {
-#include "runen-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinRunesMapName = "Runen";
-// The map of the example project "Rennen" (assets/scenes/rennen, tools/race_track.py): a figure-eight track
-const unsigned char kBuiltinRaceMap[] = {
-#include "rennen-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinRaceMapName = "Rennen";
-// The map of the example project "Pixelsprung" (assets/scenes/pixelsprung, tools/jump_level.py)
-const unsigned char kBuiltinPixelMap[] = {
-#include "pixelsprung-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinPixelMapName = "Pixelsprung";
-// Its second map: a ground of pixels instead of blocks - slopes, caves, a ground that can be dug away
-const unsigned char kBuiltinCaveMap[] = {
-#include "pixelsprung-hoehlen-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinCaveMapName = "Pixelsprung Höhlen";
-// The map of the example project "Funkstille" (assets/scenes/funkstille, tools/funkstille.py): a village of shapes and
-// a radio tower in a landscape from a seed
-const unsigned char kBuiltinFunkstilleMap[] = {
-#include "funkstille-scene.txt.inc"
-};
-constexpr std::string_view kBuiltinFunkstilleMapName = "Funkstille";
-
 constexpr AssetDef kAssets[] = {
     {"group", trKey("Group"), trKey("General"), AssetKind::Group},
     {"spawn", trKey("Spawn point"), trKey("General"), AssetKind::Spawn},
@@ -70,30 +38,29 @@ constexpr AssetDef kAssets[] = {
     {"marker", trKey("Marker"), trKey("Templates"), AssetKind::Marker},
     // Plant of a species of the project (world/Plants.h): a card per template, in a category of their own
     {"plant", trKey("Plant"), trKey("Plants"), AssetKind::Tree},
-    {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, ModelId::Bed},
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
     // (only a model: something with health that enemies attack is a structure of a template)
     {"model.crystal", trKey("Crystal on a base"), trKey("Models"), AssetKind::Crystal},
-    {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, ModelId::Bed, 1},
+    {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, 1},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
-    {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, ModelId::Bed, 0},
-    {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, ModelId::Bed, 1},
-    {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, ModelId::Bed, 0},
+    {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, 0},
+    {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, 1},
+    {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, 0},
     // An item box: whoever touches it takes it (any movement – on foot, a vehicle); the rules decide what it gives
-    {"pickup.box", trKey("Item box"), trKey("General"), AssetKind::Pickup, ModelId::Bed, 1},
+    {"pickup.box", trKey("Item box"), trKey("General"), AssetKind::Pickup, 1},
     // Shapes (ShapeKind): bodies of any size for building a level, with collision
     // A model file of the project: the asset browser has one card per file (SceneEntity::model)
     {"model.file", trKey("Model"), trKey("Models"), AssetKind::ModelFile},
-    {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 0},
-    {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 1},
-    {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 2},
-    {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 3},
+    {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, 0},
+    {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, 1},
+    {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, 2},
+    {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, 3},
     // Roads (SceneRoad): a smooth road through its points; the points are made at the road ("Add point")
     {"road", trKey("Road"), trKey("Roads"), AssetKind::Road},
     {"road.point", trKey("Road point"), trKey("Roads"), AssetKind::RoadPoint},
-    {"loose.cone", trKey("Traffic cone"), trKey("Physics objects"), AssetKind::Loose, ModelId::Bed,
+    {"loose.cone", trKey("Traffic cone"), trKey("Physics objects"), AssetKind::Loose,
      (uint8_t)LooseKind::Cone},
-    {"loose.crate", trKey("Crate"), trKey("Physics objects"), AssetKind::Loose, ModelId::Bed,
+    {"loose.crate", trKey("Crate"), trKey("Physics objects"), AssetKind::Loose,
      (uint8_t)LooseKind::Crate},
 };
 
@@ -793,7 +760,6 @@ std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
             break;
         case AssetKind::Block: out.push_back({p.position.x, p.position.z, 1.0f + kMargin, 1.0f + kMargin, p.yaw}); break;
         case AssetKind::Structure:
-        case AssetKind::Model:
         case AssetKind::Banner:
         case AssetKind::Crystal:
         case AssetKind::Light:
@@ -1361,15 +1327,13 @@ std::vector<std::string> listScenes(std::string_view project, std::string_view m
     std::vector<std::string> names;
     if (!project.empty()) addScenesIn(scenesDirOf(project), names);
     addScenesIn(scenesDir(), names);
-    // The built-in examples belong to their projects: only the maps of the example whose map the project plays
-    // (Pixelsprung has two levels), none for any other project - an empty one is offered no scene of an example
-    const std::vector<std::vector<std::string_view>> examples = {
-        {kBuiltinSideLevelName}, {kBuiltinRunesMapName}, {kBuiltinRaceMapName}, {kBuiltinPixelMapName, kBuiltinCaveMapName},
-        {kBuiltinFunkstilleMapName}};
-    for (const std::vector<std::string_view>& maps : examples) {
-        if (map.empty() || std::find(maps.begin(), maps.end(), map) == maps.end()) continue;
-        for (std::string_view builtin : maps)
-            if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
+    // The maps of an example belong to it: only for the example itself, or a project that plays one of them
+    for (const ExampleProject& example : exampleProjects()) {
+        std::vector<std::string> maps;
+        addScenesIn(example.dir / "scenes", maps);
+        if (example.name != project && std::ranges::find(maps, map) == maps.end()) continue;
+        for (std::string& name : maps)
+            if (std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
     }
     std::sort(names.begin(), names.end());
     return names;
@@ -1426,35 +1390,42 @@ void askScene(LogicFn fn, const Scene* scene, const Terrain& terrain, std::strin
     }
 }
 
-std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {
-    {
-        const std::lock_guard lock(sceneInMemoryMutex);
-        if (sceneInMemory && sceneInMemory->name == name) return sceneInMemory;
-    }
+fs::path findSceneDir(std::string_view name, std::string_view project) {
     std::error_code ec;
-    const std::string safe = safeSceneName(name);
-    // The project's own, then the shared one
-    if (!project.empty() && fs::exists(scenesDirOf(project) / pathOf(safe) / "scene.txt", ec))
-        return Scene::load(scenesDirOf(project) / pathOf(safe), error);
-    if (fs::exists(scenesDir() / pathOf(safe) / "scene.txt", ec)) return Scene::load(scenesDir() / pathOf(safe), error);
-    // The built-in examples (without the terminating null; a flat map needs no height data)
-    if (name == kBuiltinSideLevelName) return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
-    if (name == kBuiltinRunesMapName) return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
-    if (name == kBuiltinRaceMapName) return Scene::parse({(const char*)kBuiltinRaceMap, sizeof(kBuiltinRaceMap) - 1}, {}, error);
-    if (name == kBuiltinPixelMapName) return Scene::parse({(const char*)kBuiltinPixelMap, sizeof(kBuiltinPixelMap) - 1}, {}, error);
-    if (name == kBuiltinCaveMapName) return Scene::parse({(const char*)kBuiltinCaveMap, sizeof(kBuiltinCaveMap) - 1}, {}, error);
-    if (name == kBuiltinFunkstilleMapName)
-        return Scene::parse({(const char*)kBuiltinFunkstilleMap, sizeof(kBuiltinFunkstilleMap) - 1}, {}, error);
+    const fs::path safe = pathOf(safeSceneName(name));
+    const auto     in = [&](const fs::path& scenes) { return fs::exists(scenes / safe / "scene.txt", ec); };
+    // The project's own, then the shared one, then those of the examples (first of the one of this name)
+    if (!project.empty() && in(scenesDirOf(project))) return scenesDirOf(project) / safe;
+    if (in(scenesDir())) return scenesDir() / safe;
+    if (const ExampleProject* example = findExample(project); example && in(example->dir / "scenes")) return example->dir / "scenes" / safe;
+    for (const ExampleProject& example : exampleProjects())
+        if (in(example.dir / "scenes")) return example.dir / "scenes" / safe;
     // Named without its project: the first project folder that has a scene of this name (also one whose project
-    // itself was never saved – the editor saves the scene of a built-in example there)
+    // itself was never saved – the editor saves the scene of an example there)
     std::vector<fs::path> folders;
     for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
         if (d.is_directory()) folders.push_back(d.path());
     std::sort(folders.begin(), folders.end());
     for (const AddedProject& added : addedProjects()) folders.push_back(added.dir);
     for (const fs::path& folder : folders)
-        if (fs::exists(folder / "scenes" / pathOf(safe) / "scene.txt", ec)) return Scene::load(folder / "scenes" / pathOf(safe), error);
-    return Scene::load(scenesDir() / pathOf(safe), error); // (says that it is missing)
+        if (in(folder / "scenes")) return folder / "scenes" / safe;
+    return {};
+}
+
+std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project) {
+    {
+        const std::lock_guard lock(sceneInMemoryMutex);
+        if (sceneInMemory && sceneInMemory->name == name) return sceneInMemory;
+    }
+    const fs::path dir = findSceneDir(name, project);
+    return Scene::load(dir.empty() ? sceneDirFor(name) : dir, error); // (the shared folder: it says that it is missing)
+}
+
+bool isFlatScene(std::string_view name, std::string_view project) {
+    std::ifstream in(findSceneDir(name, project) / "scene.txt", std::ios::binary);
+    char          head[4096]; // (the line stands among the first, before the objects)
+    in.read(head, sizeof head);
+    return std::string_view(head, (size_t)in.gcount()).find("\nview 2d") != std::string_view::npos;
 }
 
 fs::path sceneDirFor(std::string_view name, std::string_view project) {

@@ -3,7 +3,7 @@
 
 The runes are graphs like any other - they can be edited in the editor (tab of the rune). They are written by this
 script because the board repeats (nine fields, eight lines) and the canvas stays tidy that way: every rule lies in a
-comment frame of its own. Rebuild the program afterwards (the project is embedded).
+comment frame of its own. Build afterwards: it copies the example.
 
     python tools/tictactoe_rules.py
 

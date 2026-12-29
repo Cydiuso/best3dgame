@@ -165,8 +165,6 @@ private:
     void setGrassBare(); // where no grass grows: under roads, floors and blocks; everywhere on a hidden ground
     // The models of the engine (files of several MB, most of a second): loaded before the first thing that can show
     // one - a scene, a thumbnail, the preview of a structure, a game with a world. A project of screens never does
-    void useEngineModels();
-    bool engineModels_ = false;
     void uploadTerrain(bool finished = true); // load the terrain anew after painting: only the part that changed
     void noteTerrainChange(float x0, float z0, float x1, float z1); // heights in this rectangle (m) changed
     TerrainData terrainData_;       // custom map: what the renderer has (uploadTerrain updates the changed part)
@@ -426,7 +424,7 @@ private:
     float                     projectScroll_ = 0, sceneListScroll_ = 0;
     std::string               newProjectName_;
     // What a new project starts from: 0 = empty (Project::empty – nothing of the built-in game), N = a copy of the Nth
-    // built-in example (kBuiltinProjects)
+    // built-in example (exampleProjects)
     int                       newProjectBase_ = 0;
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
@@ -1217,7 +1215,7 @@ private:
     static constexpr std::string_view kImagesFolder = ":images", kSoundsFolder = ":sounds";
     struct MediaFile {
         std::string name;
-        bool        sound = false, embedded = false;
+        bool        sound = false, ofExample = false;
         uint64_t    stamp = 0; // changes with the file
         uint64_t    bytes = 0;
     };
@@ -1585,8 +1583,8 @@ private:
     // the models are loaded again when such a material changed (reloadMaterials)
     std::vector<std::string> modelMaterialNames_;
     bool                     loadingModels_ = false; // inside reloadProjectModels (it asks for the materials first)
-    // Custom models of the templates (project folder "models"): loaded files in the order of their indices from
-    // ModelId::Count, and the files to choose from (reread every few seconds)
+    // Custom models of the templates (project folder "models"): loaded files in the order of their
+    // ModelId, and the files to choose from (reread every few seconds)
     std::vector<std::string> sourceFiles_;
     std::vector<ModelData> projectMeshes_; // CPU geometry for picking and resizing, texture pixels discarded
     bool resizeGridModel(SceneEntity& e, CellCounts cells);

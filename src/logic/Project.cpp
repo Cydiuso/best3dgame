@@ -24,63 +24,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-// The example project (assets/projects/verteidigung), embedded by CMake as a string of its bytes (cmake/EmbedText.cmake)
-const unsigned char kBuiltinProject[] = {
-#include "project.txt.inc"
-};
-const unsigned char kBuiltinTemplates[] = {
-#include "templates.txt.inc"
-};
-const unsigned char kBuiltinRune[] = { // runes/GameMode.rune: the rules of the game mode
-#include "gamemode.rune.inc"
-};
-const unsigned char kBuiltinCamera[] = { // runes/ShakeCamera.rune: first person, shakes on the signal "shake"
-#include "shakecamera.rune.inc"
-};
-const unsigned char kBuiltinCharacter[] = { // runes/Verteidiger.rune: the standard character plus the key of the vote
-#include "verteidiger.rune.inc"
-};
-const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and what it defends at the top of the picture
-#include "verteidigung-hud.rune.inc"
-};
-// Second example (assets/projects/sprunglauf): jump-and-run in side view
-const unsigned char kSideProjectText[] = {
-#include "sprunglauf-project.txt.inc"
-};
-const unsigned char kSideTemplates[] = {
-#include "sprunglauf-templates.txt.inc"
-};
-const unsigned char kSideRune[] = {
-#include "sprunglauf-gamemode.rune.inc"
-};
-const unsigned char kSideCharacter[] = { // runes/Character.rune: jump and run, the figure chosen by the player
-#include "sprunglauf-character.rune.inc"
-};
-const unsigned char kSideCamera[] = { // runes/SideCamera.rune: from the side
-#include "sprunglauf-sidecamera.rune.inc"
-};
-const unsigned char kSideHud[] = { // runes/Hud.rune: the built-in HUD, and it uses the rune "Menu"
-#include "sprunglauf-hud.rune.inc"
-};
-// The menus of the examples: each a screen rune "Menu" their screen rune uses (tools/menu_rules.py)
-const unsigned char kDefenseMenu[] = {
-#include "verteidigung-menu.rune.inc"
-};
-const unsigned char kDefenseGerman[] = { // lang/de.txt: the texts of its screen runes that are its own, in German
-#include "verteidigung-lang-de.txt.inc"
-};
-const unsigned char kSideMenu[] = {
-#include "sprunglauf-menu.rune.inc"
-};
-const unsigned char kRunesMenu[] = {
-#include "runen-menu.rune.inc"
-};
-const unsigned char kRaceMenu[] = {
-#include "rennen-menu.rune.inc"
-};
-const unsigned char kTicTacToeMenu[] = {
-#include "tictactoe-menu.rune.inc"
-};
+// The built-in packages (assets/packages), embedded by CMake as strings of their bytes (cmake/EmbedText.cmake)
 // The package "Standard" (assets/packages/standard): the menu for a project that draws none and the screen of free
 // play, with their German texts
 const unsigned char kStandardMenu[] = {
@@ -140,151 +84,12 @@ const unsigned char kStandardConnection[] = {
 const unsigned char kStandardGerman[] = {
 #include "standard-lang-de.txt.inc"
 };
-// Third example (assets/projects/runen): objects with runes, behavior, a character with a graph, a HUD
-const unsigned char kRunesProject_[] = {
-#include "runen-project.txt.inc"
-};
-const unsigned char kRunesTemplates[] = {
-#include "runen-templates.txt.inc"
-};
-const unsigned char kRunesGameMode[] = {
-#include "runen-gamemode.rune.inc"
-};
-const unsigned char kRunesHero[] = {
-#include "runen-hero.rune.inc"
-};
-const unsigned char kRunesChaseCamera[] = {
-#include "runen-chasecamera.rune.inc"
-};
-const unsigned char kRunesEyes[] = {
-#include "runen-eyes.rune.inc"
-};
-const unsigned char kRunesOrbit[] = {
-#include "runen-orbit.rune.inc"
-};
-const unsigned char kRunesTopDown[] = {
-#include "runen-topdown.rune.inc"
-};
-const unsigned char kRunesHud[] = {
-#include "runen-hud.rune.inc"
-};
-const unsigned char kRunesArcher[] = {
-#include "runen-archer.rune.inc"
-};
-const unsigned char kRunesDoor[] = {
-#include "runen-door.rune.inc"
-};
-const unsigned char kRunesLift[] = {
-#include "runen-lift.rune.inc"
-};
-const unsigned char kRunesTrap[] = {
-#include "runen-trap.rune.inc"
-};
-const unsigned char kRunesSundial[] = {
-#include "runen-sundial.rune.inc"
-};
-// Fourth example (assets/projects/rennen): an arcade race – a character that drives (movement Drive), laps by volumes
-const unsigned char kRaceProject_[] = {
-#include "rennen-project.txt.inc"
-};
-const unsigned char kRaceTemplates[] = {
-#include "rennen-templates.txt.inc"
-};
-const unsigned char kRaceGameMode[] = {
-#include "rennen-gamemode.rune.inc"
-};
-const unsigned char kRaceCar[] = {
-#include "rennen-auto.rune.inc"
-};
-const unsigned char kRaceCamera[] = {
-#include "rennen-verfolger.rune.inc"
-};
-const unsigned char kRaceHud[] = {
-#include "rennen-hud.rune.inc"
-};
-// Fifth example (assets/projects/tictactoe): a game in 2D - a camera without a world, a HUD of buttons, a list as the
-// board
-const unsigned char kTicTacToeProject_[] = {
-#include "tictactoe-project.txt.inc"
-};
-const unsigned char kTicTacToeTemplates[] = {
-#include "tictactoe-templates.txt.inc"
-};
-const unsigned char kTicTacToeGameMode[] = {
-#include "tictactoe-gamemode.rune.inc"
-};
-const unsigned char kTicTacToeScreen[] = {
-#include "tictactoe-screen.rune.inc"
-};
-const unsigned char kTicTacToeCamera[] = {
-#include "tictactoe-brett.rune.inc"
-};
-// Sixth example (assets/projects/pixelsprung): a jump and run in pixel look with physics crates
-const unsigned char kPixelProject_[] = {
-#include "pixelsprung-project.txt.inc"
-};
-const unsigned char kPixelTemplates[] = {
-#include "pixelsprung-templates.txt.inc"
-};
-const unsigned char kPixelGameMode[] = {
-#include "pixelsprung-gamemode.rune.inc"
-};
-const unsigned char kPixelCharacter[] = {
-#include "pixelsprung-character.rune.inc"
-};
-const unsigned char kPixelCamera[] = { // runes/PixelKamera.rune: from the side, almost flat, 4 x 4 pixels per pixel
-#include "pixelsprung-pixelkamera.rune.inc"
-};
-const unsigned char kPixelHud[] = {
-#include "pixelsprung-hud.rune.inc"
-};
-const unsigned char kPixelMenu[] = {
-#include "pixelsprung-menu.rune.inc"
-};
-struct EmbeddedImage {
-    const char*          name;
-    const unsigned char* bytes;
-    size_t               size; // (with the null EmbedText.cmake appends)
-};
-#include "pixelsprung-images.inc" // kPixelImages: the files of assets/projects/pixelsprung/images (CMakeLists.txt)
-// Seventh example (assets/projects/funkstille, tools/funkstille.py): survival in the rain at a dead radio tower
-const unsigned char kWohnhaus[] = {
-#include "funkstille-wohnhaus.glb.inc"
-};
-const unsigned char kFunkstilleProject_[] = {
-#include "funkstille-project.txt.inc"
-};
-const unsigned char kFunkstilleTemplates[] = {
-#include "funkstille-templates.txt.inc"
-};
-const unsigned char kFunkstilleGameMode[] = {
-#include "funkstille-gamemode.rune.inc"
-};
-const unsigned char kFunkstilleCharacter[] = { // runes/Überlebender.rune: on foot, the actions shoot and reload
-#include "funkstille-character.rune.inc"
-};
-const unsigned char kFunkstilleCamera[] = { // runes/Schulter.rune: close behind the right shoulder
-#include "funkstille-camera.rune.inc"
-};
-const unsigned char kFunkstilleHud[] = {
-#include "funkstille-hud.rune.inc"
-};
-const unsigned char kFunkstilleMenu[] = {
-#include "funkstille-menu.rune.inc"
-};
-const unsigned char kFunkstilleAmmo[] = {
-#include "funkstille-ammo.rune.inc"
-};
-const unsigned char kFunkstilleLogbook[] = {
-#include "funkstille-logbook.rune.inc"
-};
-#include "funkstille-images.inc" // kFunkstilleImages: its title picture (CMakeLists.txt)
-#include "covers.inc" // kCovers: assets/projects/FOLDER/cover.jpg under the name of the example (tools/cover_pictures.py)
 // The package "Natur" (assets/packages/natur, tools/plant_templates.py): plants and landscapes
 const unsigned char kNatureTemplates[] = {
 #include "natur-templates.txt.inc"
 };
-constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
+constexpr std::string_view kFirstRune = "GameMode"; // path of the rules rune a new project begins with
+constexpr const char* kFileFolders[] = {"models", "images", "sounds"}; // the folders of a project with files its templates and runes name
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 std::string utf8Of(const fs::path& p) {
@@ -390,6 +195,11 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                                 templates.back().set(w[1], (double)option);
                                 return true;
                             }
+                    // (one this engine does not have, any more or yet: the project still opens, with the standard)
+                    if (def.kind == PropertyKind::Choice && !parseNumberText(w[2], value)) {
+                        logInfo("Template \"{}\": \"{}\" has no option \"{}\", its standard is taken", templates.back().name, w[1], w[2]);
+                        return true;
+                    }
                 }
                 if (parseNumberText(w[2], value)) {
                     // (its name in older files)
@@ -506,7 +316,7 @@ void addOldSettings(Project& p) {
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
-    bool featuresNamed = false, oldBeds = false, oldBuilding = false, oldFactions = false;
+    bool featuresNamed = false, oldBuilding = false, oldFactions = false;
     bool areaNamed = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
@@ -571,7 +381,6 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 // now, and the line stays empty)
                 featuresNamed = true;
                 for (const std::string& key : std::span(w).subspan(1)) {
-                    oldBeds |= key == "beds";
                     oldBuilding |= key == "building";
                 }
             }
@@ -604,10 +413,10 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         p.settings.push_back(std::move(setting));
         p.areaSetting = "Area";
     }
-    // An older project whose matches had the beds and the building of the engine: those are templates now – it gets
+    // An older project whose matches had the building of the engine: those are templates now – it gets
     // the structures the engine used to bring (with their English names). (Its items, gathering spots and recipes
     // came from the free play that was once built in; it has none now)
-    if (!featuresNamed) oldBeds = oldBuilding = true;
+    if (!featuresNamed) oldBuilding = true;
     auto missing = [&](std::string_view name) {
         return std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == name; });
     };
@@ -620,7 +429,6 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                  {"Stone wall", StructureLook::StoneWall}, {"Door", StructureLook::Door},
                  {"Palisade", StructureLook::Palisade}, {"Workbench", StructureLook::Workbench}})
             if (missing(name)) p.templates.push_back(Project::structurePreset(name, look));
-    if (oldBeds && !builds && missing("Bed")) p.templates.push_back(Project::structurePreset("Bed", StructureLook::Bed));
     // An older project with "sides factions": the engine had three factions with camps around the middle - they
     // become its templates (with their English names, colors and directions)
     if (oldFactions && !p.hasFactions())
@@ -671,33 +479,6 @@ void migratePlayStyle(Project& p, const PlayRules& legacyPlay) {
 } // namespace
 static Project::Language parseProjectLanguage(std::string_view code, std::string_view text); // (further below)
 namespace {
-
-// An example: project.txt, templates.txt, its runes (file name and text) and its language files (code and text)
-Project parseExample(std::string_view projectText, std::string_view templatesText,
-                     std::initializer_list<std::pair<std::string_view, std::string_view>> runeFiles, std::string_view name,
-                     std::initializer_list<std::pair<std::string_view, std::string_view>> languageFiles = {}) {
-    Project p;
-    std::string error;
-    LogicGraph none;
-    PlayRules play;
-    if (!parseProject(projectText, templatesText, {}, p, none, play, error))
-        fatal("The built-in project {} is broken: {}", name, error);
-    for (const auto& [path, text] : runeFiles) {
-        if (path.ends_with(kScriptFile)) { // (a script says so by its extension)
-            if (!readRuneFile(path, std::string(text), p.runes, error)) fatal("The built-in project {} is broken: {}", name, error);
-            continue;
-        }
-        Rune rune{.path = std::string(path)};
-        if (!parseRune(text, path, rune, error)) fatal("The built-in project {} is broken: {}", name, error);
-        p.runes.push_back(std::move(rune));
-    }
-    migratePlayStyle(p, play);
-    for (const auto& [code, text] : languageFiles) p.languages.push_back(parseProjectLanguage(code, text));
-    p.sortRunes();
-    p.finishRunes();
-    p.loadPackages(); // (after its own languages: those come first)
-    return p;
-}
 
 std::string readFile(const fs::path& path, bool& ok) {
     std::ifstream in(path, std::ios::binary);
@@ -1385,7 +1166,7 @@ std::span<const BaseTypeDef> baseTypes() {
                     "box: you lie on top of it")},
              {"station", trKey("Station"), 0, 0, 0, "",
               trKey("what it serves as for who stands within 4 m, e.g. \"workbench\": recipes ask for it"), PropertyKind::Text},
-             {"look", trKey("Look"), 0, 0, 7, "", trKey("The built-in model (a custom model replaces it)"), PropertyKind::Choice,
+             {"look", trKey("Look"), 0, 0, 6, "", trKey("The built-in model (a custom model replaces it)"), PropertyKind::Choice,
               true,
               {{"crystal", trKey("Crystal on a base")},
                {"floor", trKey("Wooden floor")},
@@ -1393,8 +1174,7 @@ std::span<const BaseTypeDef> baseTypes() {
                {"stone_wall", trKey("Stone wall")},
                {"door", trKey("Door")},
                {"palisade", trKey("Palisade")},
-               {"workbench", trKey("Workbench")},
-               {"bed", trKey("Bed")}}},
+               {"workbench", trKey("Workbench")}}},
              {"size", trKey("Size"), 1.0, 0.2, 10.0, "", trKey("Factor on the model"), PropertyKind::Number, true},
              {"glow_color", trKey("Glow color"), 0x6FD3FF, 0, 0xFFFFFF, "",
               trKey("Crystal of the built-in model (it turns red when badly damaged)"), PropertyKind::Color, true},
@@ -1710,108 +1490,6 @@ std::string_view embedded(const unsigned char* bytes, size_t size) { // without 
 
 static Project::Language parseProjectLanguage(std::string_view code, std::string_view text);
 
-Project Project::builtinDefense() {
-    return parseExample(embedded(kBuiltinProject, sizeof(kBuiltinProject)), embedded(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
-                        {{kExampleRune, embedded(kBuiltinRune, sizeof(kBuiltinRune))},
-                         {"ShakeCamera", embedded(kBuiltinCamera, sizeof(kBuiltinCamera))},
-                         {"Verteidiger", embedded(kBuiltinCharacter, sizeof(kBuiltinCharacter))},
-                         {"Hud", embedded(kBuiltinHud, sizeof(kBuiltinHud))},
-                         {"Menu", embedded(kDefenseMenu, sizeof(kDefenseMenu))}},
-                        kDefaultProject, {{"de", embedded(kDefenseGerman, sizeof(kDefenseGerman))}});
-}
-
-Project Project::builtinSideScroller() {
-    return parseExample(embedded(kSideProjectText, sizeof(kSideProjectText)), embedded(kSideTemplates, sizeof(kSideTemplates)),
-                        {{kExampleRune, embedded(kSideRune, sizeof(kSideRune))},
-                         {"Character", embedded(kSideCharacter, sizeof(kSideCharacter))},
-                         {"SideCamera", embedded(kSideCamera, sizeof(kSideCamera))},
-                         {"Hud", embedded(kSideHud, sizeof(kSideHud))},
-                         {"Menu", embedded(kSideMenu, sizeof(kSideMenu))}},
-                        kSideProject);
-}
-
-Project Project::builtinRunes() {
-    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    Project p = parseExample(text(kRunesProject_, sizeof(kRunesProject_)), text(kRunesTemplates, sizeof(kRunesTemplates)),
-                             {{kExampleRune, text(kRunesGameMode, sizeof(kRunesGameMode))},
-                              {"Hero", text(kRunesHero, sizeof(kRunesHero))},
-                              {"ChaseCamera", text(kRunesChaseCamera, sizeof(kRunesChaseCamera))},
-                              {"TopDown", text(kRunesTopDown, sizeof(kRunesTopDown))},
-                              {"Eyes", text(kRunesEyes, sizeof(kRunesEyes))},
-                              {"Orbit", text(kRunesOrbit, sizeof(kRunesOrbit))},
-                              {"Hud", text(kRunesHud, sizeof(kRunesHud))},
-                              {"Menu", text(kRunesMenu, sizeof(kRunesMenu))},
-                              {"Archer", text(kRunesArcher, sizeof(kRunesArcher))},
-                              {"Objects/Door", text(kRunesDoor, sizeof(kRunesDoor))},
-                              {"Objects/Lift", text(kRunesLift, sizeof(kRunesLift))},
-                              {"Objects/Trap", text(kRunesTrap, sizeof(kRunesTrap))},
-                              {"Objects/Sundial", text(kRunesSundial, sizeof(kRunesSundial))}},
-                             kRunesProject);
-    p.runeFolders = {"Objects"};
-    return p;
-}
-
-Project Project::builtinRace() {
-    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    return parseExample(text(kRaceProject_, sizeof(kRaceProject_)), text(kRaceTemplates, sizeof(kRaceTemplates)),
-                        {{kExampleRune, text(kRaceGameMode, sizeof(kRaceGameMode))},
-                         {"Auto", text(kRaceCar, sizeof(kRaceCar))},
-                         {"Verfolger", text(kRaceCamera, sizeof(kRaceCamera))},
-                         {"Hud", text(kRaceHud, sizeof(kRaceHud))},
-                         {"Menu", text(kRaceMenu, sizeof(kRaceMenu))}},
-                        kRaceProject);
-}
-
-Project Project::builtinTicTacToe() {
-    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    return parseExample(text(kTicTacToeProject_, sizeof(kTicTacToeProject_)),
-                        text(kTicTacToeTemplates, sizeof(kTicTacToeTemplates)),
-                        {{kExampleRune, text(kTicTacToeGameMode, sizeof(kTicTacToeGameMode))},
-                         {"Bildschirm", text(kTicTacToeScreen, sizeof(kTicTacToeScreen))},
-                         {"Brett", text(kTicTacToeCamera, sizeof(kTicTacToeCamera))},
-                         {"Menu", text(kTicTacToeMenu, sizeof(kTicTacToeMenu))}},
-                        kTicTacToeProject);
-}
-
-Project Project::builtinPixelJump() {
-    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    Project p = parseExample(text(kPixelProject_, sizeof(kPixelProject_)), text(kPixelTemplates, sizeof(kPixelTemplates)),
-                        {{kExampleRune, text(kPixelGameMode, sizeof(kPixelGameMode))},
-                         {"Character", text(kPixelCharacter, sizeof(kPixelCharacter))},
-                         {"PixelKamera", text(kPixelCamera, sizeof(kPixelCamera))},
-                         {"Hud", text(kPixelHud, sizeof(kPixelHud))},
-                         {"Menu", text(kPixelMenu, sizeof(kPixelMenu))}},
-                        kPixelProject);
-    for (const EmbeddedImage& image : kPixelImages) // its folder "images" (tools/pixel_art.py)
-        p.images.emplace_back(image.name, std::string(embedded(image.bytes, image.size)));
-    return p;
-}
-
-std::string_view Project::embeddedModel(std::string_view file) const {
-    for (const auto& [name, bytes] : embeddedModels)
-        if (name == file) return bytes;
-    return {};
-}
-
-Project Project::builtinFunkstille() {
-    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    Project p = parseExample(text(kFunkstilleProject_, sizeof(kFunkstilleProject_)),
-                             text(kFunkstilleTemplates, sizeof(kFunkstilleTemplates)),
-                             {{kExampleRune, text(kFunkstilleGameMode, sizeof(kFunkstilleGameMode))},
-                              {"Überlebender", text(kFunkstilleCharacter, sizeof(kFunkstilleCharacter))},
-                              {"Schulter", text(kFunkstilleCamera, sizeof(kFunkstilleCamera))},
-                              {"Hud", text(kFunkstilleHud, sizeof(kFunkstilleHud))},
-                              {"Menu", text(kFunkstilleMenu, sizeof(kFunkstilleMenu))},
-                              {"Objects/Munition", text(kFunkstilleAmmo, sizeof(kFunkstilleAmmo))},
-                              {"Objects/Logbuch", text(kFunkstilleLogbook, sizeof(kFunkstilleLogbook))}},
-                             kFunkstilleProject);
-    p.runeFolders = {"Objects"};
-    p.embeddedModels.emplace_back("Wohnhaus.glb", embedded(kWohnhaus, sizeof(kWohnhaus)));
-    for (const EmbeddedImage& image : kFunkstilleImages) // its folder "images": the title picture
-        p.images.emplace_back(image.name, std::string(embedded(image.bytes, image.size)));
-    return p;
-}
-
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
 // connection: what a project gets that draws none), "Hud" and "Basics" (they show the parts of the built-in HUD: all
 // of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
@@ -1898,20 +1576,32 @@ void Project::setTemplatesInMemory(std::span<const TemplateChange> changes) {
     if (inMemory) applyTemplateChanges(inMemory->templates, changes);
 }
 
-std::optional<Project> Project::builtin(std::string_view name) {
-    struct Example {
-        std::string_view name;
-        Project (*make)();
-    };
-    static constexpr Example kExamples[] = {
-        {kDefaultProject, builtinDefense}, {kSideProject, builtinSideScroller}, {kRunesProject, builtinRunes},
-        {kRaceProject, builtinRace},       {kTicTacToeProject, builtinTicTacToe}, {kPixelProject, builtinPixelJump},
-        {kFunkstilleProject, builtinFunkstille},
-    };
-    static_assert(std::size(kExamples) == std::size(kBuiltinProjects));
-    for (const Example& example : kExamples)
-        if (example.name == name) return example.make();
-    return std::nullopt;
+const std::vector<ExampleProject>& exampleProjects() {
+    static const std::vector<ExampleProject> examples = [] { // (part of the program: they do not change while it runs)
+        std::vector<ExampleProject> found;
+        std::error_code ec;
+        for (fs::directory_iterator it(executableDir() / "examples", ec), end; !ec && it != end; it.increment(ec))
+            if (std::string name = projectNameIn(it->path()); !name.empty()) found.push_back({std::move(name), it->path()});
+        std::ranges::sort(found, {}, &ExampleProject::name);
+        return found;
+    }();
+    return examples;
+}
+
+const ExampleProject* findExample(std::string_view name) {
+    const auto& examples = exampleProjects();
+    const auto  at = std::ranges::find(examples, name, &ExampleProject::name);
+    return at == examples.end() ? nullptr : &*at;
+}
+
+std::optional<Project> Project::example(std::string_view name) {
+    const ExampleProject* found = findExample(name);
+    if (!found) return std::nullopt;
+    std::string error;
+    std::optional<Project> p = load(found->dir, error);
+    if (!p) logInfo("The example \"{}\" cannot be loaded: {}", name, error);
+    else p->exampleDir = found->dir;
+    return p;
 }
 
 Project Project::forName(std::string_view name, std::string& note) {
@@ -1938,9 +1628,9 @@ Project Project::forName(std::string_view name, std::string& note) {
         }
         note = std::format("ERROR: the project \"{}\" cannot be loaded ({}) - the match runs without its rules", name, error);
         return instead(trKey("The project of this world cannot be loaded - the match runs without its rules."));
-    } else if (std::optional<Project> example = builtin(name)) {
-        note = std::format("Project \"{}\" (built-in)", name);
-        return std::move(*example);
+    } else if (std::optional<Project> copy = example(name)) {
+        note = std::format("Project \"{}\" (an example)", name);
+        return std::move(*copy);
     } else if (name.empty()) { // a world without a project
         note = "No project: a flat bare ground";
         return none();
@@ -1971,8 +1661,8 @@ Project Project::empty(std::string_view name) {
     p.mode.phases.push_back({"Match", PhaseKind::Attack}); // (one phase: the match simply runs)
     p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
     p.areaMeters = 0;      // (no border around a player area; no world either: a map or a landscape brings one)
-    p.runes.push_back(Rune{.path = std::string(kExampleRune)}); // (an empty rune for its rules: where one begins)
-    p.projectRunes.push_back(std::string(kExampleRune));
+    p.runes.push_back(Rune{.path = std::string(kFirstRune)}); // (an empty rune for its rules: where one begins)
+    p.projectRunes.push_back(std::string(kFirstRune));
     return p;
 }
 
@@ -2188,13 +1878,11 @@ std::vector<std::string> ownValues(const AssetTemplate& t) {
     return names;
 }
 
-// "@PACKAGE/FILE" is there: in its folder, or a built-in package brings it
-bool hasPackageFile(const Project& project, const std::string& file) {
-    if (!project.embeddedModel(file).empty()) return true;
-    if (std::ranges::any_of(project.images, [&](const auto& image) { return image.first == file; })) return true;
+// "@PACKAGE/FILE" is there (the built-in packages have no files)
+bool hasPackageFile(const std::string& file) {
     const char* folder = isImageFileName(file) ? "images" : isModelFileName(file) ? "models" : isSoundFileName(file) ? "sounds" : nullptr;
     std::error_code ec;
-    return folder && fs::exists(projectFilePath({}, folder, file), ec);
+    return folder && fs::exists(projectFilePath(std::string_view(), folder, file), ec);
 }
 
 // Takes away what loadPackages brought: the editor loads them again after a change
@@ -2212,8 +1900,6 @@ void dropPackageThings(Project& p) {
         type = next;
     }
     std::erase_if(p.types, [](const TemplateType& type) { return !type->package.empty(); });
-    std::erase_if(p.images, [](const auto& image) { return image.first.starts_with(kPackageMark); });
-    std::erase_if(p.embeddedModels, [](const auto& model) { return model.first.starts_with(kPackageMark); });
     for (Project::Language& language : p.languages) language.texts.resize(std::min(language.own, language.texts.size()));
     std::erase_if(p.languages, [](const Project::Language& l) { return l.own == 0 && !l.emptied; });
 }
@@ -2230,8 +1916,6 @@ void takePackageTemplates(Project& p, std::vector<std::pair<std::string, Project
     std::vector<AssetTemplate> brought;
     for (auto& [name, package] : loaded) {
         const std::string prefix = std::format("{}{}/", kPackageMark, name);
-        for (auto& [file, bytes] : package.images) p.images.emplace_back(prefix + file, std::move(bytes));
-        for (const auto& [file, bytes] : package.embeddedModels) p.embeddedModels.emplace_back(prefix + file, bytes);
         // A type of its own: the one of the project goes before, if that has one with the same key
         for (const TemplateType& type : package.types) {
             TemplateType known = p.findType(type->key);
@@ -2257,8 +1941,8 @@ void takePackageTemplates(Project& p, std::vector<std::pair<std::string, Project
                 if (def && namesTemplates(*def)) continue;
                 const std::string there = prefix + property.text;
                 if (def && def->kind == PropertyKind::Rune ? p.findRune(there) != nullptr
-                    : def && def->kind == PropertyKind::Sound ? hasPackageFile(p, there + ".wav")
-                                                              : (isImageFileName(there) || isModelFileName(there)) && hasPackageFile(p, there))
+                    : def && def->kind == PropertyKind::Sound ? hasPackageFile(there + ".wav")
+                                                              : (isImageFileName(there) || isModelFileName(there)) && hasPackageFile(there))
                     property.text = there;
             }
         }
@@ -2297,7 +1981,6 @@ void takePackageNames(Project& p) {
             const fs::path dir = packagesDir() / pathOf(prefix.substr(1, prefix.size() - 2));
             auto           begins = [&](std::string_view name) { return name.starts_with(prefix); };
             more = std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return begins(t.name) || begins(t.replaces); }) ||
-                   std::ranges::any_of(p.images, [&](const auto& image) { return begins(image.first); }) ||
                    fs::exists(dir / "images", ec) || fs::exists(dir / "sounds", ec);
         }
         if (!more) continue;
@@ -2312,7 +1995,7 @@ void takePackageNames(Project& p) {
                 std::string& text = node.values[i].text;
                 if (pins[i].type != PinType::Text || text.empty() || text.starts_with(kPackageMark)) continue;
                 const std::string there = prefix + text;
-                if (std::string_view(pins[i].key) == "sound" ? hasPackageFile(p, there + ".wav") : isImageFileName(there) && hasPackageFile(p, there))
+                if (std::string_view(pins[i].key) == "sound" ? hasPackageFile(there + ".wav") : isImageFileName(there) && hasPackageFile(there))
                     text = there;
             }
         }
@@ -2621,7 +2304,7 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
     auto takeFile = [&](const std::string& file) {
         const char* kind = isImageFileName(file) ? "images" : isModelFileName(file) ? "models" : isSoundFileName(file) ? "sounds" : nullptr;
         if (!kind || file.starts_with(kPackageMark)) return;
-        const fs::path from = projectFilePath(this->name, kind, file), to = packagesDir() / pathOf(name) / kind;
+        const fs::path from = projectFilePath(*this, kind, file), to = packagesDir() / pathOf(name) / kind;
         if (!fs::is_regular_file(from, ec)) return;
         fs::create_directories(to, ec);
         fs::copy_file(from, to / pathOf(file), fs::copy_options::overwrite_existing, ec);
@@ -3154,18 +2837,11 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         if (!writeAtomic(file, asset.data, error)) return false;
         written.push_back(file.lexically_normal());
     }
-    for (const auto& [name, bytes] : embeddedModels) {
-        if (!isModelFileName(name) || name.starts_with(kPackageMark)) continue;
-        fs::create_directories(dir / "models", ec);
-        const fs::path file = dir / "models" / pathOf(name);
-        if (!fs::exists(file, ec) && !writeAtomic(file, std::string(bytes), error)) return false;
-    }
-    // The images it brings (a project made from a built-in example): a file that is there already stays the user's
-    for (const auto& [name, bytes] : images) {
-        if (!isImageFileName(name) || name.starts_with(kPackageMark)) continue;
-        fs::create_directories(dir / "images", ec);
-        const fs::path file = dir / "images" / pathOf(name);
-        if (!fs::exists(file, ec) && !writeAtomic(file, bytes, error)) return false;
+    // The files of the example it is made of: one that is there already stays the user's
+    for (const char* folder : kFileFolders) {
+        if (exampleDir.empty() || !fs::is_directory(exampleDir / folder, ec)) continue;
+        fs::copy(exampleDir / folder, dir / folder, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+        if (ec) return error = std::format("Cannot copy {}: {}", utf8Of(exampleDir / folder), ec.message()), false;
     }
     // Its own texts in other languages (lang/CODE.txt), not those of the packages it uses
     for (const Language& language : languages) {
@@ -3644,6 +3320,17 @@ std::string Project::groundLandscape(const Scene* map) const {
     return map && !map->landscape.empty() ? map->landscape : landscape;
 }
 
+bool Project::showsLand() const { return map.empty() ? !landscape.empty() : !isFlatScene(map, name); }
+
+uint32_t Project::standardGround(std::string_view shown) const {
+    if (!findLandscape(shown)) return (1u << kGroundZones) - 1; // (a flat bare ground)
+    const GroundDef ground = groundDefOf(templates, shown);
+    uint32_t        places = 0;
+    for (size_t i = 0; i < kGroundZones; ++i)
+        if (const MaterialDef& m = ground.places[i]; m.color.empty() && m.normal.empty() && m.height.empty()) places |= 1u << i;
+    return places;
+}
+
 std::string Project::firstLandscape() const {
     if (findLandscape(landscape)) return landscape; // (the one the project names comes first)
     const auto first = std::ranges::find(templates, "landscape", &AssetTemplate::base);
@@ -3937,13 +3624,6 @@ AssetTemplate Project::structurePreset(std::string_view name, StructureLook look
         t.set("limit", 4);
         t.setText("station", "workbench");
         break;
-    case StructureLook::Bed:
-        built(0, 0.8, 1.2, "");
-        box(StructureGrid::Free, 1.2, 2.3, 0.55);
-        t.set("per_player", 1);
-        t.set("spawn", 1);
-        t.set("rest", 10);
-        break;
     }
     return t;
 }
@@ -3998,6 +3678,13 @@ fs::path projectFilePath(std::string_view project, const char* folder, std::stri
     return packagesDir() / pathOf(file.substr(1, slash - 1)) / folder / pathOf(file.substr(slash + 1));
 }
 
+fs::path projectFilePath(const Project& project, const char* folder, std::string_view file) {
+    fs::path own = projectFilePath(project.name, folder, file);
+    std::error_code ec;
+    if (project.exampleDir.empty() || file.starts_with(kPackageMark) || fs::exists(own, ec)) return own;
+    return project.exampleDir / folder / pathOf(file);
+}
+
 std::string normalMapOf(std::string_view picture) {
     const size_t dot = picture.rfind('.');
     if (dot == std::string_view::npos) return std::string(picture) + "_n";
@@ -4024,16 +3711,12 @@ std::vector<uint8_t> projectImage(const Project& project, std::string_view name)
 std::vector<uint8_t> projectFile(const Project& project, std::string_view name) {
     const char* folder = isImageFileName(name) ? "images" : isModelFileName(name) ? "models" : isSoundFileName(name) ? "sounds" : nullptr;
     if (!folder) return {};
-    for (const auto& [file, bytes] : project.images)
-        if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
-    if (const std::string_view embedded = project.embeddedModel(name); !embedded.empty())
-        return std::vector<uint8_t>(embedded.begin(), embedded.end());
-    if (auto bytes = readFileBytes(projectFilePath(project.name, folder, name))) return std::move(*bytes);
+    if (auto bytes = readFileBytes(projectFilePath(project, folder, name))) return std::move(*bytes);
     // (a script of a package names the files of its package without the mark: they apply where the project has none)
     if (!name.starts_with(kPackageMark))
         for (const std::string& package : project.packages) {
             const std::string there = std::format("{}{}/{}", kPackageMark, package, name);
-            if (hasPackageFile(project, there)) return projectFile(project, there);
+            if (hasPackageFile(there)) return projectFile(project, there);
         }
     return {};
 }
@@ -4052,11 +3735,9 @@ std::vector<std::vector<uint8_t>> projectFiles(const Project& project, std::span
     return files;
 }
 
-// The files of a folder of the project ("images", "sounds") and of its packages ("@PACKAGE/FILE"), sorted
+// The files of a folder of the project ("images", "models", "sounds") and of its packages ("@PACKAGE/FILE"), sorted
 static std::vector<std::string> projectFileNames(const Project& project, const char* folder, bool (*fits)(std::string_view)) {
     std::vector<std::string> names;
-    for (const auto& [file, bytes] : project.images)
-        if (fits(file)) names.push_back(file);
     auto list = [&](const fs::path& dir, const std::string& prefix) {
         std::error_code ec;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
@@ -4065,12 +3746,14 @@ static std::vector<std::string> projectFileNames(const Project& project, const c
         }
     };
     list(projectDirFor(project.name) / folder, {});
+    if (!project.exampleDir.empty()) list(project.exampleDir / folder, {});
     for (const std::string& package : project.packages)
         if (isRuneName(package)) list(packagesDir() / pathOf(package) / folder, std::format("{}{}/", kPackageMark, package));
     std::ranges::sort(names);
     return names;
 }
 
+std::vector<std::string> projectModelNames(const Project& project) { return projectFileNames(project, "models", isModelFileName); }
 std::vector<std::string> projectImageNames(const Project& project) { return projectFileNames(project, "images", isImageFileName); }
 
 bool isImageFileName(std::string_view name) {
@@ -4272,7 +3955,7 @@ fs::path autoProjectPicture(std::string_view name) {
 std::vector<uint8_t> projectPicture(std::string_view name) {
     const fs::path own = ownProjectPicture(name);
     if (auto bytes = readFileBytes(own.empty() ? autoProjectPicture(name) : own)) return std::move(*bytes);
-    for (const EmbeddedImage& cover : kCovers)
-        if (cover.name == name) return std::vector<uint8_t>(cover.bytes, cover.bytes + cover.size - 1); // (without the null)
+    if (const ExampleProject* example = findExample(name))
+        if (auto bytes = readFileBytes(example->dir / "cover.jpg")) return std::move(*bytes);
     return {};
 }

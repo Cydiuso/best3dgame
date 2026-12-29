@@ -3,7 +3,7 @@
 
 The rune is a graph like any other – it can be edited in the editor (tab of the rune). It is written by this script
 because its rules repeat (four checkpoints, three items) and the canvas stays tidy that way: every rule lies in a
-comment frame of its own. Rebuild the program afterwards (the project is embedded).
+comment frame of its own. Build afterwards: it copies the example.
 
     python tools/race_rules.py
 

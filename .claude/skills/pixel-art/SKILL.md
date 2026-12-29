@@ -17,8 +17,8 @@ realism.
 
 ## Where pictures come from
 
-- **Images of a project:** PNG or `.pix` files in its folder `images` (a built-in example: assets/projects/NAME/images,
-  embedded - rebuild afterwards). The map names one per object (`picture ID FILE`, inspector "Picture in 2D"), a
+- **Images of a project:** PNG or `.pix` files in its folder `images` (an example: assets/projects/NAME/images, build
+  afterwards: it copies them). The map names one per object (`picture ID FILE`, inspector "Picture in 2D"), a
   character rune with `picture FILE`, an enemy template with its picture, the scene up to three `backdrop FILE` lines.
 - **Pixelsprung's pictures** are drawn by `python tools/pixel_art.py` (from fixed seeds: the same every run), then
   `python tools/jump_level.py pixelsprung` if the level uses new ones. Change the generator, never the PNGs by hand.

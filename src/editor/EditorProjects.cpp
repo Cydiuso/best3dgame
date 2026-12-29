@@ -342,6 +342,18 @@ void Editor::leaveProject() {
     ui_->focus(-1);
 }
 
+// The maps of an example beside the one it plays, into the project `name` made of it
+static void copyOtherScenes(const Project& p, const std::string& name) {
+    std::error_code ec;
+    if (p.exampleDir.empty()) return;
+    for (fs::directory_iterator it(p.exampleDir / "scenes", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code copied;
+        if (it->path().filename() == sceneDirFor(p.map).filename()) continue;
+        fs::create_directories(scenesDirOf(name), copied);
+        fs::copy(it->path(), scenesDirOf(name) / it->path().filename(), fs::copy_options::recursive | fs::copy_options::skip_existing, copied);
+    }
+}
+
 void Editor::createProject() {
     const std::string name = trimmed(newProjectName_);
     if (name.empty()) {
@@ -353,7 +365,16 @@ void Editor::createProject() {
             say(trf("A project named {} exists already", name));
             return;
         }
-    Project p = newProjectBase_ == 0 ? Project::empty(name) : *Project::builtin(kBuiltinProjects[newProjectBase_ - 1]);
+    Project p = Project::empty(name);
+    if (newProjectBase_ > 0) {
+        const std::string& base = exampleProjects()[(size_t)newProjectBase_ - 1].name;
+        std::optional<Project> example = Project::example(base);
+        if (!example) {
+            say(trf("The example {} cannot be read", base));
+            return;
+        }
+        p = std::move(*example);
+    }
     p.name = name;
     if (newProjectBase_ == 0) { // an empty project says where its menu comes from: a screen rune of its own that
         // uses the menu of the package "Standard" ("Make it my own" there turns it into a rune of the project)
@@ -373,6 +394,7 @@ void Editor::createProject() {
             p.map = name; // a scene of this name is there already: it becomes the map
         } else if (std::optional<Scene> scene = loadSceneNamed(p.map, error)) {
             scene->name = name;
+            copyOtherScenes(p, name);
             if (scene->save(sceneDirFor(name, name), error)) p.map = name; // (in the folder of the new project)
         }
     }
@@ -402,6 +424,7 @@ void Editor::duplicateProject(const std::string& name) {
     if (!p.map.empty() && !fs::exists(sceneDirFor(p.map, copy), ec)) // the map of an example: a copy of its own
         if (std::optional<Scene> scene = loadSceneNamed(p.map, error)) {
             scene->name = copy;
+            copyOtherScenes(p, copy);
             if (scene->save(sceneDirFor(copy, copy), error)) p.map = copy;
         }
     if (!p.save(to, error)) {
@@ -580,7 +603,7 @@ void Editor::dropOnProjects(const fs::path& file) {
 void Editor::projectMenu(const std::string& name) {
     const auto at = std::find_if(projectList_.begin(), projectList_.end(), [&](const ProjectEntry& e) { return e.name == name; });
     if (at == projectList_.end()) return;
-    const bool example = at->example, builtIn = isBuiltinProject(name);
+    const bool example = at->example, builtIn = findExample(name) != nullptr;
     std::vector<PopupItem> items;
     items.push_back({.label = name});
     items.push_back({.label = tr("Open"), .key = "Enter", .run = [this, name] { openProject(name); }});
@@ -654,10 +677,10 @@ void Editor::drawProjectsPage() {
         cy += rh + rg;
         // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example (their
         // names are content: not translated)
-        constexpr int kBaseCount = 1 + (int)std::size(kBuiltinProjects);
-        const std::string base(newProjectBase_ == 0 ? std::string_view(tr("Empty##project")) : kBuiltinProjects[newProjectBase_ - 1]);
-        if (const int step = ui_->choice(tr("Start from"), base, sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
-            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);
+        const int baseCount = 1 + (int)exampleProjects().size();
+        const std::string base = newProjectBase_ == 0 ? tr("Empty##project") : exampleProjects()[(size_t)newProjectBase_ - 1].name;
+        if (const int step = ui_->choice(tr("Start from"), base, sx + 12 * S, cy, inner, rh, newProjectBase_, baseCount))
+            newProjectBase_ = std::clamp(newProjectBase_ + step, 0, baseCount - 1);
         cy += rh + rg;
         if (ui_->button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
     }

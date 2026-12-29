@@ -104,7 +104,7 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Screen elements as assets** (the fields of TicTacToe as placed things runes address by name) would be a second
   model beside the nodes; worth it for games with many pieces (cards, boards). Until then a board is a loop of buttons.
 - The examples are German in what is theirs (HUD texts, phases, templates, chat of the rules); only their menus follow
-  the player's language. Needs language files per example (parseExample has no embedded lang) and packed texts for
+  the player's language. Needs language files per example (folder lang) and packed texts for
   what the rules send.
 
 ## Materials and textures as assets
@@ -117,8 +117,7 @@ of images). Open:
 - **Models from Blender still embed their images.** The exporter writes them into the `.glb` even when the material
   has the name of one of the project - they are ignored then, but lie on the disk and travel with the file (6 MB
   limit). A tool or an import step of the editor that strips them (and offers "make a material of the project of
-  this glTF material": write its images into images/, add the template) would close that. The engine's own models
-  (assets/models, the bed) have no project and keep theirs.
+  this glTF material": write its images into images/, add the template) would close that.
 - **A model's texture coordinates must fit the tile size** (they are the file's): a material made for shapes at 2 m
   per repeat shows on a model at whatever its UVs say, and the relief depth assumes they repeat every tile size.
 - **The ground of a landscape** is materials of the project per place (docs/architecture.md, TerrainRenderer). Left:

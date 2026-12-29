@@ -180,11 +180,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                over a second to load; the server sets it for a project without a world, Project::hasWorld – no
                map and project.txt "landscape none": an empty project, a game on the screen –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
                grows no tree models),
-               The engine's model files (the bed, 48 MB, ~1 s) are loaded only where one can be shown
-               (Game::showsEngineModels: a structure template with the look "bed", or a map that places a model;
-               the viewer of models loads them when opened) – otherwise their slots stay empty
-               (Game::reserveEngineModels); preloadImportedModels reads them beside the start when the project has
-               such a template, so the first bed built does not stop the picture.
+               Everything a world in 3D is drawn with (Renderer::createScene: passes, leaves, grass, cloud noise) and
+               the standard pictures of the ground are made only for a project that shows land (Project::showsLand,
+               standardGround: which places of its landscape have no picture of their own); a game in 2D has none of it.
                WorldSettings::bare – the same flat ground, but drawn: no project, or a landscape the project does not
                have (generated() = neither of both). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
@@ -557,16 +555,17 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                frame, they would change with the tab. While it has the keyboard the workspace gets an input without
                keys (hideInputOfSearch).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
-               "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
-               (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
+               "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) lies as every example in the folder
+               `examples` beside the programs (cmake/ProgramFiles.cmake copies assets/projects there; exampleProjects()
+               lists what is there, the code names none) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view –
                its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules) and
                "Pixelsprung" (assets/projects/pixelsprung: a jump and run in 2D - its map is a map in 2D, Scene::flat;
                its folder "images" holds the PNGs tools/pixel_art.py paints: tiles in variants, decorations, three
-               backdrops). A built-in example brings its image files as Project::images (CMakeLists.txt embeds every
-               file of that folder, pixelsprung-images.inc); projectImage/projectImageNames read those or the folder
-               "images" of a project on disk - the server's content, the title screen and the editor use them, and
-               Project::save writes them into a project made from the example (a file already there stays).
+               backdrops). An example nobody has saved yet reads its images, models and sounds from its own folder
+               (Project::exampleDir, projectFilePath); projectImage/projectImageNames know both places - the server's
+               content, the title screen and the editor use them, and Project::save copies the files into a project
+               made from the example (a file already there stays).
                Scripts (Script.h, for users docs/scripts.md): a logic rune may be a text in Luau instead of a graph -
                Rune::script, file NAME.luau beside the .rune files, one name space (both of one name: Project::load
                fails). Project::compileRune makes a LogicProgram of either, so server, saving, API and tests know no
@@ -1486,8 +1485,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                the beds; enemies and their pathfinder do not know them yet, nor does the side view): low edges up to
                kStepUp and gentle slopes are walked onto, you stand on top; Scene::shapes on server (Server::shapes_,
                log "N shape parts with collision", server API `shapes`) and client (Game::sceneShapes_)). Built-in example scene "Sprunglauf"
-               (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
-               the folder); "terrain custom EDGE flat H" = flat map without heights.bin, "terrain custom EDGE none" = no ground
+               (folder scenes of the example; loadSceneNamed/listScenes know it as long as none of the same name lies in
+               the user's folder); "terrain custom EDGE flat H" = flat map without heights.bin, "terrain custom EDGE none" = no ground
                at all (Scene::noGround: the world's grid lies Scene::kNoGroundHeight deep, nothing drawn, objects count
                from y = 0; the server defeats whoever falls 10 m below the lowest part, Server::fallDepth_). File:
                userDataDir()/best3dgame/projects/PROJECT/scenes/NAME/scene.txt (+ heights.bin; sceneDirFor(name, project),
@@ -1575,8 +1574,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                title or a match (Game::updateProjectPicture, also played in the editor; never over the view of a
                scene). Or else
                the cover of a built-in example (assets/projects/FOLDER/cover.jpg, taken from the game itself by
-               tools/cover_pictures.py; CMake embeds them as covers.inc beside the project, so no player downloads one
-               and no copy of the example gets it). Any project brings one: the file preview.png, .jpg, .jpeg or .bmp
+               tools/cover_pictures.py; no player downloads one and no copy of the example gets it). Any project brings one: the file preview.png, .jpg, .jpeg or .bmp
                beside its project.txt, best 640 x 360 (cards show 16:9, the middle is cut out). One function for the
                editor and the menu of the game: logic/Project.h projectPicture. The pictures lie in the image atlas from kPreviewStripTop (cells kPreviewW x kPreviewH, 30 of them; the atlas is
                2048² since). Everything else needs an open project.
@@ -1958,15 +1956,10 @@ src/models/    PlayerModel/TreeModels (procedural meshes; TreeModels grows the m
                says so. The preview of the editor: appendDetailPreview), ModelKit (shared parts: lofts, tubes along curves, winding and outline hull for
                culled toon meshes), SproutModel (anime figure after a concept image, only in the model viewer;
                toon.vert/toon.frag: cel shading with outline, FrameData::toonObjects),
-               ImportedModels (models from Blender as glTF: source assets/models, CMake copies to models/ next to the
-               program; table kSources assigns file and ModelId; GltfFile = own reader for .gltf/.glb without a
-               library; if the file is missing, the game draws the fallback model, e.g. appendBed). Models of a project
-               (custom enemies): loadProjectModels, uploaded behind the fixed ones (Renderer::uploadModels(models,
-               ModelId::Count) – the ones before stay), index = ModelId::Count + number; at most 6 MB per .glb, at the
-               client from the content of the server (Game::loadProjectModels). Built-in examples can supply GLB
-               bytes in Project::embeddedModels (static storage). The editor and standalone scene reader load them
-               directly, Server::buildContent sends them like disk files and Project::save copies them into models/
-               without overwriting existing files.
+               ImportedModels (models from Blender as glTF; GltfFile = own reader for .gltf/.glb without a library). The
+               engine has no model files of its own: all are those of a project (loadProjectModels), ModelId = place in
+               the uploaded list; at most 6 MB per .glb, at the client from the content of the server
+               (Game::loadProjectModels).
                Optional glTF root extras.b3dGrid (models/ModelGrid.h, example tools/wohnhaus.py) makes a model
                editable in cells. One indexed primitive, one material. pitch is the cell size in metres. cells, min,
                max, begin and end are triples in XYZ order. On each axis [begin,end) repeats or shortens to fit
@@ -2013,9 +2006,8 @@ src/models/    PlayerModel/TreeModels (procedural meshes; TreeModels grows the m
                template, a preview (block and ball), the row "Material" in the inspector of a shape, a material
                card dropped onto a shape, script step `surface ID NAME|-`; image files are watched (write time,
                once a second), so a picture saved in a paint program shows at once.
-               Bed: models/bed, blanket (material
-               whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
-               in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
+               A material whose name ends in "OwnerColor" takes the color of whoever owns the structure
+               (kTintMaterial, ModelInstance::tint; the blanket of the example's bed); one part per material (ModelPart, one draw per
                part) with textures base color, normal map and ORM (Blender bake; factors of the material included),
                reduced to at most 1024² when loading. Grid models and relief materials keep up to 2048² for base color
                and normals, with 1024² ORM. For repeating UVs, optional glTF material.extras.parallaxScale

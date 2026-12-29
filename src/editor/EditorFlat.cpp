@@ -560,7 +560,7 @@ void Editor::ensureFlatSprites() {
     std::error_code ec;
     const std::vector<std::string> names = projectImageNames(project_); // (its folder, or what a built-in example brings)
     for (const std::string& name : names) { // (size and time say whether a file changed: not read for the question)
-        const std::filesystem::path file = projectFilePath(project_.name, "images", name);
+        const std::filesystem::path file = projectFilePath(project_, "images", name);
         const uintmax_t bytes = std::filesystem::file_size(file, ec);
         key += std::format("{}:{}:{};", name, ec ? 0 : bytes, std::filesystem::last_write_time(file, ec).time_since_epoch().count());
     }

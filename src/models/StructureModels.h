@@ -7,7 +7,7 @@
 // character.frag: wooden floor made of planks, wooden wall of vertical logs with crossbeams, stone wall of offset
 // blocks, door in a frame, palisade of pointed stakes, workbench. They do not move, so the game keeps them in one
 // fixed mesh. Walls reach down to the lowest point on sloped ground. Damaged ones get darker.
-// (The crystal on its base and the bed are in models/MonsterModel.h and the model files.)
+// (The crystal on its base is in models/MonsterModel.h.)
 bool structureLookIsPiece(StructureLook look);
 
 // Where such a model stands: the center of its cell or edge, quarter turns (an edge: 0 = along x, 1 = along z), the

@@ -1,6 +1,6 @@
 """Draws the pixel pictures of the example "Pixelsprung" into assets/projects/pixelsprung/images (PNG files of the
 project, as a user would paint them: the map names them per object, "Picture in 2D" in the editor). Usage:
-python tools/pixel_art.py [TARGET_FOLDER]. Rebuild afterwards (a built-in example's images are embedded).
+python tools/pixel_art.py [TARGET_FOLDER]. Build afterwards: it copies them.
 
 8 pixels are 1 m: a block of the map (2 m) is a tile of 16 x 16. A tile of a top layer is a little higher (its grass or
 moss reaches above the block, the collision stays the block). Decorations stand on their bottom middle. A backdrop is a

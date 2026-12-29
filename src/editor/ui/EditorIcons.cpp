@@ -240,7 +240,6 @@ Icon Editor::kindIcon(AssetKind kind) {
     switch (kind) {
     case AssetKind::Group: return Icon::Group;
     case AssetKind::Tree: return Icon::Tree;
-    case AssetKind::Model:
     case AssetKind::Banner:
     case AssetKind::ModelFile: return Icon::Model;
     case AssetKind::Light: return Icon::Light;

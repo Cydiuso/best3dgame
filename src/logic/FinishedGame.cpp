@@ -67,11 +67,9 @@ bool startFinishedGame(std::string& problem) {
         return false;
     }
     setProgramName(game.name, projectFolderName(game.name));
-    // (an example of the engine is in the program: beside it lies only what was changed of it, or nothing)
-    const bool example = isBuiltinProject(game.project);
-    if (fs::exists(dir / kFinishedGameFolder / (example ? "" : "project.txt"), ec)) {
+    if (fs::exists(dir / kFinishedGameFolder / "project.txt", ec)) {
         setOpenProject(game.project, dir / kFinishedGameFolder);
-    } else if (!example) {
+    } else {
         problem = trf("The files of the game are missing: there is no folder \"{}\" beside the program. Unpack or copy the whole folder of "
                       "the game again.", kFinishedGameFolder);
         return false;

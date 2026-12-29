@@ -10,6 +10,7 @@
 #include <fstream>
 #include <optional>
 #include <set>
+#include <utility>
 
 #include "core/Log.h"
 #include "core/System.h"
@@ -116,7 +117,8 @@ std::vector<ExportFile> projectFilesToExport(const Project& project, const fs::p
 }
 
 namespace {
-// Scenes of the project that still lie in the shared folder (projects of older versions), as scenes of its own
+// Scenes the project names that do not lie in it: in the shared folder (projects of older versions), or a map of an
+// example. They become scenes of its own
 void addSharedScenes(const Project& project, const fs::path& dir, std::string_view to, std::vector<ExportFile>& files) {
     std::vector<std::string> names = Project::scenesOf(project.templates);
     if (!project.map.empty()) names.push_back(project.map);
@@ -124,10 +126,10 @@ void addSharedScenes(const Project& project, const fs::path& dir, std::string_vi
     names.erase(std::unique(names.begin(), names.end()), names.end());
     std::error_code ec;
     for (const std::string& name : names) {
-        const fs::path folder = sceneDirFor(name).filename(), shared = scenesDir() / folder;
-        if (fs::exists(dir / "scenes" / folder / "scene.txt", ec) || !fs::exists(shared / "scene.txt", ec)) continue;
-        for (const fs::path& file : filesBelow(shared, shared))
-            files.push_back({shared / file, std::format("{}scenes/{}/{}", to, utf8Of(folder), utf8Of(file))});
+        const fs::path there = findSceneDir(name, project.name);
+        if (there.empty() || fs::exists(dir / "scenes" / there.filename() / "scene.txt", ec)) continue;
+        for (const fs::path& file : filesBelow(there, there))
+            files.push_back({there / file, std::format("{}scenes/{}/{}", to, utf8Of(there.filename()), utf8Of(file))});
     }
 }
 
@@ -152,19 +154,29 @@ void addFolder(const fs::path& dir, std::string_view to, std::vector<ExportFile>
         if (!startsHidden(file)) files.push_back({dir / file, std::format("{}/{}", to, utf8Of(file))});
 }
 
-// Whether the project shows the bed of the engine, whose files are larger than most games: as the look of a structure or
-// as an object of a scene (or of a rune that places one)
-bool usesBed(const Project& project, std::span<const ExportFile> files) {
-    const auto names = [](std::string_view text) {
-        return text.find("\"bed\"") != std::string_view::npos || text.find("model.bed") != std::string_view::npos;
-    };
-    if (names(project.text())) return true;
-    return std::ranges::any_of(files, [&](const ExportFile& file) {
-        const std::string ending = utf8Of(file.from.extension());
-        if (ending != ".txt" && ending != ".prefab" && ending != ".rune" && ending != ".luau") return false;
-        const auto bytes = readFileBytes(file.from);
-        return bytes && names({(const char*)bytes->data(), bytes->size()});
-    });
+// The standard pictures of the ground (textures/terrain: PLACE_color.jpg ...) for the places a landscape of the game has no
+// picture of its own for. A game in 2D, or one of screens only, shows no ground: none of them
+void addGround(const Project& project, std::vector<ExportFile>& files) {
+    uint32_t places = 0;
+    if (project.map.empty() && !project.landscape.empty()) places = project.standardGround(project.landscape);
+    const std::vector<ExportFile> own = files;
+    for (const ExportFile& file : own) {
+        if (file.from.filename() != "scene.txt") continue;
+        std::string error;
+        std::optional<Scene> scene = Scene::load(file.from.parent_path(), error);
+        if (!scene || scene->flat) continue;
+        project.takeStandIns(*scene); // (as the game does: a template of the project in place of one of a package)
+        places |= project.standardGround(project.groundLandscape(&*scene));
+    }
+    std::vector<ExportFile> pictures;
+    addFolder(executableDir() / "textures" / "terrain", "textures/terrain", pictures);
+    for (ExportFile& file : pictures) {
+        const std::string name = utf8Of(file.from.filename());
+        bool              shown = places != 0 && !isImageFileName(name); // (who made them)
+        for (size_t i = 0; i < kGroundZones; ++i)
+            shown |= (places >> i & 1) != 0 && name.starts_with(std::string(kGroundPictureNames[i]) + "_");
+        if (shown) files.push_back(std::move(file));
+    }
 }
 
 // Libraries the programs need beside the system's own. Windows: the runtime of the compiler, which a computer without
@@ -382,22 +394,19 @@ struct Plan {
 
 bool makePlan(const GameExport& wish, Plan& plan, std::vector<std::string>& notes, std::string& problem) {
     std::error_code ec;
-    const fs::path  dir = projectDirFor(wish.project), beside = executableDir();
+    const fs::path  beside = executableDir();
+    fs::path        dir = projectDirFor(wish.project), changed;
     std::string     error;
-    if (fs::exists(dir / "project.txt", ec)) {
-        std::optional<Project> loaded = Project::load(dir, error);
-        if (!loaded) return problem = packText("The project cannot be read: {}", error), false;
-        plan.project = std::move(*loaded);
-        plan.project.name = wish.project; // (the name it is found by, as in the list of the projects)
-    } else if (std::optional<Project> example = Project::builtin(wish.project)) {
-        plan.project = std::move(*example);
-    } else {
-        return problem = packText("The project cannot be read: {}", "project.txt"), false;
-    }
+    if (const ExampleProject* example = findExample(wish.project); example && !fs::exists(dir / "project.txt", ec))
+        changed = std::exchange(dir, example->dir); // (one nobody has saved - but a map or an image of it may be the user's)
+    std::optional<Project> loaded = Project::load(dir, error);
+    if (!loaded) return problem = packText("The project cannot be read: {}", error), false;
+    plan.project = std::move(*loaded);
+    plan.project.name = wish.project; // (the name it is found by, as in the list of the projects)
     std::string name = fileNameOf(plan.project);
 #ifndef _WIN32
     // (without an ending a program cannot stand beside a folder of the same name)
-    for (const char* folder : {kFinishedGameFolder, "lang", "textures", "sounds", "licences", "models", "packages", "plugins", "libs", "worlds"})
+    for (const char* folder : {kFinishedGameFolder, "lang", "textures", "sounds", "licences", "packages", "plugins", "libs", "worlds"})
         if (name == folder) name += "_";
 #endif
     plan.programs.push_back({beside / (std::string("best3dgame") + kProgramEnding), name + kProgramEnding});
@@ -420,15 +429,17 @@ bool makePlan(const GameExport& wish, Plan& plan, std::vector<std::string>& note
 
     // What the program reads beside itself
     const std::string inGame = std::string(kFinishedGameFolder) + "/";
-    if (fs::is_directory(dir, ec)) plan.files = projectFilesToExport(plan.project, dir, inGame);
+    plan.files = projectFilesToExport(plan.project, dir, inGame);
+    if (!changed.empty())
+        for (ExportFile& file : projectFilesToExport(plan.project, changed, inGame)) {
+            const auto same = std::ranges::find(plan.files, file.to, &ExportFile::to);
+            if (same != plan.files.end()) same->from = std::move(file.from);
+            else plan.files.push_back(std::move(file));
+        }
     addSharedScenes(plan.project, dir, inGame, plan.files);
     addPackages(plan.project, plan.files);
-    const bool bed = usesBed(plan.project, plan.files);
-    for (const char* folder : {"lang", "textures", "sounds", "licences"}) addFolder(beside / folder, folder, plan.files);
-    std::vector<ExportFile> models;
-    addFolder(beside / "models", "models", models);
-    for (ExportFile& file : models)
-        if (bed || !file.to.starts_with("models/bed/")) plan.files.push_back(std::move(file));
+    addGround(plan.project, plan.files);
+    for (const char* folder : {"lang", "sounds", "licences"}) addFolder(beside / folder, folder, plan.files);
     // (what the project says about those whose work is in it: LICENCE.txt, CREDITS.md ...)
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         std::string stem = utf8Of(it->path().stem());

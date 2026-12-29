@@ -384,7 +384,6 @@ void Game::drawMainMenu() {
 void Game::openViewer() {
     screen_ = Screen::Viewer;
     menuMessage_.clear();
-    if (projectModelCount_ == 0) useEngineModels(); // (behind a title with models of its project: the fallback model)
     viewer_.open(*world_);
 }
 
@@ -483,17 +482,6 @@ void Game::drawViewer() {
         if (int d = ui_.choice(tr("State"), std::format("{} %", 100 - (v.look % 4) * 25), x, cy, w, bh))
             v.look = (uint8_t)wrap(v.look % 4, d, 4);
         cy += row + 8 * s;
-        break;
-    case ModelViewer::Subject::Bed:
-        if (int d = ui_.choice(tr("Blanket"), trf("{} of {}", v.look % kPlayerColorCount + 1, kPlayerColorCount), x,
-                               cy, w, bh))
-            v.look = (uint8_t)wrap(v.look % kPlayerColorCount, d, kPlayerColorCount);
-        cy += row + 8 * s;
-        cy += wrappedText(o, x, cy, w,
-                          renderer_.hasModel(ModelId::Bed)
-                              ? tr("Model from Blender (models/bed), blanket in the player color.")
-                              : tr("Model file missing (models/bed) - the fallback model is shown."),
-                          UiColor::kTextDim, s);
         break;
     }
 

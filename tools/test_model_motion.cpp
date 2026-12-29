@@ -4,6 +4,8 @@
 #include "renderer/ModelMotion.h"
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <cstdlib>
 
 namespace {
@@ -35,9 +37,12 @@ constexpr std::string_view fixture = R"({
 
 int main() {
     Project project;
-    project.embeddedModels.emplace_back("fixture.glb", fixture);
+    project.exampleDir = std::filesystem::temp_directory_path() / "best3dgame-model-motion";
+    std::filesystem::create_directories(project.exampleDir / "models");
+    std::ofstream(project.exampleDir / "models" / "fixture.glb", std::ios::binary) << fixture;
     const std::string files[]{"fixture.glb"};
     auto imported = loadProjectModels({}, files, &project);
+    std::filesystem::remove_all(project.exampleDir);
     check(imported.size() == 1 && imported[0].spins.size() == 1, "Missing spin");
     auto& source = imported[0];
     check(near(source.spins[0].pivot, {4,2,0}) && near(source.spins[0].axis, {1,0,0}), "Child transform lost");
@@ -45,11 +50,11 @@ int main() {
     check(near(green, {2,1,0}), "Linear tint affected the lighting class");
 
     ModelMotion motion;
-    std::vector<ModelData> models((size_t)ModelId::Count);
+    std::vector<ModelData> models(1); // (one that is not loaded: its place stays)
     models.push_back(std::move(source));
     models.emplace_back();
     auto upload = motion.prepare(models, 0);
-    const size_t base = (size_t)ModelId::Count;
+    const size_t base = 1;
     check(upload.draws.size() == base + 3 && (size_t)motion.slot((ModelId)(base+1)) == base+2, "Unstable slot");
     const auto& body = *upload.draws[base].mesh;
     const auto& wheel = *upload.draws[base+1].mesh;
@@ -58,7 +63,7 @@ int main() {
     check(near(wheel.vertices[0].position, {}) && near(wheel.vertices[2].position, {0,1,0}), "Incorrect pivot");
     check(models[base].indices.size() == 9, "Picking mesh modified");
 
-    ModelInstance parent{.model = ModelId::Count, .position = {2,3,4}, .yaw = .8f, .scale = 2,
+    ModelInstance parent{.model = (ModelId)base, .position = {2,3,4}, .yaw = .8f, .scale = 2,
                          .turn = quatFromAxisAngle({0,0,1}, .4f)};
     auto world = [&](Vec3 p) { return parent.position + rotate(modelRotation(parent), p * parent.scale); };
     for (float time : {.5f, 62.5f, 3600.5f}) {
@@ -71,12 +76,12 @@ int main() {
 
     // Editor uploads new grid sizes without re-sending the source models.
     ModelData grid;
-    grid.gridOf = 1;
+    grid.gridOf = (int)base + 1;
     auto suffix = motion.prepare({&grid, 1}, base+2);
     check(suffix.first == base+3 && suffix.draws[0].gridSource == (int)base+2, "Wrong grid source after split");
     check(motion.place({&parent, 1}, 0).size() == 2, "Prefix discarded");
     auto replacement = motion.prepare({}, base);
-    check(replacement.first == base && motion.slot(ModelId::Count) == (ModelId)UINT32_MAX, "Stale slots");
+    check(replacement.first == base && motion.slot((ModelId)base) == (ModelId)UINT32_MAX, "Stale slots");
     std::string broken(fixture), error;
     broken.replace(broken.find("[0,0,2]"), 7, "[0,0,0]");
     check(!loadGltf({}, error, broken) && error.find("b3dSpin") != std::string::npos, "Accepted zero axis");

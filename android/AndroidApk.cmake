@@ -36,7 +36,7 @@ add_custom_target(apk ALL
     -DSDL_LIB=$<TARGET_FILE:SDL3-shared>
     -DABI=${ANDROID_ABI}
     -DTERRAIN_DIR=${CMAKE_SOURCE_DIR}/assets/terrain
-    -DMODELS_DIR=${CMAKE_SOURCE_DIR}/assets/models
+    -DEXAMPLES_DIR=${CMAKE_SOURCE_DIR}/assets/projects
     -DWORK=${CMAKE_BINARY_DIR}/apk
     -DOUT=${CMAKE_BINARY_DIR}/best3dgame.apk
     -P ${CMAKE_SOURCE_DIR}/android/BuildApk.cmake

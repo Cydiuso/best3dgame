@@ -26,14 +26,13 @@ class World;
 // camera jumps to a real tree of the chosen species (the TreeRenderer draws trees with wind and detail levels, so you
 // see them exactly as in the game)
 // - Camp banner
-// - A match: enemy in both built-in looks (animations like the figures, plus "Sterben"), crystal and bed (model from Blender, blanket
-// in the player color)
+// - A match: enemy in both built-in looks (animations like the figures, plus "Sterben"), crystal
 // The camera circles around the model: dragging the mouse rotates, A/D rotate, W/S zoom; on request it rotates by
 // itself.
 class ModelViewer {
 public:
-    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Crystal, Bed };
-    static constexpr int kSubjectCount = 7;
+    enum class Subject { Figure, Sprout, Tree, Banner, Monster, Crystal };
+    static constexpr int kSubjectCount = 6;
     // Colors of the camp banner to look at (a project's factions have their own: rules/Faction.h)
     static constexpr uint32_t kBannerColors[] = {0x4E8A46, 0x4F6F9A, 0xB5532E, 0x8A6A3C};
     // Background of the studio, in one color: dark with a round floor under the model, or white or gray alone (for
@@ -45,7 +44,7 @@ public:
 
     // Set up in the middle of the world (ground height, collect the tree species it has)
     void open(const World& world);
-    // Command line: "figure", "sprout", "banner", "enemy", "crystal", "bed" or the name of a race, a figure or a plant of
+    // Command line: "figure", "sprout", "banner", "enemy", "crystal" or the name of a race, a figure or a plant of
     // the project
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
@@ -53,9 +52,8 @@ public:
     // Move the camera (dragging the mouse, keys) and let the animation run on. pointerOverUi: the mouse is over a
     // control panel – a drag started there (e.g. at the time-of-day slider) does not rotate the camera
     void update(float dt, const Input& input, bool pointerOverUi);
-    // Player figures and banner into mesh, the anime figure into toon (toon.frag, with culling), the bed into models
-    // (nullptr: model not loaded, then the fallback model into mesh)
-    void appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models);
+    // Player figures and banner into mesh, the anime figure into toon (toon.frag, with culling)
+    void appendMeshes(MeshData& mesh, MeshData& toon);
     Vec3 studioBackground() const; // linear
     std::span<const uint32_t> shownTrees() const; // the plant shown, as its number in the world (empty = none)
     // screenX: where the model should stand horizontally in the picture (0..1, left of the control panel); aspect =

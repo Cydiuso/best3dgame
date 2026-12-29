@@ -47,9 +47,8 @@ enum class StructureLook : uint8_t {
     Door = 4,      // a plank door in a frame
     Palisade = 5,  // pointed stakes
     Workbench = 6,
-    Bed = 7,       // blanket in the color of its owner
 };
-constexpr int kStructureLooks = 8;
+constexpr int kStructureLooks = 7;
 
 // Values of a template of the base type "structure" (Project::structureDefs; index = number of the template, the
 // same as for MonsterDef – a template of another base type has structure = false there)

@@ -12,6 +12,8 @@
 // The places the shaders know, by where they lie (shaders/terrainmaterials.glsl; layers of the ground textures)
 enum class GroundZone : uint8_t { Flat, Bare, Plants, Steep, Loose, High, Shore, Count };
 constexpr size_t kGroundZones = (size_t)GroundZone::Count;
+// The standard pictures of the engine: textures/terrain/NAME_color.jpg, NAME_normal.jpg and NAME_height.jpg beside the program
+constexpr const char* kGroundPictureNames[kGroundZones] = {"meadow", "dirt", "litter", "rock", "scree", "snow", "mud"};
 
 struct GroundColor { // a vec4 of the shaders: linear color and one more value
     float r = 0, g = 0, b = 0, w = 0;

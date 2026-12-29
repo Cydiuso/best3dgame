@@ -50,13 +50,14 @@ void unpackAssets(const fs::path& gameDir) {
     if (readFile(listPath) == listing) return; // already unpacked
     logInfo("Android: unpacking game files to {}", gameDir.string());
     std::istringstream lines(listing);
-    int count = 0, failed = 0;
+    int number = 0, count = 0, failed = 0; // (number: the line, the name of the file in the APK - android/BuildApk.cmake)
     for (std::string line; std::getline(lines, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back(); // built on Windows: CRLF
         const size_t space = line.find(' '); // "SIZE PATH"
         if (space == std::string::npos) continue;
+        ++number;
         const std::string path = line.substr(space + 1);
-        const std::string bytes = readAsset(path);
+        const std::string bytes = readAsset("files/" + std::to_string(number));
         if (bytes.empty() || !writeFile(gameDir / path, bytes)) {
             logInfo("Android: could not unpack {}", path);
             ++failed;

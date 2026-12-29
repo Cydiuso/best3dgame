@@ -71,13 +71,12 @@ public:
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
 
     // Structures, enemies and (during the attack) the camp of the enemies into mesh. Of the structures only those whose
-    // picture can change (a crystal, a bed with the blanket in its owner's color – roster –, a model of the project):
+    // picture can change (a crystal, a model of the project – it may show the color of its owner: roster):
     // the building pieces are in the fixed mesh of the game (structureIsStatic, Game::uploadBuildingMesh).
     // defs: enemy kinds of the project (index = MonsterKind) – the look per enemy comes from them; structureDefs: the
-    // same for the structures. bedModel: the bed from its file is loaded (otherwise the fallback model), figures:
-    // models from files. eye: camera – what is farther away than kFigureRange (game/SceneObjects.h) is not built
+    // same for the structures. figures: models from files. eye: camera – what is farther away than kFigureRange (game/SceneObjects.h) is not built
     // (guards stand spread over the whole map)
-    void appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed, float time,
+    void appendMeshes(MeshData& mesh, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
                       std::vector<ModelInstance>& figures, const Vec3& eye, std::span<const StructureDef> structureDefs);
 

@@ -427,9 +427,6 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             for (const SceneRoad& road : roads)
                 if (road.entity == e.id) appendRoad(mesh, road, terrain);
             break;
-        case AssetKind::Model:
-            if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22); // fallback model
-            break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
         case AssetKind::Resource:
             if (!match) {
@@ -470,9 +467,6 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
         case AssetKind::Shape:
             if (!e.collisionOnly) appendShape(mesh, e, (ShapeKind)def->sub, p);
             break;
-        case AssetKind::Model:
-            if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22);
-            break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
         case AssetKind::Light:
             if (def->sub == 0) appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
@@ -502,16 +496,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
             appendCrystal(mesh, p.position, 1.0f, (float)time, 0x6FD3FF, p.scale);
             break;
         }
-        case AssetKind::Model:
-            if (renderer.hasModel(def->model)) {
-                const WorldPlacement p = scene.placement(e, terrain);
-                models.push_back({def->model, p.position, p.yaw, {0.55f, 0.18f, 0.12f}});
-            }
-            break;
         case AssetKind::ModelFile: { // a model file of the project, in its own colors
             const WorldPlacement p = scene.placement(e, terrain);
             const size_t index = sceneModelIndex(e, modelFiles);
-            const ModelId id = (ModelId)((size_t)ModelId::Count + index);
+            const ModelId id = (ModelId)index;
             if (index < modelFiles.size() && renderer.hasModel(id)) {
                 const ModelSpec* file = &modelFiles[index];
                 ModelInstance instance{.model = id, .position = p.position, .yaw = p.yaw, .scale = p.scale, .sky = e.sky};
@@ -568,6 +556,7 @@ void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const S
         instance.position = base;
         instance.yaw = s.yaw;
         instance.scale = def.scale;
+        instance.tint = draw.owner;
         models.push_back(instance);
         return;
     }
@@ -577,13 +566,6 @@ void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const S
         else if (def.inGrid()) spot.dir = s.dir;
         else spot.dir = ((int)std::lround(s.yaw / (kPi * 0.5f)) % 4 + 4) % 4; // (free: where it is, in quarter turns)
         appendStructurePiece(mesh, def.look, spot, health, draw.ghost, draw.ok);
-        return;
-    }
-    if (def.look == StructureLook::Bed) {
-        if (draw.bedModel) // model from the file; blanket somewhat muted as with the fallback model (0.85)
-            models.push_back({.model = ModelId::Bed, .position = base, .yaw = s.yaw,
-                              .tint = linearColorFromHex(draw.blanket) * 0.85f});
-        else appendBed(mesh, s.position, s.yaw, draw.blanket);
         return;
     }
     appendCrystal(mesh, s.position, health, draw.time, def.glow, def.scale);
@@ -613,7 +595,7 @@ StructureView sceneStructureView(const StructureDef& def, const WorldPlacement& 
 }
 
 void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
-                           bool bedModel, MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
+                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Structure || e.hidden) continue;
@@ -621,7 +603,7 @@ void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span
         const PartNote note(parts, e.id, mesh, &models);
         const StructureDef& structure = sceneStructureDef(e, defs);
         appendStructure(mesh, models, structure, sceneStructureView(structure, p, terrain), &terrain,
-                        {.time = time, .bedModel = bedModel});
+                        {.time = time});
     }
 }
 

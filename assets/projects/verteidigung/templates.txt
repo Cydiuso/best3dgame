@@ -184,7 +184,7 @@ property "placeable" 1
 property "per_player" 1
 property "spawn" 1
 property "rest" 10
-property "look" bed
+property "model" "Bett.glb"
 # The items of this project (base type item; their number in a match = their place among them): the look decides
 # where an item is worn, "resource" puts it into the pouch at the bottom right instead of the bag. What
 # felling a plant gives stands in its template (at the end of this file). First the four resources, then the tools, then what the workbench makes
