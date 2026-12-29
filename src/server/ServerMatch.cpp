@@ -160,6 +160,7 @@ void Server::loadMatch() {
     moments_ = {};
     groundsInMemory_ = {};
     groundKept_ = {};
+    ++groundState_; // (whatever a player still has of it is of another match)
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
         serverLog("Map: a ground of pixels, {} x {} ({} x {} m){}", ground_.width(), ground_.height(),
@@ -358,7 +359,10 @@ Server::Moment Server::momentNow(bool withKept) const {
 }
 
 void Server::returnTo(const Moment& moment, bool withKept) {
-    if (!ground_.empty() && ground_.bringBack(moment.ground, &groundChanged_) > 0) groundSave_ = true;
+    if (!ground_.empty()) {
+        fitGround(moment.ground.height());
+        if (ground_.bringBack(moment.ground, &groundChanged_) > 0) groundSave_ = true;
+    }
     for (size_t i = 0; i < logics_.size() && i < moment.values.size(); ++i) logics_[i].setStoredValues(moment.values[i], withKept);
     rng_ = moment.random;
 }
@@ -423,9 +427,28 @@ bool Server::showGround(double at) {
             return false;
         }
     }
+    fitGround(kept.height());
     const bool pictures = kept.prints() != ground_.prints();
     if (ground_.bringBack(kept, &groundChanged_) > 0 || pictures) groundSave_ = true;
     return true;
+}
+
+bool Server::fitGround(int height) {
+    if (ground_.empty() || height == ground_.height()) return false;
+    ground_.setHeight(height);
+    ++groundState_;
+    groundChanged_.clear(); // (they had other numbers, and nothing of them is left)
+    groundSave_ = true;
+    return true;
+}
+
+void Server::resetGround(double metres) {
+    if (ground_.empty()) return;
+    const double most = PixelGround::kMaxHeight * (double)ground_.pixelSize();
+    const int height = metres > 0 ? (int)std::lround(std::min(metres, most) * ground_.pixelsPerMeter()) : ground_.mapHeight();
+    if (fitGround(std::max(height, 1)) || !ground_.carved()) return;
+    ground_.uncarveAll(&groundChanged_);
+    groundSave_ = true;
 }
 
 void Server::forgetGround(double at) {
@@ -516,10 +539,7 @@ void Server::resetMatch(double now) {
     monsters_.clear();
     guardsDefeated_.clear(); // all guards of the map stand again
     placeGuards();
-    if (!ground_.empty() && ground_.carved()) { // the ground of pixels as the map has it
-        ground_.uncarveAll(&groundChanged_);
-        groundSave_ = true;
-    }
+    resetGround(0); // the ground of pixels as the map has it
     pickupBackAt_.assign(pickups_.size(), 0.0); // all pickups lie there again
     match_.pickupsTaken = 0;
     waves_.clear();
@@ -1088,15 +1108,16 @@ int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
 
 // What was dug goes to all players at the end of the tick it happened in (only the chunks that changed: 64 x 64
 // pixels, the rows of each that have a hole); every 2 s the revisions of all chunks, so a client that missed a packet
-// or joined later asks for what it lacks (GroundRequestMsg) - about 0.3 KB per s and player for a map of 125 chunks
+// or joined later asks for what it lacks (GroundRequestMsg) - about 0.6 KB per s and player for a map of 1024 chunks
 void Server::sendGround() {
     if (ground_.empty()) return;
     if (!groundChanged_.empty()) {
         sendGroundChunks(groundChanged_, nullptr);
         groundChanged_.clear();
     }
-    if (tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints()) {
+    if (tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints() || sentGroundState_ != groundState_) {
         sentPrints_ = ground_.prints();
+        sentGroundState_ = groundState_;
         sendGroundRevisions(nullptr);
     }
 }
@@ -1105,6 +1126,8 @@ void Server::sendGroundRevisions(const Client* to) {
     GroundMsg msg;
     msg.prints = ground_.prints();
     msg.count = (uint16_t)ground_.chunkCount();
+    msg.height = (uint16_t)ground_.height();
+    msg.state = groundState_;
     for (int first = 0; first < ground_.chunkCount(); first += kGroundRevisionsPerMsg) {
         msg.first = (uint16_t)first;
         msg.revisions.clear();
@@ -1118,6 +1141,8 @@ void Server::sendGroundRevisions(const Client* to) {
 void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
     GroundMsg msg;
     msg.count = (uint16_t)ground_.chunkCount();
+    msg.height = (uint16_t)ground_.height();
+    msg.state = groundState_;
     size_t bytes = 0;
     auto flush = [&] {
         if (msg.chunks.empty()) return;

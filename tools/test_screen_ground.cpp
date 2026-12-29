@@ -446,6 +446,73 @@ void keptGround() {
     fs::remove_all(path);
 }
 
+// The rules give a match a higher ground than the map has: the same place in metres, air above, everything of it kept and sent
+void otherHeights() {
+    PixelGround ground;
+    std::istringstream definition("0 0 128 128 1 16");
+    ground.readLine("ground", definition);
+    ground.fillMaterial = 1;
+    ground.materials.push_back({});
+    for (int c = 0; c < 128; ++c) ground.setMaterial(c, 127, 1);
+    const uint64_t map = ground.mapNumber();
+    const PixelGround before = ground;
+    ground.stamp(4, 5, 1, 1, true, 0, 0);
+    const auto old = ground.changes();
+    ground.setHeight(320);
+    check(ground.height() == 320 && ground.top() == 20 && ground.mapHeight() == 128 && ground.mapNumber() == map && !ground.carved() &&
+          ground.solidAt(3, .03f) && !ground.solidAt(3, 5) && !ground.solidAt(4, 5) && ground.revision(0) == 0, "a higher ground is the map with air above");
+    const auto area = ground.changedSince(old);
+    check(area.y0 == 0 && area.y1 == 320 && area.x1 == 128, "all of it is new for the look");
+    std::vector<int> changed;
+    check(ground.stamp(4, 18, 1, 1, true, 0, 0, &changed) > 700 && ground.solidAt(4, 18) && ground.probe(4, 20, .1f, 20).height == 19 &&
+          ground.dig(4, .03f, 4, .03f, .3f, &changed).gone > 0 && !ground.solidAt(4, .03f), "it is filled and dug at any height");
+    // Another copy that gets only what goes over the network
+    PixelGround copy = before;
+    copy.setHeight(320);
+    for (int i = 0; i < ground.chunkCount(); ++i) copy.setChunk(i, ground.chunkBits(i), ground.chunkCracks(i), ground.revision(i));
+    check(copy.solidAt(4, 18) && !copy.solidAt(4, .03f) && copy.solidAt(1, .03f), "the chunks say the same to a client");
+    // The scene stays the scene
+    std::stringstream high, low;
+    ground.write(high), before.write(low);
+    check(high.str() == low.str(), "a match does not make the map higher");
+
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-high-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    check(fs::create_directory(path), "temporary world directory");
+    WorldStore store;
+    std::string error;
+    check(store.open(path, 42, {}, error) && store.saveGround(ground, error), "save a high ground");
+    PixelGround loaded = before;
+    check(store.loadGround(loaded) > 0 && loaded.height() == 320 && loaded.solidAt(4, 18) && !loaded.solidAt(4, .03f), "it comes back as high");
+    store.close();
+    fs::remove_all(path);
+
+    // Lower again, also lower than the map
+    ground.setHeight(128);
+    check(ground.bringBack(loaded) == 0 && !ground.carved(), "a ground of another height does not fit");
+    ground.setHeight(loaded.height());
+    check(ground.bringBack(loaded) > 0 && ground.solidAt(4, 18), "it does once the height is the same");
+    ground.setHeight(16);
+    check(ground.top() == 1 && ground.solidAt(3, .03f) && ground.mapNumber() == map && ground.stamp(3, .5f, .3f, .3f, true, 0, 0) > 0, "cut off above");
+    ground.setHeight(1 << 20);
+    check(ground.height() == PixelGround::kMaxHeight, "no higher than the limit");
+    ground.setHeight(128);
+    check(ground.take(before) == 0 && ground.solidAt(3, .03f) && ground.chunkCount() == before.chunkCount(), "as at first");
+
+    // What the server tells of it every 2 s: small numbers take one byte each
+    GroundMsg msg;
+    msg.count = 2304, msg.height = 2304, msg.state = 65535, msg.first = 160;
+    for (const uint32_t large : {200u, 60000u, 70000u}) {
+        msg.revisions.assign(kGroundRevisionsPerMsg, 3);
+        msg.revisions[7] = large;
+        const auto packet = encode(ServerMessage{msg});
+        const auto back = decodeServerMessage(packet);
+        check(back && std::get<GroundMsg>(*back).revisions == msg.revisions && std::get<GroundMsg>(*back).height == 2304 &&
+              std::get<GroundMsg>(*back).state == 65535 && std::get<GroundMsg>(*back).first == 160, "a page of revisions");
+        check(large > 255 || packet.size() < kGroundRevisionsPerMsg + 20, "small numbers are short");
+    }
+}
+
 void outlines() {
     PixelGround ground;
     std::istringstream definition("0 0 256 256 2 16"); // 16 x 16 m
@@ -2094,6 +2161,7 @@ int main() {
     outlines();
     picturesTakenOut();
     keptGround();
+    otherHeights();
     rigidBody();
     groundImage();
     detailedPrint();

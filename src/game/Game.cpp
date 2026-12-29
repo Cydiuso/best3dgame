@@ -1380,6 +1380,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     ground_ = scene_->ground;
+    groundState_.reset();
     groundGoal_.clear(); // (that of another match)
     groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(ground_.empty() ? nullptr : &ground_);
@@ -2006,7 +2007,15 @@ void Game::updateLiveObjects(float dt) {
 // The ground of pixels as the server has it: the chunks it sends take their place (the look composes them anew,
 // FlatGroundLook); of its revisions, the chunks that differ are asked for - a lost packet, a client that joined later
 void Game::onGround(const GroundMsg& msg) {
-    if (ground_.empty() || msg.count != ground_.chunkCount()) return; // (another map)
+    if (ground_.empty() || (groundState_ && (int16_t)(msg.state - *groundState_) < 0)) return; // (a packet that comes late)
+    if (groundState_ != msg.state) {
+        // It has begun anew, with another height perhaps
+        if (groundState_ || msg.height != ground_.height()) ground_.setHeight(msg.height);
+        groundState_ = msg.state;
+        groundTold_.clear(), groundMissing_ = 0;
+        if (!groundGoal_.empty()) groundGoal_.assign((size_t)ground_.chunkCount(), std::nullopt);
+    }
+    if (msg.count != ground_.chunkCount() || msg.height != ground_.height()) return; // (another map)
     if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
     for (const GroundMsg::Chunk& c : msg.chunks) {
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)

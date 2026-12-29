@@ -23,7 +23,7 @@ public:
     static constexpr int   kPixelsPerMeter = 8;   // default, also the scale of pictures (FlatView::kPixelsPerMeter)
     static constexpr float kPixel = 1.0f / kPixelsPerMeter; // m
     static constexpr int   kChunk = 64;           // pixels per side of a chunk (its carved bits: 64 x 64 = 512 B)
-    static constexpr int   kMaxWidth = 4096, kMaxHeight = 1024; // pixels (512 x 128 m)
+    static constexpr int   kMaxWidth = 4096, kMaxHeight = 2304; // pixels (512 x 288 m, or 256 x 144 m at 16 per m)
     static constexpr int   kMaxMaterials = 15;
     static constexpr float kNone = -std::numeric_limits<float>::max(); // surfaceBelow: nothing there
 
@@ -79,6 +79,12 @@ public:
     float top() const { return bottom + (float)height_ * pixelSize(); }
     // A new size (pixels; clamped to the limits), all of it air - and nothing carved
     void resize(int width, int height);
+    // The state of a match: the ground is this many pixels high (clamped to the limits) and as the map has it, nothing dug or
+    // filled. Its lower edge stays where it is: above the map comes air, a lower one loses what is on top. The pixels of the
+    // map stay shared with the scene, whatever the height, so only the bits of the chunks grow; every chunk begins anew with
+    // revision 0, also if the height stays the same
+    void setHeight(int height);
+    int  mapHeight() const { return height_ - lift_; } // pixels of the map itself
     // Material, including added ground. Dug pixels retain their original material for the cave wall.
     int  material(int col, int row) const;
     void setMaterial(int col, int row, int material);
@@ -146,7 +152,8 @@ public:
     // The map as it was (a new match); every chunk that had a hole or a crack gets a new revision (and is in changed)
     void uncarveAll(std::vector<int>* changed = nullptr);
     // What was dug, cracked and printed as it was when `kept` was copied from this ground; every chunk that differs gets a
-    // new revision (and is in changed). Another map in between: nothing happens. Returns how many chunks differed
+    // new revision (and is in changed). Another map or another height (setHeight first): nothing happens. Returns how many
+    // chunks differed
     int  bringBack(const PixelGround& kept, std::vector<int>* changed = nullptr);
     // The solid pixels of another ground in place of all that is here, each at its place in the world (m); where that one
     // has none there is air. Kept as what differs from the map (dug or filled, fillMaterial), so it goes to the players
@@ -204,6 +211,11 @@ private:
 
     int                   density_ = kPixelsPerMeter; // collision grid, independent of material detail
     int                   width_ = 0, height_ = 0;
+    int                   lift_ = 0; // rows above the map (setHeight; negative: so many of its own are cut off)
+    int                   cell(int col, int row) const { // what the map says there, 0 = air (inside of the ground)
+        row -= lift_;
+        return row < 0 ? 0 : (*cells_)[(size_t)row * (size_t)width_ + (size_t)col];
+    }
     // Material per pixel, row by row from the top. Shared by copies until one of them changes a pixel (cellsToWrite):
     // the editor keeps a copy of the scene per step of its undo, the pixels of a large ground are most of it
     std::shared_ptr<std::vector<uint8_t>> cells_ = std::make_shared<std::vector<uint8_t>>();

@@ -25,8 +25,8 @@ static_assert(5 + 4 + 2 * 3 + 2 + kFelledPerMsg * 2 + 1 + kDamagedPerMsg * 3 + 1
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 // GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 2 x (8 + 512) B)
 // always fits into kGroundChunkBytes
-static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
-static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
+static_assert(kGroundRevisionsPerMsg <= 255 && 5 + 4 * 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
+static_assert(5 + 4 * 2 + 1 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 2) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) + 2 + kMaxShotNotes * (2 + 2 + 6 * 4 + 2 + 3 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
@@ -733,10 +733,21 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
             } else if constexpr (std::is_same_v<T, GroundMsg>) {
                 Writer w(MessageType::Ground);
                 w.u16(m.count);
+                w.u16(m.height);
+                w.u16(m.state);
                 w.u16(m.first);
                 const size_t revisions = std::min<size_t>(m.revisions.size(), kGroundRevisionsPerMsg);
-                w.u16((uint16_t)revisions);
-                for (size_t i = 0; i < revisions; ++i) w.u32(m.revisions[i]);
+                w.u8((uint8_t)revisions);
+                // (they are small numbers nearly always: 1, 2 or 4 bytes each, as the largest of them needs)
+                uint32_t largest = 0;
+                for (size_t i = 0; i < revisions; ++i) largest = std::max(largest, m.revisions[i]);
+                const int each = largest < 0x100 ? 1 : largest < 0x10000 ? 2 : 4;
+                if (revisions) w.u8((uint8_t)each);
+                for (size_t i = 0; i < revisions; ++i) {
+                    if (each == 1) w.u8((uint8_t)m.revisions[i]);
+                    else if (each == 2) w.u16((uint16_t)m.revisions[i]);
+                    else w.u32(m.revisions[i]);
+                }
                 if (revisions && !m.first) {
                     const size_t count = std::min<size_t>(m.prints.size(), kGroundStamps);
                     w.u8((uint8_t)count);
@@ -1149,11 +1160,15 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     case MessageType::Ground: {
         GroundMsg m;
         m.count = r.u16();
+        m.height = r.u16();
+        m.state = r.u16();
         m.first = r.u16();
-        const int revisions = r.u16();
+        const int revisions = r.u8();
         if (revisions > kGroundRevisionsPerMsg) return std::nullopt;
+        const int bytes = revisions ? r.u8() : 4;
+        if (bytes != 1 && bytes != 2 && bytes != 4) return std::nullopt;
         m.revisions.resize((size_t)revisions);
-        for (uint32_t& v : m.revisions) v = r.u32();
+        for (uint32_t& v : m.revisions) v = bytes == 1 ? r.u8() : bytes == 2 ? r.u16() : r.u32();
         if (revisions && !m.first) {
             const int count = r.u8();
             if (count > kGroundStamps) return std::nullopt;

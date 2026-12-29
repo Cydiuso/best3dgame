@@ -399,6 +399,9 @@ private:
     bool        showGround(double place);
     void        forgetGround(double place);
     bool        hasGround(double place);
+    // The ground is so many pixels high and as the map has it: true if it had another height. Every player hears of it
+    bool        fitGround(int height);
+    void        resetGround(double metres); // as the map has it, so high (node "Restore pixel ground"; 0: as high as the map)
     int         removePicture(double x, double y); // -> its frame, 0: none there
     std::array<std::optional<PixelGround>, kGroundsInMemory> groundsInMemory_; // place 0, -1 ...
     std::array<std::optional<bool>, kKeptGrounds> groundKept_; // whether the file of a place fits, once it was looked at
@@ -765,6 +768,8 @@ private:
     GroundPhysics            groundPhysics_;     // Jolt scratch space for bodies stepped by the rules
     std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
     std::vector<GroundStamp> sentPrints_;
+    uint16_t                 groundState_ = 0;    // counts how often it began anew with another height (GroundMsg::state)
+    uint16_t                 sentGroundState_ = 0;
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
     std::vector<PixelGround::OutlinePoint> groundOutline_; // what the rules draw at the moment (match.outline_point)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)

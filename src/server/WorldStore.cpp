@@ -520,7 +520,8 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
-// ground.txt: "size WIDTH HEIGHT DENSITY" (pixels, the check), per picture "print X Y WIDTH HEIGHT FRAME" and "ink RUN ..."
+// ground.txt: "size WIDTH HEIGHT DENSITY" (pixels of the map, the check), "rows HEIGHT" if the rules have given the ground
+// another height (PixelGround::setHeight; all that follows counts in that one), per picture "print X Y WIDTH HEIGHT FRAME" and "ink RUN ..."
 // after it (PixelGround::inkRuns), then per chunk with a hole or a crack "chunk INDEX REVISION ROW ..." - its 64 rows of
 // carved pixels as hexadecimal numbers (bit c: column c of the chunk; ROW*N: N rows that are the same) - and, if it has
 // cracked pixels, "cracks INDEX ROW ..." after it
@@ -566,7 +567,7 @@ int readGround(std::istream& in, PixelGround& ground) {
             ls >> w >> h;
             int density = PixelGround::kPixelsPerMeter;
             ls >> density; // legacy saves used 8 pixels per metre
-            if (w == ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
+            if (w == ground.width() && h == ground.mapHeight() && density == ground.pixelsPerMeter()) {
                 target = &ground;
             } else if (w > 0 && h > 0 && w <= ground.width() && h <= ground.height() && density == ground.pixelsPerMeter()) {
                 old.resize(w, h);
@@ -576,6 +577,9 @@ int readGround(std::istream& in, PixelGround& ground) {
                 target = &old;
                 refine = true;
             } else return 0;
+        } else if (key == "rows" && target == &ground) {
+            int rows = 0;
+            if (ls >> rows && rows > 0 && rows <= PixelGround::kMaxHeight) ground.setHeight(rows);
         } else if (key == "print" && target && prints.size() < kGroundStamps) {
             GroundStamp p;
             unsigned frame;
@@ -658,7 +662,8 @@ int readGround(std::istream& in, PixelGround& ground) {
 }
 
 std::string groundText(const PixelGround& ground) {
-    std::string out = std::format("size {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
+    std::string out = std::format("size {} {} {}\n", ground.width(), ground.mapHeight(), ground.pixelsPerMeter());
+    if (ground.height() != ground.mapHeight()) out += std::format("rows {}\n", ground.height());
     for (size_t i = 0; i < ground.prints().size(); ++i) {
         const GroundStamp& p = ground.prints()[i];
         out += std::format("print {} {} {} {} {}\n", p.x, p.y, p.width, p.height, p.frame);
@@ -755,7 +760,7 @@ bool WorldStore::saveKeptGround(const std::string& project, int place, const Pix
 }
 
 std::string WorldStore::loadKeptGround(const std::string& project, int place, PixelGround& ground) {
-    constexpr uintmax_t kMaxBytes = 16u << 20; // (the largest ground there is, every row another one: about 2.5 MB)
+    constexpr uintmax_t kMaxBytes = 16u << 20; // (the largest ground there is, every row another one: about 6 MB)
     const fs::path path = keptGroundPath(project, place);
     std::error_code ec;
     const uintmax_t bytes = fs::file_size(path, ec);

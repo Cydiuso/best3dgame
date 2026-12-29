@@ -574,6 +574,17 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              const int gone = s.carveGround(x, y, radius);
              return ok(std::format("\"pixels\":{}", gone));
          }},
+        {"reset_ground", "[HEIGHT]",
+         "A map with a ground of pixels: as the map has it, nothing dug or filled any more; with HEIGHT it reaches so many metres "
+         "up from its lower edge from now on (0 or left out: as high as the map) - what \"Restore pixel ground\" does",
+         [](Server& s, std::string& args, double) {
+             float height = 0;
+             number(args, height);
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             if (!std::isfinite(height) || height < 0) return fail("Specify a height in m.");
+             s.resetGround(height);
+             return ok(std::format("\"height\":{}", (float)s.ground_.height() * s.ground_.pixelSize()));
+         }},
         {"moment", "keep|show|forget PLACE, moment leave",
          "Remember the match under a place from 1 to 4 (its ground of pixels, the saved variables of the rules, the random "
          "numbers), show it again and go back to the present - what the rules do with \"Keep this moment\", \"Show a kept "

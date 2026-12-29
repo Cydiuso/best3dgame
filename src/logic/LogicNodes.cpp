@@ -360,7 +360,7 @@ std::vector<NodeDef> buildCatalog() {
               {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number},
                {"frame", "Frame", T::Number}},
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
-              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 256 m). "
               "Frame is the brush frame there, or zero for bare ground."),
         value("match.ground_contact", "Contact with pixel ground", "Match", LogicFn::GroundContact,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
@@ -419,8 +419,15 @@ std::vector<NodeDef> buildCatalog() {
                "Takes the topmost picture of \"Stamp terrain picture\" that is seen at this point (m) out of the ground again: it "
                "is as if it had never been there. What lay below comes out again, holes dug into it stay holes, and what was "
                "filled over it since stays ground. Frame: which picture it was, 0 if there is none."),
-        action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
-               "Restore all dug or cracked pixels from the scene without restarting the match."),
+        action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {{"height", "Height", T::Number, 0}}, {},
+               "Restore all dug or cracked pixels from the scene without restarting the match. Height: metres the ground "
+               "reaches up from its lower edge from now on (up to 2304 pixels), 0 = as high as the map: above the map is air that "
+               "rules can fill, a lower ground loses what is on top. A high ground takes more memory and work, so ask for no more "
+               "than the match needs."),
+        value("match.ground_size", "Size of the pixel ground", "Match", LogicFn::GroundSize, {},
+              {{"left", "Left", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number}},
+              "Where the ground of pixels begins in the play plane and how large it is now (m), with the height \"Restore pixel "
+              "ground\" gave it. All 0: the map has none."),
         action("match.load_ground", "Ground of another scene", "Match", LogicFn::LoadGround, {{"scene", "Scene", T::Text}},
                {{"loaded", "Loaded", T::Bool}},
                "Puts the ground of pixels of another scene of the project in place of the one of the map: a level drawn in the "
@@ -1218,8 +1225,12 @@ std::vector<NodeDef> buildCatalog() {
               {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number},
                {"frame", "Frame", T::Number}},
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
-              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 256 m). "
               "Frame is the brush frame there, or zero for bare ground."),
+        value("screen.ground_size", "Size of the pixel ground", "Screen", LogicFn::GroundSize, {},
+              {{"left", "Left", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number}},
+              "Where the ground of pixels begins in the play plane and how large this player has it at the moment (m) - for "
+              "\"Draw pixel ground\", whose picture is all of it. All 0: the map has none."),
         value("screen.ground_contact", "Contact with pixel ground", "Screen", LogicFn::GroundContact,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
               {{"touching", "Touching", T::Bool}, {"direction", "Direction", T::Number}, {"depth", "Depth", T::Number}},

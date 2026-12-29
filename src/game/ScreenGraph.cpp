@@ -1808,6 +1808,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = hit.frame;
         break;
     }
+    case LogicFn::GroundSize:
+        out[0] = out[1] = out[2] = out[3] = 0;
+        if (!f.terrain) break;
+        out[0] = f.terrain->left, out[1] = f.terrain->bottom;
+        out[2] = f.terrain->right() - f.terrain->left, out[3] = f.terrain->top() - f.terrain->bottom;
+        break;
     case LogicFn::GroundContact: {
         out[0] = out[1] = out[2] = 0;
         if (!f.terrain) break;

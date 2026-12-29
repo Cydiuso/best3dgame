@@ -327,6 +327,17 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                by itself.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
+               With a height (`match.reset_ground(144)`, API `reset_ground 144`) the ground reaches so many metres up from
+               its lower edge from then on, at most 2304 pixels; without one it is as high as the map again. A match that
+               needs a high ground pays for it, no other: the pixels of the map stay shared with the scene
+               (PixelGround::setHeight, `cell` looks them up below the added rows of air), what grows are the bits of the
+               chunks - 1 KB each -, the picture of the ground and the time to draw it once. The rows count from the top,
+               so another height is another ground: all chunks begin with revision 0, and every GroundMsg carries the
+               height and a number that counts these beginnings (`state`); a client that sees a new one starts from the
+               map as well, one with an older number is late and ignored. Moments, kept grounds and ground.txt (line
+               `rows`) know their height and bring it back; the number of the map (mapNumber) does not depend on it.
+               `match.ground_size` and `screen.ground_size` say how large it is at the moment. A screen should ask
+               when it draws the ground: values of the rules can arrive a picture earlier or later than the ground.
                `match.load_ground(SCENE)` puts the painted ground of another scene of the project there instead
                (PixelGround::take: its shape at the same places in metres - what it is made of says the map -, as a change of
                the match, so it is sent and saved like any other). See "Scenes as plans" below.
