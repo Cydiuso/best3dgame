@@ -1992,7 +1992,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
                                         // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
                                         // color; models, their height; time, wind, brightness, saturation; lean,
-                                        // strata, edges
+                                        // strata, edges, shore
         FlatLayer* land = overlay_->groundFlat();
         if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief || scene_) break;
         // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
@@ -2020,6 +2020,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         picture->wet = linear(in[10]), picture->cover = linear(in[11]), picture->coverDry = linear(in[12]);
         picture->lowHeight = number(in[13], -65536, 65536), picture->highHeight = number(in[14], -65536, 65536);
         picture->waterline = number(in[15], -65536, 65536);
+        picture->shore = in[31] > -10000 ? number(in[31], -65536, 65536) : picture->waterline;
         picture->plates = shape.plates, picture->depth = shape.depth;
         picture->eyeX = number(in[0], -65536, 65536), picture->eyeY = number(in[1], -65536, 65536);
         picture->distance = std::max(number(in[2], 8, 4096), 8.0f); // (number: 0 for what is none)

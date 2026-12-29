@@ -1232,7 +1232,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (a crater) on another thread: the picture keeps the pieces it had until those taken over are all grown over, so
                a crater shows a few pictures later and is never bare (pictures of test runs wait for all of it). The
                random numbers come from the place of the triangle, so every player sees the same and a crater moves nothing else.
-               They stand evenly or in clusters (its pin). At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely.
+               They stand evenly or in clusters (its pin). At most 400 copies or 400 000 vertices grow on one piece; only a kind at the waterline follows rising water closely. With `shore` (Show the ground in depth) the strewn plants keep to one height of the water while the waterline moves: they are flooded, not strewn anew.
                Graphics levels: a picture drawn by a screen rune has its own set (PictureQuality in passes/ReliefRenderer.h, saved
                as `picture=` in settings.txt) under the same options as a world in 3D: while such a game is on the screen,
                Game::setting shows and changes this set (pictureShown, pictureSetting), and only what the game draws

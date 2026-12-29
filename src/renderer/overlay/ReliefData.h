@@ -87,6 +87,7 @@ struct ReliefPicture {
     Vec3  rock, rockLow, groove, wet, cover, coverDry;
     float lowHeight = 0, highHeight = 20; // m: between them the color of the rock goes over
     float waterline = -1e6f;              // m: below and a little above it the rock is wet
+    float shore = -1e6f;                  // m: the water by which plants were strewn; it may stay while the waterline moves
     float plates = 1.6f;                  // m: width of a stone (the same as when the meshes were built)
     float strata = 0;                     // 0..1: how strongly layers of other colors run through the rock
     float edges = 1;                      // 0..2: how pale the worn edges of the stones are

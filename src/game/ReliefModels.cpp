@@ -184,7 +184,7 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
     }
     // (rising water does not strew everything anew at every step: only what grows at the waterline follows it closely)
     const bool  shore = std::ranges::any_of(kinds_, [](const Kind& k) { return k.place == Waterline; });
-    const float steps = shore ? 0.25f : 4.0f, waterline = std::floor(std::clamp(scene.waterline, -1e6f, 1e6f) / steps) * steps;
+    const float steps = shore ? 0.25f : 4.0f, waterline = std::floor(std::clamp(scene.shore, -1e6f, 1e6f) / steps) * steps;
     uint64_t all = (uint64_t)(int64_t)std::lround(waterline * 4);
     const auto mix = [&](uint64_t value) { all = Random(all ^ value * 0x9E3779B97F4A7C15ull).next(); };
     for (const Kind& k : kinds_) {

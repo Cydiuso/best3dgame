@@ -1459,7 +1459,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"leaf_color", "Leaf color", T::Number, 0x4E8A2C}, {"models", "Models", T::Text},
                 {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
                 {"saturation", "Saturation", T::Number, 1},
-                {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1}},
+                {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1},
+                {"shore", "Shore of the plants", T::Number, -10000}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
@@ -1468,6 +1469,8 @@ std::vector<NodeDef> buildCatalog() {
                "colors through all stones. Pale edges 0 to 2. Colors are numbers (0xRRGGBB), "
                "as the color fields of a template give them. "
                "The rock goes from its lower color at Low height to Rock color at High height and is wet around the Waterline. "
+               "Shore of the plants: the height of the water by which models are strewn over the ground (none: the Waterline). Keep it "
+               "where it was while water rises or falls, and what grows stays as it is and is flooded. "
                "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "

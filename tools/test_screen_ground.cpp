@@ -1159,6 +1159,18 @@ void modelsInDepth() {
               "the same rock always carries the same");
         strewer.strewOver(scene);
         check(scene.meshes.size() == 2, "nothing added, nothing strewn");
+        // What grows keeps to its shore, however high the water stands: nothing vanishes, moves up or comes new
+        auto flooded = [&](float water) {
+            scene.waterline = water, scene.shore = 9.5f;
+            slab->number = nextReliefNumber();
+            scene.meshes.resize(1);
+            strewer.add({.mesh = model.body, .place = ReliefStrewer::Top, .density = 1, .smallest = 0.5f, .largest = 0.5f});
+            strewer.add({.mesh = model.body, .place = ReliefStrewer::Waterline, .density = 100});
+            strewer.strewOver(scene);
+            return scene.meshes.size() > 1 ? scene.meshes[1]->vertices.size() : 0;
+        };
+        const auto dry = flooded(9.5f);
+        check(dry > 0 && flooded(10.5f) == dry && flooded(14) == dry, "rising water changes nothing that grows");
     }
 
     // Through the nodes: a model, the eye, pieces of the rock and of a model printed in it
