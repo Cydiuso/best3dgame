@@ -168,11 +168,12 @@ double variable(uint16_t port, const std::string& name) {
 
 // Something the rules of tools/testprojects/ground do (runes/Rules.luau), and what comes out of it
 double rulesDo(uint16_t port, int thing, double a, double b = 0, double c = 0) {
-    const double done = variable(port, "Done");
-    for (const auto& [name, value] : {std::pair("A", a), std::pair("B", b), std::pair("C", c), std::pair("Do", (double)thing)})
+    static int count = 0;
+    const int  order = ++count * 10 + thing; // (a number of its own: asked twice after a lost answer, it is done once)
+    for (const auto& [name, value] : {std::pair("A", a), std::pair("B", b), std::pair("C", c), std::pair("Do", (double)order)})
         require(taken(ask(port, std::format("variable {} {}", name, value))), "a variable of the rules");
-    for (int i = 0; i < 200 && variable(port, "Done") == done; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    require(variable(port, "Done") == done + 1, "the rules did it");
+    for (int i = 0; i < 200 && variable(port, "Done") != order; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    require(variable(port, "Done") == order, "the rules did it");
     return variable(port, "Result");
 }
 
@@ -207,12 +208,13 @@ void keptGrounds(const fs::path& folder) {
         for (double wrong : {-1.0, 65.0, 1.5}) require(rulesDo(port, Keep, wrong) == 0 && rulesDo(port, Has, wrong) == 0, "no such place");
         require(rulesDo(port, Fill, 9, 5, 1) > 0 && rulesDo(port, Stamp, 4, 1.5, 1) > 0, "building");
         wait("a picture and a hill reach the player", [&] { return player.ground.prints().size() == 1 && player.ground.solidAt(9, 5); });
-        // (what follows shows only in the chunks: the messages of a tick are all there when both have the same)
+        // (a lost chunk is asked for when the revisions come, every 2 s: then all of it is there)
+        runUntil({&player}, 5, [] { return false; });
         cleared = player.ground;
         require(rulesDo(port, Keep, 0) == 1 && rulesDo(port, Has, 0) == 1, "a step to go back to");
         require(rulesDo(port, Stamp, 5, 1.5, 2) > 0 && rulesDo(port, Dig, 4, 3, 0.5) > 0, "one more over it, and a hole");
         wait("both reach the player", [&] { return player.ground.prints().size() == 2 && !player.ground.solidAt(4, 3); });
-        runUntil({&player}, 3, [] { return false; });
+        runUntil({&player}, 5, [] { return false; });
         built = player.ground;
         require(rulesDo(port, Keep, 5) == 1 && rulesDo(port, Has, 5) == 1, "kept");
         require(rulesDo(port, Remove, 0.5, 7) == 0 && rulesDo(port, Remove, 6.9, 5.4) == 1 && variable(port, "Frame") == 2, "the upper picture taken out");
@@ -224,10 +226,13 @@ void keptGrounds(const fs::path& folder) {
         require(taken(ask(port, "kept_ground keep 6")) && ask(port, "kept_ground has 6").find("\"kept\":true") != std::string::npos &&
                     taken(ask(port, "kept_ground forget 6")) && !taken(ask(port, "kept_ground show 6")) &&
                     !taken(ask(port, "kept_ground keep 65")), "the same by the API");
-        require(ask(port, "remove_picture 4 5").find("\"frame\":1") != std::string::npos, "a picture by the API");
+        setNetTrouble({}); // (asked twice it would take out both)
+        require(ask(port, "remove_picture 4 5").find("\"frame\":2") != std::string::npos, "the upper picture by the API");
+        require(ask(port, "remove_picture 4 5").find("\"frame\":1") != std::string::npos, "then the lower one");
         player.net.disconnect();
         server.stop();
     }
+    setNetTrouble({.delayMs = 10, .jitterMs = 5, .loss = 0.1f});
     HostedServer server; // another world of the project
     const uint16_t port = start(server, "second");
     GroundPlayer player;

@@ -137,7 +137,7 @@ on a line that loses every fifth packet - the API, changes of the editor, a play
 nothing is sent once everybody has it.
 
 The same target tests the grounds the rules keep with `tools/testprojects/ground`: a server that stops and a second world, a player on a
-bad line. Its rules do one thing at a time - set `A`, `B`, `C` and then `Do` by the API `variable` (runes/Rules.luau: 1 stamps a picture,
+bad line. Its rules do one thing at a time - set `A`, `B`, `C` and then `Do` by the API `variable` (the last digit, another number each time; runes/Rules.luau: 1 stamps a picture,
 2 fills, 3 digs, 4 to 7 keep, show, forget, has, 8 takes a picture out) and read `Result` with `logic`. By hand the API
 `kept_ground keep|show|forget|has PLACE` and `remove_picture X Y` do the same on any map with a ground of pixels.
 
