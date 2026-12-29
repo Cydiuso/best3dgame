@@ -222,6 +222,10 @@ bool Game::frame(const View& view, FrameData& out) {
              input.mouseY() < (float)view_.h) {
         window_.setMouseCaptured(true);
         if (!input.isPointer()) input.swallowFrame();
+    // A gamepad has no click to come back with, and nothing else to do in the editor: any of its buttons is for the game
+    } else if (screen_ == Screen::Playing && !pauseMenu_ && !character_.isOpen() && !chatOpen_ && !debugPanel_ &&
+               input.wasAnyPadPressed()) {
+        window_.setMouseCaptured(true);
     }
     bool draw = false;
     showProjectTexts(true);
@@ -4565,7 +4569,7 @@ void Game::padMenuKeys() {
                 if (input.wasPadPressed(button)) input.injectPress(key), input.spendPadPress(button);
             return;
         }
-        if (input.wasCodePressed(input::kPadA) && screenGraph_.takesEnter()) input.injectPress(VK_RETURN);
+        if (input.wasCodePressed(input::kPadA) && screenGraph_.takesEnter(true)) input.injectPress(VK_RETURN);
         if (input.wasCodePressed(input::kPadB) && screenGraph_.takesEscape()) input.injectPress(VK_ESCAPE);
         if (!screenGraph_.buttonsByKeys()) return; // (its buttons are not chosen by keys now)
     }

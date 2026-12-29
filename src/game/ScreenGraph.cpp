@@ -645,6 +645,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
+    wakeKeys(frame);
     buttons_.clear(), stepButtons_.clear();
     defaultButton_ = -1;
     things_.clear();
@@ -803,6 +804,17 @@ bool ScreenGraph::takesClick(const Frame& f, double number, float x, float y, fl
     return under && !known;
 }
 
+// Back at the gamepad after mouse or keyboard: the choice shows again with the very picture its button is pressed in, and
+// that press counts already. It stands on the button the mouse pointed at last, without one on the default button
+void ScreenGraph::wakeKeys(const Frame& f) {
+    if (!byKeys_ || !f.padUsed || keysShown_) return;
+    keysShown_ = true;
+    if (pointedButton_ >= 0 && pointedButton_ < (int)buttons_.size()) keyFocus_ = pointedButton_;
+    else if (!keysOfPad_ && defaultButton_ >= 0) keyFocus_ = defaultButton_;
+    keysOfPad_ = true;
+    pointedButton_ = -1;
+}
+
 // The arrow keys go on to another button of the HUD, for the next picture
 void ScreenGraph::moveKeyFocus(const Frame& f) {
     if (!keysAsked_ || !byKeys_) {
@@ -811,6 +823,7 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
         byKeys_ = keysAsked_ && !buttons_.empty(); // (nothing to choose from yet: in the next picture)
         keysShown_ = keysOfPad_ = byKeys_ && f.padUsed;
         keyFocus_ = keysShown_ ? std::max(defaultButton_, 0) : 0;
+        pointedButton_ = -1;
         keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
         return;
     }
@@ -822,12 +835,6 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
         const bool moved = f.pointerX != keysPointerX_ || f.pointerY != keysPointerY_;
         if (!f.padUsed && (f.clicked || moved)) keysShown_ = keysOfPad_ = false;
         keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
-    }
-    // Back at the gamepad after the mouse: any of its buttons shows the choice again
-    if (f.padUsed && !keysShown_) {
-        keysShown_ = true;
-        if (!std::exchange(keysOfPad_, true) && defaultButton_ >= 0) keyFocus_ = defaultButton_;
-        return;
     }
     if (buttons_.empty() || edit_ || (f.arrowX == 0 && f.arrowY == 0 && f.tab == 0)) return;
     if (!std::exchange(keysShown_, true)) return; // the first press only shows where they are
@@ -1669,6 +1676,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             const int index = (int)buttons_.size();
             buttons_.push_back({left, top, w, h, index});
             if (pressed) keyFocus_ = index;
+            if (over && !f.padUsed) pointedButton_ = index;
             if (in[11] != 0 && defaultButton_ < 0) defaultButton_ = index;
             if (in[15] != 0) stepButtons_.push_back(index);
             chosen = byKeys_ && keysShown_ && keyFocus_ == index;

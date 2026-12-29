@@ -164,6 +164,29 @@ flow 3 "out" 4
     page.requestConfirm();
     pressed = at(50, true);
     check(pressed.size() == 1 && pressed[0].button == 1, "after the mouse the gamepad has the default button at once");
+
+    // The very press that brings the gamepad back counts: a button as well as a direction
+    const auto mouse = [&](float x) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.pointerX = x, frame.pointerY = 360;
+        page.draw(frame, overlay);
+        page.takePresses();
+    };
+    mouse(60);
+    check(page.takesEnter(true), "a gamepad has something to press");
+    page.requestConfirm(true);
+    pressed = pad(0);
+    check(pressed.size() == 1 && pressed[0].button == 1, "the first press takes the default button");
+    mouse(540), mouse(60);
+    page.requestConfirm(true);
+    pressed = pad(0);
+    check(pressed.size() == 1 && pressed[0].button == 0, "or the one the mouse pointed at last");
+    mouse(740), mouse(60);
+    pad(-1);
+    page.requestConfirm(true);
+    pressed = pad(0);
+    check(pressed.size() == 1 && pressed[0].button == 0, "and the first direction already moves on");
 }
 
 // What the text "{score}" shows cannot be read from here: the graph itself presses a button while the value is 12

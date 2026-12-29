@@ -89,7 +89,7 @@ constexpr uint8_t kFigureNamed = 253;  // the template "figure" of this name (Ch
 // (core/InputCode.h, 0 = none; file "action NAME KEY [KEY2 [PAD]]" with the keys of inputCodes(), "-" = none). Every
 // player can change them in the options of the game (game/Bindings.h) – so the logic never asks for a key, only for
 // the action.
-constexpr int kMaxCharacterActions = 24; // (a bit each: ActionBits)
+constexpr int kMaxCharacterActions = 32; // (a bit each: ActionBits)
 constexpr int kActionKeys = 3; // key, alternative key, gamepad
 // When a computer player presses an action of its character (never, unless the project says so: what an action does
 // is its own - "ready" or "heal" alike). botValue: Near = an opponent in sight within so many m; Hurt = health below

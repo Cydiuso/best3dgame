@@ -548,8 +548,9 @@ public:
     };
     bool editing() const { return edit_.has_value(); }
     std::optional<Submission> takeSubmission() { return std::exchange(submission_, std::nullopt); }
-    bool requestConfirm() {
-        confirmPending_ = acceptsEnter_;
+    // byPad: a gamepad presses at once what it finds chosen, also when mouse or keyboard were used until now (wakeKeys)
+    bool requestConfirm(bool byPad = false) {
+        confirmPending_ = takesEnter(byPad);
         return confirmPending_;
     }
     bool requestCancel() {
@@ -559,7 +560,7 @@ public:
     }
     // What a gamepad may press for the HUD: its buttons are chosen by keys, and Enter or Esc has somewhere to go
     bool buttonsByKeys() const { return byKeys_; }
-    bool takesEnter() const { return acceptsEnter_; }
+    bool takesEnter(bool byPad = false) const { return acceptsEnter_ || (byPad && byKeys_ && !buttons_.empty()); }
     bool takesEscape() const { return acceptsEscape_; }
     // Once: why the rune did not get to its end in some picture (packed text; empty: it always did)
     std::string takeAbort() {
@@ -659,6 +660,8 @@ private:
     float                      keysPointerX_ = -1, keysPointerY_ = -1; // the pointer when the keys were used last
     std::vector<int>           stepButtons_; // those that keep left and right for themselves
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
+    int                        pointedButton_ = -1; // the one the mouse was over last, since the keys were used
+    void                       wakeKeys(const Frame& frame);
     void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
     bool                       pointerAsked_ = false, pointerHidden_ = false, goesOn_ = false;

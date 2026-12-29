@@ -40,7 +40,8 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                coloured and faded with the text; keyWords turns it back into words where a text leaves the screen. All call Input::onPadButton / onPadAxis; a
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
-               until a key is pressed or the mouse clearly moves.
+               until a key is pressed or the mouse clearly moves. Any of its buttons, a stick or a trigger moved by a quarter
+               of its way takes over again at once.
                The cursor of the system: mouseResting() is true from the first use of a gamepad until the mouse itself is
                moved (more than 6 pixels), clicked or its wheel turned - meanwhile no cursor is seen anywhere in the game and
                nothing lights up under it (Game::updatePointer, Ui::hovered, ScreenGraph). Window::setPointerHidden says every
@@ -801,7 +802,7 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                moves a vehicle on from its interpolated state by its motion and turning over 100 ms + ping
                (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
                figure (also kFigureCar and the karts kFigureKart + driver: vehicleRules), factors on
-               speed and jump, SideRules, up to 24 character actions (kMaxCharacterActions) and a graph. Each CharacterAction has a name
+               speed and jump, SideRules, up to 32 character actions (kMaxCharacterActions) and a graph. Each CharacterAction has a name
                and default keys ("action NAME KEY [KEY2 [PAD]]", after them optionally when computer players press it: "near M",
                "hurt SHARE", "sometimes S" - CharacterAction::bot, Server::pressBotActions). PlayerCommand::actions and PlayerState::actionsHeld
                carry one bit per action (ActionBits; a snapshot sends the held ones in as many bytes as they need). The rules use action names and players choose their keys in the controls
@@ -1171,7 +1172,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside; to the
                side first within the row, however far, then to another one), Tab
                goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
-               through Game::padMenuKeys). "Chosen by keys" tells the graph which button it is.
+               through Game::padMenuKeys). The press that brings a gamepad back after mouse or keyboard counts already
+               (wakeKeys: on the button the mouse pointed at last, else the default one). "Chosen by keys" tells the graph which button it is.
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
                `screen.ground_contact` is the circle query of the rules on that local mask. "Draw image" can squash
@@ -1823,7 +1825,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                of the scene, exactly as large as it is shown there (another tab: the whole workspace) – the panels
                around it stay usable; the rules run on its server thread as in single player. In and out quickly: the
                game starts with the mouse; Esc frees it for the editor (the game runs on, Game::pauseMenu_ only on a
-               second Esc), a click into the game takes it back (Game::frame), and Start of a gamepad opens and closes the menu directly; while the game has the mouse the editor
+               second Esc), a click into the game or any button of a gamepad takes it back (Game::frame), and Start of a gamepad opens and closes the menu directly; while the game has the mouse the editor
                sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).

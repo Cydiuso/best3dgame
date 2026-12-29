@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -120,6 +122,7 @@ public:
     // the gamepad pressed in this frame
     bool holdsCtrl() const { return keys_[0x11] && !keys_[0x12]; }
     bool wasShortcutPressed(char letter) const { return holdsCtrl() && framePressed_[(uint8_t)letter]; }
+    bool wasAnyPadPressed() const { return std::ranges::find(framePadPressed_, true) != framePadPressed_.end(); } // (sticks pushed too)
     bool wasPadPressed(InputCode code) const { return input::isPad(code) && framePadPressed_[code - input::kPadFirst]; }
     float mouseX() const { return mouseHidden_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
     float mouseY() const { return mouseHidden_ ? -100000.0f : mouseY_ - originY_; }
@@ -237,9 +240,9 @@ public:
         if (down) pendingTouches_.push_back({id, x, y, true, up});
     }
     void onKey(int virtualKey, bool down) {
+        if (down && !keys_[virtualKey & 0xFF]) padActive_ = false; // (not the repeats of one that is held)
         keys_[virtualKey & 0xFF] = down;
         if (down) pendingPressed_[virtualKey & 0xFF] = true;
-        if (down) padActive_ = false;
     }
     void onMouseMove(float dx, float dy) {
         if (!captured_ || pointer_) return;
@@ -371,12 +374,13 @@ private:
         padMouseY_ = mouseY_;
         padMouseDx_ = padMouseDy_ = 0;
     }
-    // A stick or trigger in a hand is never quite still: each clear change says that the gamepad is in use
+    // A stick or trigger in a hand is never quite still: each clear change says that the gamepad is in use. To take over
+    // from keyboard and mouse it has to be a little more, but no push to the end
     void noteAxis(int axis) {
-        const float change = padAxis_[axis] - padSeen_[axis];
-        if (change < 0.12f && change > -0.12f) return;
+        const float change = std::abs(padAxis_[axis] - padSeen_[axis]);
+        if (change < (padActive_ ? 0.12f : 0.25f)) return;
         padSeen_[axis] = padAxis_[axis];
-        if (padActive_) usePad(); // (the first use takes a button or a real push, see onPadAxis)
+        usePad();
     }
     void turnStick() { // which direction the left stick stands for (isStickDown)
         const float x = padAxis_[input::kAxisLeftX], y = padAxis_[input::kAxisLeftY];

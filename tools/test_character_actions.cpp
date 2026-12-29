@@ -148,8 +148,13 @@ void playStationPad() {
     check(input.padActive(), "Letting go is using it");
     check(input.mouseResting(), "The gamepad puts the mouse to rest");
     input.onKey('W', true);
-    input.onKey('W', false);
     check(!input.padActive() && input.mouseResting(), "A key does not wake it");
+    input.onPadAxis(input::kAxisLeftX, .4f);
+    check(input.padActive(), "After a key a stick that is pushed a little takes over");
+    input.onKey('W', true);
+    check(input.padActive(), "A key that is still held repeats itself: that is no use of it");
+    input.onKey('W', false);
+    input.onPadAxis(input::kAxisLeftX, 0);
     input.onPadButton(input::kPadB, true);
     input.onPadButton(input::kPadB, false);
     input.placeCursor(400, 300);
