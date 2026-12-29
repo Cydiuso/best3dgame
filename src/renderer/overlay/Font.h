@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,7 @@ struct FontSize {
     int                        emPixels = 0; // font size for the rasterizer
     int                        baseline = 0; // baseline from the top of the line (pixels)
     std::array<GlyphInfo, 256> glyphs{};
+    std::map<uint32_t, GlyphInfo> keys; // pictures of keys that stand in texts
 };
 
 class FontAtlas {
@@ -53,7 +55,8 @@ public:
 
     // Creates the size on the first call; the reference stays valid until the next resetIfFull
     FontSize& get(FontStyle style, int lineHeight);
-    // Character c (Latin-1) of this size; rasterizes it into the atlas the first time
+    // Character c of this size (Latin-1, or the picture of a key: core/InputCode.h keyPictureOf); rasterizes it into the
+    // atlas the first time
     const GlyphInfo& glyph(FontSize& size, uint32_t c);
 
     const std::vector<uint8_t>& pixels() const { return pixels_; }
@@ -68,6 +71,8 @@ private:
 
     void prepare(FontSize& size);                 // determine font size and baseline
     void rasterizeGlyph(FontSize& size, uint32_t c);
+    const GlyphInfo& keyGlyph(FontSize& size, uint32_t c); // the picture of a key (KeyPictures.h)
+    void store(GlyphInfo& info, const uint8_t* coverage, int w, int h); // into the atlas
     void useSize(FontStyle style, int emPixels); // only switch the rasterizer if necessary
     bool place(int w, int h, int& x, int& y); // find room in the atlas (shelves from left to right)
 
@@ -79,6 +84,7 @@ private:
     bool full_ = false;                         // overflowed: start over at the next resetIfFull
     FontStyle rasterStyle_ = FontStyle::Regular; // what the rasterizer is currently set to
     int       rasterEm_ = 0;
+    std::string keyLanguage_; // of the words on the caps of the keys
 };
 
 // The one atlas of the game: Overlay (text widths, placing characters) and HudRenderer (texture) share it.

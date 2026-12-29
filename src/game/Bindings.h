@@ -65,13 +65,15 @@ public:
     bool pressed(Command command) const; // in this frame, also without capture
     bool actionPressed(size_t index) const; // edges, including taps shorter than a simulation step
     bool actionHeld(size_t index) const; // action of the character played (index in CharacterStyle::actions)
-    // What to press for it, to name in a hint: the key – or the button, while the gamepad is what the player uses
+    // What to press for it, to stand in a hint: the picture of the key (keyPicture) – or of the button, while the gamepad
+    // is what the player uses
     std::string label(Command command) const;
     std::string actionLabel(size_t index) const; // the same for an action of the character played
     // ... as the code itself, 0 = nothing: that of the gamepad while the player uses it
     InputCode   actionCode(size_t index) const { return rowCode((size_t)Command::Count + index); }
     InputCode   codeOf(std::string_view key) const;
     std::string labelOf(std::string_view key) const; // ... of the row with this key ("jump"; "" = no such row)
+    bool        padActive() const; // the gamepad is what the player uses
     // Call once per frame before asking (edges of what the touch controls hold)
     void newFrame();
     // Touch controls (phone): hold a command as if its key was down

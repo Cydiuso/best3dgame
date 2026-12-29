@@ -11,6 +11,7 @@
 #include "ui/Ui.h" // colors
 #include "world/World.h"
 #include "platform/Input.h"
+#include "platform/Keys.h"
 #include "renderer/overlay/Overlay.h"
 
 namespace {
@@ -298,11 +299,11 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     }
     // two lines with a margin to the bottom edge
     hint(H - 46 * s,
-         !needs.bag                  ? tr("Drag next to the figure: turn")
-         : needs.worn || needs.tool ? tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn")
-                                     : tr("Drag or click: move · drag next to the figure: turn"),
+         !needs.bag                  ? (std::string)tr("Drag next to the figure: turn")
+         : needs.worn || needs.tool ? trf("Drag or click: move · {}: equip/take off · drag next to the figure: turn", keyPicture(input::kMouseRight))
+                                     : (std::string)tr("Drag or click: move · drag next to the figure: turn"),
          UiColor::kTextDim);
-    hint(H - 46 * s + lh + 4 * s, trf("{} or Esc: back to the game", info.closeKey), UiColor::kTextDim);
+    hint(H - 46 * s + lh + 4 * s, trf("{} {}: back to the game", info.closeKey, keyPicture(VK_ESCAPE)), UiColor::kTextDim);
 
     // Held item at the mouse cursor, otherwise tooltip
     if (held_ >= 0) {
@@ -403,9 +404,9 @@ void CharacterScreen::drawTooltip(Overlay& o, const Inventory& inv, int slot, fl
         int target = quickMoveTarget(inv, slot);
         if (const ItemDef* worn = target >= 0 ? findItem(inv.slots[(size_t)target]) : nullptr)
             lines.push_back({trf("Equipped: {}", tr(worn->name)), UiColor::kTextDim});
-        lines.push_back({tr("Right click: equip"), UiColor::kAccent});
+        lines.push_back({trf("{}: equip", keyPicture(input::kMouseRight)), UiColor::kAccent});
     } else {
-        lines.push_back({tr("Right click: into the bag"), UiColor::kAccent});
+        lines.push_back({trf("{}: into the bag", keyPicture(input::kMouseRight)), UiColor::kAccent});
     }
 
     const float lh = Overlay::lineHeight(s), pad = 8 * s;

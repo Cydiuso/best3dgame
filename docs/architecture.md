@@ -32,7 +32,12 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or, on Win32, XInput (asked once per frame:
                Window::pollGamepad) and for DualSense and DualShock 4, which XInput does not know, their raw input reports
                by cable and Bluetooth (PlayStationPad.h: bytes -> buttons and axes, tested without a device). padBrand()
-               says whose names a button has (Cross or A; inputCodeLabel). All call Input::onPadButton / onPadAxis; a
+               says whose names a button has (Cross or A; inputCodeLabel - the words for logs and the editor).
+               In a text of the interface a key is a picture: keyPicture(code, brand) is one character of the private
+               area of Unicode (U+E000 + code, + 0x200 for PlayStation), which FontAtlas draws as a glyph of the size of
+               the text around it (renderer/overlay/KeyPictures: symbols of both makes, shoulder buttons, sticks and
+               directional pad with their direction, caps with the letters of the key, a mouse). So it is measured, wrapped,
+               coloured and faded with the text; keyWords turns it back into words where a text leaves the screen. All call Input::onPadButton / onPadAxis; a
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
                until a key is pressed or the mouse clearly moves.
@@ -1036,7 +1041,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (the bag, its moves predicted),
                Bindings (keys the player can change: the game never asks Input for a fixed key but bindings_ for a
                command – held(Command::Jump), pressed(Command::Use), actionHeld(i) for the actions of the character
-               played, label(command) for hints, which names the gamepad's button while the gamepad is in use. Every
+               played, label(command) for hints: the picture of the key, of the gamepad's button while the gamepad is in use. Every
                command and every action has three places: key, alternative key (keyboard or mouse) and gamepad; the
                standard comes from commandDefs() (rules/PlayStyle.h) or from the character rune, what the player changed is
                saved in settings.txt ("bind=KEY1 KEY2 PAD COMMAND", actions as "action NAME"). Which commands a match
@@ -1102,8 +1107,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
                numbers ("{}", "{m:ss}" = minutes:seconds; with "Wrap" it breaks at spaces into lines of its width and gives
                out its height) and names keys ("{field NAME}" = what was typed into a text field; "{setting KEY}" =
-               what is chosen for a setting of the program; "{key NAME}" = what the player presses for
-               the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
+               what is chosen for a setting of the program; {key NAME}" = the picture of what the player
+               presses for the action NAME of their character, Bindings::actionLabel; "{button NAME}" that of a certain key,
+               core/InputCode.h anyInputCode); values of the rules by name from ScreenMsg, an
                entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as a block of up to 1024
                entries, one byte each while they are whole numbers 0..255, two up to +-32767; what changed lately goes
                out at most 10/s, everything every 2 s, in up to kMaxScreenParts packets the client shows together;

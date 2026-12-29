@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/InputCode.h"
 #include "ui/TextEdit.h"
 
 class Input;
@@ -202,7 +203,7 @@ private:
     void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1,
                 float nextX = -1) {
         if (!inClip(x + w * 0.5f, y + h * 0.5f)) return; // (scrolled out of sight)
-        widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX, nextX});
+        widgets_.push_back({keyWords(label), keyWords(value), x, y, w, h, backX, nextX});
     }
     bool          typing_ = false, typingNow_ = false;
     // The text field with the keyboard: which one (index, -1 = none) and its caret and selection (ui/TextEdit.h)

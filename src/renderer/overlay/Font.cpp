@@ -20,7 +20,10 @@
 #include <cstring>
 #include <string>
 
+#include "core/InputCode.h"
 #include "core/Log.h"
+#include "core/Text.h"
+#include "renderer/overlay/KeyPictures.h"
 
 namespace {
 // Font size (em) relative to the line height: this way the text looks about as large as the old pixel font
@@ -270,6 +273,7 @@ FontSize& FontAtlas::get(FontStyle style, int lineHeight) {
 }
 
 const GlyphInfo& FontAtlas::glyph(FontSize& size, uint32_t c) {
+    if (keyPictureOf(c).code) return keyGlyph(size, c);
     c &= 0xFF;
     if (!size.glyphs[c].loaded) rasterizeGlyph(size, c);
     return size.glyphs[c];
@@ -329,25 +333,77 @@ void FontAtlas::rasterizeGlyph(FontSize& size, uint32_t c) {
     info.advance = (int16_t)raster.advance;
     info.offsetX = (int16_t)raster.left;
     info.offsetY = (int16_t)(size.baseline - raster.top);
-    if (raster.w == 0 || raster.h == 0) return;
+    store(info, raster.coverage.data(), raster.w, raster.h);
+}
+
+void FontAtlas::store(GlyphInfo& info, const uint8_t* coverage, int w, int h) {
+    if (w <= 0 || h <= 0) return;
     int x = 0, y = 0;
-    if (!place(raster.w, raster.h, x, y)) {
+    if (!place(w, h, x, y)) {
         full_ = true; // this character is missing until the next frame, then the atlas is rebuilt
         return;
     }
-    for (int row = 0; row < raster.h; ++row)
-        std::memcpy(&pixels_[(size_t)(y + row) * kSize + x], &raster.coverage[(size_t)row * raster.w], (size_t)raster.w);
+    for (int row = 0; row < h; ++row)
+        std::memcpy(&pixels_[(size_t)(y + row) * kSize + x], coverage + (size_t)row * w, (size_t)w);
     info.x = (int16_t)x;
     info.y = (int16_t)y;
-    info.w = (int16_t)raster.w;
-    info.h = (int16_t)raster.h;
+    info.w = (int16_t)w;
+    info.h = (int16_t)h;
     if (dirtyY1_ <= dirtyY0_) {
         dirtyY0_ = y;
-        dirtyY1_ = y + raster.h;
+        dirtyY1_ = y + h;
     } else {
         dirtyY0_ = std::min(dirtyY0_, y);
-        dirtyY1_ = std::max(dirtyY1_, y + raster.h);
+        dirtyY1_ = std::max(dirtyY1_, y + h);
     }
+}
+
+const GlyphInfo& FontAtlas::keyGlyph(FontSize& size, uint32_t c) {
+    if (keyLanguage_ != currentLanguage()) { // (words stand on some caps)
+        keyLanguage_ = currentLanguage();
+        for (auto& [_, known] : sizes_) known->keys.clear();
+    }
+    GlyphInfo& info = size.keys[c];
+    if (info.loaded) return info;
+    info.loaded = true;
+    // A word of the interface font as one bitmap, cut to its ink
+    const KeyLetters letters = [this](std::string_view text, int em) {
+        useSize(FontStyle::Bold, em);
+        std::vector<RasterGlyph> glyphs;
+        int pen = 0, left = 0, right = 0, top = -(1 << 20), bottom = 1 << 20; // (top and bottom above the baseline)
+        for (size_t pos = 0; pos < text.size();) {
+            char32_t letter = (unsigned char)text[pos++]; // (Latin-1 in UTF-8: two bytes at most)
+            if (letter >= 0xC0 && pos < text.size()) letter = (letter & 0x1F) << 6 | ((unsigned char)text[pos++] & 0x3F);
+            RasterGlyph g;
+            if (!rasterizer_->render(letter, g)) continue;
+            g.left += pen;
+            pen += g.advance;
+            if (g.w > 0) {
+                left = glyphs.empty() ? g.left : std::min(left, g.left);
+                right = std::max(right, g.left + g.w);
+                top = std::max(top, g.top), bottom = std::min(bottom, g.top - g.h);
+                glyphs.push_back(std::move(g));
+            }
+        }
+        KeyBitmap word;
+        if (glyphs.empty()) return word;
+        word.w = right - left, word.h = top - bottom, word.below = std::max(0, -bottom);
+        word.coverage.assign((size_t)(word.w * word.h), 0);
+        for (const RasterGlyph& g : glyphs)
+            for (int y = 0; y < g.h; ++y)
+                for (int x = 0; x < g.w; ++x) {
+                    uint8_t& pixel = word.coverage[(size_t)((top - g.top + y) * word.w + g.left - left + x)];
+                    pixel = std::max(pixel, g.coverage[(size_t)(y * g.w + x)]);
+                }
+        return word;
+    };
+    const KeyBitmap picture = drawKeyPicture(keyPictureOf(c), size.lineHeight, letters);
+    const int beside = std::max(1, (int)std::lround((float)size.lineHeight * 0.06f)); // a little room on both sides
+    info.offsetX = (int16_t)beside;
+    info.offsetY = (int16_t)((size.lineHeight - picture.h) / 2);
+    info.advance = (int16_t)(picture.w + 2 * beside);
+    store(info, picture.coverage.data(), picture.w, picture.h);
+    return info;
 }
 
 FontAtlas& uiFont() {

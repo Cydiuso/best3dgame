@@ -481,6 +481,7 @@ set(SOURCES
   src/renderer/passes/SeaWaves.h
   src/renderer/vulkan/Mesh.cpp
   src/renderer/vulkan/Mesh.h
+  src/renderer/overlay/KeyPictures.cpp
   src/renderer/overlay/Overlay.cpp
   src/renderer/overlay/Overlay.h
   src/renderer/overlay/FlatLayer.h

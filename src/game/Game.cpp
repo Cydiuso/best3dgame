@@ -3052,7 +3052,7 @@ void Game::updateNetwork(double now) {
                     notify(trf("Friends connect to [{}]:{}", hostAddresses_.ipv6, host_.port()));
                 else if (!hostAddresses_.ipv4.empty())
                     notify(trf("Friends connect to {}:{}", hostAddresses_.ipv4, host_.port()));
-                notify(tr("Esc shows the addresses."));
+                notify(trf("{} shows the addresses.", keyPicture(VK_ESCAPE)));
             } else {
                 window_.setTitle(windowTitle(tr("best3dgame  —  online")).c_str());
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
