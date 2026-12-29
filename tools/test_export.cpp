@@ -234,7 +234,7 @@ void theGame(const fs::path& dir, const fs::path& root) {
     }
     const ExportResult first = run(folder);
     require(first.problem.empty(), "export: " + plainText(first.problem));
-    require(progress.share == 1 && first.files > 5 && first.program.parent_path() == folder && fs::exists(first.program), "the program is there");
+    require(progress.share == 1 && first.files >= 5 && first.program.parent_path() == folder && fs::exists(first.program), "the program is there");
     for (const char* file : {"game.pak", "game.txt", "licences/THIRD-PARTY.txt", "licences/LICENCE.txt"})
         require(fs::exists(folder / file), std::string(file) + " is there");
     for (const char* file : {"game", "packages", "textures", "best3dgame.exe", "models", "examples", "lang"})

@@ -95,9 +95,14 @@ std::string ask(uint16_t port, const std::string& command) {
     require(socket.open(0, error) && resolveAddress("127.0.0.1", port, server, error), "socket: " + error);
     const std::string text = "B3DAI 1 " + command;
     std::vector<uint8_t> buffer(65536);
-    for (int i = 0; i < 40; ++i) { // (packets get lost: ask again)
-        socket.send(server, {(const uint8_t*)text.data(), text.size()});
-        socket.waitReadable(250);
+    // Packets get lost: ask again. By the clock - on such a line waitReadable returns after 1 ms
+    const double end = nowSeconds() + 10;
+    for (double again = 0; nowSeconds() < end;) {
+        if (nowSeconds() >= again) {
+            socket.send(server, {(const uint8_t*)text.data(), text.size()});
+            again = nowSeconds() + 0.25;
+        }
+        socket.waitReadable(50);
         NetAddress from;
         if (const int size = socket.receive(from, buffer); size > 0) return std::string((const char*)buffer.data(), (size_t)size);
     }
