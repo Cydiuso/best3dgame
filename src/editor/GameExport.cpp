@@ -394,7 +394,12 @@ bool makePlan(const GameExport& wish, Plan& plan, std::vector<std::string>& note
     } else {
         return problem = packText("The project cannot be read: {}", "project.txt"), false;
     }
-    const std::string name = fileNameOf(plan.project);
+    std::string name = fileNameOf(plan.project);
+#ifndef _WIN32
+    // (without an ending a program cannot stand beside a folder of the same name)
+    for (const char* folder : {kFinishedGameFolder, "lang", "textures", "sounds", "licences", "models", "packages", "plugins", "libs", "worlds"})
+        if (name == folder) name += "_";
+#endif
     plan.programs.push_back({beside / (std::string("best3dgame") + kProgramEnding), name + kProgramEnding});
     if (wish.server) plan.programs.push_back({beside / (std::string("best3dgame_server") + kProgramEnding), name + " Server" + kProgramEnding});
     for (const Program& program : plan.programs)
