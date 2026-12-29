@@ -869,7 +869,8 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (std::isfinite(in[6])) {
             out[0] = ground_.stamp((float)in[0], (float)in[1], (float)in[2], (float)in[3], in[4] != 0, (float)in[5],
                                    (uint32_t)std::clamp(in[6], 0., 4294967295.), &groundChanged_);
-            if (out[0] > 0) groundSave_ = true;
+            // (filled over a picture: nothing changes yet, but it stays when the picture goes)
+            if (out[0] > 0 || (in[4] != 0 && !ground_.prints().empty())) groundSave_ = true;
         }
         break;
     case LogicFn::OutlinePoint:
@@ -880,7 +881,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::FillOutline:
         if (std::isfinite(in[2]))
             out[0] = ground_.outline(groundOutline_, in[0] != 0, (float)in[1], (uint32_t)std::clamp(in[2], 0., 4294967295.), &groundChanged_);
-        if (out[0] > 0) groundSave_ = true;
+        if (out[0] > 0 || (in[0] != 0 && !ground_.prints().empty())) groundSave_ = true;
         groundOutline_.clear();
         break;
     case LogicFn::ClearCrumbs:
@@ -914,6 +915,14 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::LeaveMoment: out[0] = leaveMoment(); break;
     case LogicFn::ForgetMoment:
         if (in[0] >= 1 && in[0] <= kMoments) moments_[(size_t)in[0] - 1].reset();
+        break;
+    case LogicFn::KeepGround: out[0] = keepGround(in[0]); break;
+    case LogicFn::ShowGround: out[0] = showGround(in[0]); break;
+    case LogicFn::ForgetGround: forgetGround(in[0]); break;
+    case LogicFn::HasGround: out[0] = hasGround(in[0]); break;
+    case LogicFn::RemovePicture:
+        out[1] = removePicture(in[0], in[1]);
+        out[0] = out[1] > 0;
         break;
     case LogicFn::CarveGround:
         if (std::isfinite(in[0]) && std::isfinite(in[1]) && std::isfinite(in[3]))

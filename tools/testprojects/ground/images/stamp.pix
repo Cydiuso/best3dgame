@@ -1,0 +1,7 @@
+pixels 8 4
+color X #c86464
+color Y #64a0c8
+row .XX.YYYY
+row XXXXY..Y
+row XXXXY..Y
+row .XX.YYYY

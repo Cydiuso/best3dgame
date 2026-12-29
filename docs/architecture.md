@@ -347,6 +347,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                inside a ground with a fill material. Resetting the ground removes them. Saves and the first
                page of chunk revisions include the print positions. The ordinary collision bits control which
                pixels display the image, so holes appear immediately and stay open on rejoin.
+               `match.remove_picture` takes a picture out again (PixelGround::removePrint). For that every picture remembers
+               which pixels it brought and still owns (inks_, a bit each, only on the server; in the file lines `ink`
+               with run lengths): one dug out or filled over since is no longer its own, one a later picture covers goes
+               over to that. On the wire it is only another list of pictures and changed chunks.
+               Grounds beyond a match (`match.keep_ground` ..., Server::keepGround; API `kept_ground`): place 0 is a copy in
+               memory, 1-64 are files of the project beside its kept values (kept/PROJECT/groundN.txt,
+               WorldStore::saveKeptGround: the lines of ground.txt, before them the number of the map they fit -
+               PixelGround::mapNumber, a hash of its pixels, place and fill -, after them a checksum). A file that is damaged,
+               of another map or of something else is refused with a line in the log and nothing changes. Showing one
+               is PixelGround::bringBack as for a moment.
                Moments of a match (Server::Moment, nodes "Keep this moment", "Show a kept moment", "Back to the present",
                "Forget a kept moment"; `match.keep_moment(1)` ... in scripts; API command `moment`): the server copies the
                ground, the variables saved with the match (LogicVm::storedValues) and its random numbers under a place

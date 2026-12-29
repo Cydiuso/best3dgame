@@ -1,0 +1,8 @@
+# best3dgame project for tests: a ground of pixels the rules fill, dig and stamp pictures into, keep and show again
+# (docs/testing/projects.md). A number in the variable Do says what they do next, A to E are its values
+name "Grounds"
+map "Field"
+mode "Grounds"
+features
+phase "Run" setup
+rune "Rules"

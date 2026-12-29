@@ -520,17 +520,43 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
-// ground.txt: "size WIDTH HEIGHT" (pixels, the check), then per chunk with a hole or a crack "chunk INDEX REVISION ROW
-// ..." - its 64 rows of carved pixels as hexadecimal numbers (bit c: column c of the chunk) - and, if it has cracked
-// pixels, "cracks INDEX ROW ..." after it
-int WorldStore::loadGround(PixelGround& ground, const char* file) const {
-    std::ifstream in(info_.dir / file);
-    if (!in) return 0;
+// ground.txt: "size WIDTH HEIGHT DENSITY" (pixels, the check), per picture "print X Y WIDTH HEIGHT FRAME" and "ink RUN ..."
+// after it (PixelGround::inkRuns), then per chunk with a hole or a crack "chunk INDEX REVISION ROW ..." - its 64 rows of
+// carved pixels as hexadecimal numbers (bit c: column c of the chunk; ROW*N: N rows that are the same) - and, if it has
+// cracked pixels, "cracks INDEX ROW ..." after it
+namespace {
+bool readRows(std::istream& in, std::vector<uint64_t>& rows) {
+    size_t at = 0;
+    for (std::string word; at < rows.size() && in >> word;) {
+        const size_t star = std::min(word.find('*'), word.size());
+        uint64_t row = 0;
+        size_t   count = 1;
+        const auto [end, wrong] = std::from_chars(word.data(), word.data() + star, row, 16);
+        if (wrong != std::errc{} || end != word.data() + star) return false;
+        if (star < word.size() && !parseNumber(std::string_view(word).substr(star + 1), count)) return false;
+        if (count == 0 || count > rows.size() - at) return false;
+        std::fill_n(rows.begin() + (std::ptrdiff_t)at, count, row);
+        at += count;
+    }
+    return at == rows.size();
+}
+
+void addRows(std::string& out, std::span<const uint64_t> rows) {
+    for (size_t at = 0; at < rows.size();) {
+        size_t count = 1;
+        while (at + count < rows.size() && rows[at + count] == rows[at]) ++count;
+        out += count > 1 ? std::format(" {:x}*{}", rows[at], count) : std::format(" {:x}", rows[at]);
+        at += count;
+    }
+}
+
+int readGround(std::istream& in, PixelGround& ground) {
     int set = 0;
     PixelGround old;
     PixelGround* target = nullptr;
     bool refine = false;
     std::vector<GroundStamp> prints;
+    std::vector<std::vector<uint32_t>> inks; // (of each print)
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string key;
@@ -561,15 +587,16 @@ int WorldStore::loadGround(PixelGround& ground, const char* file) const {
                 p.y = (uint16_t)(ground.height() - (target->height() - p.y) * scale);
                 p.width *= scale;
                 p.height *= scale;
-                if (ground.validPrint(p)) prints.push_back(p);
+                if (ground.validPrint(p)) prints.push_back(p), inks.emplace_back();
             }
+        } else if (key == "ink" && target == &ground && !inks.empty()) {
+            for (uint32_t run; ls >> run;) inks.back().push_back(run);
         } else if (key == "chunk" && target) {
             int index = -1;
             uint32_t revision = 0;
             ls >> index >> revision;
             std::vector<uint64_t> rows(PixelGround::kChunk, 0);
-            for (uint64_t& row : rows) ls >> std::hex >> row;
-            if (!ls.fail() && index >= 0 && index < target->chunkCount()) {
+            if (!ls.fail() && readRows(ls, rows) && index >= 0 && index < target->chunkCount()) {
                 target->setChunk(index, rows, {}, revision);
                 ++set;
             }
@@ -577,8 +604,7 @@ int WorldStore::loadGround(PixelGround& ground, const char* file) const {
             int index = -1;
             ls >> index;
             std::vector<uint64_t> rows(PixelGround::kChunk, 0);
-            for (uint64_t& row : rows) ls >> std::hex >> row;
-            if (!ls.fail() && index >= 0 && index < target->chunkCount()) {
+            if (!ls.fail() && readRows(ls, rows) && index >= 0 && index < target->chunkCount()) {
                 const std::span<const uint64_t> bits = target->chunkBits(index);
                 target->setChunk(index, std::vector<uint64_t>(bits.begin(), bits.end()), rows, target->revision(index));
             }
@@ -624,28 +650,54 @@ int WorldStore::loadGround(PixelGround& ground, const char* file) const {
             ++set;
         }
     }
-    if (target) ground.setPrints(prints);
+    if (target) {
+        ground.setPrints(prints);
+        for (size_t i = 0; i < inks.size(); ++i) ground.setInkRuns(i, inks[i]);
+    }
     return set;
 }
 
-bool WorldStore::saveGround(const PixelGround& ground, std::string& error, const char* file) const {
-    std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
-                                  "of bits in hex)\nsize {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
-    for (const auto& p : ground.prints())
+std::string groundText(const PixelGround& ground) {
+    std::string out = std::format("size {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
+    for (size_t i = 0; i < ground.prints().size(); ++i) {
+        const GroundStamp& p = ground.prints()[i];
         out += std::format("print {} {} {} {} {}\n", p.x, p.y, p.width, p.height, p.frame);
+        if (const std::vector<uint32_t> runs = ground.inkRuns(i); !runs.empty()) {
+            out += "ink";
+            for (uint32_t run : runs) out += std::format(" {}", run);
+            out += "\n";
+        }
+    }
     for (int c = 0; c < ground.chunkCount(); ++c) {
         const std::span<const uint64_t> rows = ground.chunkBits(c), cracks = ground.chunkCracks(c);
         auto none = [](std::span<const uint64_t> w) { return std::all_of(w.begin(), w.end(), [](uint64_t r) { return r == 0; }); };
         if (none(rows) && none(cracks)) continue;
         out += std::format("chunk {} {}", c, ground.revision(c));
-        for (uint64_t row : rows) out += std::format(" {:x}", row);
+        addRows(out, rows);
         out += "\n";
         if (none(cracks)) continue;
         out += std::format("cracks {}", c);
-        for (uint64_t row : cracks) out += std::format(" {:x}", row);
+        addRows(out, cracks);
         out += "\n";
     }
-    return writeFileAtomic(info_.dir / file, out, error);
+    return out;
+}
+
+uint64_t textSum(std::string_view text) { // FNV-1a
+    uint64_t h = 0xCBF29CE484222325u;
+    for (char c : text) h = (h ^ (uint8_t)c) * 0x100000001B3u;
+    return h;
+}
+} // namespace
+
+int WorldStore::loadGround(PixelGround& ground, const char* file) const {
+    std::ifstream in(info_.dir / file);
+    return in ? readGround(in, ground) : 0;
+}
+
+bool WorldStore::saveGround(const PixelGround& ground, std::string& error, const char* file) const {
+    return writeFileAtomic(info_.dir / file, "# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
+                                             "of bits in hex)\n" + groundText(ground), error);
 }
 
 bool WorldStore::saveFelled(const std::vector<Felling::FelledTree>& felled, size_t treeCount, std::string& error) const {
@@ -660,10 +712,14 @@ bool WorldStore::saveFelled(const std::vector<Felling::FelledTree>& felled, size
 
 namespace {
 // Files named after a project: only characters that work as a file name everywhere
-fs::path keptPath(const std::string& project) {
+std::string keptName(const std::string& project) {
     std::string name;
     for (char c : project) name += (unsigned char)c < 0x20 || std::string_view("<>:\"/\\|?*.").find(c) != std::string_view::npos ? '_' : c;
-    return userDataDir() / "kept" / pathFromUtf8(name + ".txt");
+    return name;
+}
+fs::path keptPath(const std::string& project) { return userDataDir() / "kept" / pathFromUtf8(keptName(project) + ".txt"); }
+fs::path keptGroundPath(const std::string& project, int place) { // (no other project has a folder of this name: no dots in it)
+    return userDataDir() / "kept" / pathFromUtf8(keptName(project)) / std::format("ground{}.txt", place);
 }
 WorldStore::KeptValues variablesOf(const KeyValues& file) {
     WorldStore::KeptValues out;
@@ -686,6 +742,46 @@ bool WorldStore::saveKept(const std::string& project, const KeptValues& values, 
     std::error_code ec;
     fs::create_directories(keptPath(project).parent_path(), ec);
     return writeFileAtomic(keptPath(project), text, error);
+}
+
+// groundN.txt: "map NUMBER" (PixelGround::mapNumber), the lines of ground.txt, "end SUM" - the checksum of all before it
+bool WorldStore::saveKeptGround(const std::string& project, int place, const PixelGround& ground, std::string& error) {
+    const fs::path path = keptGroundPath(project, place);
+    std::string text = std::format("# best3dgame: a ground of pixels the rules of a project keep\nmap {:x}\n", ground.mapNumber()) + groundText(ground);
+    text += std::format("end {:x}\n", textSum(text));
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    return writeFileAtomic(path, text, error);
+}
+
+std::string WorldStore::loadKeptGround(const std::string& project, int place, PixelGround& ground) {
+    constexpr uintmax_t kMaxBytes = 16u << 20; // (the largest ground there is, every row another one: about 2.5 MB)
+    const fs::path path = keptGroundPath(project, place);
+    std::error_code ec;
+    const uintmax_t bytes = fs::file_size(path, ec);
+    if (ec) return "nothing is kept there";
+    if (bytes > kMaxBytes) return "the file is no kept ground";
+    std::ifstream in(path, std::ios::binary);
+    std::string text((size_t)bytes, '\0');
+    if (!in.read(text.data(), (std::streamsize)bytes)) return "the file cannot be read";
+    const size_t end = text.rfind("\nend ");
+    uint64_t sum = 0, map = 0;
+    std::istringstream last(end == std::string::npos ? std::string() : text.substr(end + 5));
+    if (!(last >> std::hex >> sum) || sum != textSum(std::string_view(text).substr(0, end + 1))) return "the file is damaged";
+    std::istringstream lines(text.substr(0, end + 1));
+    std::string        line, key;
+    std::getline(lines, line); // (what the file is, for whoever opens it)
+    std::getline(lines, line);
+    std::istringstream head(line);
+    if (!(head >> key >> std::hex >> map) || key != "map") return "the file is damaged";
+    if (map != ground.mapNumber()) return "it was kept on another map";
+    readGround(lines, ground);
+    return {};
+}
+
+void WorldStore::removeKeptGround(const std::string& project, int place) {
+    std::error_code ec;
+    fs::remove(keptGroundPath(project, place), ec);
 }
 
 WorldStore::KeptValues WorldStore::savedVariables(const fs::path& worldDir) {

@@ -1,5 +1,7 @@
 // Values of templates that change while a match runs (Server::changeTemplates, docs/testing/projects.md): a server like
-// the one of a hosted game and players without a window on a line that loses packets, with tools/testprojects/live
+// the one of a hosted game and players without a window on a line that loses packets, with tools/testprojects/live. In the
+// same way the grounds of pixels the rules keep and show again, with tools/testprojects/ground
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +15,7 @@
 #include "logic/Project.h"
 #include "net/Content.h"
 #include "net/NetClient.h"
+#include "scene/Scene.h"
 #include "server/HostedServer.h"
 
 namespace {
@@ -77,7 +80,7 @@ struct Player {
 };
 
 // Lets the players run until `done`, at most `seconds`
-template <class Done> bool runUntil(std::initializer_list<Player*> players, double seconds, Done done) {
+template <class Player, class Done> bool runUntil(std::initializer_list<Player*> players, double seconds, Done done) {
     const double end = nowSeconds() + seconds;
     while (!done()) {
         if (nowSeconds() > end) return false;
@@ -105,11 +108,153 @@ std::string ask(uint16_t port, const std::string& command) {
     return {};
 }
 
+// What a client keeps of a ground of pixels (as Game::onGround)
+struct GroundPlayer {
+    NetClient     net;
+    PixelGround   ground;
+    PlayerCommand command;
+
+    void join(uint16_t port, char key) {
+        net.setOwnServer(true);
+        require(net.connect(std::format("127.0.0.1:{}", port), std::string("Player ") + key, std::string(32, key), "", kNoFactionWish,
+                            nowSeconds()), "address of the server");
+    }
+
+    void update() {
+        std::vector<ServerMessage> messages;
+        net.update(nowSeconds(), messages);
+        require(net.status() != NetClient::Status::Failed, "connection: " + net.error());
+        if (net.status() != NetClient::Status::Connected) return;
+        if (ground.empty()) {
+            ContentPack pack;
+            std::string error;
+            require(unpackContent(net.content(), pack), "content");
+            const std::optional<Scene> scene = Scene::parse(pack.scene, pack.heights, error);
+            require(scene && !scene->ground.empty(), "the ground of the map " + error);
+            ground = scene->ground;
+        }
+        ++command.sequence;
+        net.sendInput({command}, {}, nowSeconds());
+        for (const ServerMessage& message : messages) {
+            const auto* msg = std::get_if<GroundMsg>(&message);
+            if (!msg) continue;
+            if (msg->first == 0 && !msg->revisions.empty()) ground.setPrints(msg->prints);
+            for (const GroundMsg::Chunk& c : msg->chunks) ground.setChunk(c.index, c.rows, c.cracks, c.revision);
+            GroundRequestMsg want;
+            for (size_t i = 0; i < msg->revisions.size(); ++i)
+                if (ground.revision(msg->first + (int)i) != msg->revisions[i]) want.chunks.push_back((uint16_t)(msg->first + i));
+            if (!want.chunks.empty()) net.requestGround(want);
+        }
+    }
+
+    // The same pixels and pictures as in the one before
+    bool shows(const PixelGround& other) const {
+        if (ground.empty() || ground.prints() != other.prints()) return false;
+        for (int c = 0; c < ground.chunkCount(); ++c)
+            if (!std::ranges::equal(ground.chunkBits(c), other.chunkBits(c))) return false;
+        return true;
+    }
+};
+
 bool taken(const std::string& answer) { return answer.find("\"ok\":true") != std::string::npos; }
+
+// The number the API says of a variable of the rules
+double variable(uint16_t port, const std::string& name) {
+    const std::string answer = ask(port, "logic"), key = "\"" + name + "\":";
+    const size_t at = answer.find(key);
+    require(at != std::string::npos, "variable " + name);
+    return std::strtod(answer.c_str() + at + key.size(), nullptr);
+}
+
+// Something the rules of tools/testprojects/ground do (runes/Rules.luau), and what comes out of it
+double rulesDo(uint16_t port, int thing, double a, double b = 0, double c = 0) {
+    const double done = variable(port, "Done");
+    for (const auto& [name, value] : {std::pair("A", a), std::pair("B", b), std::pair("C", c), std::pair("Do", (double)thing)})
+        require(taken(ask(port, std::format("variable {} {}", name, value))), "a variable of the rules");
+    for (int i = 0; i < 200 && variable(port, "Done") == done; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    require(variable(port, "Done") == done + 1, "the rules did it");
+    return variable(port, "Result");
+}
+
+// A ground a player has built: kept, shown to everybody, also in the next world of the project, and a step undone
+void keptGrounds(const fs::path& folder) {
+    enum { Stamp = 1, Fill, Dig, Keep, Show, Forget, Has, Remove };
+    const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "ground"));
+    require(project == "Grounds", "project of the test");
+    WorldSettings settings;
+    settings.mode = 1;
+    std::string error;
+    auto start = [&](HostedServer& server, const char* world) {
+        ServerConfig config;
+        config.consoleHelp = false;
+        bool runs = false;
+        for (config.port = kDefaultPort + kGamePorts - 1; !runs && config.port >= kDefaultPort; --config.port)
+            runs = server.start(folder / world, 1, settings, config, error, project);
+        require(runs, "server: " + error);
+        return server.port();
+    };
+    PixelGround map, built, cleared;
+    {
+        HostedServer server;
+        const uint16_t port = start(server, "first");
+        setNetTrouble({.delayMs = 10, .jitterMs = 5, .loss = 0.1f});
+        GroundPlayer player;
+        player.join(port, 'a');
+        auto wait = [&](const char* what, auto&& done) { require(runUntil({&player}, 20, done), what); };
+        wait("the player joins", [&] { return !player.ground.empty(); });
+        map = player.ground;
+        require(rulesDo(port, Has, 5) == 0 && rulesDo(port, Show, 5) == 0 && rulesDo(port, Show, 0) == 0, "nothing is kept yet");
+        for (double wrong : {-1.0, 65.0, 1.5}) require(rulesDo(port, Keep, wrong) == 0 && rulesDo(port, Has, wrong) == 0, "no such place");
+        require(rulesDo(port, Fill, 9, 5, 1) > 0 && rulesDo(port, Stamp, 4, 1.5, 1) > 0, "building");
+        wait("a picture and a hill reach the player", [&] { return player.ground.prints().size() == 1 && player.ground.solidAt(9, 5); });
+        // (what follows shows only in the chunks: the messages of a tick are all there when both have the same)
+        cleared = player.ground;
+        require(rulesDo(port, Keep, 0) == 1 && rulesDo(port, Has, 0) == 1, "a step to go back to");
+        require(rulesDo(port, Stamp, 5, 1.5, 2) > 0 && rulesDo(port, Dig, 4, 3, 0.5) > 0, "one more over it, and a hole");
+        wait("both reach the player", [&] { return player.ground.prints().size() == 2 && !player.ground.solidAt(4, 3); });
+        runUntil({&player}, 3, [] { return false; });
+        built = player.ground;
+        require(rulesDo(port, Keep, 5) == 1 && rulesDo(port, Has, 5) == 1, "kept");
+        require(rulesDo(port, Remove, 0.5, 7) == 0 && rulesDo(port, Remove, 6.9, 5.4) == 1 && variable(port, "Frame") == 2, "the upper picture taken out");
+        wait("it is gone for the player", [&] { return player.ground.prints().size() == 1 && !player.ground.solidAt(6.9f, 5.4f); });
+        require(rulesDo(port, Show, 0) == 1, "undone");
+        wait("the ground before it", [&] { return player.shows(cleared); });
+        require(rulesDo(port, Show, 5) == 1, "shown");
+        wait("the ground with everything", [&] { return player.shows(built); });
+        require(taken(ask(port, "kept_ground keep 6")) && ask(port, "kept_ground has 6").find("\"kept\":true") != std::string::npos &&
+                    taken(ask(port, "kept_ground forget 6")) && !taken(ask(port, "kept_ground show 6")) &&
+                    !taken(ask(port, "kept_ground keep 65")), "the same by the API");
+        require(ask(port, "remove_picture 4 5").find("\"frame\":1") != std::string::npos, "a picture by the API");
+        player.net.disconnect();
+        server.stop();
+    }
+    HostedServer server; // another world of the project
+    const uint16_t port = start(server, "second");
+    GroundPlayer player;
+    player.join(port, 'b');
+    require(runUntil({&player}, 20, [&] { return !player.ground.empty(); }) && player.shows(map), "a new world begins as the map");
+    require(rulesDo(port, Has, 5) == 1 && rulesDo(port, Has, 6) == 0 && rulesDo(port, Has, 0) == 0, "only what was kept in a file");
+    require(rulesDo(port, Show, 5) == 1, "shown in another world");
+    require(runUntil({&player}, 20, [&] { return player.shows(built); }), "and there for the player");
+    require(rulesDo(port, Remove, 6.9, 5.4) == 1, "its pictures can still be taken out");
+    require(runUntil({&player}, 20, [&] { return !player.ground.solidAt(6.9f, 5.4f) && !player.ground.solidAt(4, 3); }), "with the hole of before");
+    rulesDo(port, Forget, 5);
+    require(rulesDo(port, Has, 5) == 0 && rulesDo(port, Show, 5) == 0, "forgotten");
+    setNetTrouble({});
+    player.net.disconnect();
+    server.stop();
+}
 } // namespace
 
 int main() {
     NetSystem net;
+    const fs::path data = fs::temp_directory_path() / std::format("b3d-test-data-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+#ifdef _WIN32
+    _wputenv_s(L"LOCALAPPDATA", data.c_str());
+#else
+    setenv("XDG_DATA_HOME", data.string().c_str(), 1);
+#endif
+    keptGrounds(data / "worlds");
     const fs::path world = fs::temp_directory_path() / std::format("b3d-test-templates-{}", std::chrono::steady_clock::now().time_since_epoch().count());
     const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "live"));
     require(project == "Live", "project of the test");
@@ -186,6 +331,7 @@ int main() {
     server.stop();
     std::error_code ec;
     fs::remove_all(world, ec);
-    std::puts("Values of templates in the running match: OK");
+    fs::remove_all(data, ec);
+    std::puts("Values of templates and kept grounds in the running match: OK");
     return 0;
 }

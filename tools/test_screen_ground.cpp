@@ -5,6 +5,7 @@
 #include "renderer/overlay/Overlay.h"
 #include "renderer/passes/SeaWaves.h"
 #include "scene/Scene.h"
+#include "math/Random.h"
 #include "world/GroundPhysics.h"
 #include "world/Terrain.h"
 #include "world/PixelGround.h"
@@ -291,6 +292,147 @@ void stamps() {
     copy.uncarveAll();
     check(!copy.solid(64, 64) && copy.solid(62, 65), "restore both changes");
     check(!copy.stamp(1e30f, 2, 2, 2, true, 0, 1), "ignore distant stamps");
+}
+
+// A picture taken out of the ground again: the same ground as if it had never been there, whatever came before and after
+void picturesTakenOut() {
+    PixelGround map;
+    auto read = [&](std::string key, std::string value) {
+        std::istringstream data(value);
+        check(map.readLine(key, data), "ground line");
+    };
+    read("ground", "0 0 192 128 1 16"); // 12 x 8 m, the lower quarter is ground
+    read("groundfill", "1");
+    read("material", "plain");
+    read("groundbrush", "2 1 4 4 sample.pix");
+    for (const char* row : {"6f", "f9", "f9", "6f"}) read("brushrow", row);
+    for (int r = 96; r < 128; ++r)
+        for (int c = 0; c < 192; ++c) map.setMaterial(c, r, 1);
+    auto same = [](const PixelGround& a, const PixelGround& b) {
+        for (int r = 0; r < a.height(); ++r)
+            for (int c = 0; c < a.width(); ++c)
+                if (a.solid(c, r) != b.solid(c, r)) return false;
+        return true;
+    };
+    PixelGround ground = map;
+    std::vector<int> changed;
+    check(ground.print(4, 1, 4, 4, 1, false) > 0 && ground.removePrint(4, 6, &changed) == 0 && changed.empty() &&
+              ground.removePrint(NAN, 3) == 0 && ground.removePrint(-5, 3) == 0 && ground.removePrint(4.5f, 1.5f) == 1,
+          "only where a picture is seen, also over the ground of the map");
+    check(same(ground, map) && ground.prints().empty() && !ground.carved(), "nothing is left of it");
+
+    // Any story with and without the picture
+    Random dice(7);
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-ink-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directory(path);
+    WorldStore store;
+    std::string error;
+    check(store.open(path, 42, {}, error), "test world");
+    int compared = 0;
+    for (int story = 0; story < 60; ++story) {
+        PixelGround with = map, without = map;
+        auto both = [&](auto&& act) { act(with), act(without); };
+        auto step = [&] {
+            const float x = dice.range(2.0f, 10.0f), y = dice.range(0.5f, 5.0f), size = dice.range(0.3f, 2.5f);
+            const int   kind = (int)dice.range(0.0f, 3.99f), frame = 1 + (dice.range(0.0f, 1.0f) < 0.5f);
+            // (a picture that adds nothing is not printed at all: in one of the two there may be something to add)
+            if (kind == 0) both([&](PixelGround& g) { g.print(x, y, 2, 2, frame, story % 2 != 0); });
+            if (kind == 1) both([&](PixelGround& g) { g.carve(x, y, size); });
+            if (kind == 2) both([&](PixelGround& g) { g.stamp(x, y, size, size * 0.6f, true, 0.2f, 3); });
+            if (kind == 3) both([&](PixelGround& g) { g.stamp(x, y, size, size * 0.6f, false, 0.2f, 3); });
+        };
+        for (int i = story % 5; i > 0; --i) step();
+        const size_t at = with.prints().size();
+        if (with.print(6, 1, 4, 4, 1, false) == 0) continue;
+        const GroundStamp own = with.prints()[at];
+        for (int i = story % 7; i > 0; --i) step();
+        if (story % 3 == 0) { // over a save
+            check(store.saveGround(with, error), "save");
+            const PixelGround before = with;
+            with = map;
+            store.loadGround(with);
+            check(same(before, with) && before.prints() == with.prints(), "the same ground");
+            for (size_t i = 0; i < with.prints().size(); ++i) check(before.inkRuns(i) == with.inkRuns(i), "whose pixels are whose");
+        }
+        // (one that lay wholly over this one added nothing and was not printed)
+        if (with.prints().size() != without.prints().size() + 1) continue;
+        ++compared;
+        // Found at any point where it is the topmost one that is seen
+        bool gone = false;
+        for (int r = own.y; r < own.y + own.height && !gone; ++r)
+            for (int c = own.x; c < own.x + own.width && !gone; ++c) {
+                PixelGround probe = with;
+                if (probe.removePrint(((float)c + 0.5f) / 16, 8 - ((float)r + 0.5f) / 16) == 0) continue;
+                auto left = with.prints();
+                left.erase(left.begin() + (std::ptrdiff_t)at);
+                if (probe.prints() != left) continue;
+                with = std::move(probe);
+                gone = true;
+            }
+        if (gone) check(same(with, without), "as if the picture had never been there");
+    }
+    check(compared > 40, "enough of them");
+    // A picture nobody knows the pixels of (an older save): what is not of the map goes with it
+    PixelGround old = map;
+    old.print(6, 1, 4, 4, 1, false);
+    const std::vector<GroundStamp> prints = old.prints();
+    old.setPrints({});
+    old.setPrints(prints);
+    check(old.inkRuns(0).empty() && old.removePrint(6, 3) == 1 && same(old, map), "of an older save");
+    store.close();
+    fs::remove_all(path);
+}
+
+// Grounds kept beyond the match (WorldStore::saveKeptGround): only as they were, on the map they were kept on
+void keptGround() {
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-kept-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+#ifdef _WIN32
+    _wputenv_s(L"LOCALAPPDATA", path.c_str());
+#else
+    setenv("XDG_DATA_HOME", path.string().c_str(), 1);
+#endif
+    PixelGround map;
+    std::istringstream line("0 0 192 128 1 16"), fill("1");
+    map.readLine("ground", line);
+    map.readLine("groundfill", fill);
+    for (int c = 0; c < 192; ++c) map.setMaterial(c, 100, 1);
+    PixelGround built = map;
+    built.stamp(6, 4, 3, 2, true, 0.3f, 5);
+    built.carve(6, 4, 0.7f);
+    std::string error;
+    check(WorldStore::saveKeptGround("My: game", 3, built, error), "keep a ground");
+    PixelGround back = map;
+    check(WorldStore::loadKeptGround("My: game", 3, back).empty() && back.bringBack(built) == 0, "the same again");
+    back = map;
+    check(!WorldStore::loadKeptGround("My: game", 4, back).empty() && !WorldStore::loadKeptGround("Other", 3, back).empty() && !back.carved(),
+          "another place or project has none");
+    PixelGround other = map;
+    other.setMaterial(5, 5, 1);
+    check(other.mapNumber() != map.mapNumber() && !WorldStore::loadKeptGround("My: game", 3, other).empty() && !other.carved(), "another map");
+    fs::path file;
+    for (const auto& entry : fs::recursive_directory_iterator(path / "kept"))
+        if (entry.is_regular_file()) file = entry.path();
+    std::ifstream in(file, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    check(text.size() > 200 && text.size() < 8000, "small file");
+    auto refused = [&](const std::string& content) {
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << content;
+        PixelGround ground = map;
+        return !WorldStore::loadKeptGround("My: game", 3, ground).empty() && !ground.carved();
+    };
+    for (size_t cut = 0; cut + 1 < text.size(); cut += 97) check(refused(text.substr(0, cut)), "cut off");
+    for (size_t at = 0; at + 1 < text.size(); at += 53) {
+        std::string wrong = text;
+        wrong[at] = wrong[at] == '1' ? '2' : '1';
+        check(refused(wrong), "a wrong letter");
+    }
+    check(refused("") && refused("\nend ") && refused(std::string(5000, '\0')) && refused("hello\nend 1\n"), "a file of something else");
+    WorldStore::removeKeptGround("My: game", 3);
+    check(!fs::exists(file), "forgotten");
+    fs::remove_all(path);
 }
 
 void outlines() {
@@ -1837,6 +1979,8 @@ int main() {
     fineGrid();
     stamps();
     outlines();
+    picturesTakenOut();
+    keptGround();
     rigidBody();
     groundImage();
     detailedPrint();

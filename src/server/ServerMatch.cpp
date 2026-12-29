@@ -158,6 +158,8 @@ void Server::loadMatch() {
     groundSave_ = false;
     present_.reset();
     moments_ = {};
+    groundInMemory_.reset();
+    groundKept_ = {};
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
         serverLog("Map: a ground of pixels, {} x {} ({} x {} m){}", ground_.width(), ground_.height(),
@@ -383,6 +385,66 @@ bool Server::leaveMoment() {
 void Server::forgetMoments() {
     leaveMoment();
     for (auto& moment : moments_) moment.reset();
+}
+
+namespace {
+int groundPlace(double place) { return place >= 0 && place <= kKeptGrounds && place == std::floor(place) ? (int)place : -1; }
+} // namespace
+
+bool Server::keepGround(double at) {
+    const int place = groundPlace(at);
+    if (place < 0 || ground_.empty()) return false;
+    if (place == 0) return groundInMemory_ = ground_, true;
+    if (store_.project().empty()) return false;
+    std::string error;
+    const bool kept = WorldStore::saveKeptGround(store_.project(), place, ground_, error);
+    if (kept) groundKept_[(size_t)place - 1] = true;
+    else serverLog("ERROR keeping the ground {}: {}", place, error);
+    return kept;
+}
+
+bool Server::showGround(double at) {
+    const int place = groundPlace(at);
+    if (place < 0 || ground_.empty() || (place == 0 && !groundInMemory_)) return false;
+    PixelGround kept = place == 0 ? *groundInMemory_ : scene_->ground;
+    if (place > 0) {
+        if (store_.project().empty()) return false;
+        const std::string why = WorldStore::loadKeptGround(store_.project(), place, kept);
+        groundKept_[(size_t)place - 1] = why.empty();
+        if (!why.empty()) {
+            serverLog("The kept ground {} is not shown: {}", place, why);
+            return false;
+        }
+    }
+    const bool pictures = kept.prints() != ground_.prints();
+    if (ground_.bringBack(kept, &groundChanged_) > 0 || pictures) groundSave_ = true;
+    return true;
+}
+
+void Server::forgetGround(double at) {
+    const int place = groundPlace(at);
+    if (place == 0) groundInMemory_.reset();
+    if (place <= 0 || store_.project().empty()) return;
+    WorldStore::removeKeptGround(store_.project(), place);
+    groundKept_[(size_t)place - 1] = false;
+}
+
+bool Server::hasGround(double at) {
+    const int place = groundPlace(at);
+    if (place <= 0 || ground_.empty() || store_.project().empty()) return place == 0 && groundInMemory_;
+    std::optional<bool>& known = groundKept_[(size_t)place - 1];
+    if (!known) { // (the rules may ask for all of them in every tick: the file is read once)
+        PixelGround map = scene_->ground;
+        known = WorldStore::loadKeptGround(store_.project(), place, map).empty();
+    }
+    return *known;
+}
+
+int Server::removePicture(double x, double y) {
+    if (!std::isfinite(x) || !std::isfinite(y)) return 0;
+    const int frame = ground_.removePrint((float)x, (float)y, &groundChanged_);
+    if (frame > 0) groundSave_ = true;
+    return frame;
 }
 
 void Server::forEachStored(size_t program,

@@ -143,6 +143,14 @@ public:
     static KeptValues loadKept(const std::string& project);
     static bool       saveKept(const std::string& project, const KeptValues& values, std::string& error);
 
+    // A ground of pixels the rules keep for later matches of this project (node "Keep the ground"), place 1 ..: a file of
+    // its own beside the kept values, for all worlds of this computer. It fits only the map it was kept on
+    // (PixelGround::mapNumber) and ends with a checksum; load puts it into a ground that is that map with nothing dug.
+    // Empty text: loaded, otherwise why not
+    static bool        saveKeptGround(const std::string& project, int place, const PixelGround& ground, std::string& error);
+    static std::string loadKeptGround(const std::string& project, int place, PixelGround& ground);
+    static void        removeKeptGround(const std::string& project, int place);
+
     // A moment the rules have kept (node "Keep this moment"), place 1 ..: moment1.txt with its variables, moment1-ground.txt.
     // ground: the one of the map without anything dug. false: there is none
     struct SavedMoment {

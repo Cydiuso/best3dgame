@@ -413,7 +413,12 @@ std::vector<NodeDef> buildCatalog() {
                 {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},
                {{"pixels", "Pixels", T::Number}},
                "Fill the ground with a frame of the scene brush. Place its bottom centre in metres. "
-               "The rectangle must fit the ground. Reset ground clears all pictures (up to 24)."),
+               "The rectangle must fit the ground. Reset ground clears all pictures (up to 40)."),
+        action("match.remove_picture", "Take a terrain picture out", "Match", LogicFn::RemovePicture,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}}, {{"removed", "Removed", T::Bool}, {"frame", "Frame", T::Number}},
+               "Takes the topmost picture of \"Stamp terrain picture\" that is seen at this point (m) out of the ground again: it "
+               "is as if it had never been there. What lay below comes out again, holes dug into it stay holes, and what was "
+               "filled over it since stays ground. Frame: which picture it was, 0 if there is none."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
         action("match.load_ground", "Ground of another scene", "Match", LogicFn::LoadGround, {{"scene", "Scene", T::Text}},
@@ -437,6 +442,22 @@ std::vector<NodeDef> buildCatalog() {
                "kept for new worlds. Shown: whether a moment was shown."),
         action("match.forget_moment", "Forget a kept moment", "Match", LogicFn::ForgetMoment, {{"place", "Place", T::Number, 1}}, {},
                "Empties a place of \"Keep this moment\": then it is no longer saved with the match."),
+        action("match.keep_ground", "Keep the ground", "Match", LogicFn::KeepGround, {{"place", "Place", T::Number, 1}},
+               {{"kept", "Kept", T::Bool}},
+               "Keeps the ground of pixels as it is now - dug, filled, with its pictures - under a place from 1 to 64, for every "
+               "later match of the project on this computer (the one of the server): a level a player has built. Place 0 is only "
+               "remembered while the match runs, to undo a step. Writes a file, so do it when the player asks for it and not "
+               "all the time. Kept: false if there is no ground or it cannot be written."),
+        action("match.show_ground", "Show a kept ground", "Match", LogicFn::ShowGround, {{"place", "Place", T::Number, 1}},
+               {{"shown", "Shown", T::Bool}},
+               "Puts a ground of \"Keep the ground\" into the match, in place of all that was dug and filled. Every player gets it "
+               "like any other change. Shown: false if nothing is kept there, if it was kept on another map (its ground in the "
+               "editor has changed since) or its file is damaged; then nothing changes."),
+        action("match.forget_ground", "Forget a kept ground", "Match", LogicFn::ForgetGround, {{"place", "Place", T::Number, 1}}, {},
+               "Empties a place of \"Keep the ground\"."),
+        value("match.has_ground", "Is a ground kept", "Match", LogicFn::HasGround, {{"place", "Place", T::Number, 1}},
+              {{"kept", "Kept", T::Bool}},
+              "Whether \"Show a kept ground\" would find one in this place that fits the map."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "
