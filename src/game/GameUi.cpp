@@ -1301,15 +1301,17 @@ void Game::drawTitleScreen() {
     frame.saves = titleSaves_;
     frame.saveValue = [this](int place, std::string_view name, int entry) { return titleSaveValue(place, name, entry); };
     titleGames_.clear();
-    for (const GameFinder::Game& game : gameFinder_.games())
-        if (game.project == titleProject_ && game.protocol == kProtocolVersion)
-            titleGames_.push_back({game.name, game.address.toString(), game.players, game.maxPlayers, game.hosted, game.info});
+    const auto show = [&](const GameAnnouncement& game, std::string address, bool hosted) {
+        if (game.project == titleProject_)
+            titleGames_.push_back({game.name, std::move(address), game.players, game.maxPlayers, hosted, game.info, trText(whyNotJoin(game))});
+    };
+    for (const GameFinder::Game& game : gameFinder_.games()) show(game, game.address.toString(), game.hosted);
     // ... and those of friends, over the service of the project (platform/Online.h)
     if (online_.running() && gameFinder_.running())
         for (const Online::Game& game : online_.games())
-            if (game.match.project == titleProject_ && game.match.protocol == kProtocolVersion &&
-                std::ranges::find(gameFinder_.games(), game.match.id, &GameFinder::Game::id) == gameFinder_.games().end()) // (not twice)
-                titleGames_.push_back({game.match.name, game.address, game.match.players, game.match.maxPlayers, true, game.match.info});
+            if (std::ranges::find(gameFinder_.games(), game.match.id, &GameFinder::Game::id) == gameFinder_.games().end()) // (not twice)
+                show(game.match, game.address, true);
+    std::ranges::stable_partition(titleGames_, [](const auto& game) { return game.problem.empty(); }); // (of another version: last)
     frame.games = titleGames_;
     fillKeysFrame(frame);
     // The races of the project (nodes "Races to choose", "Choose a race"): before a world the choice is the wish the

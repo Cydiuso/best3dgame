@@ -241,6 +241,8 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.f32(m.spawnYaw);
                 w.str(m.race, 64);
                 w.u8((uint8_t)m.faction);
+                w.str(m.gameVersion, 31);
+                w.u32(m.content);
                 return w.take();
             } else if constexpr (std::is_same_v<T, InputMsg>) {
                 Writer w(MessageType::Input);
@@ -346,6 +348,9 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.spawnYaw = r.f32();
         m.race = r.str();
         m.faction = (Faction)r.u8(); // (a wish: the server checks it against the factions of its project)
+        m.gameVersion = r.str();
+        std::erase_if(m.gameVersion, [](unsigned char c) { return c < 0x20; }); // (it goes into the log)
+        m.content = r.u32();
         return finish<ClientMessage>(r, std::move(m));
     }
     case MessageType::Input: {

@@ -10,6 +10,7 @@
 #include <sstream>
 #include <unordered_map>
 
+#include "core/Files.h"
 #include "core/System.h"
 #include "core/Text.h"
 #include "logic/Project.h"
@@ -1039,22 +1040,13 @@ bool Scene::save(const fs::path& dir, std::string& error) const {
 }
 
 std::optional<Scene> Scene::load(const fs::path& dir, std::string& error) {
-    auto readAll = [](const fs::path& path, std::string& out) {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) return false;
-        std::ostringstream bytes;
-        bytes << in.rdbuf();
-        out = bytes.str();
-        return true;
-    };
-    std::string content, heights;
-    if (!readAll(dir / "scene.txt", content)) {
+    const std::optional<std::string> content = readFileText(dir / "scene.txt");
+    if (!content) {
         error = std::format("{} is missing", utf8Of(dir / "scene.txt"));
         return std::nullopt;
     }
-    readAll(dir / "heights.bin", heights); // missing in seed mode
-    std::optional<Scene> scene =
-        parse(content, {reinterpret_cast<const uint8_t*>(heights.data()), heights.size()}, error);
+    const auto           heights = readFileBytes(dir / "heights.bin"); // (none in seed mode)
+    std::optional<Scene> scene = parse(*content, heights ? std::span<const uint8_t>(*heights) : std::span<const uint8_t>(), error);
     if (!scene && !error.empty()) error = std::format("{}: {}", utf8Of(dir), error);
     return scene;
 }
@@ -1307,10 +1299,9 @@ fs::path scenesDirOf(std::string_view project) { return projectDirFor(project) /
 
 namespace {
 void addScenesIn(const fs::path& dir, std::vector<std::string>& names) {
-    std::error_code ec;
-    for (const fs::directory_entry& d : fs::directory_iterator(dir, ec)) {
-        const std::string name = utf8Of(d.path().filename());
-        if (d.is_directory() && fs::exists(d.path() / "scene.txt") && std::find(names.begin(), names.end(), name) == names.end())
+    for (const auto& [path, folder] : listFolder(dir)) {
+        const std::string name = utf8Of(path.filename());
+        if (folder && fileExists(path / "scene.txt") && std::find(names.begin(), names.end(), name) == names.end())
             names.push_back(name);
     }
 }
@@ -1393,7 +1384,7 @@ void askScene(LogicFn fn, const Scene* scene, const Terrain& terrain, std::strin
 fs::path findSceneDir(std::string_view name, std::string_view project) {
     std::error_code ec;
     const fs::path safe = pathOf(safeSceneName(name));
-    const auto     in = [&](const fs::path& scenes) { return fs::exists(scenes / safe / "scene.txt", ec); };
+    const auto     in = [&](const fs::path& scenes) { return fileExists(scenes / safe / "scene.txt"); };
     // The project's own, then the shared one, then those of the examples (first of the one of this name)
     if (!project.empty() && in(scenesDirOf(project))) return scenesDirOf(project) / safe;
     if (in(scenesDir())) return scenesDir() / safe;
@@ -1422,10 +1413,8 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
 }
 
 bool isFlatScene(std::string_view name, std::string_view project) {
-    std::ifstream in(findSceneDir(name, project) / "scene.txt", std::ios::binary);
-    char          head[4096]; // (the line stands among the first, before the objects)
-    in.read(head, sizeof head);
-    return std::string_view(head, (size_t)in.gcount()).find("\nview 2d") != std::string_view::npos;
+    const auto head = readFileText(findSceneDir(name, project) / "scene.txt", 4096); // (the line stands among the first, before the objects)
+    return head && head->find("\nview 2d") != std::string::npos;
 }
 
 fs::path sceneDirFor(std::string_view name, std::string_view project) {

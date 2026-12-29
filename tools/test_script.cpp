@@ -3,6 +3,7 @@
 // runes and scripts that call each other. At the end what an event costs as a rune and as a script
 #include "core/Text.h"
 #include "logic/LogicProgram.h"
+#include "core/Files.h"
 #include "logic/Project.h"
 #include "logic/Script.h"
 #include "logic/ScriptIndex.h"
@@ -994,6 +995,50 @@ void index() {
     Script(every + "on(\"match_start\", function() end)");
 }
 
+// A script without its comments (an exported game): the same code on the same lines
+bool sameWithout(const std::string& path, const std::string& source) {
+    const std::string       stripped = withoutComments(source);
+    std::vector<LogicError> errors, later;
+    const NodeDomain        side = scriptHead(source).screen ? NodeDomain::Screen : NodeDomain::Match;
+    const LogicProgram      before = compileScript({.scripts = {{path, source}}, .main = path}, {}, kContext, errors, {}, side);
+    const LogicProgram      after = compileScript({.scripts = {{path, stripped}}, .main = path}, {}, kContext, later, {}, side);
+    if (!before.script || !after.script || before.script->chunks.empty() || after.script->chunks.empty()) return false;
+    return before.script->chunks[0].bytecode == after.script->chunks[0].bytecode && std::ranges::count(source, '\n') == std::ranges::count(stripped, '\n') &&
+           scriptTexts(source) == scriptTexts(stripped) && withoutComments(stripped) == stripped && stripped.size() <= source.size();
+}
+void comments() {
+    const std::string source = "--!shared\n-- what this is\nlocal a = 1 -- one\n--[[ long\n  and longer ]] local b = 2\n"
+                               "local text = \"-- none\" --[==[ x ]==] .. [[\n-- none either\n]]\n\tlocal c = a--[[]]-b\nreturn { a, text, c } -- end";
+    check(withoutComments(source) == "--!shared\n\nlocal a = 1\n\n local b = 2\nlocal text = \"-- none\"  .. [[\n-- none either\n]]\n"
+                                     "\tlocal c = a -b\nreturn { a, text, c }", "comments go, texts stay: " + withoutComments(source));
+    check(sameWithout("A", source), "the same code");
+    check(withoutComments("local = -- broken") == "local = -- broken" && withoutComments("").empty(), "a source with errors stays");
+}
+// ... every script of a project (the arguments --comments PROJECT PACK: its folder, game.pak of its export): what the
+// finished game runs is what the editor runs
+int commentsOf(const std::filesystem::path& folder, const std::filesystem::path& pack) {
+    const std::filesystem::path at = std::filesystem::absolute("nowhere");
+    std::string                 error;
+    const std::optional<Project> own = Project::load(folder, error);
+    check(own.has_value() && mountPack(pack, at), "the project and the pack: " + error);
+    const std::optional<Project> packed = Project::load(at / "game", error);
+    check(packed.has_value() && packed->runes.size() == own->runes.size(), "the project in the pack: " + error);
+    int    bad = 0, all = 0;
+    size_t with = 0, without = 0;
+    for (size_t i = 0; i < own->runes.size(); ++i) {
+        std::vector<LogicError> errors, later;
+        const LogicProgram      a = own->compileRune(own->runes[i], errors), b = packed->compileRune(packed->runes[i], later);
+        bool                    same = own->runes[i].path == packed->runes[i].path && errors.size() == later.size() && !a.script == !b.script;
+        if (same && a.script) {
+            same = std::ranges::equal(a.script->chunks, b.script->chunks, [](const auto& x, const auto& y) { return x.bytecode == y.bytecode && x.path == y.path; });
+            ++all, with += own->runes[i].script.size(), without += packed->runes[i].script.size();
+        }
+        if (!same) std::printf("differs: %s\n", own->runes[i].path.c_str()), ++bad;
+    }
+    std::printf("%d scripts (%zu KB, packed %zu KB), %d differ\n", all, with / 1024, without / 1024, bad);
+    return bad > 0 || all == 0;
+}
+
 // The names of a large project: what a key press costs (a folder with scripts as the argument --index)
 void indexTiming(const std::filesystem::path& folder) {
     std::vector<std::pair<std::string, std::string>> files;
@@ -1050,7 +1095,9 @@ int main(int count, char** arguments) {
         indexTiming(arguments[2]);
         return 0;
     }
+    if (count > 3 && std::string_view(arguments[1]) == "--comments") return commentsOf(arguments[2], arguments[3]);
     variables();
+    comments();
     locals();
     events();
     functions();

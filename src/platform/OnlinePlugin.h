@@ -13,14 +13,16 @@
 //
 // Only plain types: engine and plugin may be built apart. All texts are UTF-8 and end with 0.
 
-constexpr int kOnlinePluginVersion = 1; // raised with every change of this file; a plugin of another one is not taken
+constexpr int kOnlinePluginVersion = 2; // raised with every change of this file; a plugin of another one is not taken
 
 // The match a player hosts, as friends see it before they join
 struct OnlineMatch {
     char     name[64] = {};    // of the player who hosts
-    char     project[64] = {}; // only games of the same project and protocol find each other
+    char     project[64] = {}; // only games of the same project find each other
+    char     version[32] = {}; // of the project, for people
     uint32_t id = 0;           // random per match: one that is found in the own network too is shown once
-    uint32_t protocol = 0;
+    uint32_t protocol = 0;     // another one, or other files (0 = unknown): it is shown, but cannot be joined
+    uint32_t content = 0;
     int32_t  players = 0, maxPlayers = 0;
     float    info[4] = {};     // what its rules tell those who look for a game
     int32_t  open = 0;         // 0 = nobody else can join at the moment (whoever is in stays in)

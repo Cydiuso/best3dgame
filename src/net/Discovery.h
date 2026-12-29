@@ -3,7 +3,7 @@
 // Finding games: those on the own network, and the short code a host tells friends.
 //
 // A game that looks for others sends a small question to every released port of the network (IPv4 broadcast) and of this
-// computer; a server others may join answers with what it is. The question is as long as the longest answer, and only
+// computer; a server others may join answers with what it is. The question is longer than the longest answer, and only
 // addresses of the own network get one - so nobody can use a server to flood somebody else.
 // Shared by server and client (b3d_common).
 
@@ -28,12 +28,19 @@ struct GameAnnouncement {
     bool        hosted = false; // name: that of the player who hosts it, otherwise that of the server
     std::string name, project;
     std::array<float, kInfos> info{}; // what the rules tell (node "Tell those who look for a game")
+    std::string version;     // of the project, for people ("1.0")
+    uint32_t    content = 0; // the files it plays, 0 = they are compared while joining (logic/FinishedGame.h sameContent)
 };
 
+// Question and answer are the same in every version of the protocol - a game that cannot be joined is shown too, with
+// the reason: the answer may only grow at its end, the question never changes
 std::vector<uint8_t> encodeGameQuery(uint32_t nonce);
 std::optional<uint32_t> decodeGameQuery(std::span<const uint8_t> packet); // its nonce; nothing if it is none
 std::vector<uint8_t> encodeGameAnnouncement(uint32_t nonce, const GameAnnouncement& game);
 std::optional<GameAnnouncement> decodeGameAnnouncement(std::span<const uint8_t> packet, uint32_t nonce);
+
+// Why this program cannot join the game: another version of the protocol or other files (packed text). Empty: it can
+std::string whyNotJoin(const GameAnnouncement& game);
 
 // The side that looks: asks every 1.5 s while update() is called, forgets games that stopped answering
 class GameFinder {

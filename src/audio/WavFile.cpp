@@ -1,5 +1,6 @@
 #include "audio/WavFile.h"
 
+#include "core/Files.h"
 #include "core/System.h"
 
 #include <algorithm>

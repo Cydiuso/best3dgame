@@ -262,6 +262,8 @@ private:
         tell("host", std::to_string(SteamUser()->GetSteamID().ConvertToUint64()));
         tell("name", match_.name);
         tell("project", match_.project);
+        tell("version", match_.version);
+        tell("content", std::to_string(match_.content));
         tell("id", std::to_string(match_.id));
         tell("protocol", std::to_string(match_.protocol));
         tell("players", std::to_string(match_.players));
@@ -280,6 +282,8 @@ private:
         out = {};
         copyText(out.name, value("name"));
         copyText(out.project, value("project"));
+        copyText(out.version, value("version"));
+        out.content = number<uint32_t>(value("content"));
         out.id = number<uint32_t>(value("id"));
         out.protocol = number<uint32_t>(value("protocol"));
         out.players = number<int32_t>(value("players"));

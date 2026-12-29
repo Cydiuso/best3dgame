@@ -5,6 +5,7 @@
 #include <random>
 
 #include "core/Text.h"
+#include "logic/FinishedGame.h"
 #include "net/Content.h"
 
 namespace {
@@ -45,6 +46,10 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     connectMsg_.playerKey = std::string(playerKey);
     connectMsg_.race = std::string(race);
     connectMsg_.faction = faction;
+    if (const FinishedGame* game = finishedGame()) {
+        connectMsg_.gameVersion = game->version;
+        connectMsg_.content = game->content;
+    }
     status_ = Status::Connecting;
     connectStarted_ = now;
     lastConnectSent_ = now;

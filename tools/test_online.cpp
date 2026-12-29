@@ -113,6 +113,7 @@ int main() {
         OnlineMatch match{.id = 77, .protocol = protocol, .players = 1, .maxPlayers = 4, .info = {3, 2, 1, 0}, .open = open};
         std::snprintf(match.name, sizeof match.name, "Ann");
         std::snprintf(match.project, sizeof match.project, "%s", project);
+        std::snprintf(match.version, sizeof match.version, "1.1");
         std::ofstream(folder / "lobby-1", std::ios::binary).write(reinterpret_cast<const char*>(&match), sizeof match);
     };
     std::ofstream(folder / "player-1") << "42099 Ann";
@@ -124,7 +125,7 @@ int main() {
         online.update(10);
         require(online.friends().size() == 1 && online.friends()[0].name == "Ann" && online.friends()[0].playing, "a friend");
         require(online.games().size() == 1 && online.games()[0].address == "lobby:1" && online.games()[0].match.name == "Ann" &&
-                online.games()[0].match.info[0] == 3 && online.games()[0].match.id == 77 && online.games()[0].match.maxPlayers == 4, "the match of a friend");
+                online.games()[0].match.info[0] == 3 && online.games()[0].match.id == 77 && online.games()[0].match.maxPlayers == 4 && online.games()[0].match.version == "1.1", "the match of a friend");
         online.join(1);
         auto joined = online.takeJoined("Game");
         require(joined && joined->problem.empty() && joined->address == "relay:1" && !online.joining(), "joining");

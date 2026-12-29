@@ -65,7 +65,7 @@ src/net/       Socket (UDP, non-blocking; setNetTrouble holds back and drops wha
                only for what is sent); the server API `logic` names "content": send|installed.
                Discovery: a title screen that asks for "Games in the network" looks for them (GameFinder: every 1.5 s
                a question to the ports 8172..8191 of this computer and by IPv4 broadcast; the answer names host or
-               server, project, players and four numbers of the rules, never longer than the question, only for
+               server, project, players, four numbers of the rules, version and content, never longer than the question, only for
                addresses of the own network, 40/s); joinCode / parseJoinCode: IPv4 address and port as 8 letters
                ("K7QM-2XRD", text {code}), accepted by "Join a server". It only leads into the own network - over the
                internet friends need the address ({internet}) or a service like Steam (platform/Online, docs/online.md):
@@ -366,6 +366,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                back wall behind caves and behind every dug pixel (texel alpha: 255 ground, 160 what grows over it, 96
                wall, 0 air); one ground texture of the size of the ground (FlatRenderer binding 3; 1664 x 384 RGBA =
                2.5 MB for the level "Pixelsprung Höhlen"), recomposed per chunk that changed (changedSince).
+src/core/      Files: reading and listing the files of projects, packages and ground textures. Always use it for them (not
+               std::ifstream or std::filesystem): a finished game has them in one file, game.pak, which mountPack lays over
+               its folder; mountedContent() = the identity of what is in it. PackWriter writes it (editor/GameExport).
 src/logic/     FinishedGame: a game.txt beside the program makes it the game of one project (docs/export.md) - read before
                anything else in main.cpp of the game and the server; it sets the name of the program and with it the
                folders of its saves and settings (core/System setProgramName, programDataDir, programConfigDir - never
@@ -1335,7 +1338,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                freeWorldName), "Continue a world", "Saved worlds" (Game::readTitleSaves: WorldStore::list of
                the project, last played first, read when the title is shown again), "Value of a saved world" (a saved
                variable from its match.txt, Game::titleSaveValue; text {save_letters NAME COUNT}), "Join a server", "Games in
-               the network", "Join a game of the network" (net/Discovery) and "Draw a text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
+               the network", "Join a game of the network" (net/Discovery; whyNotJoin: why one
+               of another version cannot be joined, text {game_problem}) and "Draw a text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
                the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
                settings of the project the title chose ("Draw a setting" with the key "world:NAME":
                Game::setting, titleSettings_/titleOptions_). A title may draw its own loading screen (event "Draw the loading
@@ -1817,9 +1821,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (drawTranslationsWorkspace; the page Project only says how far each language is): a table with the
                language, a search and "only without translation"; only the rows in view are drawn, Ui::skip keeps the
                numbers of the others so that Tab goes on to them. Undo knows them (projectStateText).
-               "Finished game" and the menu lead to the page of the export (EditorExport.cpp: drawExportPage in place of the
-               workspace like the options, coveredByPage; the export runs in a thread of its own, its texts are packed and
-               shown by updateExport and drawExportResult). GameExport.cpp does it without the editor (test_export links
+               "Export" and the menu lead to the window of the export (EditorExport.cpp: drawExportWindow over the
+               workspace, which is drawn but gets no input meanwhile; the export runs in a thread of its own, its texts are packed and
+               shown by updateExport and drawExportResult). GameExport.cpp does it without the editor: the project goes into game.pak, scripts without their comments (test_export links
                it alone): makePlan checks everything that can fail and lists what goes where, exportGame clears a former
                export (only what its files.txt lists), copies, and dressProgram writes icon and version into the programs
                (Windows: resources; Linux: icon.png and a .desktop file). What such a folder is: docs/export.md.

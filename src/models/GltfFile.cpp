@@ -1,5 +1,6 @@
 #include "models/GltfFile.h"
 
+#include "core/Files.h"
 #include "core/System.h"
 
 #include <algorithm>

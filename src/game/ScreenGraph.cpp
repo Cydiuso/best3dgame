@@ -298,9 +298,12 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const ScreenGraph::Frame::Save& save = f.saves[(size_t)place - 1];
                 out += what == "save" ? save.name : save.played.empty() ? std::string("-") : save.played;
             }
-        } else if (what == "game") {
+        } else if (what == "game" || what == "game_problem") {
             const double place = numbers[std::min(used++, 1)];
-            if (std::isfinite(place) && place >= 1 && place < (double)f.games.size() + 1) out += f.games[(size_t)place - 1].name;
+            if (std::isfinite(place) && place >= 1 && place < (double)f.games.size() + 1) {
+                const ScreenGraph::Frame::FoundGame& game = f.games[(size_t)place - 1];
+                out += what == "game" ? game.name : game.problem;
+            }
         } else if (what == "friend") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.friends.size() + 1) out += f.friends[(size_t)place - 1].name;
@@ -1037,10 +1040,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const Frame::FoundGame game = exists ? frame_->games[(size_t)in[0] - 1] : Frame::FoundGame{};
         out[0] = exists, out[1] = game.players, out[2] = game.maxPlayers, out[3] = game.hosted;
         for (size_t i = 0; i < game.info.size(); ++i) out[4 + i] = game.info[i];
+        out[8] = exists && game.problem.empty();
         return;
     }
     case LogicFn::ScreenJoinGame: // place
-        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->games.size() + 1)
+        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->games.size() + 1 &&
+            frame_->games[(size_t)in[0] - 1].problem.empty())
             join_ = frame_->games[(size_t)in[0] - 1].address;
         return;
     case LogicFn::ScreenFriends:

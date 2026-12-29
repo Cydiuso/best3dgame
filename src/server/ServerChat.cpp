@@ -1418,8 +1418,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              std::string infos;
              for (float info : s.announcement_.info) infos += std::format("{}{}", infos.empty() ? "" : ",", info);
-             return ok(std::format("\"open\":{},\"alone\":{},\"infos\":[{}]", s.joinable_ ? "true" : "false",
-                                   s.alone_ ? "true" : "false", infos));
+             return ok(std::format("\"open\":{},\"alone\":{},\"infos\":[{}],\"version\":{},\"content\":\"{:08x}\"", s.joinable_ ? "true" : "false",
+                                   s.alone_ ? "true" : "false", infos, jsonString(s.announcement_.version), s.announcement_.content));
          }},
         {"kick", "PLAYER_ID", "Remove a player from the server", [](Server& s, std::string& args, double) {
              int player = -1;

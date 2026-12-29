@@ -1,4 +1,4 @@
-// The page "Export game" of the editor (docs/export.md): name, icon and version of the finished game, the folder it goes
+// The window "Export" of the editor (docs/export.md): name, icon and version of the finished game, the folder it goes
 // into, and the export itself, which runs in a thread of its own (GameExport.cpp) while the editor goes on.
 #include <algorithm>
 #include <cstring>
@@ -94,7 +94,7 @@ void Editor::updateExport() {
     if (options_.maxFrames == 0) showFolder(result.folder); // (not in a test run)
 }
 
-// Name and icon of the finished game: on the page of the project and on the one of the export
+// Name and icon of the finished game
 float Editor::drawGameFields(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 60 * S;
     // The icon at the right of both rows, as the program will show it
@@ -115,25 +115,47 @@ float Editor::drawGameFields(float x, float y, float w) {
         known |= name == project_.game.icon;
     }
     std::string chosen;
-    if (dropRow("game icon", tr("Icon"), project_.game.icon.empty() ? tr("Picture of the project") : project_.game.icon,
-                project_.game.icon, std::move(images), x, y, fieldW, rowH, chosen, !known, {}, "images " + project_.name))
+    overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, tr("Icon"), th().textDim, S);
+    if (dropField("game icon", project_.game.icon.empty() ? tr("Picture of the project") : project_.game.icon, project_.game.icon,
+                  std::move(images), x + labelW, y, fieldW - labelW, rowH, chosen, !known, {}, "images " + project_.name))
         project_.game.icon = chosen;
     if (!(project_.game == before)) projectChanged();
     return y + rowH + gap;
 }
 
-void Editor::drawExportPage() {
-    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight(), top = titleBottom();
-    const float line = std::max(1.0f, std::round(S)), rowH = kRowH * S, gap = 6 * S;
-    const Input& in = window_->input();
-    if (!ui_->typing() && in.wasKeyPressed(VK_ESCAPE)) exportOpen_ = false;
+void Editor::closeExport() {
+    exportOpen_ = false;
+    ui_->focus(-1); // (the workspace below counts its fields anew)
+}
 
-    const float colW = std::min(W - 40 * S, 520 * S), colX = std::round((W - colW) * 0.5f);
-    overlay_->rect(0, top, W, H - top, th().window);
-    overlay_->rect(colX, top, colW, H - top, th().panel);
-    const float x = colX + 18 * S, w = colW - 36 * S, listTop = top + 58 * S, listBottom = H - 8 * S;
+// A window over the workspace, as high as what is in it
+void Editor::drawExportWindow() {
+    const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight(), top = titleBottom();
+    const float line = std::max(1.0f, std::round(S)), rowH = kRowH * S, gap = 6 * S, headH = 52 * S, margin = 16 * S;
+    const float colW = std::min(W - 2 * margin, 520 * S), colX = std::round((W - colW) * 0.5f);
+    // It stands where one with a result below the button is in the middle, so it only grows downwards
+    const float most = H - top - 2 * margin, winH = std::min(std::ceil(headH + exportHeight_ + line), most);
+    const float winY = std::round(top + margin + std::max(0.0f, std::min((most - 480 * S) * 0.5f, most - winH)));
+    ui_->onlyFromHere();
+    const Input& in = window_->input();
+    const bool   outside = in.wasMouseClicked() && in.mouseY() >= top && (in.mouseX() < colX || in.mouseX() >= colX + colW ||
+                                                                       in.mouseY() < winY || in.mouseY() >= winY + winH);
+    if ((!ui_->typing() && in.wasKeyPressed(VK_ESCAPE)) || (outside && !exporting())) closeExport();
+
+    overlay_->rect(0, top, W, H - top, 0x00000090);
+    overlay_->rect(colX, winY, colW, winH, th().panel);
+    overlay_->rect(colX, winY, colW, headH, th().header);
+    overlay_->rect(colX, winY + headH - line, colW, line, th().border);
+    overlay_->outline(colX, winY, colW, winH, line, th().border);
+    const float x = colX + 18 * S, w = colW - 36 * S, listTop = winY + headH, listH = winH - headH - line;
+    overlay_->text(x, winY + (headH - Overlay::lineHeight(1.35f * S)) * 0.5f, tr("Export##game"), th().text, 1.35f * S, true, FontStyle::Bold);
+    const std::string close = tr("Close");
+    const float closeW = Overlay::textWidth(close, S, FontStyle::Bold) + 28 * S;
+    if (ui_->button(close, x + w - closeW, winY + (headH - 26 * S) * 0.5f, closeW, 26 * S)) closeExport();
+
     float y = listTop + 14 * S - exportScroll_;
-    ui_->setClip(x, listTop, w, listBottom - listTop); // (what has scrolled under the head takes no click)
+    ui_->setClip(x, listTop, w, listH); // (what does not fit takes no click and is not seen)
+    overlay_->setClip(colX + line, listTop, colW - 2 * line, listH);
 
     const bool running = exporting();
     y += wrappedText(*overlay_, x, y, w,
@@ -179,17 +201,10 @@ void Editor::drawExportPage() {
         y = drawExportResult(x, y, w);
     }
     ui_->noClip();
+    overlay_->noClip();
+    exportHeight_ = y + exportScroll_ - listTop + 12 * S;
     exportScroll_ = std::max(exportScroll_, 0.0f);
-    scrollArea(exportScroll_, y + exportScroll_ - listTop + 10 * S, colX, listTop, colW, listBottom - listTop);
-
-    // Head: title and the way back, over what has scrolled under it
-    overlay_->rect(colX, top, colW, listTop - top, th().panel);
-    overlay_->rect(colX, listTop - line, colW, line, th().border);
-    for (float edge : {colX, colX + colW - line}) overlay_->rect(edge, top, line, H - top, th().border);
-    overlay_->text(x, top + 16 * S, tr("Export game"), th().text, 1.5f * S, true, FontStyle::Bold);
-    const std::string back = "\xC2\xAB " + tr("Back"); // «
-    const float backW = Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S;
-    if (ui_->button(back, x + w - backW, top + 16 * S, backW, 26 * S)) exportOpen_ = false;
+    scrollArea(exportScroll_, exportHeight_, colX, listTop, colW, listH);
 }
 
 // How the last export ended: what is wrong, or what there is now and what to do with it
@@ -230,7 +245,7 @@ void Editor::startExportedGame() {
 
 // Test steps:
 //   game title|icon|version|author|without TEXT ("-" = empty; without adds one more path)
-//   export-page                                    opens the page
+//   export-page                                    opens the window
 //   export FOLDER [server] [go-on]                 exports into FOLDER/NAME; the next step waits for its end (go-on: not)
 //   export-wait                                    waits for it
 bool Editor::runExportScript(const std::vector<std::string>& w) {

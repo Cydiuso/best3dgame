@@ -4,7 +4,10 @@
 #include <cstdlib>
 #include <thread>
 
+#include "core/Text.h"
+#include "logic/FinishedGame.h"
 #include "net/Discovery.h"
+#include "net/Protocol.h"
 
 namespace {
 void require(bool ok, const char* what) {
@@ -48,15 +51,27 @@ int main() {
     const std::vector<uint8_t> query = encodeGameQuery(77);
     require(decodeGameQuery(query) == 77u, "question");
     GameAnnouncement game{.id = 5, .protocol = 94, .players = 2, .maxPlayers = 8, .hosted = true,
-                          .name = std::string(90, 'n'), .project = std::string(90, 'p'), .info = {1, 2.5f, -3, 4}};
+                          .name = std::string(90, 'n'), .project = std::string(90, 'p'), .info = {1, 2.5f, -3, 4}, .version = std::string(90, 'v'), .content = 0xFFFFFFFF};
     require(encodeGameAnnouncement(77, game).size() <= query.size(), "an answer longer than the question");
-    game.name = "J\xC3\xB6rg", game.project = "CannonBalls";
+    game.name = "J\xC3\xB6rg", game.project = "CannonBalls", game.version = "1.1", game.content = 0xA1B2C3D4;
     const std::vector<uint8_t> packet = encodeGameAnnouncement(77, game);
     require(!decodeGameAnnouncement(packet, 78), "answer to somebody else");
     for (size_t n = 0; n < packet.size(); ++n) require(!decodeGameAnnouncement(std::span(packet.data(), n), 77), "cut off");
     const auto back = decodeGameAnnouncement(packet, 77);
     require(back && back->name == game.name && back->project == game.project && back->info == game.info && back->hosted &&
-            back->players == 2 && back->maxPlayers == 8 && back->protocol == 94 && back->id == 5, "answer");
+            back->players == 2 && back->maxPlayers == 8 && back->protocol == 94 && back->id == 5 && back->version == "1.1" && back->content == 0xA1B2C3D4, "answer");
+    std::vector<uint8_t> later = packet;
+    later.push_back(7);
+    require(decodeGameAnnouncement(later, 77).has_value(), "a later version may say more at the end");
+
+    // Who can be joined: this program is the engine here, it compares the files while joining
+    require(!whyNotJoin(*back).empty(), "another protocol");
+    game.protocol = kProtocolVersion;
+    require(whyNotJoin(game).empty(), "the engine joins a finished game of its protocol");
+    require(sameContent(5, 5) && sameContent(0, 5) && sameContent(5, 0) && !sameContent(5, 6), "the same files, or unknown");
+    require(plainText(otherVersion("1.1", "1.0")) == "Other version: 1.1, you have 1.0", "names both versions");
+    require(plainText(otherVersion("1.0", "1.0")) == "Version 1.0 as well, but with other files", "the same number");
+    require(!otherVersion("", "1.0").empty(), "a game that says no version");
 
     // A server on one of the ports is found, and forgotten once it is gone
     UdpSocket server;

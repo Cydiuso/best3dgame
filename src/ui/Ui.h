@@ -144,6 +144,8 @@ public:
     void arrowsByPlace() { byPlace_ = true; }
     // Index the next widget of this frame gets
     int  nextIndex() const { return count_; }
+    // A window lies over everything drawn so far in this frame: the keys reach only the widgets that follow
+    void onlyFromHere() { first_ = count_; }
     // Widgets of a long list that are not drawn because they are scrolled out: they keep their numbers, so Tab goes
     // on to them and the focus stays with its row while the list scrolls
     void skip(int widgets) { count_ += widgets; }
@@ -186,6 +188,7 @@ private:
     bool inClip(float x, float y) const {
         return clip_.index == 0 || (x >= clip_.x && x < clip_.x + clip_.w && y >= clip_.y && y < clip_.y + clip_.h);
     }
+    int           first_ = 0; // widget the keys begin with (onlyFromHere)
     int           focus_ = 0;
     int           count_ = 0;
     int           move_ = 0;

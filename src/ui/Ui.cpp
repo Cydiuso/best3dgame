@@ -52,7 +52,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     window_ = &window;
     scale_ = scale;
     time_ = time;
-    count_ = 0;
+    count_ = first_ = 0;
     noClip();
     // The highlight moved to another element (mouse or keyboard): tick quietly once
     if (hot_ >= 0 && hot_ != lastHot_) ++hovers_;
@@ -92,7 +92,14 @@ void Ui::end() {
         }
     }
     if (focus_ < 0 && move_ == 0) return; // nothing selected (editor: click into the scene) stays that way
-    focus_ = ((focus_ + move_) % count_ + count_) % count_;
+    const int widgets = count_ - first_;
+    if (widgets <= 0) return;
+    if (focus_ < first_ && move_ == 0) { // (it lies below a window)
+        focus_ = -1;
+        return;
+    }
+    if (focus_ < first_) focus_ = move_ > 0 ? first_ - 1 : first_;
+    focus_ = first_ + ((focus_ - first_ + move_) % widgets + widgets) % widgets;
 }
 
 bool Ui::report(int index, bool hot, bool triggered) {

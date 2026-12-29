@@ -213,6 +213,8 @@ set(COMMON_SOURCES
   src/core/CommandLine.h
   src/core/Log.cpp
   src/core/Log.h
+  src/core/Files.cpp # reading files: from the disk or the pack of an exported game
+  src/core/Files.h
   src/core/System.cpp
   src/core/System.h
   src/core/Text.cpp

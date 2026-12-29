@@ -12,10 +12,12 @@
 #include <set>
 #include <utility>
 
+#include "core/Files.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
 #include "logic/FinishedGame.h"
+#include "logic/Script.h"
 #include "renderer/image/ImageFile.h"
 #include "scene/Scene.h"
 
@@ -329,11 +331,16 @@ bool exchange(const fs::path& fresh, const fs::path& folder, const Project& proj
         return !ec;
     };
     const auto back = [&] {
+        bool whole = true;
         for (const fs::path& file : in) fs::rename(folder / file, fresh / file, ec);
-        for (const fs::path& file : out) fs::rename(aside / file, folder / file, ec);
+        for (const fs::path& file : out) {
+            fs::rename(aside / file, folder / file, ec);
+            whole &= !ec;
+        }
         if (oldList.empty()) fs::remove(folder / kExportList, ec);
         else writeBytes(folder / kExportList, oldList);
-        fs::remove_all(aside, ec);
+        if (whole) fs::remove_all(aside, ec);
+        else problem = packText("{} could not be put back. Its former files are in {}.", shown(folder), shown(aside)); // (held by another program)
         return false;
     };
     const auto takeOut = [&](const fs::path& file) {
@@ -384,6 +391,23 @@ struct Program {
     std::string to;
 };
 
+// What goes into the pack (core/Files.h), the rest lies beside the program
+bool goesIntoPack(const ExportFile& file) {
+    return std::ranges::any_of(std::array{kFinishedGameFolder, kFinishedPackagesFolder, "textures"},
+                               [&](std::string_view folder) { return file.to.starts_with(std::string(folder) + "/"); });
+}
+
+// A file as it stands in the pack. Texts have the line ends of Linux, whatever the project was checked out with: the
+// same project gives the same content on every system, so its games can play with each other. Scripts lose their comments
+std::vector<uint8_t> packedBytes(const ExportFile& file, std::vector<uint8_t> bytes) {
+    std::string ending = utf8Of(file.from.extension());
+    if (ending != ".txt" && ending != ".rune" && ending != ".luau" && ending != ".prefab" && ending != ".pix") return bytes;
+    std::erase(bytes, (uint8_t)'\r');
+    if (ending != ".luau") return bytes;
+    const std::string script = withoutComments({(const char*)bytes.data(), bytes.size()});
+    return {script.begin(), script.end()};
+}
+
 // Everything of an export that can fail before a file is touched, and the list of what goes where
 struct Plan {
     Project                 project;
@@ -406,7 +430,7 @@ bool makePlan(const GameExport& wish, Plan& plan, std::vector<std::string>& note
     std::string name = fileNameOf(plan.project);
 #ifndef _WIN32
     // (without an ending a program cannot stand beside a folder of the same name)
-    for (const char* folder : {kFinishedGameFolder, "lang", "textures", "sounds", "licences", "packages", "plugins", "libs", "worlds"})
+    for (const char* folder : {"lang", "sounds", "licences", "plugins", "libs", "worlds"})
         if (name == folder) name += "_";
 #endif
     plan.programs.push_back({beside / (std::string("best3dgame") + kProgramEnding), name + kProgramEnding});
@@ -477,7 +501,13 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
 
     std::vector<std::string> written; // (what stands in the list)
     for (const Program& program : plan.programs) written.push_back(program.to);
-    for (const ExportFile& file : plan.files) written.push_back(file.to);
+    std::vector<ExportFile> packed;
+    for (const ExportFile& file : plan.files)
+        if (goesIntoPack(file)) packed.push_back(file);
+        else written.push_back(file.to);
+    std::erase_if(plan.files, goesIntoPack);
+    std::ranges::sort(packed, {}, &ExportFile::to); // (the same order gives the same bytes)
+    written.push_back(kFinishedPackFile);
     written.push_back(kFinishedGameFile);
     const IconSource icon = iconOf(project);
 #ifndef _WIN32
@@ -498,8 +528,13 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     for (const Program& program : plan.programs) all.push_back({program.from, program.to});
     all.insert(all.end(), plan.files.begin(), plan.files.end());
     uintmax_t total = 0, done = 0;
-    for (const ExportFile& file : all)
-        if (const uintmax_t size = fs::file_size(file.from, ec); !ec) total += size;
+    for (const std::vector<ExportFile>* files : {&all, &packed})
+        for (const ExportFile& file : *files)
+            if (const uintmax_t size = fs::file_size(file.from, ec); !ec) total += size;
+    const auto goOn = [&](uintmax_t bytes) {
+        done += bytes;
+        progress.share = 0.95f * (float)((double)done / (double)std::max<uintmax_t>(total, 1));
+    };
     progress.set(trKey("Copying the files ..."));
     for (const ExportFile& file : all) {
         if (progress.cancel) return undo(trKey("The export was cancelled."));
@@ -508,11 +543,19 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
         if (!fs::copy_file(file.from, to, fs::copy_options::overwrite_existing, ec) || ec)
             return undo(packText("{} cannot be copied: {}", file.to, ec.message()));
         fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec); // (a file of a version control may be read-only)
-        const uintmax_t size = fs::file_size(to, ec);
-        done += size;
+        goOn(fs::file_size(to, ec));
         ++result.files;
-        progress.share = 0.95f * (float)((double)done / (double)std::max<uintmax_t>(total, 1));
     }
+    PackWriter pack(fresh / kFinishedPackFile);
+    for (const ExportFile& file : packed) {
+        if (progress.cancel) return undo(trKey("The export was cancelled."));
+        const auto bytes = readFileBytes(file.from);
+        if (!bytes) return undo(packText("{} cannot be copied: {}", file.to, "?"));
+        pack.add(file.to, packedBytes(file, *bytes));
+        goOn(bytes->size());
+    }
+    if (!pack.finish()) return undo(packText("Nothing can be written into {}. Choose another folder.", shown(wish.folder)));
+    ++result.files;
     result.bytes = done;
 
     progress.set(trKey("Name, version and icon ..."));
@@ -555,7 +598,7 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
     if (std::string problem; !exchange(fresh, wish.folder, project, plan.former.files, written, problem)) return undo(std::move(problem));
     progress.share = 1;
     result.program = wish.folder / pathOf(plan.programs.front().to);
-    logInfo("Export: {} files, {:.1f} MB in {}", result.files, (double)result.bytes / 1e6, utf8Of(wish.folder));
+    logInfo("Export: {} files ({} of the project in {}), {:.1f} MB in {}", result.files, packed.size(), kFinishedPackFile, (double)result.bytes / 1e6, utf8Of(wish.folder));
     return result;
 }
 

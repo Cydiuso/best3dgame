@@ -160,13 +160,8 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          tr("The name of a plugin beside the program, e.g. steam, and the number of this game there (480 = "
                             "the free test app of Steam). Friends then find, invite and join each other over it. Empty: "
                             "only in the own network or by address."),
-                         th().textDim, S * 0.9f) + 3 * gap;
+                         th().textDim, S * 0.9f) + 2 * gap;
     }
-    // The project as a game for others: its name and icon, the rest on the page of the export
-    heading(tr("Finished game"));
-    y = drawGameFields(x, y, w);
-    if (ui_->button(tr("Export game ..."), x, y, w, rowH)) openExport();
-    y += rowH + 3 * gap;
     // Who brings map and files to a player who joins: the server, or the player's own copy of the project
     if (ui_->checkbox(tr("Every player has the project"), !project_.sendContent, x, y, w, rowH)) {
         project_.sendContent = !project_.sendContent;
@@ -183,6 +178,12 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                               "so). The files may be as large as they like."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
+    // The project as a game for others
+    heading(tr("Export##game"));
+    if (ui_->button(tr("Export game ..."), x, y, w, rowH)) openExport();
+    y += rowH + 3 * gap;
+
+    heading(tr("Trying it out"));
     // How "Play" of the editor starts the game: a match on the map, or as a player starts it
     using Start = Project::PlayStart;
     static const char* const kStarts[] = {trKey("The map"), trKey("The title"), trKey("A save")};

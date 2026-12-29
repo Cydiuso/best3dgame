@@ -5,11 +5,16 @@
 #include <cstring>
 #include <random>
 
+#include "logic/FinishedGame.h"
+#include "net/Protocol.h"
+
 namespace {
 constexpr std::string_view kQueryMagic = "B3DQ", kAnswerMagic = "B3DR";
-constexpr size_t kMaxNameBytes = 64;
-// magic, nonce, id, protocol, players, most players, hosted, infos, two texts with their length
-constexpr size_t kLongestAnswer = 4 + 4 + 4 + 2 + 3 + GameAnnouncement::kInfos * 4 + 2 * (1 + kMaxNameBytes);
+constexpr size_t kNameBytes = 64, kVersionBytes = 31;
+// magic, nonce, id, protocol, players, most players, hosted, infos, name and project with their length, version, content
+constexpr size_t kLongestAnswer = 4 + 4 + 4 + 2 + 3 + GameAnnouncement::kInfos * 4 + 2 * (1 + kNameBytes) + 1 + kVersionBytes + 4;
+constexpr size_t kQueryBytes = 256; // (room for what an answer may say one day)
+static_assert(kLongestAnswer <= kQueryBytes);
 constexpr double kAskEvery = 1.5, kForgetAfter = 5.0, kRetryOpen = 5.0; // s
 
 void put32(std::vector<uint8_t>& out, uint32_t v) {
@@ -18,8 +23,8 @@ void put32(std::vector<uint8_t>& out, uint32_t v) {
 uint32_t get32(std::span<const uint8_t> in, size_t at) {
     return in[at] | (uint32_t)in[at + 1] << 8 | (uint32_t)in[at + 2] << 16 | (uint32_t)in[at + 3] << 24;
 }
-void putText(std::vector<uint8_t>& out, std::string_view text) {
-    size_t n = std::min(text.size(), kMaxNameBytes);
+void putText(std::vector<uint8_t>& out, std::string_view text, size_t most = kNameBytes) {
+    size_t n = std::min(text.size(), most);
     while (n > 0 && n < text.size() && ((unsigned char)text[n] & 0xC0) == 0x80) --n; // not inside a character
     out.push_back((uint8_t)n);
     out.insert(out.end(), text.begin(), text.begin() + (ptrdiff_t)n);
@@ -42,12 +47,12 @@ uint64_t checkBits(uint64_t value) { // of the 37 bits before them
 std::vector<uint8_t> encodeGameQuery(uint32_t nonce) {
     std::vector<uint8_t> out(kQueryMagic.begin(), kQueryMagic.end());
     put32(out, nonce);
-    out.resize(kLongestAnswer, 0);
+    out.resize(kQueryBytes, 0);
     return out;
 }
 
 std::optional<uint32_t> decodeGameQuery(std::span<const uint8_t> packet) {
-    if (packet.size() != kLongestAnswer || !isMagic(packet, kQueryMagic)) return std::nullopt;
+    if (packet.size() != kQueryBytes || !isMagic(packet, kQueryMagic)) return std::nullopt;
     return get32(packet, 4);
 }
 
@@ -67,6 +72,8 @@ std::vector<uint8_t> encodeGameAnnouncement(uint32_t nonce, const GameAnnounceme
     }
     putText(out, game.name);
     putText(out, game.project);
+    putText(out, game.version, kVersionBytes);
+    put32(out, game.content);
     return out;
 }
 
@@ -86,15 +93,23 @@ std::optional<GameAnnouncement> decodeGameAnnouncement(std::span<const uint8_t> 
         if (!std::isfinite(info)) info = 0;
         at += 4;
     }
-    for (std::string* text : {&game.name, &game.project}) {
+    for (std::string* text : {&game.name, &game.project, &game.version}) {
         if (at >= packet.size()) return std::nullopt;
         const size_t n = packet[at++];
-        if (n > kMaxNameBytes || at + n > packet.size()) return std::nullopt;
+        if (n > kNameBytes || at + n > packet.size()) return std::nullopt;
         for (uint8_t c : packet.subspan(at, n)) // (no control characters: the texts go into the interface)
             if (c >= 0x20) text->push_back((char)c);
         at += n;
     }
+    if (at + 4 > packet.size()) return std::nullopt;
+    game.content = get32(packet, at);
     return game;
+}
+
+std::string whyNotJoin(const GameAnnouncement& game) {
+    const FinishedGame* own = finishedGame();
+    if (game.protocol == kProtocolVersion && sameContent(game.content, own ? own->content : 0)) return {};
+    return otherVersion(game.version, own ? own->version : std::string());
 }
 
 void GameFinder::update(double now) {

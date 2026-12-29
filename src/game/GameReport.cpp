@@ -12,6 +12,7 @@
 #include <fstream>
 #include <utility>
 
+#include "core/Files.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
@@ -203,7 +204,7 @@ void Game::updateProjectPicture() {
     pictureSeconds_ = 0;
     std::error_code ec;
     const fs::path file = autoProjectPicture(project);
-    if (!fs::exists(projectDirFor(project) / "project.txt", ec) || !ownProjectPicture(project).empty()) return;
+    if (!fileExists(projectDirFor(project) / "project.txt") || !ownProjectPicture(project).empty()) return;
     if (!(title || screenView()) && fs::exists(file, ec)) return; // (the view of its scene, chosen in the editor)
     renderer_.requestCapture(false, true);
     pictureFile_ = file;

@@ -34,9 +34,6 @@ std::string systemUserName();
 // Language the user has set in the system as a two-letter code ("de", "en", ...), empty if unknown
 std::string systemLanguage();
 
-// A whole file in one read (a stream read character by character takes a second for 100 MB). Empty optional: cannot be read
-std::optional<std::vector<uint8_t>> readFileBytes(const std::filesystem::path& path);
-
 // What this program is called where a player reads it (its window, a message of the system): "best3dgame", or the name of
 // a finished game (logic/FinishedGame.h). `folder` is the name of its own folder for settings and data: a finished game
 // neither reads nor touches those of the engine or of another game. Once at the start, before anything asks for a folder

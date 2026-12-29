@@ -1,6 +1,7 @@
 // A project as a finished game (editor/GameExport.h, logic/FinishedGame.h): what is copied and what stays out, that only a
 // former export of the same game is replaced and nothing else in its folder is touched, icon and version of the program
-// written and read again, the file that names the project.
+// written and read again, the file that names the project, and the pack: what is in it, that it is read like a folder, that
+// a damaged one is noticed.
 // Works in a data folder of its own below the temporary folder of the system. The export itself needs the game beside this
 // program (the build puts it there)
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <iterator>
 #include <string>
 
+#include "core/Files.h"
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/GameExport.h"
@@ -62,7 +64,7 @@ fs::path makeProject(const fs::path& dir) {
     write(dir / "project.txt", "name \"Kugel\"\narea 0\nfeatures\ngame title \"Rote Kugel: Zwei\"\ngame icon \"icon.png\"\ngame version \"1.2.3\"\n"
                                "game author \"Jemand\"\ngame without \"sounds/Draft*\"\ngame without \"images/old\"\n");
     write(dir / "templates.txt", "template \"Stein\" item\n"); // (an empty file is a project of an old version)
-    write(dir / "runes/Regeln.luau", "-- nothing\n");
+    write(dir / "runes/Regeln.luau", "-- a secret\r\nlocal a = 1 -- one\r\nreturn a\r\n");
     write(dir / "scenes/Karte/scene.txt", "");
     const std::vector<uint8_t> png = encodePng(redPicture(), 8, 8);
     write(dir / "images/icon.png", std::string(png.begin(), png.end()));
@@ -146,6 +148,71 @@ void programLooks(const fs::path& program) {
 }
 #endif
 
+// Looks into the pack of an exported game
+struct Packed {
+    fs::path folder;
+    explicit Packed(const fs::path& game) : folder(game) { require(mountPack(game / kFinishedPackFile, game), "the pack can be read"); }
+    ~Packed() { unmountPack(); }
+    bool        has(const char* file) const { return fileExists(folder / file); }
+    std::string text(const char* file) const { return readFileText(folder / file).value_or("?"); }
+};
+bool packHas(const fs::path& game, const char* file) { return Packed(game).has(file); }
+
+void thePack(const fs::path& root) {
+    const fs::path file = root / "some.pak", at = root / "played";
+    write(at / "game/open.txt", "on the disk");
+    write(at / "worlds/w.txt", "of the disk");
+    const auto bytes = [](std::string_view text) { return std::span((const uint8_t*)text.data(), text.size()); };
+    const auto make = [&] {
+        PackWriter pack(file);
+        pack.add("game/images/Icon.png", bytes("picture"));
+        pack.add("game/project.txt", bytes("name"));
+        pack.add("game/runes/A/One.luau", bytes("1"));
+        pack.add("game/runes/A/Two.luau", bytes(""));
+        pack.add("game/runes/B.rune", bytes("b"));
+        pack.add("game/scenes/M\xC3\xBChle/scene.txt", bytes("0123456789"));
+        require(pack.finish(), "a pack is written");
+    };
+    make();
+    require(!mountPack(root / "nowhere.pak", at) && mountedContent() == 0, "no pack");
+    require(mountPack(file, at) && mountedContent() != 0, "mounted");
+    const uint32_t content = mountedContent();
+    require(readFileText(at / "game/project.txt") == "name" && readFileText(at / "game/runes/A/Two.luau") == "", "read out of it, also an empty one");
+    require(readFileText(at / "game" / "runes" / ".." / "images" / "icon.PNG") == "picture", "whatever way the path is written");
+    require(readFileText(at / fs::path((const char8_t*)"game/scenes/M\xC3\xBChle/scene.txt"), 4) == "0123", "only the beginning");
+    require(!fileExists(at / "game/open.txt") && !readFileBytes(at / "game/open.txt"), "what lies there on the disk does not count");
+    require(readFileText(at / "worlds/w.txt") == "of the disk" && fileExists(at / "worlds/w.txt"), "beside it the disk");
+    require(folderExists(at / "game") && folderExists(at / "game/runes/A") && !folderExists(at / "game/run") && !fileExists(at / "game/runes"), "folders");
+    std::string names;
+    for (const FolderEntry& entry : listFolder(at / "game/runes", true))
+        names += entry.path.lexically_relative(at / "game/runes").generic_string() + (entry.folder ? "/ " : " ");
+    require(names == "A/ A/One.luau A/Two.luau B.rune ", "all below a folder: " + names);
+    require(listFolder(at / "game").size() == 4 && listFolder(at / "game/nothing").empty(), "what is in a folder");
+    make();
+    require(mountPack(file, at) && mountedContent() == content, "the same files, the same identity");
+    unmountPack();
+    require(readFileText(at / "game/open.txt") == "on the disk", "without it the disk again");
+
+    // Damaged: a byte of a file, a table cut off, something else
+    std::string whole = read(file);
+    std::string wrong = whole;
+    wrong[wrong.find("picture")] = 'P';
+    write(file, wrong);
+    require(mountPack(file, at) && !readFileBytes(at / "game/images/Icon.png") && readFileText(at / "game/project.txt") == "name", "a changed file is noticed");
+    unmountPack();
+    for (const size_t length : {size_t(0), size_t(10), size_t(32), whole.size() / 2, whole.size() - 1}) {
+        write(file, whole.substr(0, length));
+        require(!mountPack(file, at), "a pack that was cut off");
+    }
+    for (const char* name : {"", "/game/a", "game/../a", "game//a", "game/\xFF.txt", "game/\xC3", "C:/a", "game\\a", "game/\xED\xA0\x80"}) {
+        PackWriter pack(file);
+        pack.add(name, bytes("x"));
+        require(pack.finish() && !mountPack(file, at), std::string("no such name: ") + name);
+    }
+    write(file, "B3DPACK1" + std::string(100, '\xFF'));
+    require(!mountPack(file, at), "nonsense");
+}
+
 void theGame(const fs::path& dir, const fs::path& root) {
 #ifdef _WIN32
     const std::string ending = ".exe";
@@ -168,10 +235,23 @@ void theGame(const fs::path& dir, const fs::path& root) {
     const ExportResult first = run(folder);
     require(first.problem.empty(), "export: " + plainText(first.problem));
     require(progress.share == 1 && first.files > 5 && first.program.parent_path() == folder && fs::exists(first.program), "the program is there");
-    for (const char* file : {"game/project.txt", "game/images/icon.png", "game.txt", "licences/THIRD-PARTY.txt", "licences/LICENCE.txt"})
+    for (const char* file : {"game.pak", "game.txt", "licences/THIRD-PARTY.txt", "licences/LICENCE.txt"})
         require(fs::exists(folder / file), std::string(file) + " is there");
-    for (const char* file : {"game/tools", "game/.git", "game/artworks", "game/sounds/Draft 1.wav", "best3dgame.exe", "models", "examples", "lang"})
+    for (const char* file : {"game", "packages", "textures", "best3dgame.exe", "models", "examples", "lang"})
         require(!fs::exists(folder / file), std::string(file) + " stays out");
+    uint32_t content = 0;
+    {
+        const Packed pack(folder);
+        content = mountedContent();
+        for (const char* file : {"game/project.txt", "game/images/icon.png", "game/scenes/Karte/scene.txt"})
+            require(pack.has(file), std::string(file) + " is in the pack");
+        for (const char* file : {"game/tools/make.py", "game/.git/config", "game/artworks/big.blend", "game/sounds/Draft 1.wav"})
+            require(!pack.has(file), std::string(file) + " stays out of it");
+        require(pack.text("game/runes/Regeln.luau") == "\nlocal a = 1\nreturn a\n", "a script without its comments, line for line");
+        const std::optional<Project> packed = Project::load(folder / kFinishedGameFolder, error);
+        require(packed && packed->game == project.game && packed->findRune("Regeln") && packed->languages.size() == project.languages.size(),
+                "the project is loaded out of the pack: " + error);
+    }
 #ifdef _WIN32
     programLooks(first.program);
     require(fs::exists(folder / "vcruntime140.dll") && fs::exists(folder / "msvcp140.dll"), "the runtime of the compiler");
@@ -182,12 +262,19 @@ void theGame(const fs::path& dir, const fs::path& root) {
 
     // Again into the same folder: what the project has no longer goes, what others put there stays
     write(folder / "worlds/Meine/world.txt", "a save");
-    write(folder / "game/own.txt", "somebody's");
+    write(folder / "own.txt", "somebody's");
+    require(run(folder).problem.empty() && Packed(folder).text("game/sounds/Hit.wav") == "x", "replaces its former export");
+    const auto contentNow = [&] { const Packed pack(folder); return mountedContent(); };
+    require(contentNow() == content, "nothing changed: the same identity");
     fs::remove(dir / "sounds/Hit.wav");
     write(dir / "sounds/New.wav", "x");
-    require(run(folder).problem.empty(), "replaces its former export");
-    require(!fs::exists(folder / "game/sounds/Hit.wav") && fs::exists(folder / "game/sounds/New.wav"), "with the files of now");
-    require(read(folder / "worlds/Meine/world.txt") == "a save" && fs::exists(folder / "game/own.txt"), "what it did not write stays");
+    // (as an export of an older version has left it: the files of the project open)
+    write(folder / "game/images/a.png", "old");
+    write(folder / kExportList, read(folder / kExportList) + "game/images/a.png\n");
+    require(run(folder).problem.empty() && contentNow() != content, "another content");
+    require(!packHas(folder, "game/sounds/Hit.wav") && packHas(folder, "game/sounds/New.wav"), "with the files of now");
+    require(!fs::exists(folder / "game"), "the open files of an older export go");
+    require(read(folder / "worlds/Meine/world.txt") == "a save" && fs::exists(folder / "own.txt"), "what it did not write stays");
 
     // Folders that are not its own are not touched
     const fs::path pictures = root / "pictures";
@@ -209,8 +296,8 @@ void theGame(const fs::path& dir, const fs::path& root) {
     // Cancelled or failed: nothing stays behind, and a former export is as it was
     const auto leftBeside = [&] { return std::distance(fs::directory_iterator(folder.parent_path()), {}) - 1; };
     const auto former = [&] {
-        return fs::exists(folder / "game.txt") && fs::exists(folder / "game/sounds/New.wav") && !fs::exists(folder / "game/sounds/Later.wav")
-               && fs::exists(folder / "game/own.txt") && leftBeside() == 0;
+        return fs::exists(folder / "game.txt") && packHas(folder, "game/sounds/New.wav") && !packHas(folder, "game/sounds/Later.wav")
+               && fs::exists(folder / "own.txt") && leftBeside() == 0;
     };
     progress.cancel = true;
     require(!run(root / "cancelled").problem.empty() && !fs::exists(root / "cancelled") && !fs::exists(root / "cancelled.exporting"),
@@ -220,7 +307,7 @@ void theGame(const fs::path& dir, const fs::path& root) {
     progress.cancel = false;
 #ifdef _WIN32
     { // (a file of the former export is open: it cannot be moved away)
-        const std::ifstream held(folder / "game/project.txt");
+        const std::ifstream held(folder / "licences/LICENCE.txt");
         require(!run(folder).problem.empty() && former(), "failed half way: the former export stays as it was");
     }
 #endif
@@ -229,7 +316,7 @@ void theGame(const fs::path& dir, const fs::path& root) {
     left += ".exporting";
     write(left / kExportList, "exported Kugel\n");
     write(left / "half", "x");
-    require(run(folder).problem.empty() && fs::exists(folder / "game/sounds/Later.wav") && leftBeside() == 0, "and it can be exported there again");
+    require(run(folder).problem.empty() && packHas(folder, "game/sounds/Later.wav") && leftBeside() == 0, "and it can be exported there again");
     write(root / "blocked", "a file");
     require(!run(root / "blocked" / "Game").problem.empty(), "a folder that cannot be made");
 }
@@ -242,12 +329,15 @@ void anExample(const fs::path& root) {
     ExportProgress progress;
     const fs::path folder = root / "example";
     require(exportGame({.project = "Pixelsprung", .folder = folder}, progress).problem.empty(), "an example can be exported");
-    require(read(folder / "game/scenes/Pixelsprung/scene.txt").find("mine") != std::string::npos && fs::exists(folder / "game/images/mine.png"),
+    require(Packed(folder).text("game/scenes/Pixelsprung/scene.txt").find("mine") != std::string::npos && packHas(folder, "game/images/mine.png"),
             "what the user changed of an example comes along");
-    require(fs::exists(folder / "game/images/berge.png") && fs::exists(folder / "game/runes/GameMode.rune"), "and the rest of it");
-    require(!fs::exists(folder / "textures"), "a game in 2D has no pictures of the ground");
+    require(packHas(folder, "game/images/berge.png") && packHas(folder, "game/runes/GameMode.rune"), "and the rest of it");
+    {
+        const Packed pack(folder);
+        require(!folderExists(folder / "textures"), "a game in 2D has no pictures of the ground");
+    }
     require(exportGame({.project = "Rennen", .folder = root / "race"}, progress).problem.empty()
-                && fs::exists(root / "race/textures/terrain/meadow_color.jpg"), "a map with ground has them");
+                && packHas(root / "race", "textures/terrain/meadow_color.jpg"), "a map with ground has them");
 }
 
 void gameFile(const fs::path& root) {
@@ -277,6 +367,7 @@ int main() {
     setOpenProject("Kugel", dir);
     whatBelongs(dir);
     iconPictures(dir);
+    thePack(root);
     theGame(dir, root);
     anExample(root);
     gameFile(root);

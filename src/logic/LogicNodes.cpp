@@ -1640,10 +1640,11 @@ std::vector<NodeDef> buildCatalog() {
               {{"place", "Place", T::Number, 1}},
               {{"exists", "There is one", T::Bool}, {"players", "Players", T::Number}, {"most", "Most players", T::Number},
                {"hosted", "A player hosts it", T::Bool}, {"info1", "Number 1", T::Number}, {"info2", "Number 2", T::Number},
-               {"info3", "Number 3", T::Number}, {"info4", "Number 4", T::Number}},
+               {"info3", "Number 3", T::Number}, {"info4", "Number 4", T::Number}, {"fits", "Can be joined", T::Bool}},
               "The game at this place of \"Games in the network\" (from 1): its players, whether a player hosts it ({game} "
               "is then the name of that player, otherwise that of the server) and what its rules tell (\"Tell those who "
-              "look for a game\")."),
+              "look for a game\"). One of another version cannot be joined: they stand last, {game_problem} of a text says "
+              "why."),
         action("screen.join_game", "Join a game of the network", "Menu", LogicFn::ScreenJoinGame,
                {{"place", "Place", T::Number, 1}}, {},
                "Joins the game at this place of \"Games in the network\". Only on the title screen."),

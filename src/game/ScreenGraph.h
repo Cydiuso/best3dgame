@@ -255,12 +255,14 @@ public:
         // Place 0: what this computer keeps for new worlds of the project (WorldStore::loadKept), also during a match
         std::function<double(int place, std::string_view name, int entry)> saveValue;
         // The games of the project found in the own network (title screen: nodes "Games in the network", "Game in the
-        // network"; {game} of a text): address - what joins it, info - what its rules tell
+        // network"; {game}, {game_problem} of a text): address - what joins it, info - what its rules tell, problem - why it
+        // cannot be joined (another version; translated), empty = it can
         struct FoundGame {
             std::string          name, address;
             int                  players = 0, maxPlayers = 0;
             bool                 hosted = false;
             std::array<float, 4> info{};
+            std::string          problem;
         };
         std::span<const FoundGame> games;
         // The friends of the player at a service like Steam (nodes "Friends", "Friend", "Invite a friend"; {friend} of

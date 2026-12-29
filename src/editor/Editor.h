@@ -245,7 +245,7 @@ private:
     // you see what the graphics levels of the preview do. Saved in panels.txt; test runs use the defaults
     void drawOptionsPage();
     bool  optionsOpen_ = false;
-    bool  coveredByPage() const { return optionsOpen_ || exportOpen_; } // the options or the export instead of the workspace
+    bool  coveredByPage() const { return optionsOpen_ || exportOpen_; } // the options in place of the workspace, or the export above it
     float optionsScroll_ = 0, optionsWidth_ = 0; // width of the column of settings (pixels) while the scene is shown
     // Size of the interface in percent (kMinUiScale..kMaxUiScale): 100 = one unit is one pixel on a display without
     // scaling – a fixed size as in other tools (times Window::displayScale), not a share of the window
@@ -1769,15 +1769,16 @@ private:
     void stopPlaying();                              // end everything a former "Play" started
     bool playing();                                  // a game started here still runs
     PlayMode     playMode_ = PlayMode::Editor;
-    // --- Export of the project as a finished game (EditorExport.cpp, GameExport.h): a page in place of the workspace, like
-    // the options. The export runs in a thread of its own; the page can be left meanwhile ---
+    // --- Export of the project as a finished game (EditorExport.cpp, GameExport.h): a window over the workspace. The export
+    // runs in a thread of its own; the window can be closed meanwhile ---
     struct ExportRun;
     void  openExport();
     void  startExport();
     void  startExportedGame();
     bool  exporting() const;
     void  updateExport();
-    void  drawExportPage();
+    void  drawExportWindow();
+    void  closeExport();
     float drawExportResult(float x, float y, float w);  // (these return the y below them)
     float drawGameFields(float x, float y, float w);    // name and icon of the game
     bool  runExportScript(const std::vector<std::string>& words);
@@ -1785,7 +1786,7 @@ private:
     std::shared_ptr<ExportRun> export_;                 // running, or how the last one ended
     bool         exportOpen_ = false, exportServer_ = false;
     bool         exportHolds_ = false;                  // the steps of a test wait for its end
-    float        exportScroll_ = 0;
+    float        exportScroll_ = 0, exportHeight_ = 0;  // (of what is in the window, from the picture before)
     std::string  exportFolder_, exportProblem_;         // as typed (kept in panels.txt); why it did not begin
     ChildProcess exportedGame_;                         // started from the page
     static constexpr const char* kGameIconMedia = "*icon"; // drawImageThumb: the icon as the finished game has it

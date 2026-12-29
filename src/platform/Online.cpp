@@ -9,6 +9,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
+#include "logic/FinishedGame.h"
 #include "net/Protocol.h"
 
 #ifdef _WIN32
@@ -71,7 +72,9 @@ GameAnnouncement announcementOf(const OnlineMatch& match) {
                        .maxPlayers = match.maxPlayers,
                        .hosted = true,
                        .name = readText(match.name),
-                       .project = readText(match.project)};
+                       .project = readText(match.project),
+                       .version = readText(match.version),
+                       .content = match.content};
     std::ranges::copy(match.info, a.info.begin());
     return a;
 }
@@ -125,9 +128,10 @@ void Online::offer(const std::optional<GameAnnouncement>& match, bool open) {
         invited_.clear();
         return;
     }
-    OnlineMatch m{.id = match->id, .protocol = match->protocol, .players = match->players, .maxPlayers = match->maxPlayers, .open = open};
+    OnlineMatch m{.id = match->id, .protocol = match->protocol, .content = match->content, .players = match->players, .maxPlayers = match->maxPlayers, .open = open};
     copyText(m.name, match->name);
     copyText(m.project, match->project);
+    copyText(m.version, match->version);
     std::ranges::copy(match->info, m.info);
     offering_ = true;
     plugin_->offer(m);
@@ -196,7 +200,7 @@ std::optional<Online::Joined> Online::takeJoined(std::string_view project) {
     Joined result;
     if (state != OnlineJoin::Joined) result.problem = trKey("This match is over or full.");
     else if (found.project != project) result.problem = packText("This friend plays something else: {}.", found.project);
-    else if (found.protocol != kProtocolVersion) result.problem = trKey("Your friend has another version of the game.");
+    else if (std::string other = whyNotJoin(found); !other.empty()) result.problem = std::move(other);
     else result.address = NetAddress::fromRelay(host).toString();
     if (!result.problem.empty()) leave();
     return result;

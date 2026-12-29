@@ -1695,6 +1695,37 @@ ScriptHead scriptHead(std::string_view source) {
     return head;
 }
 
+std::string withoutComments(std::string_view source) {
+    Luau::Allocator    allocator;
+    Luau::AstNameTable names(allocator);
+    Luau::ParseOptions options;
+    options.captureComments = true;
+    const Luau::ParseResult result = Luau::Parser::parse(source.data(), source.size(), names, allocator, options);
+    if (!result.errors.empty()) return std::string(source);
+    std::vector<size_t> lines{0}; // where each line begins
+    for (size_t i = 0; i < source.size(); ++i)
+        if (source[i] == '\n') lines.push_back(i + 1);
+    const auto placeOf = [&](const Luau::Position& p) {
+        return p.line < lines.size() ? std::min(lines[p.line] + p.column, source.size()) : source.size();
+    };
+    std::string out;
+    size_t      from = 0;
+    for (const Luau::Comment& comment : result.commentLocations) {
+        const size_t begin = placeOf(comment.location.begin), end = std::max(placeOf(comment.location.end), begin);
+        if (begin < from || source.substr(begin, 3) == "--!") continue;
+        out += source.substr(from, begin - from);
+        const auto   breaks = std::ranges::count(source.substr(begin, end - begin), '\n');
+        const size_t next = std::min(source.find_first_not_of(" \t\r", end), source.size());
+        if (breaks > 0 || next == source.size() || source[next] == '\n') // (nothing behind it: no blanks at the end of the line)
+            while (!out.empty() && (out.back() == ' ' || out.back() == '\t')) out.pop_back();
+        else if (next == end && !out.empty() && !std::isspace((unsigned char)out.back())) out += ' '; // (it stood between two words)
+        out.append((size_t)breaks, '\n');
+        from = end;
+    }
+    out += source.substr(from);
+    return out;
+}
+
 std::vector<std::string> scriptTexts(std::string_view source) {
     SourceReader            reader;
     std::vector<LogicError> errors;

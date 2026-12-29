@@ -43,8 +43,8 @@ A game that is published gets a number of its own at Valve and names it in `proj
 
 ### How it works
 
-- Hosting makes a Steam lobby for friends only. Its data say host, name, project, protocol, players and the four
-  numbers of the rules. It is told apart from the lobbies of all others who test with 480 by the key `engine`.
+- Hosting makes a Steam lobby for friends only. Its data say host, name, project, protocol, version and
+  content of the game (docs/export.md "Versions"), players and the four numbers of the rules. It is told apart from the lobbies of all others who test with 480 by the key `engine`.
 - Packets run over ISteamNetworkingMessages, through the relays of Valve only (direct connections are switched off:
   they would show the address). The host accepts only members of its lobby, a guest only its host.
 - To the engine such a player has an address like any other: `relay:NUMBER` (net/Socket.h).

@@ -83,6 +83,9 @@ struct ScriptHead {
 ScriptHead scriptHead(std::string_view source);
 // Every text written in a source, each once, in their order
 std::vector<std::string> scriptTexts(std::string_view source);
+// The source without its comments, for a finished game (editor/GameExport.h): every line keeps its number, so a message about
+// an error still fits. What stands in "--!" lines stays. A source with errors comes back as it is
+std::string withoutComments(std::string_view source);
 
 // The functions a script offers; false: the text cannot be read
 bool scriptFunctions(std::string_view source, std::vector<ScriptFunction>& functions);

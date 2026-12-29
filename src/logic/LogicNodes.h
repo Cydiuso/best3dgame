@@ -404,7 +404,7 @@ enum class LogicFn : uint16_t {
     LetJoin,                  // others can join (server)
     TellSearchers,            // four numbers for those who look for a game (net/Discovery.h)
     ScreenNetworkGames,       // -> how many games of the project were found in the own network, whether they can be looked for
-    ScreenNetworkGame,        // place -> exists, players, most players, hosted, four numbers of its rules
+    ScreenNetworkGame,        // place -> exists, players, most players, hosted, four numbers of its rules, can be joined
     ScreenJoinGame,           // place: join that game
     ScreenFriends,            // -> is there a service for friends, how many are online, whether they can be invited now
     ScreenFriend,             // place -> exists, plays this game, was invited

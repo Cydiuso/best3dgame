@@ -90,10 +90,10 @@ scene-bottom, logic-left, logic-right, logic-problems, logic-variables, template
 occlusion). Check new editor pages also with `ui-scale 150; font-size 125`. The interface of the editor has a fixed
 size (one unit = one pixel at 100 %, times the scale of the display; test runs: 1) – a test window of 1600 x 900 or
 larger shows the areas small, crop the screenshot instead of shrinking it.
-Exporting (docs/export.md): `export-page` (opens the page "Export game"), `game title|icon|version|author TEXT` (`-` = none),
+Exporting (docs/export.md): `export-page` (opens its window), `game title|icon|version|author TEXT` (`-` = none),
 `game without PATH` (one more that stays out; `-` = none at all), `export FOLDER [server] [go-on]` (writes the game into
 FOLDER/NAME; the steps after it wait until it is done, with `go-on` they do not), `export-wait`. The log says "Export: N
-files, M MB in ..." or "Export failed: ...". Start the exported program with an own data folder and
+files (M of the project in game.pak), X MB in ..." or "Export failed: ...". Start the exported program with an own data folder and
 `--hidden --frames N --screenshot FILE`.
 Colors: `--theme graphite|slate|light|bronze` (test runs use graphite) – check new editor pages in a dark and in the
 light theme, never use fixed colors there (editor/ui/EditorTheme.h, `th()`). Frames and script steps of a test run count from the

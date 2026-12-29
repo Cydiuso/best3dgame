@@ -14,6 +14,7 @@
 #include <sstream>
 #include <thread>
 
+#include "core/Files.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
@@ -481,11 +482,9 @@ static Project::Language parseProjectLanguage(std::string_view code, std::string
 namespace {
 
 std::string readFile(const fs::path& path, bool& ok) {
-    std::ifstream in(path, std::ios::binary);
-    ok = (bool)in;
-    std::ostringstream text;
-    text << in.rdbuf();
-    return text.str();
+    std::optional<std::string> text = readFileText(path);
+    ok = text.has_value();
+    return text ? std::move(*text) : std::string();
 }
 
 bool writeAtomic(const fs::path& path, const std::string& text, std::string& error) {
@@ -1619,8 +1618,7 @@ Project Project::forName(std::string_view name, std::string& note) {
         return p;
     };
     const fs::path dir = projectDirFor(name);
-    std::error_code ec;
-    if (fs::exists(dir / "project.txt", ec)) {
+    if (fileExists(dir / "project.txt")) {
         std::string error;
         if (std::optional<Project> p = load(dir, error)) {
             note = std::format("Project \"{}\" from {}", p->name, utf8Of(dir));
@@ -1680,23 +1678,22 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     PlayRules legacyPlay;
     if (!parseProject(projectText, templatesText, modeText, p, legacyGraph, legacyPlay, error)) return std::nullopt;
     // Runes: every file NAME.rune below runes/, every directory a folder
-    std::error_code ec;
     const fs::path runesDir = dir / "runes";
-    for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
-        std::string relative = utf8Of(it->path().lexically_relative(runesDir));
+    for (const auto& [path, folder] : listFolder(runesDir, true)) {
+        std::string relative = utf8Of(path.lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
-        if (it->is_directory(ec)) {
+        if (folder) {
             p.runeFolders.push_back(relative);
             continue;
         }
-        if (it->path().extension() == ".prefab") { // the objects of a prefab the project lists
-            const std::string path = relative.substr(0, relative.size() - 7);
+        if (path.extension() == ".prefab") { // the objects of a prefab the project lists
+            const std::string name = relative.substr(0, relative.size() - 7);
             for (ProjectAsset& asset : p.assets)
-                if (asset.key == kPrefabKey && asset.path == path) asset.data = readFile(it->path(), ok);
+                if (asset.key == kPrefabKey && asset.path == name) asset.data = readFile(path, ok);
             continue;
         }
-        if (!isRuneFile(it->path())) continue;
-        if (!readRuneFile(relative, readFile(it->path(), ok), p.runes, error)) return std::nullopt;
+        if (!isRuneFile(path)) continue;
+        if (!readRuneFile(relative, readFile(path, ok), p.runes, error)) return std::nullopt;
     }
     // An older project: the graph of mode.txt becomes the rune "GameMode" of the project
     if (!legacyGraph.nodes.empty() || !legacyGraph.variables.empty()) {
@@ -1711,9 +1708,9 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
     // Language files of the project: lang/CODE.txt
-    for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
-        if (it->path().extension() == ".txt")
-            p.languages.push_back(parseProjectLanguage(utf8Of(it->path().stem()), readFile(it->path(), ok)));
+    for (const FolderEntry& file : listFolder(dir / "lang"))
+        if (file.path.extension() == ".txt")
+            p.languages.push_back(parseProjectLanguage(utf8Of(file.path.stem()), readFile(file.path, ok)));
     p.finishRunes();
     p.loadPackages();
     return p;
@@ -1738,7 +1735,6 @@ std::optional<Project> Project::package(std::string_view name) {
     if (!packageHasFolder(name))
         return name == kStandardPackage ? std::optional<Project>(builtinStandard())
                : name == kNaturePackage ? std::optional<Project>(builtinNature()) : std::nullopt;
-    std::error_code ec;
     const fs::path dir = packagesDir() / pathOf(name);
     const fs::path runesDir = dir / "runes";
     Project p;
@@ -1747,11 +1743,11 @@ std::optional<Project> Project::package(std::string_view name) {
     p.assetsListed = true;
     bool ok = false;
     std::string error;
-    for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->is_directory(ec) || !isRuneFile(it->path())) continue;
-        std::string relative = utf8Of(it->path().lexically_relative(runesDir));
+    for (const auto& [path, folder] : listFolder(runesDir, true)) {
+        if (folder || !isRuneFile(path)) continue;
+        std::string relative = utf8Of(path.lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
-        if (!readRuneFile(relative, readFile(it->path(), ok), p.runes, error))
+        if (!readRuneFile(relative, readFile(path, ok), p.runes, error))
             logInfo("Package \"{}\": {}", name, error); // (a broken rune is left out, the others work)
     }
     if (!parseTemplateLines(readFile(dir / "templates.txt", ok), p.templates, error, &p.types)) {
@@ -1760,9 +1756,9 @@ std::optional<Project> Project::package(std::string_view name) {
         p.types.clear();
         p.problem = trKey("The templates of a package this project uses cannot be read - they are not there (see the log).");
     }
-    for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
-        if (it->path().extension() == ".txt")
-            p.languages.push_back(parseProjectLanguage(utf8Of(it->path().stem()), readFile(it->path(), ok)));
+    for (const FolderEntry& file : listFolder(dir / "lang"))
+        if (file.path.extension() == ".txt")
+            p.languages.push_back(parseProjectLanguage(utf8Of(file.path.stem()), readFile(file.path, ok)));
     p.sortRunes();
     p.refreshParts();
     return p;
@@ -1881,8 +1877,7 @@ std::vector<std::string> ownValues(const AssetTemplate& t) {
 // "@PACKAGE/FILE" is there (the built-in packages have no files)
 bool hasPackageFile(const std::string& file) {
     const char* folder = isImageFileName(file) ? "images" : isModelFileName(file) ? "models" : isSoundFileName(file) ? "sounds" : nullptr;
-    std::error_code ec;
-    return folder && fs::exists(projectFilePath(std::string_view(), folder, file), ec);
+    return folder && fileExists(projectFilePath(std::string_view(), folder, file));
 }
 
 // Takes away what loadPackages brought: the editor loads them again after a change
@@ -1977,11 +1972,10 @@ void takePackageNames(Project& p) {
     for (Rune& rune : p.packageRunes) {
         if (const std::string own = rune.path.substr(0, rune.path.find('/') + 1); own != prefix) {
             prefix = own;
-            std::error_code ec;
             const fs::path dir = packagesDir() / pathOf(prefix.substr(1, prefix.size() - 2));
             auto           begins = [&](std::string_view name) { return name.starts_with(prefix); };
             more = std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return begins(t.name) || begins(t.replaces); }) ||
-                   fs::exists(dir / "images", ec) || fs::exists(dir / "sounds", ec);
+                   folderExists(dir / "images") || folderExists(dir / "sounds");
         }
         if (!more) continue;
         renameIn(rune.graph, [&](std::string_view name) -> std::optional<std::string> {
@@ -2201,9 +2195,8 @@ void Project::refreshEvents() {
 
 std::vector<std::string> Project::installedPackages() {
     std::vector<std::string> names{std::string(kStandardPackage), std::string(kNaturePackage)};
-    std::error_code ec;
-    for (fs::directory_iterator it(packagesDir(), ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string name = utf8Of(it->path().filename());
+    for (const FolderEntry& entry : listFolder(packagesDir())) {
+        const std::string name = utf8Of(entry.path.filename());
         if (packageHasFolder(name) && std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
     std::sort(names.begin() + 2, names.end());
@@ -2211,10 +2204,9 @@ std::vector<std::string> Project::installedPackages() {
 }
 
 bool Project::packageHasFolder(std::string_view name) {
-    std::error_code ec;
     if (!isRuneName(name)) return false;
     const fs::path dir = packagesDir() / pathOf(name);
-    return fs::is_directory(dir / "runes", ec) || fs::exists(dir / "templates.txt", ec);
+    return folderExists(dir / "runes") || fileExists(dir / "templates.txt");
 }
 
 namespace {
@@ -3680,8 +3672,7 @@ fs::path projectFilePath(std::string_view project, const char* folder, std::stri
 
 fs::path projectFilePath(const Project& project, const char* folder, std::string_view file) {
     fs::path own = projectFilePath(project.name, folder, file);
-    std::error_code ec;
-    if (project.exampleDir.empty() || file.starts_with(kPackageMark) || fs::exists(own, ec)) return own;
+    if (project.exampleDir.empty() || file.starts_with(kPackageMark) || fileExists(own)) return own;
     return project.exampleDir / folder / pathOf(file);
 }
 
@@ -3739,10 +3730,9 @@ std::vector<std::vector<uint8_t>> projectFiles(const Project& project, std::span
 static std::vector<std::string> projectFileNames(const Project& project, const char* folder, bool (*fits)(std::string_view)) {
     std::vector<std::string> names;
     auto list = [&](const fs::path& dir, const std::string& prefix) {
-        std::error_code ec;
-        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-            std::string name = prefix + utf8Of(it->path().filename());
-            if (it->is_regular_file(ec) && fits(name) && std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
+        for (const auto& [path, folder] : listFolder(dir)) {
+            std::string name = prefix + utf8Of(path.filename());
+            if (!folder && fits(name) && std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
         }
     };
     list(projectDirFor(project.name) / folder, {});
@@ -3938,9 +3928,8 @@ fs::path projectDirFor(std::string_view name) {
 }
 
 fs::path ownProjectPicture(std::string_view name) {
-    std::error_code ec;
     for (const char* ext : kPictureExtensions)
-        if (const fs::path file = projectDirFor(name) / (std::string("preview") + ext); fs::exists(file, ec)) return file;
+        if (const fs::path file = projectDirFor(name) / (std::string("preview") + ext); fileExists(file)) return file;
     return {};
 }
 

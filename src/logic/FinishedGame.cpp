@@ -4,6 +4,7 @@
 #include <optional>
 #include <sstream>
 
+#include "core/Files.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
@@ -50,30 +51,36 @@ const FinishedGame* finishedGame() { return current ? &*current : nullptr; }
 bool startFinishedGame(std::string& problem) {
     const fs::path  dir = executableDir();
     const std::string program = utf8Of(executableFile().stem());
-    std::error_code ec;
-    const bool      named = fs::exists(dir / kFinishedGameFile, ec);
+    const bool        named = fileExists(dir / kFinishedGameFile);
     if (!named && program.starts_with("best3dgame")) return true;
     setLanguage(systemLanguage()); // (a problem is told before the settings are read)
+    const auto fail = [&](std::string text) {
+        problem = std::move(text);
+        return false;
+    };
+    const auto missing = [](const char* file) {
+        return trf("The file {} is missing beside the program. If you opened the game inside a zip file: unpack the whole folder "
+                   "first, then start it from there.", file);
+    };
+    const auto unreadable = [](const char* file) {
+        return trf("The file {} beside the program cannot be read. Unpack or copy the whole folder of the game again.", file);
+    };
+    setProgramName(program, projectFolderName(program));
+    if (!named) return fail(missing(kFinishedGameFile));
     FinishedGame game;
-    if (!named) {
-        setProgramName(program, projectFolderName(program));
-        problem = trf("The file {} is missing beside the program. If you opened the game inside a zip file: unpack the whole folder "
-                      "first, then start it from there.", kFinishedGameFile);
-        return false;
-    }
-    if (!readFinishedGame(dir, game)) {
-        setProgramName(program, projectFolderName(program));
-        problem = trf("The file {} beside the program cannot be read. Unpack or copy the whole folder of the game again.", kFinishedGameFile);
-        return false;
-    }
+    if (!readFinishedGame(dir, game)) return fail(unreadable(kFinishedGameFile));
     setProgramName(game.name, projectFolderName(game.name));
-    if (fs::exists(dir / kFinishedGameFolder / "project.txt", ec)) {
-        setOpenProject(game.project, dir / kFinishedGameFolder);
-    } else {
-        problem = trf("The files of the game are missing: there is no folder \"{}\" beside the program. Unpack or copy the whole folder of "
-                      "the game again.", kFinishedGameFolder);
-        return false;
-    }
+    if (!fileExists(dir / kFinishedPackFile)) return fail(missing(kFinishedPackFile));
+    if (!mountPack(dir / kFinishedPackFile, dir) || !fileExists(dir / kFinishedGameFolder / "project.txt"))
+        return fail(unreadable(kFinishedPackFile));
+    game.content = mountedContent();
+    setOpenProject(game.project, dir / kFinishedGameFolder);
     current = std::move(game);
     return true;
+}
+
+std::string otherVersion(std::string_view ofTheGame, std::string_view own) {
+    if (ofTheGame.empty() || own.empty()) return trKey("Another version of the game than yours");
+    if (ofTheGame == own) return packText("Version {} as well, but with other files", own);
+    return packText("Other version: {}, you have {}", ofTheGame, own);
 }

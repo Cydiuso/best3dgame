@@ -2063,13 +2063,17 @@ int Editor::run(const EditorOptions& options) {
             drawOpening(); // instead of any page
         } else if (optionsOpen_) {
             drawOptionsPage(); // instead of the page below it
-        } else if (exportOpen_ && page_ == Page::Editor) {
-            drawExportPage(); // likewise
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
         } else if (gameAlone) {
             updatePlayInEditor(); // play mode "Fullscreen": the game has the whole window, the editor draws nothing
         } else {
+            // The window of the export lies over the workspace, which is drawn but sees no mouse and no key
+            const std::optional<Input> ofExport = exportOpen_ ? std::optional(window_->input()) : std::nullopt;
+            if (ofExport) {
+                window_->input().swallowFrame();
+                ui_->setInert(true);
+            }
             // The search in the project lies over the lower end of every workspace: what is meant for it, they do not see
             const bool wasCaptured = window_->input().isMouseCaptured();
             const Input seen = window_->input();
@@ -2116,6 +2120,11 @@ int Editor::run(const EditorOptions& options) {
             drawDividers();
             drawScriptFault();
             drawRecoveryBanner();
+            if (ofExport) {
+                in = *ofExport;
+                ui_->setInert(false);
+                drawExportWindow();
+            }
             updateHistory(); // what this frame has changed becomes a step to undo
             if (game_) updatePlayedTemplates();
         }
@@ -2153,8 +2162,7 @@ int Editor::run(const EditorOptions& options) {
             renderer_.requestScreenshot(options.screenshotPath + ".window.bmp", tabWindows_.front()->shown);
         // The scene: the whole window for a thumbnail, between the areas in the workspace Scene, otherwise not at all
         // (the options show it next to their column: what the graphics levels do)
-        const bool sceneShown = exportOpen_ && !optionsOpen_ ? false
-                                : optionsOpen_ ? optionsWidth_ > 0
+        const bool sceneShown = optionsOpen_ ? optionsWidth_ > 0
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
         // The plants of the project have changed, or the preview of a template took the place of the scene's

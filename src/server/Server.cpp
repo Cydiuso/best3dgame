@@ -15,6 +15,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
+#include "logic/FinishedGame.h"
 #include "models/GltfFile.h"
 #include "net/Content.h"
 #include "server/ServerLog.h"
@@ -286,6 +287,12 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         return;
     }
 
+    if (!sameContent(announcement_.content, msg.content)) {
+        serverLog("Connection from {} rejected: version {}, here {} (or other files)", from.toString(), msg.gameVersion, announcement_.version);
+        send(from, local, RejectMsg{otherVersion(announcement_.version, msg.gameVersion)});
+        return;
+    }
+
     if (!isValidPlayerKey(msg.playerKey)) {
         send(from, local, RejectMsg{trKey("Invalid player key.")});
         return;
@@ -486,6 +493,8 @@ void Server::buildContent() {
     // A project every player has ("content installed"): the map and the files stay where they are - the block names
     // what the server has of them, the clients compare with their own copy. Otherwise everything goes in the block
     const bool installed = !project_.sendContent && !store_.project().empty();
+    announcement_.version = project_.game.version;
+    announcement_.content = installed && finishedGame() ? finishedGame()->content : 0; // (otherwise the players get or compare the files)
     auto check = [&](std::string name, std::span<const uint8_t> bytes) {
         pack.checks.push_back({std::move(name), (uint32_t)bytes.size(), contentHash(bytes)});
     };

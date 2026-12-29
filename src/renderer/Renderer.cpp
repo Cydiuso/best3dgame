@@ -8,6 +8,7 @@
 #include <fstream>
 #include <vector>
 
+#include "core/Files.h"
 #include "core/System.h"
 #include "platform/Window.h"
 #include "renderer/ColorGrading.h"
@@ -32,8 +33,7 @@ GradingLut loadGrading(GradingMood mood) {
     const std::filesystem::path dir = executableDir() / "textures";
     for (const char* extension : {".png", ".jpg", ".bmp"}) {
         const std::filesystem::path path = dir / (std::string(gradingFileStem(mood)) + extension);
-        std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) continue;
+        if (!fileExists(path)) continue;
         GradingLut lut = loadGradingLut(path);
         if (lut.valid()) {
             logInfo("Color grading from {} ({} table)", path.string(), lut.size);

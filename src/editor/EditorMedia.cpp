@@ -26,6 +26,7 @@
 
 #include "audio/SoundBank.h"
 #include "audio/WavFile.h"
+#include "core/Files.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
