@@ -1331,6 +1331,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1375,6 +1376,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     groundBodyShown_ = screenRan_ = false;
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -2021,6 +2023,8 @@ void Game::onGround(const GroundMsg& msg) {
             }
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     }
+    groundTold_.resize((size_t)ground_.chunkCount());
+    for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundTold_.size(); ++i) groundTold_[msg.first + i] = msg.revisions[i];
     if (!groundGoal_.empty()) // (what the loading screen waits for)
         for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundGoal_.size(); ++i)
             groundGoal_[msg.first + i] = msg.revisions[i];
@@ -2065,6 +2069,27 @@ bool Game::groundReady() const {
     for (size_t i = 0; i < groundGoal_.size(); ++i) // (a newer one than told: dug since then)
         if (!groundGoal_[i] || (int32_t)(ground_.revision((int)i) - *groundGoal_[i]) < 0) return false;
     return true;
+}
+
+void Game::followGround() {
+    size_t missing = 0;
+    for (size_t i = 0; i < groundTold_.size(); ++i)
+        missing += groundTold_[i] != 0 && (int32_t)(ground_.revision((int)i) - groundTold_[i]) < 0;
+    // (a crater whose packet was lost is no other ground: that begins with an eighth of it)
+    if (groundMissing_ > 0 || missing > groundTold_.size() / 8) groundMissing_ = missing > 0 ? std::max(groundMissing_, missing) : 0;
+    const bool behind = awaitsMatch(); // the loading screen of the project
+    const bool body = groundBodyShown_ && !ground_.empty() && (groundRelief_.replacing() || !groundRelief_.ready());
+    const bool grows = groundBodyShown_ && !body && (screenGraph_.groundChanging() || (behind && screenGraph_.sceneBusy()));
+    const bool loading = groundMissing_ > 0 || body || grows || behind;
+    // The packets are the shortest part of it, the rock the longest
+    float share = groundMissing_ > 0 ? 0.2f * (1 - (float)missing / (float)groundMissing_)
+                  : body             ? 0.2f + 0.7f * groundRelief_.progress()
+                  : grows            ? 0.9f
+                  : behind           ? 0.0f
+                                     : 1.0f;
+    if (loading && groundLoading_) share = std::max(share, groundShare_);
+    groundLoading_ = loading;
+    groundShare_ = share;
 }
 
 void Game::onProps(const PropsMsg& msg) {
@@ -2699,6 +2724,7 @@ void Game::leaveSession(std::string message, bool isError) {
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
     groundGoal_.clear();
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(nullptr);
     groundRelief_.clear();
     renderer_.releaseGroundInDepth();

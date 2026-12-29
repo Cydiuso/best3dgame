@@ -420,6 +420,7 @@ enum class LogicFn : uint16_t {
     ForgetGround,             // place
     HasGround,                // place -> kept
     RemovePicture,            // point -> removed, frame: the picture printed there
+    ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     Count,
 };
 

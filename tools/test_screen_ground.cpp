@@ -849,6 +849,29 @@ void bodyInDepth() {
               !std::memcmp(again[i]->vertices.data(), before[i]->vertices.data(), before[i]->vertices.size() * sizeof(ReliefVertex)),
               "to the last corner");
     check(relief.update(ground, look, none, true) == before, "nothing changed: nothing built");
+    // How far it is built (node "Ground is loading"): from nothing to all, without a step back; another map begins anew
+    auto built = [&](const PixelGround& now, auto&& busy) {
+        float share = 0;
+        int   steps = 0;
+        for (int i = 0; i < 20000 && (i == 0 || busy()); ++i) {
+            second.update(now, look, none, false, true);
+            check(second.progress() >= share - 1e-5f && second.progress() <= 1, "it only goes on");
+            steps += second.progress() > share;
+            share = second.progress();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(share == 1 && steps > 1, "in steps to the end");
+    };
+    second.clear();
+    check(second.progress() == 0, "nothing yet");
+    built(ground, [&] { return !second.ready(); });
+    PixelGround moved = ground;
+    moved.fillMaterial = 1;
+    moved.carve(40, 6, 50);
+    moved.stamp(12, 10, 10, 5, true, 0, 1);
+    second.update(moved, look, none, false, true);
+    check(second.replacing() && second.progress() < 1, "another map");
+    built(moved, [&] { return second.replacing(); });
     ground.carve(60, 10, 1.5f);
     const auto& after = relief.update(ground, look, none, true);
     size_t kept = 0;

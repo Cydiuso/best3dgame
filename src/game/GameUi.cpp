@@ -1641,6 +1641,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     frame.padUsed = window_.input().padActive(); // (while playing drawHud says it: not under a menu)
     frame.padBrand = window_.input().padBrand();
     frame.mouseUsed = !window_.input().mouseResting();
+    followGround();
+    frame.groundLoading = groundLoading_, frame.groundShare = groundShare_;
     const GameAudio::Speech& speech = audio_.speaking();
     frame.speech = speech.name, frame.speaking = speech.playing, frame.speechLevel = speech.level, frame.speechSeconds = speech.seconds;
     fillRaceSideFrame(frame);

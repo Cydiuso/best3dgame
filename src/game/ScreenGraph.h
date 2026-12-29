@@ -359,6 +359,9 @@ public:
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
         std::function<bool()> groundReplacing; // another ground takes the place of the shown one (GroundRelief::replacing)
+        // The ground is on its way, or another one takes its place; how far that is (Game::followGround)
+        bool  groundLoading = false;
+        float groundShare = 1;
         bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
         std::function<std::shared_ptr<const Scene>(const std::string&)> scene; // a 2D scene a template names; null: none
@@ -492,6 +495,7 @@ public:
     bool hasCharacter() const { return hasCharacter_; }
     // What grows on the ground in depth is still being strewn (the loading screen waits for it)
     bool sceneBusy() const { return strewer_.busy(); }
+    bool groundChanging() const { return groundChanging_; } // the picture of the old ground stays until the new one is done
     void drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<int> takeCraft() { return std::exchange(craft_, std::nullopt); }
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }

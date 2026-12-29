@@ -1029,6 +1029,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && screen_->pointerAvailable();
         return;
     case LogicFn::ScreenButtonKeys: keysAsked_ = !menu_; return;
+    case LogicFn::ScreenGroundLoading:
+        out[0] = frame_ && frame_->groundLoading;
+        out[1] = out[0] != 0 ? frame_->groundShare : 1;
+        return;
     case LogicFn::ScreenNoPause: goesOn_ = goesOn_ || !menu_; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button

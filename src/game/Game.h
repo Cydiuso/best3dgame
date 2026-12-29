@@ -832,6 +832,12 @@ private:
     void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
     bool                   groundReady() const; // it is here, all of it
     std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came
+    // The node "Ground is loading": what is missing of the ground, and how far the picture of it is built
+    void                   followGround();
+    std::vector<uint32_t>  groundTold_;           // per chunk: the last revision the server told of (0: none yet)
+    size_t                 groundMissing_ = 0;    // the most chunks that were missing since it began (0: it is all here)
+    bool                   groundLoading_ = false;
+    float                  groundShare_ = 1;
     float                  groundAskAt_ = 0;
     void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);

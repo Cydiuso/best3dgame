@@ -1206,6 +1206,12 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.area_size", "Size of the area", "Screen", LogicFn::ScreenAreaSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "Of the area, strip or cell being drawn in, in its units; outside of any that of the screen."),
+        value("screen.ground_loading", "Ground is loading", "Screen", LogicFn::ScreenGroundLoading, {},
+              {{"loading", "Loading", T::Bool}, {"share", "Share loaded", T::Number}},
+              "True while the ground of pixels of the map is still on its way from the server, or another one takes the place "
+              "of most of it and its rock and plants are being built (\"Show the ground in depth\") - for a bar on a page that waits. A crater "
+              "or a building does not count. Share: from 0 to 1, it never goes back; 1 when nothing is loading. On the "
+              "loading screen it goes on after the content of the server is there."),
         value("screen.ground_probe", "Probe pixel ground", "Screen", LogicFn::GroundProbe,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
                {"depth", "Depth", T::Number, 64}},

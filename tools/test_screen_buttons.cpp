@@ -428,6 +428,36 @@ flow 1 "out" 2
     check(!screen.takeSubmission(), "once per picture");
 }
 
+// A page that waits for the ground (node "Ground is loading"): what the game says of it, 1 while nothing loads
+void groundOnItsWay() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.ground_loading 0 100
+node 3 screen.text 300 0
+value 3 "text" "{}"
+flow 1 "out" 3
+data 2 "share" 3 "number"
+)");
+    std::string error;
+    for (std::string line; std::getline(input, line);)
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    std::vector<Ui::WidgetInfo> labels;
+    screen.setLabels(&labels);
+    ScreenGraph::Frame frame;
+    Overlay overlay;
+    auto says = [&](const char* text) {
+        labels.clear();
+        screen.draw(frame, overlay);
+        return labels.size() == 1 && labels[0].label == text;
+    };
+    frame.groundShare = 0.5f;
+    check(says("1"), "nothing loads");
+    frame.groundLoading = true;
+    check(says("0.5") || says("0,5"), "half of it");
+}
+
 // Pictures of keys in a text (core/InputCode.h keyPicture)
 void keyPictures() {
     const std::string cross = keyPicture(input::kPadA, input::PadBrand::PlayStation), a = keyPicture(input::kPadA);
@@ -523,6 +553,7 @@ void anotherWindow() {
 
 int main() {
     keyPictures();
+    groundOnItsWay();
     anotherWindow();
     places();
     byKeys();

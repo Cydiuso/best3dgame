@@ -1178,6 +1178,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                hud.vert about the middle of the quad with the area kept): with both a screen rune presses a round
                figure flat where it lies in the ground and lets it spring back - only the picture, the rules keep
                their own body.
+               `screen.ground_loading` (Game::followGround) says whether the ground is on its way and how far: chunks missing
+               against the revisions the server told of (a fifth of the bar), the body of the ground in depth
+               (GroundRelief::progress: tiles built, then handed to the GPU), what grows on it. Only a ground that is new
+               for the most part counts, no crater.
                Call `screen.ground_debris` immediately after `screen.ground` once per frame. Use a new
                event ID before a cut and a negative elapsed time to record the intact terrain. During
                flight hold that snapshot with an elapsed value above the lifetime. At impact advance
