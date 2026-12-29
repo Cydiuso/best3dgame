@@ -429,6 +429,7 @@ public:
     bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
     bool asksPointer() const { return pointerAsked_; } // node "Mouse pointer" in the last picture
     bool hidesPointer() const { return pointerHidden_; }
+    bool goesOn() const { return goesOn_; } // node "Go on in the background" in the last picture
     // The mouse stands on a "Draw button" of the last picture (not while a press goes on that began beside the buttons)
     bool pointsAtButton() const { return pointsAtButton_; }
     bool drawsPouch() const { return ownPouch_; }
@@ -654,7 +655,7 @@ private:
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
     void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
-    bool                       pointerAsked_ = false, pointerHidden_ = false;
+    bool                       pointerAsked_ = false, pointerHidden_ = false, goesOn_ = false;
     bool                       pointsAtButton_ = false, pressedElsewhere_ = false;
     std::vector<SettingStep>   settingSteps_;
     KeyRequest                 keys_;

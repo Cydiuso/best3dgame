@@ -697,6 +697,11 @@ private:
                screenGraph_.active() &&
                !character_.isOpen();
     }
+    // Another window is in front of a screen that wants no menu for it (node "Go on in the background"): the game goes on
+    // and takes the mouse again as soon as it is back
+    bool                   goesOnBehind() const {
+        return !embedded_ && screen_ == Screen::Playing && window_.captureWaits() && screenGraph_.goesOn();
+    }
     void                   updatePointer(); // whether the cursor of the system is seen
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, double serverTime,
                             const Wind& wind);

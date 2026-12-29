@@ -414,6 +414,7 @@ enum class LogicFn : uint16_t {
     ScreenDepthScene,         // eye, distance, light, water: a scene in depth of models only, without a ground
     ScreenSceneModel,         // the pixel ground of any scene of the project as a small model in such a scene
     ScreenButtonKeys,         // the arrow keys choose the buttons of the HUD in this picture
+    ScreenNoPause,            // another window in front of the game opens no menu in this picture
     Count,
 };
 

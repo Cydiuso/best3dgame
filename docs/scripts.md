@@ -169,6 +169,12 @@ end)
 - Texts and images must be written in the script or come from a template, as everywhere; names of buttons and text
   fields must be written in it. All texts written in it are
   offered for translation in the editor.
+- **Keys are pictures**: `{key Jump}` in a text draws the key or button the player has for the action Jump of their character (or a
+  command of the game), `{key_1}` to `{key_3}` those of the values key 1 to key 3, `{button space}` a certain key and
+  `{button esc pad-b}` of two the one of what the player uses right now. They have the size and the color of the text.
+- `screen.no_pause()` in every picture: Alt+Tab opens no menu and pauses nothing, and the mouse works at once afterwards.
+- `screen.gamepad()` says first whether the player uses a gamepad, `screen.pointer_position()` last (`mouse`) whether the mouse
+  is in use. From the first use of a gamepad until the mouse is really moved the game hides the cursor of the system.
 - An event of a screen has a tenth of a second at most. One drawing costs about a quarter of a microsecond, more with values by
   name (0.4) than in their order (0.15).
 

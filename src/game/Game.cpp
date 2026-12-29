@@ -565,6 +565,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     Camera camera = menuCamera();
     torchFlames_.clear();
     lights_.clear();
+    if (goesOnBehind() && window_.hasFocus()) window_.setMouseCaptured(true);
     window_.setMousePointer(pointerMode()); // a HUD with buttons: the mouse is a pointer while playing
     // Phone: stick and buttons become keys and mouse before the game reads the input
     const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
@@ -3152,7 +3153,7 @@ void Game::updateNetwork(double now) {
 
 bool Game::pauseMenuVisible() const {
     // In the editor Esc first releases the mouse. Headless runs opt into the menu with --menu.
-    return screen_ == Screen::Playing && !window_.input().isMouseCaptured() && !character_.isOpen() &&
+    return screen_ == Screen::Playing && !window_.input().isMouseCaptured() && !character_.isOpen() && !goesOnBehind() &&
            !debugPanel_ && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu);
 }
 
@@ -3220,6 +3221,8 @@ void Game::updatePlaying(float dt, double now) {
         debugPanel_ = true;
     }
     const bool paused = pauseMenuVisible();
+    // (once it is seen, the menu stays until the player closes it. Behind the loading screen nobody has seen one)
+    if (paused && window_.captureWaits() && !screenSpritesWait_ && !awaitsMatch()) window_.setMouseCaptured(false);
     if (paused && !pauseShown_) {
         ui_.focus(0);
         pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-options

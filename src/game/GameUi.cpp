@@ -2421,7 +2421,7 @@ void Game::drawHud(const Camera& camera) {
         const bool seen = !character_.isOpen() && character_.blend() < 0.5f && !hudUnseen_;
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
-        const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
+        const bool pointer = seen && input.isPointer() && (input.isMouseCaptured() || goesOnBehind());
         std::vector<std::string> actionKeys;
         ScreenGraph::Frame frame = screenFrame(actionKeys);
         fillFriendsFrame(frame);

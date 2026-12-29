@@ -1761,6 +1761,10 @@ std::vector<NodeDef> buildCatalog() {
                "Use the mouse for screen controls while this node runs each frame. A screen can also enable pointer "
                "input in its settings. Hide cursor hides the system cursor for this frame and keeps position, "
                "buttons and wheel available."),
+        action("screen.no_pause", "Go on in the background", "Screen", LogicFn::ScreenNoPause, {}, {},
+               "While this node runs in every picture, another window in front of the game (Alt+Tab) opens no menu and pauses "
+               "nothing, and back in the game the mouse works at once - for a page or a match where there is nothing to "
+               "pause. The player still opens the menu with its key."),
         action("screen.open_menu", "Open the menu", "Menu", LogicFn::ScreenOpenMenu, {}, {},
                "Opens the menu of the game as Esc does (e.g. a button on the screen of a game played with the pointer)."),
         action("screen.close_menu", "Close the menu", "Menu", LogicFn::ScreenCloseMenu, {}, {},

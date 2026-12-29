@@ -416,7 +416,7 @@ void ScreenGraph::clear() {
     scene_.reset();
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerHidden_ = goesOn_ = false;
     presses_.clear();
     acceptsEnter_ = confirmPending_ = false;
     acceptsEscape_ = cancelPending_ = false;
@@ -633,7 +633,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
-    pointerHidden_ = pointsAtButton_ = false;
+    pointerHidden_ = pointsAtButton_ = goesOn_ = false;
     music_ = {}, speech_ = {};
     loops_.clear();
     if (!active()) return;
@@ -1017,6 +1017,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && screen_->pointerAvailable();
         return;
     case LogicFn::ScreenButtonKeys: keysAsked_ = !menu_; return;
+    case LogicFn::ScreenNoPause: goesOn_ = goesOn_ || !menu_; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)

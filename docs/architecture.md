@@ -1275,6 +1275,11 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                of the player (GameAudio::speech); its state comes back with the next Frame (playing, loudness now, length).
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
+               Another window in front (Alt+Tab) opens the menu of a match and so pauses a game alone. A screen that calls
+               `screen.no_pause` in every picture has nothing to pause: no menu, and the mouse is taken again the moment the
+               window is back (Game::goesOnBehind). The player's own Esc opens the menu as always.
+               `screen.pointer_position` says as `mouse` whether the mouse is in use (false while a gamepad is), so a screen
+               with a pointer of its own hides that too.
                Over a button (`screen.button`, also with `hit only`) the system cursor is a hand.
                `screen.music` has a `speed` (0.5–2, higher is also higher in pitch), which changes smoothly.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
