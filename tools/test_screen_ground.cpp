@@ -373,6 +373,17 @@ void picturesTakenOut() {
         if (gone) check(same(with, without), "as if the picture had never been there");
     }
     check(compared > 40, "enough of them");
+    // One that was dug away completely does not come back on ground filled in there, one with something left does stay
+    PixelGround wiped = map;
+    wiped.print(6, 1, 4, 4, 1, false);
+    PixelGround bitten = wiped;
+    wiped.stamp(6, 3, 4, 4, false, 0, 1);
+    check(wiped.prints().size() == 1, "nobody needs its place yet");
+    wiped.stamp(6, 3, 1, 1, true, 0, 1);
+    check(wiped.prints().empty(), "gone for good once there is new ground");
+    bitten.carve(6, 4.5f, 0.6f);
+    bitten.stamp(6, 4.5f, 0.6f, 0.6f, true, 0, 1);
+    check(bitten.prints().size() == 1, "the rest of it stays");
     // A picture nobody knows the pixels of (an older save): what is not of the map goes with it
     PixelGround old = map;
     old.print(6, 1, 4, 4, 1, false);

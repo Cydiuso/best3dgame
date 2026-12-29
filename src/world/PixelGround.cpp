@@ -258,6 +258,7 @@ int PixelGround::stamp(float x, float y, float rx, float ry, bool fill, float ro
     if (x + rx < left || x - rx > right() || y + ry + noise < bottom || y - ry - noise > top()) return 0;
     const int c0 = std::max(colOf(x - rx), 0), c1 = std::min(colOf(x + rx), width_ - 1);
     const int r0 = std::max(rowOf(y + ry + noise), 0), r1 = std::min(rowOf(y - ry - noise), height_ - 1);
+    if (fill) dropGone(c0, r0, c1, r1);
     int count = 0;
     for (int c = c0; c <= c1; ++c) {
         const float u = (left + ((float)c + .5f) * pixelSize() - x) / rx;
@@ -380,6 +381,7 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
     const int c0 = std::max(colOf(x0), 0), c1 = std::min(colOf(x1), width_ - 1);
     const int r0 = std::max(rowOf(y1), 0), r1 = std::min(rowOf(y0), height_ - 1);
     if (c1 < c0 || r1 < r0) return 0;
+    if (fill) dropGone(c0, r0, c1, r1);
     // Where the line crosses the middle of every column, and whether it runs to the right there or back
     struct Crossing { float row; int way; };
     std::vector<std::vector<Crossing>> crossings((size_t)(c1 - c0 + 1));
@@ -443,6 +445,7 @@ void PixelGround::setPrints(std::span<const GroundStamp> prints) {
 }
 
 int PixelGround::print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed) {
+    if (prints_.size() >= kGroundStamps) dropGone(0, 0, width_ - 1, height_ - 1);
     if (prints_.size() >= kGroundStamps || !fillMaterial || frame < 1 || frame > brush_->cols * brush_->rows ||
         !(x >= left && x <= right() && y >= bottom && y < top() && width > 0 && width <= width_ * pixelSize() &&
           height > 0 && height <= height_ * pixelSize())) return 0;
@@ -511,6 +514,21 @@ int PixelGround::removePrint(float x, float y, std::vector<int>* changed) {
     inks_.erase(inks_.begin() + (std::ptrdiff_t)at);
     changedArea(gone.x, gone.y, gone.x + std::abs((int)gone.width) - 1, gone.y + gone.height - 1, changed);
     return gone.frame;
+}
+
+void PixelGround::dropGone(int c0, int r0, int c1, int r1) {
+    for (size_t n = prints_.size(); n-- > 0;) {
+        const GroundStamp& p = prints_[n];
+        const int w = std::abs((int)p.width);
+        if (p.x > c1 || p.x + w <= c0 || p.y > r1 || p.y + p.height <= r0) continue;
+        bool left = false;
+        for (int j = 0; j < p.height && !left; ++j)
+            for (int i = 0; i < w && !left; ++i)
+                left = solid(p.x + i, p.y + j) && brush_->mask[(size_t)brush_->sample(p, i, j)];
+        if (left) continue;
+        prints_.erase(prints_.begin() + (std::ptrdiff_t)n);
+        inks_.erase(inks_.begin() + (std::ptrdiff_t)n);
+    }
 }
 
 void PixelGround::loseInk(int c0, int r0, int c1, int r1) {

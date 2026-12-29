@@ -55,6 +55,7 @@ public:
     const std::vector<GroundStamp>& prints() const { return prints_; }
     bool validPrint(const GroundStamp& print) const;
     void setPrints(std::span<const GroundStamp> prints);
+    // (when there are as many as fit, those that were dug away completely make room)
     int print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed = nullptr);
     // Takes the topmost picture seen at this point (m) out again: the pixels it brought are air as before, except those a
     // later picture covers too, which would have brought them itself. What was dug out of it stays dug, what was filled over
@@ -189,6 +190,8 @@ private:
     // Per picture a bit for each pixel of its rectangle, row by row: it was air, and nothing has changed it since (inkRuns)
     std::vector<std::vector<uint64_t>> inks_;
     template <class F> void eachInk(size_t print, F&& fn) const; // fn(bit, col, row) for the pixels of its silhouette
+    // Takes the pictures within these pixels out that nothing is left of: they would come back on ground filled in there
+    void dropGone(int c0, int r0, int c1, int r1);
     void loseInk(int c0, int r0, int c1, int r1);     // what was dug there belongs to no picture any more
     void paintedOver(int col, int first, int last);   // what was filled there (rows) neither
     int brushRow_ = 0;
