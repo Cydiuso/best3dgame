@@ -19,6 +19,7 @@ void PixelGround::resize(int width, int height) {
     inks_.clear();
     width_ = std::clamp(width, 0, kMaxWidth);
     height_ = std::clamp(height, 0, kMaxHeight);
+    lift_ = 0;
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
     carved_.assign((size_t)chunkCount() * kChunk, 0);
     cracked_.assign((size_t)chunkCount() * kChunk, 0);
@@ -27,9 +28,23 @@ void PixelGround::resize(int width, int height) {
     touch(0, 0, width_, height_);
 }
 
+void PixelGround::setHeight(int height) {
+    if (empty()) return;
+    height = std::clamp(height, 1, kMaxHeight);
+    lift_ += height - height_;
+    height_ = height;
+    prints_.clear();
+    inks_.clear();
+    carved_.assign((size_t)chunkCount() * kChunk, 0);
+    cracked_.assign((size_t)chunkCount() * kChunk, 0);
+    revisions_.assign((size_t)chunkCount(), 0);
+    history_.clear(); // (the rows of the changes before were others)
+    touch(0, 0, width_, height_);
+}
+
 int PixelGround::material(int col, int row) const {
     if (col < 0 || row < 0 || col >= width_ || row >= height_) return 0;
-    const int m = (*cells_)[(size_t)row * (size_t)width_ + (size_t)col];
+    const int m = cell(col, row);
     return !m && fillMaterial && isCarved(col, row) ? fillMaterial : m;
 }
 
@@ -39,6 +54,7 @@ std::vector<uint8_t>& PixelGround::cellsToWrite() {
 }
 
 void PixelGround::set(int col, int row, int material) {
+    if ((row -= lift_) < 0) return; // (above the map there is only what a match fills)
     cellsToWrite()[(size_t)row * (size_t)width_ + (size_t)col] = (uint8_t)std::clamp(material, 0, kMaxMaterials);
 }
 
@@ -118,7 +134,7 @@ bool PixelGround::isCarved(int col, int row) const {
 
 bool PixelGround::solid(int col, int row) const {
     if (col < 0 || row < 0 || col >= width_ || row >= height_) return false;
-    const bool original = (*cells_)[(size_t)row * (size_t)width_ + (size_t)col] != 0;
+    const bool original = cell(col, row) != 0;
     return original ? !isCarved(col, row) : fillMaterial && isCarved(col, row);
 }
 
@@ -151,7 +167,7 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
     // Limit the work per call. Reject far-away coordinates before converting them to integer pixel indices.
     if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius) || !std::isfinite(depth)) return {};
     const float r = std::clamp(radius, 0.0f, 2.0f);
-    depth = std::clamp(depth, 0.0f, 128.0f);
+    depth = std::clamp(depth, 0.0f, 256.0f);
     if (x + r < left || x - r > right() || y + r < bottom || y - std::max(depth, r) > top()) return {};
     const float lo = r <= kEps ? left + (float)colOf(x) * pixelSize() : x - r;
     const float hi = r <= kEps ? lo + pixelSize() : x + r;
@@ -590,7 +606,7 @@ void PixelGround::setInkRuns(size_t print, std::span<const uint32_t> runs) {
 uint64_t PixelGround::mapNumber() const {
     uint64_t h = 0xCBF29CE484222325u;
     auto add = [&](uint64_t v) { h = (h ^ v) * 0x100000001B3u; };
-    for (int v : {width_, height_, density_, fillMaterial, (int)std::lround(left * density_), (int)std::lround(bottom * density_)})
+    for (int v : {width_, mapHeight(), density_, fillMaterial, (int)std::lround(left * density_), (int)std::lround(bottom * density_)})
         add((uint64_t)(int64_t)v);
     int run = 0, last = -1; // (runs of one material: a map is mostly large areas of it)
     for (uint8_t m : *cells_) {
@@ -668,7 +684,7 @@ int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
             const int row = other.empty() ? -1 : other.rowOf(top() - ((float)r + 0.5f) * pixelSize());
             uint64_t  bits = 0;
             for (int c = x0; c < x1; ++c) {
-                const bool own = (*cells_)[(size_t)r * (size_t)width_ + (size_t)c] != 0; // (of the map, whatever was dug or filled)
+                const bool own = cell(c, r) != 0; // (of the map, whatever was dug or filled)
                 const bool wanted = other.material(from[(size_t)c], row) > 0;
                 if (own != wanted && (own || fillMaterial)) bits |= uint64_t{1} << (c % kChunk);
             }
@@ -746,7 +762,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 // ---------------------------------------------------------------------------
 void PixelGround::write(std::ostream& out) const {
     if (empty()) return;
-    out << "ground " << left << " " << bottom << " " << width_ << " " << height_;
+    out << "ground " << left << " " << bottom << " " << width_ << " " << mapHeight(); // (the map, whatever a match made of it)
     if (detail == 2 || density_ != kPixelsPerMeter) out << " " << detail;
     if (density_ != kPixelsPerMeter) out << " " << density_;
     out << "\n";
@@ -772,7 +788,7 @@ void PixelGround::write(std::ostream& out) const {
         if (m.hard) out << "materialhard\n";
         if (m.hits > 1) out << "materialhits " << m.hits << "\n";
     }
-    for (int r = 0; r < height_; ++r) {
+    for (int r = 0; r < mapHeight(); ++r) {
         out << "groundrow";
         const uint8_t* row = cells_->data() + (size_t)r * (size_t)width_;
         int end = width_;

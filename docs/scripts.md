@@ -120,6 +120,10 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 - Land with a curved edge: `match.outline_point(x, y, corner)` for every point of a closed line, then
   `match.fill_outline(true, roughness, seed)` fills it (`false` cuts it out). The line swings through its points; one with `corner` = true
   stays pointed. `match.stamp_ground` does an ellipse, `match.clear_crumbs(area)` takes away small loose pieces.
+- `match.reset_ground()` empties it again: the ground is as the map has it. `match.reset_ground(144)` also makes it 144 m high (from
+  its lower edge, above the map is air to build in), until it is reset with another height; without one it is as high as the map.
+  Ask for the height a match needs and no more: it costs memory, network and time when a player joins. `local left, bottom,
+  width, height = match.ground_size()` says how large it is now, `screen.ground_size()` the same for the screen.
 - `match.keep_moment(1)` remembers the match under a place from 1 to 4: the ground of pixels, all variables with `saved` and the
   random numbers. `match.show_moment(1)` brings it back, so the rules can play a scene once more and it ends as it did;
   `match.leave_moment()` returns to the present, which waits meanwhile and is also what gets saved. A variable without

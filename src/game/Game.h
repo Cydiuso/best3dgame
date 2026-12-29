@@ -838,6 +838,7 @@ private:
     // The node "Ground is loading": what is missing of the ground, and how far the picture of it is built
     void                   followGround();
     std::vector<uint32_t>  groundTold_;           // per chunk: the last revision the server told of (0: none yet)
+    std::optional<uint16_t> groundState_;         // GroundMsg::state of what ground_ holds (none: the map alone)
     size_t                 groundMissing_ = 0;    // the most chunks that were missing since it began (0: it is all here)
     bool                   groundLoading_ = false;
     float                  groundShare_ = 1;

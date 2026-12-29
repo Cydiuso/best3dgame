@@ -361,7 +361,8 @@ enum class LogicFn : uint16_t {
     ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed, mouse in use
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
-    ResetGround,              // restore the scene ground without restarting the match
+    ResetGround,              // height (m, 0 = as high as the map): restore the scene ground without restarting the match
+    GroundSize,               // -> left, bottom, width, height (m) of the ground of pixels as it is now
     StepGroundBody,           // feet, velocity, dimensions and settings -> new feet, velocity and resting flag
     ScreenSendButton,         // name, number -> the same single action channel as a clicked button
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels

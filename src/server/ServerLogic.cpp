@@ -895,10 +895,11 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (out[0] > 0) groundSave_ = true;
         break;
     case LogicFn::ResetGround:
-        if (!ground_.empty() && ground_.carved()) {
-            ground_.uncarveAll(&groundChanged_);
-            groundSave_ = true;
-        }
+        if (std::isfinite(in[0])) resetGround(in[0]);
+        break;
+    case LogicFn::GroundSize:
+        out[0] = ground_.left, out[1] = ground_.bottom;
+        out[2] = ground_.width() * ground_.pixelSize(), out[3] = ground_.height() * ground_.pixelSize();
         break;
     case LogicFn::LoadGround: {
         const Scene* plan = planScene(text(in[0]));
