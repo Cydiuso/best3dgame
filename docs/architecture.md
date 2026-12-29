@@ -343,7 +343,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                describes four consecutive pixels, most significant bit first, padded with zeros on the right.
                Generate these bits from the sheet alpha so headless servers can stamp the same silhouette.
                `match.stamp_picture` fills this mask at a bottom centre and size in metres with an optional
-               horizontal flip. Choose a frame counting from one in reading order. Place up to 40 pictures
+               horizontal flip. Choose a frame counting from one in reading order. Place up to 80 pictures
                inside a ground with a fill material. Resetting the ground removes them. Saves and the first
                page of chunk revisions include the print positions. The ordinary collision bits control which
                pixels display the image, so holes appear immediately and stay open on rejoin.

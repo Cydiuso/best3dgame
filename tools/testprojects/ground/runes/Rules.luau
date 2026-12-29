@@ -1,4 +1,5 @@
--- Does one thing at a time, so that a test can look at each: API "variable Do N"
+-- Does one thing at a time, so that a test can look at each: API "variable Do N", where the last digit of N says which
+-- thing. The same N again does nothing (a tool that got no answer asks once more)
 var "Do"     { value = 0 }
 var "A"      { value = 0 }
 var "B"      { value = 0 }
@@ -26,8 +27,7 @@ local things = {
 on("match_start", function() flow.start_timer("Look", .05, true) end)
 
 on("timer", { name = "Look" }, function()
-    if Do == 0 then return end
-    things[Do]()
-    Do = 0
-    Done += 1
+    if Do == Done then return end
+    things[Do % 10]()
+    Done = Do
 end)

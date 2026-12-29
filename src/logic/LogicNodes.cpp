@@ -413,7 +413,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},
                {{"pixels", "Pixels", T::Number}},
                "Fill the ground with a frame of the scene brush. Place its bottom centre in metres. "
-               "The rectangle must fit the ground. Reset ground clears all pictures (up to 40)."),
+               "The rectangle must fit the ground. Reset ground clears all pictures (up to 80)."),
         action("match.remove_picture", "Take a terrain picture out", "Match", LogicFn::RemovePicture,
                {{"x", "x", T::Number}, {"y", "y", T::Number}}, {{"removed", "Removed", T::Bool}, {"frame", "Frame", T::Number}},
                "Takes the topmost picture of \"Stamp terrain picture\" that is seen at this point (m) out of the ground again: it "
