@@ -32,10 +32,21 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or, on Win32, XInput (asked once per frame:
                Window::pollGamepad) and for DualSense and DualShock 4, which XInput does not know, their raw input reports
                by cable and Bluetooth (PlayStationPad.h: bytes -> buttons and axes, tested without a device). padBrand()
-               says whose names a button has (Cross or A; inputCodeLabel). All call Input::onPadButton / onPadAxis; a
+               says whose names a button has (Cross or A; inputCodeLabel - the words for logs and the editor).
+               In a text of the interface a key is a picture: keyPicture(code, brand) is one character of the private
+               area of Unicode (U+E000 + code, + 0x200 for PlayStation), which FontAtlas draws as a glyph of the size of
+               the text around it (renderer/overlay/KeyPictures: symbols of both makes, shoulder buttons, sticks and
+               directional pad with their direction, caps with the letters of the key, a mouse). So it is measured, wrapped,
+               coloured and faded with the text; keyWords turns it back into words where a text leaves the screen. All call Input::onPadButton / onPadAxis; a
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
                until a key is pressed or the mouse clearly moves.
+               The cursor of the system: mouseResting() is true from the first use of a gamepad until the mouse itself is
+               moved (more than 6 pixels), clicked or its wheel turned - meanwhile no cursor is seen anywhere in the game and
+               nothing lights up under it (Game::updatePointer, Ui::hovered, ScreenGraph). Window::setPointerHidden says every
+               frame whether the picture wants none; refreshCursor compares that with what the system really shows and puts it
+               right, whatever another window, a menu or the edge of the window did to it meanwhile (WM_SETCURSOR comes only
+               when the mouse moves). captureWaits(): the mouse was the game's when another window took the focus.
                Vibration: Input::vibrate(strong, weak, seconds) adds an effect, Input::nextVibration mixes the running
                ones (the strongest counts) once per frame and Window::playVibration hands it to the gamepad: XInput,
                the output report of a Sony controller (PlayStationPad.h: motors(), by Bluetooth with a checksum) or SDL.
@@ -336,6 +347,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                inside a ground with a fill material. Resetting the ground removes them. Saves and the first
                page of chunk revisions include the print positions. The ordinary collision bits control which
                pixels display the image, so holes appear immediately and stay open on rejoin.
+               `match.remove_picture` takes a picture out again (PixelGround::removePrint). For that every picture remembers
+               which pixels it brought and still owns (inks_, a bit each, only on the server; in the file lines `ink`
+               with run lengths): one dug out or filled over since is no longer its own, one a later picture covers goes
+               over to that. On the wire it is only another list of pictures and changed chunks.
+               Grounds beyond a match (`match.keep_ground` ..., Server::keepGround; API `kept_ground`): place 0 is a copy in
+               memory, 1-64 are files of the project beside its kept values (kept/PROJECT/groundN.txt,
+               WorldStore::saveKeptGround: the lines of ground.txt, before them the number of the map they fit -
+               PixelGround::mapNumber, a hash of its pixels, place and fill -, after them a checksum). A file that is damaged,
+               of another map or of something else is refused with a line in the log and nothing changes. Showing one
+               is PixelGround::bringBack as for a moment.
                Moments of a match (Server::Moment, nodes "Keep this moment", "Show a kept moment", "Back to the present",
                "Forget a kept moment"; `match.keep_moment(1)` ... in scripts; API command `moment`): the server copies the
                ground, the variables saved with the match (LogicVm::storedValues) and its random numbers under a place
@@ -1036,7 +1057,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (the bag, its moves predicted),
                Bindings (keys the player can change: the game never asks Input for a fixed key but bindings_ for a
                command – held(Command::Jump), pressed(Command::Use), actionHeld(i) for the actions of the character
-               played, label(command) for hints, which names the gamepad's button while the gamepad is in use. Every
+               played, label(command) for hints: the picture of the key, of the gamepad's button while the gamepad is in use. Every
                command and every action has three places: key, alternative key (keyboard or mouse) and gamepad; the
                standard comes from commandDefs() (rules/PlayStyle.h) or from the character rune, what the player changed is
                saved in settings.txt ("bind=KEY1 KEY2 PAD COMMAND", actions as "action NAME"). Which commands a match
@@ -1102,8 +1123,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
                numbers ("{}", "{m:ss}" = minutes:seconds; with "Wrap" it breaks at spaces into lines of its width and gives
                out its height) and names keys ("{field NAME}" = what was typed into a text field; "{setting KEY}" =
-               what is chosen for a setting of the program; "{key NAME}" = what the player presses for
-               the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
+               what is chosen for a setting of the program; {key NAME}" = the picture of what the player
+               presses for the action NAME of their character, Bindings::actionLabel; "{button NAME}" that of a certain key,
+               core/InputCode.h anyInputCode); values of the rules by name from ScreenMsg, an
                entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as a block of up to 1024
                entries, one byte each while they are whole numbers 0..255, two up to +-32767; what changed lately goes
                out at most 10/s, everything every 2 s, in up to kMaxScreenParts packets the client shows together;
@@ -1156,6 +1178,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                hud.vert about the middle of the quad with the area kept): with both a screen rune presses a round
                figure flat where it lies in the ground and lets it spring back - only the picture, the rules keep
                their own body.
+               `screen.ground_loading` (Game::followGround) says whether the ground is on its way and how far: chunks missing
+               against the revisions the server told of (a fifth of the bar), the body of the ground in depth
+               (GroundRelief::progress: tiles built, then handed to the GPU), what grows on it. Only a ground that is new
+               for the most part counts, no crater.
                Call `screen.ground_debris` immediately after `screen.ground` once per frame. Use a new
                event ID before a cut and a negative elapsed time to record the intact terrain. During
                flight hold that snapshot with an elapsed value above the lifetime. At impact advance
@@ -1263,10 +1289,18 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                of the player (GameAudio::speech); its state comes back with the next Frame (playing, loudness now, length).
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
+               Another window in front (Alt+Tab) opens the menu of a match and so pauses a game alone. A screen that calls
+               `screen.no_pause` in every picture has nothing to pause: no menu, and the mouse is taken again the moment the
+               window is back (Game::goesOnBehind). The player's own Esc opens the menu as always.
+               `screen.pointer_position` says as `mouse` whether the mouse is in use (false while a gamepad is), so a screen
+               with a pointer of its own hides that too.
                Over a button (`screen.button`, also with `hit only`) the system cursor is a hand.
                `screen.music` has a `speed` (0.5–2, higher is also higher in pitch), which changes smoothly.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
                A click selects the current line, Enter or a click elsewhere commits it, and Esc cancels it.
+               Ctrl+C, X, V and A work with the clipboard of the system (what does not fit or is no letter of the font is
+               left out). The field stands among the buttons the keys choose (buttons_), so a gamepad reaches it too:
+               A begins to write and ends it, B cancels.
                The field shows the committed line until the rules answer (at most 1.5 s), not the old one.
                Only a changed, committed line travels as a reliable SubmitText action. The rules receive
                `event.text_submitted` and read `match.input_letter` at positions 1 through Length. Validate

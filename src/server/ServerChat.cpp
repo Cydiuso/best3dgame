@@ -588,6 +588,29 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (what == "show") return s.showMoment(place) ? ok() : fail("Nothing is kept in this place.");
              return fail("Specify keep, show, forget or leave.");
          }},
+        {"kept_ground", "keep|show|forget|has PLACE",
+         "Keep the ground of pixels as it is now (dug, filled, pictures) for later matches of the project under a place from 1 to "
+         "64 (0: only in memory), show it again, forget it or ask whether there is one - what the rules do with \"Keep the "
+         "ground\", \"Show a kept ground\", \"Forget a kept ground\" and \"Is a ground kept\"",
+         [](Server& s, std::string& args, double) {
+             const std::string what = nextWord(args);
+             int place = -1;
+             if (!number(args, place) || place < 0 || place > kKeptGrounds) return fail("Specify keep, show, forget or has and a place from 0 to 64.");
+             if (what == "keep") return s.keepGround(place) ? ok() : fail("There is no ground of pixels, or it cannot be written.");
+             if (what == "show") return s.showGround(place) ? ok() : fail("Nothing that fits this map is kept in this place.");
+             if (what == "forget") return s.forgetGround(place), ok();
+             if (what == "has") return ok(std::format("\"kept\":{}", s.hasGround(place)));
+             return fail("Specify keep, show, forget or has.");
+         }},
+        {"remove_picture", "X Y",
+         "A map with a ground of pixels: take the topmost picture the rules have stamped into it at this point (m) out again - "
+         "what \"Take a terrain picture out\" does; frame 0: there is none",
+         [](Server& s, std::string& args, double) {
+             float x = 0, y = 0;
+             if (!number(args, x) || !number(args, y)) return fail("Specify X Y.");
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             return ok(std::format("\"frame\":{}", s.removePicture(x, y)));
+         }},
         {"ground_contact", "X Y [RADIUS]",
          "A map with a ground of pixels: where a circle (m; radius 1 if not given, up to 2) lies in solid ground - "
          "whether it touches, the direction from its middle to that ground (degrees: 0 = right, 90 = up) and how deep "

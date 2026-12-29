@@ -180,6 +180,8 @@ public:
         bool    clicked = false, secondaryDown = false, primaryDown = false, released = false, secondaryPressed = false;
         // The gamepad: whether the player uses it right now, its sticks and triggers (input::PadAxis), its names of buttons
         bool    padUsed = false;
+        // false: the mouse lies untouched since the gamepad was used, its pointer is hidden (Input::mouseResting)
+        bool    mouseUsed = true;
         std::array<float, input::kAxisCount> padAxes{};
         input::PadBrand padBrand = input::PadBrand::Xbox;
         // The clip that speaks (GameAudio::speech): its name, whether it still does, how loud at this moment, its length (s)
@@ -189,6 +191,7 @@ public:
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;
+        bool editAll = false, editCopy = false, editCut = false; // (what is pasted counts as typed)
         // Arrow keys (-1/+1) and Tab pressed in this frame, for buttons chosen by keys (node "Buttons by keys")
         int  arrowX = 0, arrowY = 0, tab = 0;
         float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
@@ -356,6 +359,9 @@ public:
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
         std::function<bool()> groundReplacing; // another ground takes the place of the shown one (GroundRelief::replacing)
+        // The ground is on its way, or another one takes its place; how far that is (Game::followGround)
+        bool  groundLoading = false;
+        float groundShare = 1;
         bool waitForScene = false; // ... and all that is strewn over it has to be there in this picture
         std::function<ModelData(const std::string&)> model; // a model file of the project
         std::function<std::shared_ptr<const Scene>(const std::string&)> scene; // a 2D scene a template names; null: none
@@ -427,6 +433,7 @@ public:
     bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
     bool asksPointer() const { return pointerAsked_; } // node "Mouse pointer" in the last picture
     bool hidesPointer() const { return pointerHidden_; }
+    bool goesOn() const { return goesOn_; } // node "Go on in the background" in the last picture
     // The mouse stands on a "Draw button" of the last picture (not while a press goes on that began beside the buttons)
     bool pointsAtButton() const { return pointsAtButton_; }
     bool drawsPouch() const { return ownPouch_; }
@@ -488,6 +495,7 @@ public:
     bool hasCharacter() const { return hasCharacter_; }
     // What grows on the ground in depth is still being strewn (the loading screen waits for it)
     bool sceneBusy() const { return strewer_.busy(); }
+    bool groundChanging() const { return groundChanging_; } // the picture of the old ground stays until the new one is done
     void drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<int> takeCraft() { return std::exchange(craft_, std::nullopt); }
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }
@@ -652,7 +660,7 @@ private:
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
     void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
-    bool                       pointerAsked_ = false, pointerHidden_ = false;
+    bool                       pointerAsked_ = false, pointerHidden_ = false, goesOn_ = false;
     bool                       pointsAtButton_ = false, pressedElsewhere_ = false;
     std::vector<SettingStep>   settingSteps_;
     KeyRequest                 keys_;

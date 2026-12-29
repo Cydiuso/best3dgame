@@ -1,0 +1,140 @@
+scene 1
+name Field
+terrain custom 32 flat 0
+view 2d
+ground 0 0 192 128 1 16
+groundfill 1
+groundbrush 2 1 4 4 stamp.pix
+brushrow 6f
+brushrow f9
+brushrow f9
+brushrow 6f
+material 
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1
+groundrow 192 1

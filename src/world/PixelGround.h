@@ -56,8 +56,20 @@ public:
     bool validPrint(const GroundStamp& print) const;
     void setPrints(std::span<const GroundStamp> prints);
     int print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed = nullptr);
+    // Takes the topmost picture seen at this point (m) out again: the pixels it brought are air as before, except those a
+    // later picture covers too, which would have brought them itself. What was dug out of it stays dug, what was filled over
+    // it since stays ground. Returns its frame, 0 if there is none
+    int removePrint(float x, float y, std::vector<int>* changed = nullptr);
+    // The pixels a picture brought and that are still its own, for the save: over the pixels of its silhouette in reading
+    // order how many are, then how many are not, and so on (the last are not). Empty: not known (from an older save, or on
+    // a client) - then a picture takes everything with it that is not of the map
+    std::vector<uint32_t> inkRuns(size_t print) const;
+    void setInkRuns(size_t print, std::span<const uint32_t> runs);
 
     bool  empty() const { return width_ == 0 || height_ == 0; }
+    // A number of the map itself (its place, its size and every pixel, nothing of a match): what was dug and filled fits
+    // only the map it was kept on
+    uint64_t mapNumber() const;
     int   width() const { return width_; }   // pixels
     int   height() const { return height_; }
     int   pixelsPerMeter() const { return density_; }
@@ -174,6 +186,11 @@ public:
 private:
     std::shared_ptr<Brush> brush_ = std::make_shared<Brush>();
     std::vector<GroundStamp> prints_;
+    // Per picture a bit for each pixel of its rectangle, row by row: it was air, and nothing has changed it since (inkRuns)
+    std::vector<std::vector<uint64_t>> inks_;
+    template <class F> void eachInk(size_t print, F&& fn) const; // fn(bit, col, row) for the pixels of its silhouette
+    void loseInk(int c0, int r0, int c1, int r1);     // what was dug there belongs to no picture any more
+    void paintedOver(int col, int first, int last);   // what was filled there (rows) neither
     int brushRow_ = 0;
     void changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed);
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)

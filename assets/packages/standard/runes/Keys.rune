@@ -414,7 +414,7 @@ node 111 flow.branch 3550 1740
 flow 109 "false" 111
 data 2 "clash" 111 "condition"
 node 112 screen.text 3820 1500
-value 112 "text" "Press a button of the gamepad · Backspace: none · Esc: leave it"
+value 112 "text" "Press a button of the gamepad · {button backspace}: none · {button esc}: leave it"
 value 112 "anchor" 4
 value 112 "size" 0.85
 value 112 "font" 1
@@ -426,7 +426,7 @@ data 5 "value" 112 "width"
 node 113 variable.get 4090 1500 "Accent"
 data 113 "value" 112 "color"
 node 114 screen.text 3820 1620
-value 114 "text" "Press a key or a mouse button · Backspace: none · Esc: leave it"
+value 114 "text" "Press a key or a mouse button · {button backspace}: none · {button esc}: leave it"
 value 114 "anchor" 4
 value 114 "size" 0.85
 value 114 "font" 1
@@ -449,7 +449,7 @@ data 17 "result" 116 "x"
 data 106 "result" 116 "y"
 data 5 "value" 116 "width"
 node 117 screen.text 3820 1860
-value 117 "text" "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat."
+value 117 "text" "Click a key to choose another. Fixed: {button esc} {button pad-start} menu, {button enter} chat."
 value 117 "anchor" 4
 value 117 "size" 0.85
 value 117 "font" 1

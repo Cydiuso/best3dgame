@@ -109,8 +109,22 @@ void GroundRelief::clear() {
     changes_ = 0, width_ = height_ = 0;
     pending_ = false;
     whole_wanted_ = shownWhole_ = handing_ = replacing_ = false;
-    turnover_ = 0;
+    turnover_ = parts_ = 0;
     coming_.clear();
+}
+
+float GroundRelief::progress() const {
+    if (shownWhole_ && !replacing_) return 1;
+    size_t left = 0, pieces = 0;
+    for (const std::vector<Tile>* list : {&tiles_, &prints_})
+        for (const Tile& t : *list) {
+            left += t.awaited && (t.job.valid() || t.shown != t.wanted);
+            pieces += t.mesh && !t.mesh->indices.empty();
+        }
+    const float built = parts_ > 0 ? 1 - std::min(1.0f, (float)left / (float)parts_) : 0.0f;
+    // (the handing over takes some pictures, about a tenth of it all)
+    const float handed = handing_ ? (float)std::min(coming_.size(), pieces) / (float)std::max(pieces, (size_t)1) : 0.0f;
+    return 0.9f * built + 0.1f * handed;
 }
 
 bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_t>& held) {
@@ -271,9 +285,11 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
             for (int c = 0; c < across; ++c)
                 tiles_[(size_t)(r * across + c)].wanted = stateOf(c * kTile - reach, r * kTile - reach, (c + 1) * kTile + reach, (r + 1) * kTile + reach);
         // What the whole waits for is fixed here: a ground that is edited all the time would never be done otherwise
-        if (begun)
+        if (begun) {
+            parts_ = 0;
             for (std::vector<Tile>* list : {&tiles_, &prints_})
-                for (Tile& t : *list) t.awaited = t.shown != t.wanted, t.outdated = t.job.valid();
+                for (Tile& t : *list) t.awaited = t.shown != t.wanted, t.outdated = t.job.valid(), parts_ += t.awaited;
+        }
     }
     if (begun && whole_wanted_) handing_ = false, coming_.clear(), wholeAsked_ = began; // (what was on its way is outdated)
     if (!pending_ && !handing_) {

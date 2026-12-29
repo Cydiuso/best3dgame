@@ -4,6 +4,8 @@
 #include <cmath>
 #include <string>
 
+#include "core/InputCode.h"
+
 char32_t nextCodepoint(std::string_view text, size_t& pos) {
     auto byte = [&](size_t i) { return i < text.size() ? (unsigned char)text[i] : 0u; };
     unsigned c = byte(pos);
@@ -48,8 +50,9 @@ int pixelLineHeight(float scale) {
     return px > 24 ? px & ~1 : px;
 }
 
-// Latin-1 character that is drawn for a code point
+// Latin-1 character that is drawn for a code point; the picture of a key stays what it is (core/InputCode.h)
 uint32_t latin1Glyph(char32_t cp) {
+    if (keyPictureOf(cp).code) return (uint32_t)cp;
     // map typographic characters outside Latin-1 onto similar ones
     switch (cp) {
     case 0x2013: case 0x2014: case 0x2212: cp = U'-'; break;  // dashes

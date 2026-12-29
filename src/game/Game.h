@@ -697,6 +697,12 @@ private:
                screenGraph_.active() &&
                !character_.isOpen();
     }
+    // Another window is in front of a screen that wants no menu for it (node "Go on in the background"): the game goes on
+    // and takes the mouse again as soon as it is back
+    bool                   goesOnBehind() const {
+        return !embedded_ && screen_ == Screen::Playing && window_.captureWaits() && screenGraph_.goesOn();
+    }
+    void                   updatePointer(); // whether the cursor of the system is seen
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, double serverTime,
                             const Wind& wind);
     // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes
@@ -826,6 +832,12 @@ private:
     void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
     bool                   groundReady() const; // it is here, all of it
     std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came
+    // The node "Ground is loading": what is missing of the ground, and how far the picture of it is built
+    void                   followGround();
+    std::vector<uint32_t>  groundTold_;           // per chunk: the last revision the server told of (0: none yet)
+    size_t                 groundMissing_ = 0;    // the most chunks that were missing since it began (0: it is all here)
+    bool                   groundLoading_ = false;
+    float                  groundShare_ = 1;
     float                  groundAskAt_ = 0;
     void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);

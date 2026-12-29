@@ -52,6 +52,8 @@ public:
     // Most of the ground is other than before (another map) and its body is not done: what update() returns is that of
     // the old one, which must not be drawn with what has moved to the new one
     bool replacing() const { return replacing_; }
+    // How far the first body of this ground, or the one that takes its place, is built and handed on: 0..1
+    float progress() const;
     // Before another ground takes the place of this one
     void clear();
 
@@ -99,6 +101,7 @@ private:
     int      making_ = 0;                         // calls left in which what goes was never there
     size_t   turnover_ = 0;                       // pixels that came or went while making_
     bool     replacing_ = false;
+    size_t   parts_ = 0;                          // tiles and pictures the last build of the whole began with
     Look     look_;
     std::chrono::steady_clock::time_point lookTaken_{}; // when look_ was last replaced
     uint64_t lookCount_ = 0; // counts the looks: part of what a tile is built from

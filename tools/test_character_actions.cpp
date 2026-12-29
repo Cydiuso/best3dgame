@@ -146,6 +146,17 @@ void playStationPad() {
     check(!input.padActive(), "A gamepad that lies on its trigger does not keep the mouse out");
     input.onPadAxis(input::kAxisRightTrigger, 0);
     check(input.padActive(), "Letting go is using it");
+    check(input.mouseResting(), "The gamepad puts the mouse to rest");
+    input.onKey('W', true);
+    input.onKey('W', false);
+    check(!input.padActive() && input.mouseResting(), "A key does not wake it");
+    input.onPadButton(input::kPadB, true);
+    input.onPadButton(input::kPadB, false);
+    input.placeCursor(400, 300);
+    input.onCursor(403, 300);
+    check(input.mouseResting(), "Nor does a window that comes to the front under it, or a nudge");
+    input.onCursor(408, 300);
+    check(!input.mouseResting() && !input.padActive(), "A movement does");
     input.onPadGone();
     check(!input.padActive() && !input.isCodeHeld(input::kPadRT), "Without a gamepad nothing is held");
     input.onPadButton(input::kPadA, true);
@@ -157,6 +168,17 @@ void playStationPad() {
     check(input.isCodeHeld(input::kPadA), "The next press counts again");
     input.onWheel(1);
     check(!input.padActive(), "So does the wheel");
+    // While a line is written the game sees no key and no button, the field its own
+    input.setTextMode(true);
+    input.onKey(0x11, true), input.onKey('V', true), input.onPadButton(input::kPadB, true);
+    input.beginFrame();
+    check(input.wasShortcutPressed('V') && !input.wasKeyPressed('V') && input.wasPadPressed(input::kPadB) &&
+              !input.wasCodePressed(input::kPadB), "Keys of a text field");
+    input.onKey(0x11, true), input.onKey(0x12, true), input.onKey('V', true);
+    input.beginFrame();
+    check(!input.wasShortcutPressed('V') && !input.holdsCtrl(), "AltGr writes letters");
+    input.releaseAllKeys();
+    input.setTextMode(false);
     use.walks = true; // now the stick is that of the walk commands
     keys.setUse(use);
     input.beginFrame();

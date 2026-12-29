@@ -503,7 +503,7 @@ void Game::drawViewer() {
     vy += row;
     o.text(vx, vy, fitText(tr("Drag, A/D: turn · W/S: distance · H: panels"), vw, s), UiColor::kTextDim, s);
     vy += lh + 4 * s;
-    const bool back = ui_.button(tr("Back (Esc)"), vx, vy, vw, bh);
+    const bool back = ui_.button(trf("Back {}", keyPicture(VK_ESCAPE)), vx, vy, vw, bh);
     ui_.end();
 
     if (back || window_.input().wasKeyPressed(VK_ESCAPE)) screen_ = Screen::MainMenu;
@@ -732,7 +732,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
             const float bx = x + labelW + (float)slot * (keyW + gap);
             const bool waiting = bindRow_ == (int)i && bindSlot_ == slot;
             const InputCode code = row.code[(size_t)slot];
-            const std::string label = waiting ? std::string("...") : code ? fitText(inputCodeLabel(code, window_.input().padBrand()), keyW - 8 * s, s) : std::string("-");
+            const std::string label = waiting ? std::string("...") : code ? keyPicture(code, window_.input().padBrand()) : std::string("-");
             if (ui_.button(label, bx, cy, keyW, rh, waiting)) {
                 bindRow_ = (int)i;
                 bindSlot_ = slot;
@@ -745,10 +745,12 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
         cy += rh + gap;
     }
     cy += 4 * s;
-    const std::string hint = bindRow_ >= 0 ? (bindSlot_ == kPadSlot ? tr("Press a button of the gamepad · Backspace: none · Esc: leave it")
-                                                                    : tr("Press a key or a mouse button · Backspace: none · Esc: leave it"))
+    const std::string none = keyPicture(VK_BACK), leave = keyPicture(VK_ESCAPE);
+    const std::string hint = bindRow_ >= 0 ? (bindSlot_ == kPadSlot ? trf("Press a button of the gamepad · {}: none · {}: leave it", none, leave)
+                                                                    : trf("Press a key or a mouse button · {}: none · {}: leave it", none, leave))
                              : clash       ? tr("Red line: this key triggers another command too.")
-                                           : tr("Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.");
+                                           : trf("Click a key to choose another. Fixed: {} {} menu, {} chat.", leave,
+                                                 keyPicture(input::kPadStart, window_.input().padBrand()), keyPicture(VK_RETURN));
     if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? pageLook.accent : clash ? UiColor::kError : pageLook.textDim, s);
 }
 
@@ -1636,6 +1638,11 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .buildCost = screenBuildCost_,
             .buildProblem = screenBuildProblem_,
             .buildBack = screenBuildBack_};
+    frame.padUsed = window_.input().padActive(); // (while playing drawHud says it: not under a menu)
+    frame.padBrand = window_.input().padBrand();
+    frame.mouseUsed = !window_.input().mouseResting();
+    followGround();
+    frame.groundLoading = groundLoading_, frame.groundShare = groundShare_;
     const GameAudio::Speech& speech = audio_.speaking();
     frame.speech = speech.name, frame.speaking = speech.playing, frame.speechLevel = speech.level, frame.speechSeconds = speech.seconds;
     fillRaceSideFrame(frame);
@@ -1713,7 +1720,7 @@ void Game::drawDebugPanel() {
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
     o.text(x, cy, tr("Debug"), UiColor::kAccent, s, true, FontStyle::Bold);
-    const std::string_view hint = tr("F2 / Esc: back to the game");
+    const std::string hint = trf("{} {}: back to the game", keyPicture(VK_F1 + 1), keyPicture(VK_ESCAPE));
     o.text(x + w - Overlay::textWidth(hint, s * 0.85f), cy + 2 * s, hint, UiColor::kTextDim, s * 0.85f);
     cy += Overlay::lineHeight(s) + 8 * s;
 
@@ -2416,8 +2423,9 @@ void Game::drawHud(const Camera& camera) {
         const bool seen = !character_.isOpen() && character_.blend() < 0.5f && !hudUnseen_;
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
-        const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
+        const bool pointer = seen && input.isPointer() && (input.isMouseCaptured() || goesOnBehind());
         std::vector<std::string> actionKeys;
+        std::string pasted; // into a text field of the screen rune, or typed
         ScreenGraph::Frame frame = screenFrame(actionKeys);
         fillFriendsFrame(frame);
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
@@ -2460,9 +2468,13 @@ void Game::drawHud(const Camera& camera) {
         const bool editing = screenGraph_.editing();
         frame.clicked = pointer && !chatOpen_ && input.textFieldClicked();
         if (editing && pointer && !chatOpen_) {
-            frame.typed = input.typedText();
+            pasted = input.wasShortcutPressed('V') ? window_.clipboardText() : input.holdsCtrl() ? std::string() : input.typedText();
+            frame.typed = pasted;
+            frame.editAll = input.wasShortcutPressed('A');
+            frame.editCopy = input.wasShortcutPressed('C');
+            frame.editCut = input.wasShortcutPressed('X');
             frame.editBack = input.wasKeyPressed(VK_BACK);
-            frame.editClear = input.isKeyHeld(VK_CONTROL) && frame.editBack;
+            frame.editClear = input.holdsCtrl() && frame.editBack;
             frame.editEnter = input.wasKeyPressed(VK_RETURN);
             frame.editCancel = input.wasKeyPressed(VK_ESCAPE);
         }
@@ -2504,7 +2516,6 @@ void Game::drawHud(const Camera& camera) {
         if (screenGraph_.editing()) window_.requestTextInput();
         if (!chatOpen_ && (editing || screenGraph_.editing())) window_.input().setTextMode(screenGraph_.editing());
         if (auto line = screenGraph_.takeSubmission()) actions_.submitText(line->field, line->number, line->letters);
-        window_.setPointerHidden(screenGraph_.hidesPointer() && !chatOpen_);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)

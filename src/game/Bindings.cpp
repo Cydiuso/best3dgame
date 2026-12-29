@@ -184,9 +184,11 @@ InputCode Bindings::rowCode(size_t index) const {
     return input::kNone;
 }
 
+bool Bindings::padActive() const { return input_->padActive(); }
+
 std::string Bindings::rowLabel(size_t index) const {
     const InputCode code = rowCode(index);
-    return code ? inputCodeLabel(code, input_->padBrand()) : "-";
+    return code ? keyPicture(code, input_->padBrand()) : "-";
 }
 
 void Bindings::newFrame() {

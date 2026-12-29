@@ -1535,10 +1535,10 @@ def keys_rune():
     red_line = flow(waiting, node("flow.branch", 40 + 13 * COL, 1740), "false")
     data(keys, "clash", red_line, "condition")
     for out_of, out, words, which, at_y in [
-            (by_pad, "true", "Press a button of the gamepad · Backspace: none · Esc: leave it", "Accent", 1500),
-            (by_pad, "false", "Press a key or a mouse button · Backspace: none · Esc: leave it", "Accent", 1620),
+            (by_pad, "true", "Press a button of the gamepad · {button backspace}: none · {button esc}: leave it", "Accent", 1500),
+            (by_pad, "false", "Press a key or a mouse button · {button backspace}: none · {button esc}: leave it", "Accent", 1620),
             (red_line, "true", "Red line: this key triggers another command too.", None, 1740),
-            (red_line, "false", "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.", "Dim", 1860)]:
+            (red_line, "false", "Click a key to choose another. Fixed: {button esc} {button pad-start} menu, {button enter} chat.", "Dim", 1860)]:
         hint = flow(out_of, node("screen.text", 40 + 14 * COL, at_y, text=words, anchor=4, size=0.85, font=1, wrap=1,
                                  **({} if which else {"color": "#E0705E"})), out)
         data(*LEFT, hint, "x")
@@ -2430,14 +2430,14 @@ def main():
               "Attack": "Angreifen", "Strike": "Zuschlagen", "Use, open": "Benutzen, öffnen",
               "Search, use": "Durchsuchen, benutzen",
               "Standard keys": "Standardtasten", "Key": "Taste", "Alternative": "Alternative", "Gamepad": "Gamepad",
-              "Press a button of the gamepad · Backspace: none · Esc: leave it":
-                  "Knopf des Gamepads drücken · Rücktaste: keiner · Esc: so lassen",
-              "Press a key or a mouse button · Backspace: none · Esc: leave it":
-                  "Taste oder Maustaste drücken · Rücktaste: keine · Esc: so lassen",
+              "Press a button of the gamepad · {button backspace}: none · {button esc}: leave it":
+                  "Knopf des Gamepads drücken · {button backspace}: keiner · {button esc}: so lassen",
+              "Press a key or a mouse button · {button backspace}: none · {button esc}: leave it":
+                  "Taste oder Maustaste drücken · {button backspace}: keine · {button esc}: so lassen",
               "Red line: this key triggers another command too.":
                   "Rote Linie: Diese Taste löst auch einen anderen Befehl aus.",
-              "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.":
-                  "Klick auf eine Taste wählt eine andere. Fest: Esc / Start = Menü, Enter = Chat.",
+              "Click a key to choose another. Fixed: {button esc} {button pad-start} menu, {button enter} chat.":
+                  "Klick auf eine Taste wählt eine andere. Fest: {button esc} {button pad-start} Menü, {button enter} Chat.",
               # (the death screen)
               "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
               "Revival ...": "Wiederbelebung ...",

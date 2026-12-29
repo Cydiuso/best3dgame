@@ -565,6 +565,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     Camera camera = menuCamera();
     torchFlames_.clear();
     lights_.clear();
+    if (goesOnBehind() && window_.hasFocus()) window_.setMouseCaptured(true);
     window_.setMousePointer(pointerMode()); // a HUD with buttons: the mouse is a pointer while playing
     // Phone: stick and buttons become keys and mouse before the game reads the input
     const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
@@ -715,6 +716,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
+    updatePointer();
     if (!embedded_) window_.setCursor(pointsAtControl() ? CursorShape::Hand : CursorShape::Arrow); // (else the editor does)
     const bool titleMusic = title_ && (screen_ == Screen::MainMenu ||
                                        (screen_ == Screen::Connecting && titleGraph_.hasLoading()));
@@ -1329,6 +1331,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1373,6 +1376,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     groundBodyShown_ = screenRan_ = false;
     ground_ = scene_->ground;
     groundGoal_.clear(); // (that of another match)
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -2019,6 +2023,8 @@ void Game::onGround(const GroundMsg& msg) {
             }
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     }
+    groundTold_.resize((size_t)ground_.chunkCount());
+    for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundTold_.size(); ++i) groundTold_[msg.first + i] = msg.revisions[i];
     if (!groundGoal_.empty()) // (what the loading screen waits for)
         for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundGoal_.size(); ++i)
             groundGoal_[msg.first + i] = msg.revisions[i];
@@ -2063,6 +2069,27 @@ bool Game::groundReady() const {
     for (size_t i = 0; i < groundGoal_.size(); ++i) // (a newer one than told: dug since then)
         if (!groundGoal_[i] || (int32_t)(ground_.revision((int)i) - *groundGoal_[i]) < 0) return false;
     return true;
+}
+
+void Game::followGround() {
+    size_t missing = 0;
+    for (size_t i = 0; i < groundTold_.size(); ++i)
+        missing += groundTold_[i] != 0 && (int32_t)(ground_.revision((int)i) - groundTold_[i]) < 0;
+    // (a crater whose packet was lost is no other ground: that begins with an eighth of it)
+    if (groundMissing_ > 0 || missing > groundTold_.size() / 8) groundMissing_ = missing > 0 ? std::max(groundMissing_, missing) : 0;
+    const bool behind = awaitsMatch(); // the loading screen of the project
+    const bool body = groundBodyShown_ && !ground_.empty() && (groundRelief_.replacing() || !groundRelief_.ready());
+    const bool grows = groundBodyShown_ && !body && (screenGraph_.groundChanging() || (behind && screenGraph_.sceneBusy()));
+    const bool loading = groundMissing_ > 0 || body || grows || behind;
+    // The packets are the shortest part of it, the rock the longest
+    float share = groundMissing_ > 0 ? 0.2f * (1 - (float)missing / (float)groundMissing_)
+                  : body             ? 0.2f + 0.7f * groundRelief_.progress()
+                  : grows            ? 0.9f
+                  : behind           ? 0.0f
+                                     : 1.0f;
+    if (loading && groundLoading_) share = std::max(share, groundShare_);
+    groundLoading_ = loading;
+    groundShare_ = share;
 }
 
 void Game::onProps(const PropsMsg& msg) {
@@ -2697,6 +2724,7 @@ void Game::leaveSession(std::string message, bool isError) {
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
     groundGoal_.clear();
+    groundTold_.clear(), groundMissing_ = 0;
     player_.setGround(nullptr);
     groundRelief_.clear();
     renderer_.releaseGroundInDepth();
@@ -3052,7 +3080,7 @@ void Game::updateNetwork(double now) {
                     notify(trf("Friends connect to [{}]:{}", hostAddresses_.ipv6, host_.port()));
                 else if (!hostAddresses_.ipv4.empty())
                     notify(trf("Friends connect to {}:{}", hostAddresses_.ipv4, host_.port()));
-                notify(tr("Esc shows the addresses."));
+                notify(trf("{} shows the addresses.", keyPicture(VK_ESCAPE)));
             } else {
                 window_.setTitle(windowTitle(tr("best3dgame  —  online")).c_str());
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
@@ -3151,8 +3179,17 @@ void Game::updateNetwork(double now) {
 
 bool Game::pauseMenuVisible() const {
     // In the editor Esc first releases the mouse. Headless runs opt into the menu with --menu.
-    return screen_ == Screen::Playing && !window_.input().isMouseCaptured() && !character_.isOpen() &&
+    return screen_ == Screen::Playing && !window_.input().isMouseCaptured() && !character_.isOpen() && !goesOnBehind() &&
            !debugPanel_ && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu);
+}
+
+void Game::updatePointer() {
+    const Input& input = window_.input();
+    // A page of the game or its menu lies over the screen rune: the cursor belongs to that
+    const bool covered = pauseMenuVisible() || character_.isOpen() || debugPanel_ || chatOpen_ || screenSpritesWait_ || awaitsMatch();
+    const bool own = screen_ == Screen::Playing && screenGraph_.hidesPointer() && !covered;
+    // (inside the editor the mouse is the game's only while it has caught it)
+    window_.setPointerHidden((own || input.mouseResting()) && (!embedded_ || input.isMouseCaptured()));
 }
 
 bool Game::singlePlayerPaused() const {
@@ -3210,6 +3247,8 @@ void Game::updatePlaying(float dt, double now) {
         debugPanel_ = true;
     }
     const bool paused = pauseMenuVisible();
+    // (once it is seen, the menu stays until the player closes it. Behind the loading screen nobody has seen one)
+    if (paused && window_.captureWaits() && !screenSpritesWait_ && !awaitsMatch()) window_.setMouseCaptured(false);
     if (paused && !pauseShown_) {
         ui_.focus(0);
         pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-options
@@ -4521,6 +4560,11 @@ void Game::padMenuKeys() {
     if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
     if (input.isMouseCaptured()) { // playing: only what the HUD has a use for
         if (chatOpen_) return;
+        if (screenGraph_.editing()) { // (a line is written: the game sees none of its buttons)
+            for (const auto& [button, key] : {std::pair(input::kPadA, VK_RETURN), std::pair(input::kPadB, VK_ESCAPE)})
+                if (input.wasPadPressed(button)) input.injectPress(key), input.spendPadPress(button);
+            return;
+        }
         if (input.wasCodePressed(input::kPadA) && screenGraph_.takesEnter()) input.injectPress(VK_RETURN);
         if (input.wasCodePressed(input::kPadB) && screenGraph_.takesEscape()) input.injectPress(VK_ESCAPE);
         if (!screenGraph_.buttonsByKeys()) return; // (its buttons are not chosen by keys now)
@@ -5000,6 +5044,11 @@ void Game::runUiScript(int frame) {
             else tap(code);
         }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
+    } else if (verb == "focus") { // focus away|back: another window comes to the front, and goes again
+        options_.showMenu = true; // (the menu that opens by itself then is what such a test looks for)
+        window_.pretendFocus(arg == "back");
+    } else if (verb == "pointer") { // whether the cursor of the system is seen now
+        logInfo("UI script: the pointer is {}, the menu {}", window_.pointerShown() ? "shown" : "hidden", pauseMenuVisible() ? "open" : "closed");
     } else if (verb == "key-down" || verb == "key-up") { // held until "key-up": walking, flying ("key-down d; wait 60; key-up d")
         const InputCode code = inputCodeFromKey(arg);
         const bool down = verb == "key-down";

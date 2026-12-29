@@ -201,7 +201,8 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 // then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
 // or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose, "{save}" and
 // "{save_played}" name and last play of a saved world (title screen); "{key NAME}" the
-// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}"); "{setting KEY}" what
+// picture of the key of the action NAME of the own character, or of the command NAME of the game ("{key jump}");
+// "{button NAME}" that of a certain key (core/InputCode.h anyInputCode); "{setting KEY}" what
 // is chosen for a setting of the program ("Draw a setting"); "{field NAME}" what
 // was typed into the text field NAME ("Draw a text field" anywhere on the screen, e.g. a name on another page)
 // The HUD font covers Latin-1. Keep one code per list entry and convert to UTF-8 only for drawing.
@@ -289,7 +290,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                     const int slot = what[4] - '1';
                     const InputCode code = row.code[(size_t)slot];
                     out += (int)index == f.keyWaitRow && slot == f.keyWaitSlot ? std::string("...")
-                           : code ? inputCodeLabel(code, f.padBrand) : std::string("-");
+                           : code ? keyPicture(code, f.padBrand) : std::string("-");
                 }
             }
         } else if (what == "save" || what == "save_played") {
@@ -327,6 +328,16 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
             if (key.empty() && f.bindings) key = f.bindings->labelOf(what.substr(4));
             out += key.empty() ? "-" : key;
+        } else if (what.starts_with("button ")) { // a certain key; of two the one of what the player uses: "esc pad-b"
+            const bool pad = f.bindings ? f.bindings->padActive() : f.padUsed;
+            InputCode  shown = input::kNone;
+            for (size_t at = 7; at < what.size();) {
+                const size_t end = std::min(what.find(' ', at), what.size());
+                const InputCode code = anyInputCode(what.substr(at, end - at));
+                if (code && (!shown || (input::isPad(code) == pad && input::isPad(shown) != pad))) shown = code;
+                at = end + 1;
+            }
+            out += shown ? keyPicture(shown, f.padBrand) : std::string(pattern.substr(open, close - open + 1));
         } else if (what.starts_with("setting ")) {
             ScreenSettings::Shown shown;
             if (f.settings && f.settings->settingShown(what.substr(8), shown))
@@ -405,7 +416,7 @@ void ScreenGraph::clear() {
     scene_.reset();
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerHidden_ = goesOn_ = false;
     presses_.clear();
     acceptsEnter_ = confirmPending_ = false;
     acceptsEscape_ = cancelPending_ = false;
@@ -622,7 +633,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
-    pointerHidden_ = pointsAtButton_ = false;
+    pointerHidden_ = pointsAtButton_ = goesOn_ = false;
     music_ = {}, speech_ = {};
     loops_.clear();
     if (!active()) return;
@@ -836,7 +847,7 @@ void ScreenGraph::finishEdit(bool submit) {
 }
 
 void ScreenGraph::editField(const double* in, double* out, std::span<const std::string> texts) {
-    out[0] = 0;
+    out[0] = out[1] = 0;
     if (menu_ || ++drawn_ > kMaxDraws || !(in[0] >= 0 && in[0] < (double)buttonOfText_.size()) ||
         !(in[2] >= 0 && in[2] < (double)texts.size())) return;
     const int field = buttonOfText_[(size_t)in[0]];
@@ -847,7 +858,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     const float w = number(in[7], 1, 4000) * f.scale, h = number(in[8], 1, 4000) * f.scale;
     float x, y;
     place(f, in[9], number(in[5], -4000, 4000), number(in[6], -4000, 4000), w, h, x, y);
-    const bool over = f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
+    const bool over = f.mouseUsed && f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
     std::string saved = listLetters(values_, texts[(size_t)in[2]], in[3], (double)limit);
     if (sent_ && sent_->line.field == field && sent_->line.number == id) {
         if (saved == sent_->before && f.time < sent_->until) saved = sent_->line.letters;
@@ -855,12 +866,23 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     }
     bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
     const bool ownClick = takesClick(f, id, x, y, w, h);
-    if (f.clicked && over && ownClick && !focus && !f.typing && screen_->pointerAvailable()) {
+    // One of the things the arrow keys and a gamepad choose, like a button: Enter begins to write, once more ends it
+    const int index = (int)buttons_.size();
+    buttons_.push_back({x, y, w, h, index});
+    const bool chosen = byKeys_ && keysShown_ && keyFocus_ == index;
+    if (chosen || focus) acceptsEnter_ = true;
+    if (focus) acceptsEscape_ = true;
+    const bool confirmed = chosen && !focus && std::exchange(confirmPending_, false);
+    if (((f.clicked && over && ownClick) || confirmed) && !focus && !f.typing && screen_->pointerAvailable()) {
         finishEdit(true);
         edit_ = Edit{{(uint16_t)field, id, saved}, saved};
         focus = true;
+        keyFocus_ = index;
     } else if (focus) {
         auto& line = edit_->line.letters;
+        if (f.editAll) edit_->selected = true;
+        if ((f.editCopy || f.editCut) && !line.empty()) copy_ = letterText(line); // (nothing selected: all of it)
+        if (f.editCut) line.clear();
         if (f.editBack && !line.empty()) {
             if (edit_->selected || f.editClear) line.clear();
             else line.pop_back();
@@ -880,6 +902,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     }
     if (focus) edit_->seen = true, edit_->inList = layout_->area().clipped;
     out[0] = focus;
+    out[1] = chosen;
     const std::string text = letterText(focus ? edit_->line.letters : saved);
     const float pad = 12 * f.scale, room = std::max(1.0f, w - 2*pad);
     const float size = std::min(number(in[10], 0.4, 6) * f.scale,
@@ -888,7 +911,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     const float top = y + (h-line)/2;
     const float radius = number(in[11], 0, 4000) * f.scale;
     controlBox(*overlay_, x, y, w, h, radius, withAlpha(look_.field, .98f),
-               withAlpha(focus || over ? look_.accent : look_.border, 1), std::max(1.0f, 2 * f.scale));
+               withAlpha(focus || over || chosen ? look_.accent : look_.border, 1), std::max(1.0f, 2 * f.scale));
     if (focus && edit_->selected) overlay_->rect(x+pad, top, width, line, withAlpha(look_.accent, .4f));
     overlay_->text(x+pad, top, text, withAlpha(look_.text, 1), size, true, FontStyle::Bold);
     if (focus && std::fmod(f.time, 1.0) < .65)
@@ -1006,6 +1029,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && screen_->pointerAvailable();
         return;
     case LogicFn::ScreenButtonKeys: keysAsked_ = !menu_; return;
+    case LogicFn::ScreenGroundLoading:
+        out[0] = frame_ && frame_->groundLoading;
+        out[1] = out[0] != 0 ? frame_->groundShare : 1;
+        return;
+    case LogicFn::ScreenNoPause: goesOn_ = goesOn_ || !menu_; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)
@@ -1073,7 +1101,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && in[0] >= 0 && (size_t)in[0] < texts.size())
             {
             const double none[2] = {0, 0};
-            copy_ = filled(shown_[(size_t)in[0]], none, *frame_, fields_, values_);
+            copy_ = keyWords(filled(shown_[(size_t)in[0]], none, *frame_, fields_, values_));
         }
         return;
     case LogicFn::ScreenLeave: commands_.push_back(Command::Leave); return;
@@ -1116,7 +1144,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (menu_ || field < 0 || submission_ || !(in[2] >= 0 && (size_t)in[2] < texts.size())) break;
         const double numbers[2] = {in[3], in[4]};
         std::string letters; // one byte per letter (Latin-1), as a field sends them
-        const std::string text = filled(shown_[(size_t)in[2]], numbers, f, fields_, values_);
+        const std::string text = keyWords(filled(shown_[(size_t)in[2]], numbers, f, fields_, values_));
         for (size_t pos = 0; pos < text.size() && letters.size() < kMaxFieldLetters;)
             if (const char32_t c = nextCodepoint(text, pos); isFieldLetter(c)) letters.push_back((char)(unsigned char)c);
         submission_ = Submission{(uint16_t)field, (int16_t)number(in[1], -32000, 32000), std::move(letters)};
@@ -1534,6 +1562,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[5] = here && f.clicked;
         out[6] = available && !f.typing && f.released;
         out[7] = here && f.secondaryPressed;
+        out[8] = available && f.mouseUsed;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
@@ -1576,11 +1605,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                 overlay_->text(x, top + line * (float)i, lines[i], ink, size, shadow, style);
             }
             note(left, top, w, h);
-            if (labels_) labels_->push_back({text, {}, left, top, w, h});
+            if (labels_) labels_->push_back({keyWords(text), {}, left, top, w, h});
             out[0] = h / f.scale;
             break;
         }
-        if (labels_) labels_->push_back({text, {}, 0, 0, 0, 0}); // (its place follows; the whole text, not the cut one)
+        if (labels_) labels_->push_back({keyWords(text), {}, 0, 0, 0, 0}); // (its place follows; the whole text, not the cut one)
         if (most > 0) text = Overlay::fitted(text, (float)most * f.scale, size, style);
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
@@ -1628,7 +1657,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
-        const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
+        const bool over = f.mouseUsed && f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         const bool ownClick = takesClick(f, in[1], left, top, w, h);
         if (over && !pressedElsewhere_ && !menu_) pointsAtButton_ = true;
         bool pressed = over && f.clicked && ownClick;
@@ -1655,7 +1684,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             const double numbers[2] = {in[1], 0};
             label = filled(shown_[(size_t)in[2]], numbers, f, fields_, values_);
         }
-        if (labels_ && !label.empty()) labels_->push_back({label, "button", left, top, w, h});
+        if (labels_ && !label.empty()) labels_->push_back({keyWords(label), "button", left, top, w, h});
         const uint32_t ground = color(in[8]);
         out[0] = over ? 1 : 0;
         note(left, top, w, h);

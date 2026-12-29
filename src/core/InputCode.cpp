@@ -104,6 +104,67 @@ InputCode inputCodeFromKey(std::string_view key) {
     return input::kNone;
 }
 
+// Keys with a fixed meaning (menu, chat, tools): they have a name and a picture, but nobody can bind them
+constexpr InputCodeDef kFixed[] = {
+    {0x1B, "esc", "Esc", true},
+    {0x0D, "enter", trKey("Enter##key")},
+    {0x08, "backspace", trKey("Backspace##key")},
+    {input::kPadStart, "pad-start", trKey("Pad Start")},
+};
+constexpr const char* kFunctionKeys[12] = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
+constexpr InputCode   kFirstFunctionKey = 0x70; // VK_F1
+
+InputCode anyInputCode(std::string_view key) {
+    if (const InputCode code = inputCodeFromKey(key)) return code;
+    for (const InputCodeDef& def : kFixed)
+        if (key == def.key) return def.code;
+    for (int i = 0; i < 12 && key.starts_with('f'); ++i)
+        if (key.substr(1) == kFunctionKeys[i] + 1) return (InputCode)(kFirstFunctionKey + i);
+    return input::kNone;
+}
+
+std::string keyPicture(InputCode code, input::PadBrand brand) {
+    if (code == input::kNone || code > 0x1FF) return {};
+    const unsigned c = 0xE000u + code + (input::isPad(code) && brand == input::PadBrand::PlayStation ? 0x200u : 0u);
+    return {(char)(0xE0 | c >> 12), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F))};
+}
+
+std::string keyWords(std::string_view text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        // (U+E001 .. U+E3FF: 0xEE and two bytes that follow)
+        if ((unsigned char)text[i] == 0xEE && i + 2 < text.size()) {
+            const char32_t c = 0xE000u | ((unsigned)text[i + 1] & 0x3F) << 6 | ((unsigned)text[i + 2] & 0x3F);
+            if (const KeyPicture key = keyPictureOf(c); key.code) {
+                std::string word = inputCodeLabel(key.code, key.brand);
+                for (const InputCodeDef& def : kFixed)
+                    if (word.empty() && def.code == key.code) word = def.literal ? def.name : std::string(tr(def.name));
+                if (word.empty() && key.code >= kFirstFunctionKey && key.code < kFirstFunctionKey + 12)
+                    word = kFunctionKeys[key.code - kFirstFunctionKey];
+                out += word.empty() ? "?" : word;
+                i += 2;
+                continue;
+            }
+        }
+        out += text[i];
+    }
+    return out;
+}
+
+std::string keyCapText(InputCode code) {
+    static constexpr std::pair<InputCode, const char*> kCaps[] = {
+        {0x20, trKey("Space##cap")}, {0x10, trKey("Shift##cap")}, {0x11, trKey("Ctrl##cap")}, {0x12, trKey("Alt##cap")},
+        {0x09, trKey("Tab##cap")},   {0x2D, trKey("Ins##cap")},   {0x2E, trKey("Del##cap")},  {0x24, trKey("Home##cap")},
+        {0x23, trKey("End##cap")},   {0x21, trKey("PgUp##cap")},  {0x22, trKey("PgDn##cap")}, {0x1B, trKey("Esc##cap")},
+        {0x0D, trKey("Enter##cap")}, {0x08, trKey("Backspace##cap")},
+    };
+    for (const auto& [key, name] : kCaps)
+        if (key == code) return std::string(tr(name));
+    if (code >= 0x60 && code <= 0x69) return "Num " + std::string(1, (char)('0' + code - 0x60));
+    if (code >= kFirstFunctionKey && code < kFirstFunctionKey + 12) return kFunctionKeys[code - kFirstFunctionKey];
+    return (code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9') ? std::string(1, (char)code) : std::string();
+}
+
 const char* inputCodeKey(InputCode code) {
     const InputCodeDef* def = findInputCode(code);
     return def ? def->key : "-";

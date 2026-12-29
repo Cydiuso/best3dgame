@@ -311,7 +311,7 @@ void Window::setDisplayMode(DisplayMode mode) {
 
 void Window::waitForMessages() const { WaitMessage(); }
 
-bool Window::hasFocus() const { return GetForegroundWindow() == hwnd_; }
+bool Window::hasFocus() const { return hidden_ ? pretended_ == Pretended::Front : GetForegroundWindow() == hwnd_; }
 
 std::vector<const char*> Window::vulkanInstanceExtensions() const {
     return {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
@@ -335,6 +335,7 @@ bool Window::processMessages() {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    refreshCursor();
     pollGamepad();
     playVibration();
     input_.beginFrame();
@@ -542,47 +543,72 @@ void Window::clipCursorToClient() {
 void Window::setCursor(CursorShape shape) {
     if (shape == cursorShape_ || shape >= CursorShape::Count) return;
     cursorShape_ = shape;
-    // Right away if the mouse is over the drawing surface; WM_SETCURSOR keeps it on every further move
+    refreshCursor(); // (right away; WM_SETCURSOR keeps it on every further move)
+}
+
+// The system asks for the cursor only when the mouse moves (WM_SETCURSOR), and other windows set theirs meanwhile: a
+// notification, a tool on top, the window that was in front. What it shows now is compared in every frame, so the arrow
+// never stays over a picture that wants none
+void Window::refreshCursor() {
+    if (!hwnd_ || hidden_ || showLater_) return;
+    RECT client;
+    if (!GetClientRect(hwnd_, &client)) return;
+    if (input_.isMouseCaptured()) { // the system lets go of the clipping whenever another window comes to the front
+        RECT area = client, now{};
+        MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&area), 2);
+        const int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const RECT desktop{left, top, left + GetSystemMetrics(SM_CXVIRTUALSCREEN), top + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+        RECT reachable{};
+        if (IntersectRect(&reachable, &area, &desktop) && GetClipCursor(&now) && !EqualRect(&reachable, &now)) ClipCursor(&area);
+    }
     POINT p;
-    RECT  r;
-    const bool shown = !input_.isMouseCaptured() || (input_.isPointer() && !pointerHidden_);
-    if (hwnd_ && !hidden_ && shown && GetCursorPos(&p) && ScreenToClient(hwnd_, &p) && GetClientRect(hwnd_, &r) &&
-        PtInRect(&r, p))
-        SetCursor(systemCursor(shape));
+    if (!GetCursorPos(&p) || (GetCapture() != hwnd_ && WindowFromPoint(p) != hwnd_)) return;
+    // (at the edge of a window with a title bar of its own the system shows its arrows for resizing)
+    if (ownFrameActive() && SendMessageW(hwnd_, WM_NCHITTEST, 0, MAKELPARAM(p.x, p.y)) != HTCLIENT) return;
+    if (!ScreenToClient(hwnd_, &p) || !PtInRect(&client, p)) return;
+    const HCURSOR want = pointerShown() ? systemCursor(cursorShape_) : nullptr;
+    CURSORINFO shown{.cbSize = sizeof(CURSORINFO)};
+    if (!GetCursorInfo(&shown) || shown.hCursor != want) SetCursor(want);
 }
 
 float Window::displayScale() const { return hwnd_ ? (float)GetDpiForWindow(hwnd_) / 96.0f : 1.0f; }
 
 void Window::setMouseCaptured(bool captured) {
+    captureWanted_ = captured;
+    if (!captured) pointerHidden_ = false;
+    applyCapture(captured);
+}
+
+void Window::applyCapture(bool captured) {
     if (hidden_) { // a test run without a window on the screen never has the focus: it plays as if it had the mouse
+        if (captured && pretended_ == Pretended::Behind) return;
         input_.setCaptured(captured); // (so --hold, --walk and the like work), the real cursor stays untouched
         return;
     }
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
-    pointerHidden_ = false;
     input_.setCaptured(captured);
     if (captured) {
         clipCursorToClient();
-        SetCursor(input_.isPointer() ? systemCursor(cursorShape_) : nullptr);
+        // (it may have been moved while another window was in front, and does not have to move again to be known)
+        POINT p;
+        if (GetCursorPos(&p) && ScreenToClient(hwnd_, &p)) input_.placeCursor((float)p.x, (float)p.y);
     } else {
         ClipCursor(nullptr);
-        SetCursor(LoadCursor(nullptr, IDC_ARROW));
     }
+    refreshCursor();
 }
 
 void Window::setMousePointer(bool pointer) {
     if (pointer == input_.isPointer()) return;
-    pointerHidden_ = false;
     input_.setPointer(pointer);
-    if (!hidden_ && input_.isMouseCaptured()) SetCursor(pointer ? systemCursor(cursorShape_) : nullptr);
+    refreshCursor();
 }
 
 void Window::setPointerHidden(bool hidden) {
-    hidden = hidden && !hidden_ && input_.isMouseCaptured() && input_.isPointer();
     if (hidden == pointerHidden_) return;
     pointerHidden_ = hidden;
-    SetCursor(hidden ? nullptr : systemCursor(cursorShape_));
+    refreshCursor();
 }
 
 int Window::clientWidth() const {
@@ -598,6 +624,7 @@ int Window::clientHeight() const {
 }
 
 std::string Window::clipboardText() const {
+    if (hidden_) return testClipboard_;
     std::string text;
     if (!OpenClipboard(hwnd_)) return text;
     if (HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
@@ -615,6 +642,10 @@ std::string Window::clipboardText() const {
 }
 
 void Window::setClipboardText(const std::string& utf8) const {
+    if (hidden_) {
+        testClipboard_ = utf8;
+        return;
+    }
     const std::wstring wide = widen(utf8.c_str());
     if (!OpenClipboard(hwnd_)) return;
     EmptyClipboard();
@@ -766,8 +797,7 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (displayMode_ == DisplayMode::Fullscreen) ShowWindow(hwnd, wp ? SW_RESTORE : SW_MINIMIZE);
         break;
     case WM_KILLFOCUS:
-        setMouseCaptured(false);
-        input_.releaseAllKeys(); // KEYUP does not arrive if released elsewhere
+        loseFocus();
         return 0;
     case WM_DROPFILES: {
         const HDROP drop = (HDROP)wp;
@@ -782,16 +812,10 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SETCURSOR:
-        if (input_.isMouseCaptured() && LOWORD(lp) == HTCLIENT) {
-            SetCursor(input_.isPointer() && !pointerHidden_ ? systemCursor(cursorShape_) : nullptr);
-            return TRUE;
-        }
-        // Over the drawing surface the program chooses the shape (setCursor); at the frame the system keeps its own
-        if (cursorShape_ != CursorShape::Arrow && LOWORD(lp) == HTCLIENT) {
-            SetCursor(systemCursor(cursorShape_));
-            return TRUE;
-        }
-        break;
+        // Over the drawing surface the program chooses the shape (setCursor) or none; at the frame the system keeps its own
+        if (LOWORD(lp) != HTCLIENT) break;
+        SetCursor(pointerShown() ? systemCursor(cursorShape_) : nullptr);
+        return TRUE;
     case WM_SIZE:
         resized_ = true;
         minimized_ = (wp == SIZE_MINIMIZED);

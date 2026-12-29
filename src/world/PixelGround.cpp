@@ -16,6 +16,7 @@ std::atomic<uint64_t> gStates{0}; // (the numbers of the states of all grounds: 
 
 void PixelGround::resize(int width, int height) {
     prints_.clear();
+    inks_.clear();
     width_ = std::clamp(width, 0, kMaxWidth);
     height_ = std::clamp(height, 0, kMaxHeight);
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
@@ -266,6 +267,7 @@ int PixelGround::stamp(float x, float y, float rx, float ry, bool fill, float ro
         const int first = std::max(r0, (int)std::ceil((top() - centre - half) * density_ - .5f));
         const int last = std::min(r1, (int)std::floor((top() - centre + half) * density_ - .5f));
         for (int r = first; r <= last; ++r) count += shape(c, r, fill);
+        if (fill) paintedOver(c, first, last);
     }
     if (count) changedArea(c0, r0, c1, r1, changed);
     return count;
@@ -402,6 +404,7 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
             if (turns == 0) continue;
             const int first = std::max(r0, (int)std::ceil(in[i].row)), last = std::min(r1, (int)std::ceil(in[i + 1].row) - 1);
             for (int r = first; r <= last; ++r) count += shape(c, r, fill);
+            if (fill) paintedOver(c, first, last);
         }
     }
     if (count) changedArea(c0, r0, c1, r1, changed);
@@ -433,6 +436,8 @@ void PixelGround::setPrints(std::span<const GroundStamp> prints) {
     };
     std::for_each(was, prints_.end(), add);
     std::for_each(now, prints.end(), add);
+    inks_.resize((size_t)(was - prints_.begin())); // (of the others nothing is known)
+    inks_.resize(prints.size());
     prints_.assign(prints.begin(), prints.end());
     touch(a.x0, a.y0, a.x1, a.y1);
 }
@@ -447,6 +452,7 @@ int PixelGround::print(float x, float y, float width, float height, int frame, b
     if (x0 < 0 || y0 < 0 || !w || !h || x0 + w > width_ || y0 + h > height_) return 0;
     const GroundStamp p{(uint16_t)x0, (uint16_t)y0, (int16_t)(mirror ? -w : w), (uint16_t)h, (uint8_t)frame};
     int count = 0;
+    std::vector<uint64_t> ink(((size_t)w * (size_t)h + 63) / 64);
     for (int j = 0; j < h; ++j)
         for (int i = 0; i < w; ++i) {
             if (!brush_->mask[(size_t)brush_->sample(p, i, j)]) continue;
@@ -455,13 +461,126 @@ int PixelGround::print(float x, float y, float width, float height, int frame, b
             const uint64_t bit = uint64_t{1} << (c % kChunk);
             carvedRow(c, r) ^= bit;
             crackedRow(c, r) &= ~bit;
+            const size_t k = (size_t)j * (size_t)w + (size_t)i;
+            ink[k / 64] |= uint64_t{1} << (k % 64);
             ++count;
         }
     if (count) {
         prints_.push_back(p);
+        inks_.push_back(std::move(ink));
         changedArea(x0, y0, x0 + w - 1, y0 + h - 1, changed);
     }
     return count;
+}
+
+template <class F> void PixelGround::eachInk(size_t print, F&& fn) const {
+    const GroundStamp& p = prints_[print];
+    const int w = std::abs((int)p.width);
+    for (int j = 0; j < p.height; ++j)
+        for (int i = 0; i < w; ++i)
+            if (brush_->mask[(size_t)brush_->sample(p, i, j)]) fn((size_t)j * (size_t)w + (size_t)i, p.x + i, p.y + j);
+}
+
+int PixelGround::removePrint(float x, float y, std::vector<int>* changed) {
+    if (empty() || !(x >= left && x < right() && y > bottom && y <= top())) return 0;
+    const int col = colOf(x), row = rowOf(y);
+    if (!solid(col, row)) return 0;
+    auto covers = [&](const GroundStamp& p, int c, int r) {
+        return c >= p.x && r >= p.y && c < p.x + std::abs((int)p.width) && r < p.y + p.height &&
+               brush_->mask[(size_t)brush_->sample(p, c - p.x, r - p.y)] != 0;
+    };
+    size_t at = prints_.size();
+    while (at > 0 && !covers(prints_[at - 1], col, row)) --at;
+    if (at-- == 0) return 0;
+    const GroundStamp gone = prints_[at];
+    const std::vector<uint64_t>& ink = inks_[at];
+    eachInk(at, [&](size_t k, int c, int r) {
+        if (!solid(c, r) || !(ink.empty() ? isCarved(c, r) : (ink[k / 64] >> (k % 64) & 1) != 0)) return;
+        for (size_t later = at + 1; later < prints_.size(); ++later) {
+            const GroundStamp& p = prints_[later];
+            if (!covers(p, c, r)) continue;
+            const size_t bit = (size_t)(r - p.y) * (size_t)std::abs((int)p.width) + (size_t)(c - p.x);
+            if (!inks_[later].empty()) inks_[later][bit / 64] |= uint64_t{1} << (bit % 64);
+            return;
+        }
+        const uint64_t bit = uint64_t{1} << (c % kChunk);
+        carvedRow(c, r) ^= bit;
+        crackedRow(c, r) &= ~bit;
+    });
+    prints_.erase(prints_.begin() + (std::ptrdiff_t)at);
+    inks_.erase(inks_.begin() + (std::ptrdiff_t)at);
+    changedArea(gone.x, gone.y, gone.x + std::abs((int)gone.width) - 1, gone.y + gone.height - 1, changed);
+    return gone.frame;
+}
+
+void PixelGround::loseInk(int c0, int r0, int c1, int r1) {
+    for (size_t n = 0; n < prints_.size(); ++n) {
+        const GroundStamp& p = prints_[n];
+        std::vector<uint64_t>& ink = inks_[n];
+        const int w = std::abs((int)p.width);
+        const int x0 = std::max(c0, (int)p.x), x1 = std::min(c1, p.x + w - 1);
+        if (ink.empty() || x0 > x1) continue;
+        for (int r = std::max(r0, (int)p.y); r <= std::min(r1, p.y + p.height - 1); ++r)
+            for (int c = x0; c <= x1; ++c) {
+                const size_t k = (size_t)(r - p.y) * (size_t)w + (size_t)(c - p.x);
+                if ((ink[k / 64] >> (k % 64) & 1) && !solid(c, r)) ink[k / 64] &= ~(uint64_t{1} << (k % 64));
+            }
+    }
+}
+
+void PixelGround::paintedOver(int col, int first, int last) {
+    for (size_t n = 0; n < prints_.size(); ++n) {
+        const GroundStamp& p = prints_[n];
+        const int w = std::abs((int)p.width);
+        if (inks_[n].empty() || col < p.x || col >= p.x + w) continue;
+        for (int r = std::max(first, (int)p.y); r <= std::min(last, p.y + p.height - 1); ++r) {
+            const size_t k = (size_t)(r - p.y) * (size_t)w + (size_t)(col - p.x);
+            inks_[n][k / 64] &= ~(uint64_t{1} << (k % 64));
+        }
+    }
+}
+
+std::vector<uint32_t> PixelGround::inkRuns(size_t print) const {
+    std::vector<uint32_t> runs;
+    if (print >= prints_.size() || inks_[print].empty()) return runs;
+    const std::vector<uint64_t>& ink = inks_[print];
+    runs.push_back(0);
+    eachInk(print, [&](size_t k, int, int) {
+        const bool own = (ink[k / 64] >> (k % 64) & 1) != 0;
+        if (own != (runs.size() % 2 == 1)) runs.push_back(0);
+        ++runs.back();
+    });
+    if (runs.size() > 1 && runs.size() % 2 == 0) runs.pop_back(); // (the last ones are not)
+    return runs;
+}
+
+void PixelGround::setInkRuns(size_t print, std::span<const uint32_t> runs) {
+    if (print >= prints_.size() || runs.empty()) return;
+    const GroundStamp& p = prints_[print];
+    std::vector<uint64_t> ink(((size_t)std::abs((int)p.width) * p.height + 63) / 64);
+    size_t   run = 0;
+    uint32_t left = runs[0];
+    eachInk(print, [&](size_t k, int, int) {
+        while (left == 0 && run + 1 < runs.size()) left = runs[++run];
+        if (left == 0) return;
+        --left;
+        if (run % 2 == 0) ink[k / 64] |= uint64_t{1} << (k % 64);
+    });
+    inks_[print] = std::move(ink);
+}
+
+uint64_t PixelGround::mapNumber() const {
+    uint64_t h = 0xCBF29CE484222325u;
+    auto add = [&](uint64_t v) { h = (h ^ v) * 0x100000001B3u; };
+    for (int v : {width_, height_, density_, fillMaterial, (int)std::lround(left * density_), (int)std::lround(bottom * density_)})
+        add((uint64_t)(int64_t)v);
+    int run = 0, last = -1; // (runs of one material: a map is mostly large areas of it)
+    for (uint8_t m : *cells_) {
+        if (m != last) add((uint64_t)run << 8 | (uint64_t)(last + 1)), last = m, run = 0;
+        ++run;
+    }
+    add((uint64_t)run << 8 | (uint64_t)(last + 1));
+    return h;
 }
 
 void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed) {
@@ -472,11 +591,13 @@ void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* 
             ++revisions_[(size_t)chunk];
             if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
         }
+    loseInk(c0, r0, c1, r1);
     touch(c0, r0, c1 + 1, r1 + 1);
 }
 
 void PixelGround::uncarveAll(std::vector<int>* changed) {
     prints_.clear();
+    inks_.clear();
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
         uint64_t* rows = carved_.data() + (size_t)chunk * kChunk;
         uint64_t* cracks = cracked_.data() + (size_t)chunk * kChunk;
@@ -510,6 +631,7 @@ int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
     }
     if (different) touch(a.x0, a.y0, a.x1, a.y1);
     setPrints(kept.prints_);
+    if (prints_ == kept.prints_) inks_ = kept.inks_;
     return different;
 }
 

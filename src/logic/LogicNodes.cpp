@@ -413,7 +413,12 @@ std::vector<NodeDef> buildCatalog() {
                 {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},
                {{"pixels", "Pixels", T::Number}},
                "Fill the ground with a frame of the scene brush. Place its bottom centre in metres. "
-               "The rectangle must fit the ground. Reset ground clears all pictures (up to 24)."),
+               "The rectangle must fit the ground. Reset ground clears all pictures (up to 40)."),
+        action("match.remove_picture", "Take a terrain picture out", "Match", LogicFn::RemovePicture,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}}, {{"removed", "Removed", T::Bool}, {"frame", "Frame", T::Number}},
+               "Takes the topmost picture of \"Stamp terrain picture\" that is seen at this point (m) out of the ground again: it "
+               "is as if it had never been there. What lay below comes out again, holes dug into it stay holes, and what was "
+               "filled over it since stays ground. Frame: which picture it was, 0 if there is none."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
         action("match.load_ground", "Ground of another scene", "Match", LogicFn::LoadGround, {{"scene", "Scene", T::Text}},
@@ -437,6 +442,22 @@ std::vector<NodeDef> buildCatalog() {
                "kept for new worlds. Shown: whether a moment was shown."),
         action("match.forget_moment", "Forget a kept moment", "Match", LogicFn::ForgetMoment, {{"place", "Place", T::Number, 1}}, {},
                "Empties a place of \"Keep this moment\": then it is no longer saved with the match."),
+        action("match.keep_ground", "Keep the ground", "Match", LogicFn::KeepGround, {{"place", "Place", T::Number, 1}},
+               {{"kept", "Kept", T::Bool}},
+               "Keeps the ground of pixels as it is now - dug, filled, with its pictures - under a place from 1 to 64, for every "
+               "later match of the project on this computer (the one of the server): a level a player has built. Place 0 is only "
+               "remembered while the match runs, to undo a step. Writes a file, so do it when the player asks for it and not "
+               "all the time. Kept: false if there is no ground or it cannot be written."),
+        action("match.show_ground", "Show a kept ground", "Match", LogicFn::ShowGround, {{"place", "Place", T::Number, 1}},
+               {{"shown", "Shown", T::Bool}},
+               "Puts a ground of \"Keep the ground\" into the match, in place of all that was dug and filled. Every player gets it "
+               "like any other change. Shown: false if nothing is kept there, if it was kept on another map (its ground in the "
+               "editor has changed since) or its file is damaged; then nothing changes."),
+        action("match.forget_ground", "Forget a kept ground", "Match", LogicFn::ForgetGround, {{"place", "Place", T::Number, 1}}, {},
+               "Empties a place of \"Keep the ground\"."),
+        value("match.has_ground", "Is a ground kept", "Match", LogicFn::HasGround, {{"place", "Place", T::Number, 1}},
+              {{"kept", "Kept", T::Bool}},
+              "Whether \"Show a kept ground\" would find one in this place that fits the map."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "
@@ -1147,8 +1168,8 @@ std::vector<NodeDef> buildCatalog() {
               "4 = one of the PlayStation; of a gamepad only while the player uses it. Button of a gamepad: 1 lower (A, "
               "cross), 2 right, 3 left, 4 upper, 5 and 6 shoulders, 7 and 8 triggers, 9 and 10 small ones (View, Menu), 11 and "
               "12 sticks pressed, 13 to 16 directional pad up, down, left, right, 17 to 20 left stick pushed up, down, "
-              "left, right, 21 to 24 the right one. Button of the mouse: 1 left, 2 right, 3 middle, 4 and 5 the side ones. The name of a "
-              "key stands in the text \"{key NAME}\"."),
+              "left, right, 21 to 24 the right one. Button of the mouse: 1 left, 2 right, 3 middle, 4 and 5 the side ones. In a "
+              "text \"{key NAME}\" draws that picture by itself."),
         value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
@@ -1185,6 +1206,12 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.area_size", "Size of the area", "Screen", LogicFn::ScreenAreaSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "Of the area, strip or cell being drawn in, in its units; outside of any that of the screen."),
+        value("screen.ground_loading", "Ground is loading", "Screen", LogicFn::ScreenGroundLoading, {},
+              {{"loading", "Loading", T::Bool}, {"share", "Share loaded", T::Number}},
+              "True while the ground of pixels of the map is still on its way from the server, or another one takes the place "
+              "of most of it and its rock and plants are being built (\"Show the ground in depth\") - for a bar on a page that waits. A crater "
+              "or a building does not count. Share: from 0 to 1, it never goes back; 1 when nothing is loading. On the "
+              "loading screen it goes on after the content of the server is there."),
         value("screen.ground_probe", "Probe pixel ground", "Screen", LogicFn::GroundProbe,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
                {"depth", "Depth", T::Number, 64}},
@@ -1211,9 +1238,11 @@ std::vector<NodeDef> buildCatalog() {
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
                {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool},
-               {"secondary_pressed", "Right button pressed", T::Bool}},
+               {"secondary_pressed", "Right button pressed", T::Bool}, {"mouse", "Mouse in use", T::Bool}},
               "Position from the top left in interface units, as in \"Size of the screen\" - inside an area from its top "
-              "left, in its units. Without a pointer on the screen both coordinates are -1 and Available is false."),
+              "left, in its units. Without a pointer on the screen both coordinates are -1 and Available is false. Mouse in use: false from "
+              "the first use of a gamepad until the player really moves the mouse again - the game hides the cursor of the "
+              "system meanwhile, and a pointer drawn by the screen should not show either."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
@@ -1221,8 +1250,9 @@ std::vector<NodeDef> buildCatalog() {
                 {"wrap", "Wrap", T::Bool}, {"shadow", "Text shadow", T::Bool, 1}, {"opacity", "Opacity", T::Number, 1}},
                {{"height", "Height", T::Number}},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
-               "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "
-               "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
+               "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} draws the key or button the player chose for the action NAME of "
+               "their character as a small picture, {button NAME} a certain one (space, esc, mouse-left, pad-a ...; of two names, "
+               "{button esc pad-b}, that of what the player uses). {player}, {message} and {chat} take a number as the place in that list and write the name or "
                "line there (node \"Lines of the game\"); {field NAME} writes what was typed into the text field NAME. x and y count from the anchor into the screen, in units of the "
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
                "bottom left, 3 = bottom right. Width: at most so wide (units), a longer text is cut and ends with "
@@ -1255,9 +1285,11 @@ std::vector<NodeDef> buildCatalog() {
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 200},
                 {"height", "Height", T::Number, 42}, {"anchor", "Anchor", T::Number, 5}, {"size", "Size", T::Number, 1},
                 {"radius", "Corner radius", T::Number}},
-               {{"focused", "Focused", T::Bool}},
+               {{"focused", "Focused", T::Bool}, {"chosen", "Chosen by keys", T::Bool}},
                "Click to edit up to 32 Latin-1 letters from a public list starting at Index. Enter or clicking away "
-               "submits the change to the rules. Esc cancels. Draw the saved letters with {letters NAME} using "
+               "submits the change to the rules. Esc cancels. Ctrl+C, X, V and A work with the clipboard. While \"Buttons by "
+               "keys\" runs the arrow keys and a gamepad choose the field like a button: confirming begins to write and ends "
+               "it, going back leaves the line as it was. Draw the saved letters with {letters NAME} using "
                "the first number as the starting index and the second as the length."),
         action("screen.send_button", "Send button event", "Screen", LogicFn::ScreenSendButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}}, {},
@@ -1758,6 +1790,10 @@ std::vector<NodeDef> buildCatalog() {
                "Use the mouse for screen controls while this node runs each frame. A screen can also enable pointer "
                "input in its settings. Hide cursor hides the system cursor for this frame and keeps position, "
                "buttons and wheel available."),
+        action("screen.no_pause", "Go on in the background", "Screen", LogicFn::ScreenNoPause, {}, {},
+               "While this node runs in every picture, another window in front of the game (Alt+Tab) opens no menu and pauses "
+               "nothing, and back in the game the mouse works at once - for a page or a match where there is nothing to "
+               "pause. The player still opens the menu with its key."),
         action("screen.open_menu", "Open the menu", "Menu", LogicFn::ScreenOpenMenu, {}, {},
                "Opens the menu of the game as Esc does (e.g. a button on the screen of a game played with the pointer)."),
         action("screen.close_menu", "Close the menu", "Menu", LogicFn::ScreenCloseMenu, {}, {},

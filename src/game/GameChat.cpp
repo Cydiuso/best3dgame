@@ -68,7 +68,7 @@ bool Game::updateChat() {
         }
         return false;
     }
-    if (!input.isMouseCaptured() || character_.isOpen()) { // menu open: discard the input
+    if ((!input.isMouseCaptured() && !goesOnBehind()) || character_.isOpen()) { // menu open: discard the input
         closeChat();
         return false;
     }

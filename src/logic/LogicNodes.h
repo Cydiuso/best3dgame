@@ -358,7 +358,7 @@ enum class LogicFn : uint16_t {
     PlayerActionHeld,         // player, action name -> held
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas, material override
     ScreenGamepad,            // -> used, left x, y, right x, y, left trigger, right trigger
-    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed
+    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed, mouse in use
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
     ResetGround,              // restore the scene ground without restarting the match
@@ -414,11 +414,19 @@ enum class LogicFn : uint16_t {
     ScreenDepthScene,         // eye, distance, light, water: a scene in depth of models only, without a ground
     ScreenSceneModel,         // the pixel ground of any scene of the project as a small model in such a scene
     ScreenButtonKeys,         // the arrow keys choose the buttons of the HUD in this picture
+    ScreenNoPause,            // another window in front of the game opens no menu in this picture
+    KeepGround,               // place -> kept: what was dug, filled and printed, for later matches too (0: only in memory)
+    ShowGround,               // place -> shown: into the match
+    ForgetGround,             // place
+    HasGround,                // place -> kept
+    RemovePicture,            // point -> removed, frame: the picture printed there
+    ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     Count,
 };
 
 // Places for the moments of a match (node "Keep this moment"), counted from 1
 inline constexpr int kMoments = 4;
+inline constexpr int kKeptGrounds = 64; // places of "Keep the ground"; 0 is one more, in memory
 
 struct PinDef {
     const char* key;            // in the file (unique within the node)

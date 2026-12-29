@@ -70,3 +70,23 @@ const char*                   inputCodeKey(InputCode code);       // "-" for non
 const char*                   inputCodeName(InputCode code);      // displayed, English; "" for none or unknown
 // ... in the language of the user (client only); brand: of the gamepad in use (Input::padBrand)
 std::string                   inputCodeLabel(InputCode code, input::PadBrand brand = input::PadBrand::Xbox);
+
+// --- Pictures of keys in a text ---
+// Players never read the word for a button ("Cross"), they see it. A picture is one character of its own in the text
+// (private use area of Unicode); Overlay::text draws it (renderer/overlay/KeyPictures) and every measure of a text counts
+// its width. Logs and test scripts read the words instead (keyWords). Any key has one, also those nobody can bind (Esc)
+std::string keyPicture(InputCode code, input::PadBrand brand = input::PadBrand::Xbox);
+// The text with the words of its pictures: "Cross: jump"
+std::string keyWords(std::string_view text);
+// The key by its name in files, also those that cannot be bound: "esc", "enter", "backspace", "f1" .. "f12", "pad-start"
+InputCode   anyInputCode(std::string_view key);
+// What stands on the cap of a key, short and in the language of the user ("" for what is drawn without letters)
+std::string keyCapText(InputCode code);
+struct KeyPicture {
+    InputCode       code = input::kNone; // kNone: this character is no picture
+    input::PadBrand brand = input::PadBrand::Xbox;
+};
+constexpr KeyPicture keyPictureOf(char32_t c) {
+    if (c <= 0xE000 || c >= 0xE400) return {};
+    return {(InputCode)(c & 0x1FF), c & 0x200 ? input::PadBrand::PlayStation : input::PadBrand::Xbox};
+}

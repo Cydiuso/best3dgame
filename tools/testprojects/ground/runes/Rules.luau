@@ -1,0 +1,33 @@
+-- Does one thing at a time, so that a test can look at each: API "variable Do N"
+var "Do"     { value = 0 }
+var "A"      { value = 0 }
+var "B"      { value = 0 }
+var "C"      { value = 0 }
+var "Result" { value = 0 }
+var "Frame"  { value = 0 }
+var "Done"   { value = 0 }
+
+local function number(truth) return truth and 1 or 0 end
+
+local things = {
+    function() Result = match.stamp_picture(A, B, 4, 4, C) end,
+    function() Result = match.stamp_ground(A, B, C, C, true) end,
+    function() Result = match.carve_ground(vector.create(A, B, 0), C) end,
+    function() Result = number(match.keep_ground(A)) end,
+    function() Result = number(match.show_ground(A)) end,
+    function() match.forget_ground(A) end,
+    function() Result = number(match.has_ground(A)) end,
+    function()
+        local removed, frame = match.remove_picture(A, B)
+        Result, Frame = number(removed), frame
+    end,
+}
+
+on("match_start", function() flow.start_timer("Look", .05, true) end)
+
+on("timer", { name = "Look" }, function()
+    if Do == 0 then return end
+    things[Do]()
+    Do = 0
+    Done += 1
+end)

@@ -96,6 +96,9 @@ public:
     // The gamepad is what the player uses right now: its last button came after the last key, click or movement of the
     // mouse (hints name its buttons then)
     bool  padActive() const { return padActive_; }
+    // The mouse lies untouched since the gamepad was used: its pointer is not shown (Window::setPointerHidden) and points at
+    // nothing. Unlike padActive a key does not end this, only the mouse itself: moved, clicked or its wheel turned
+    bool  mouseResting() const { return mouseResting_; }
     input::PadBrand padBrand() const { return padBrand_; }
     void  setPadBrand(input::PadBrand brand) { padBrand_ = brand; }
 
@@ -113,6 +116,11 @@ public:
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
+    // For the field itself: Ctrl with this letter (AltGr is Ctrl + Alt under Windows: it types letters), and a button of
+    // the gamepad pressed in this frame
+    bool holdsCtrl() const { return keys_[0x11] && !keys_[0x12]; }
+    bool wasShortcutPressed(char letter) const { return holdsCtrl() && framePressed_[(uint8_t)letter]; }
+    bool wasPadPressed(InputCode code) const { return input::isPad(code) && framePadPressed_[code - input::kPadFirst]; }
     float mouseX() const { return mouseHidden_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
     float mouseY() const { return mouseHidden_ ? -100000.0f : mouseY_ - originY_; }
     // The mouse counts from this corner of the window (the editor shows the game in a section of its window: for the
@@ -237,12 +245,21 @@ public:
         if (!captured_ || pointer_) return;
         pendingDx_ += dx;
         pendingDy_ += dy;
+        // (its counts are finer than pixels; where the mouse turns the view there may be no other word of it)
+        padMouseDx_ += dx;
+        padMouseDy_ += dy;
+        if (padMouseDx_ * padMouseDx_ + padMouseDy_ * padMouseDy_ > 40 * 40) padActive_ = mouseResting_ = false;
+    }
+    // Where the mouse is, without it having been moved there by the player (the window came to the front under it)
+    void placeCursor(float x, float y) {
+        padMouseX_ += x - mouseX_, padMouseY_ += y - mouseY_;
+        mouseX_ = x, mouseY_ = y;
     }
     void onCursor(float x, float y) {
         // (a table that shakes moves the mouse by a pixel: that is not the player. Measured from where it lay when the
         // gamepad was used last, so a slow movement counts too)
         const float dx = x - padMouseX_, dy = y - padMouseY_;
-        if (dx * dx + dy * dy > 36) padActive_ = false;
+        if (dx * dx + dy * dy > 36) padActive_ = mouseResting_ = false;
         mouseX_ = x;
         mouseY_ = y;
     }
@@ -250,7 +267,7 @@ public:
         onCursor(x, y);
         pendingClicked_ = true;
         mouseDown_ = true;
-        padActive_ = false;
+        padActive_ = mouseResting_ = false;
     }
     void onRelease(float x, float y) {
         onCursor(x, y);
@@ -262,12 +279,12 @@ public:
         onCursor(x, y);
         pendingRightClicked_ = true;
         rightDown_ = true;
-        padActive_ = false;
+        padActive_ = mouseResting_ = false;
     }
     void onRightRelease() { rightDown_ = false; }
     void onWheel(float steps) {
         pendingWheel_ += steps;
-        padActive_ = false;
+        padActive_ = mouseResting_ = false;
     }
     // Gamepad: a button (input::kPadA ...) and a stick axis (value -1..1 as the device reports it). The directions
     // of the sticks become buttons of their own from here: pushed beyond kStickOn, released below kStickOff
@@ -310,7 +327,7 @@ public:
         if (axis == input::kAxisLeftX || axis == input::kAxisLeftY) turnStick();
     }
     void onPadGone() { // unplugged, or the window lost the focus: nothing stays held
-        padActive_ = false;
+        padActive_ = mouseResting_ = false;
         pad_.fill(false);
         padSpent_.fill(false);
         padAxis_.fill(0);
@@ -349,9 +366,10 @@ public:
 
 private:
     void usePad() {
-        padActive_ = true;
+        padActive_ = mouseResting_ = true;
         padMouseX_ = mouseX_;
         padMouseY_ = mouseY_;
+        padMouseDx_ = padMouseDy_ = 0;
     }
     // A stick or trigger in a hand is never quite still: each clear change says that the gamepad is in use
     void noteAxis(int axis) {
@@ -382,6 +400,7 @@ private:
     float       frameDx_ = 0, frameDy_ = 0;
     float       mouseX_ = -1, mouseY_ = -1;
     float       padMouseX_ = -1, padMouseY_ = -1; // where the mouse lay when the gamepad was used last
+    float       padMouseDx_ = 0, padMouseDy_ = 0; // ... and how far it was moved since, in counts of the mouse
     float       originX_ = 0, originY_ = 0; // setOrigin
     bool        pendingClicked_ = false, frameClicked_ = false;
     bool        pendingReleased_ = false, frameReleased_ = false;
@@ -400,6 +419,6 @@ private:
     std::array<float, input::kAxisCount>   padSeen_{}; // noteAxis: the values that last counted as use
     std::array<bool, 4> pendingStickPressed_{}, frameStickPressed_{}; // by code - kPadUp
     InputCode   stickWay_ = input::kNone;
-    bool        padActive_ = false;
+    bool        padActive_ = false, mouseResting_ = false;
     input::PadBrand padBrand_ = input::PadBrand::Xbox;
 };

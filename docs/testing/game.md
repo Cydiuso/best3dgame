@@ -276,7 +276,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc; `key esc` in a
   match opens its menu, also without `--menu`), `key-down K` and `key-up K` (holds a key in between: walking, flying; an action of a character needs this, a `key` is too short for it; `key-down mouse-right` with `move-at` drags a camera), `stick left|right X Y` (a stick of the gamepad from -1 to 1, right and down positive,
   until the next such step), `pad xbox|playstation` (a gamepad of this make is in use from now on: whose names and pictures
-  the buttons have in hints), `wait N`, `click-at X Y`
+  the buttons have in hints), `focus away|back` (another window comes to the front of the game, and goes again), `pointer`
+  (logs whether the cursor of the system is shown over the picture and whether the menu is open), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`
   (split a left click into separate steps for holds and drags), `wheel-at X Y N` (the pointer there and the
   mouse wheel N notches, + = up), `setting KEY N` (an option of the program N steps up, or down with -N, at once and without a

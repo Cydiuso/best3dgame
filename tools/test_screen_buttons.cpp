@@ -2,8 +2,10 @@
 // of a match when all of them arrive anew (net/Protocol.h ScreenMsg::full), a list that scrolls, and the loading screen
 // of a title
 #include "core/Text.h"
+#include "game/Bindings.h"
 #include "game/ScreenGraph.h"
 #include "net/Protocol.h"
+#include "platform/Window.h"
 #include "renderer/overlay/Overlay.h"
 #include "ui/Ui.h"
 
@@ -425,9 +427,134 @@ flow 1 "out" 2
     check(sent.has_value() && sent->field == 0 && sent->number == 7 && sent->letters == "O\xDF" "e", "the kept name is sent, one byte per letter");
     check(!screen.takeSubmission(), "once per picture");
 }
+
+// A page that waits for the ground (node "Ground is loading"): what the game says of it, 1 while nothing loads
+void groundOnItsWay() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.ground_loading 0 100
+node 3 screen.text 300 0
+value 3 "text" "{}"
+flow 1 "out" 3
+data 2 "share" 3 "number"
+)");
+    std::string error;
+    for (std::string line; std::getline(input, line);)
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    std::vector<Ui::WidgetInfo> labels;
+    screen.setLabels(&labels);
+    ScreenGraph::Frame frame;
+    Overlay overlay;
+    auto says = [&](const char* text) {
+        labels.clear();
+        screen.draw(frame, overlay);
+        return labels.size() == 1 && labels[0].label == text;
+    };
+    frame.groundShare = 0.5f;
+    check(says("1"), "nothing loads");
+    frame.groundLoading = true;
+    check(says("0.5") || says("0,5"), "half of it");
+}
+
+// Pictures of keys in a text (core/InputCode.h keyPicture)
+void keyPictures() {
+    const std::string cross = keyPicture(input::kPadA, input::PadBrand::PlayStation), a = keyPicture(input::kPadA);
+    check(cross != a && keyWords("{" + cross + "} jump") == "{Cross} jump" && keyWords(a) == "Pad A", "logs read words");
+    check(keyWords(keyPicture(anyInputCode("esc")) + keyPicture(anyInputCode("f2")) + keyPicture(anyInputCode("pad-start"))) == "EscF2Pad Start",
+          "also of keys nobody can bind");
+    check(keyPicture(input::kNone).empty() && !anyInputCode("nonsense") && keyWords("Gr\xC3\xBC\xC3\x9F") == "Gr\xC3\xBC\xC3\x9F", "other text stays");
+    for (int code = 1; code < 0x200; ++code) // every one is drawn, at any size
+        for (const float scale : {0.5f, 1.0f, 3.3f}) {
+            if (!input::isPad((InputCode)code) && keyCapText((InputCode)code).empty() && code > 8) continue;
+            const float width = Overlay::textWidth(keyPicture((InputCode)code), scale), line = Overlay::lineHeight(scale);
+            check(width > line * 0.6f && width < line * 6, "a picture has a width of its own");
+        }
+    check(Overlay::textWidth("Jump " + cross + " now") > Overlay::textWidth("Jump  now") + 10, "a text counts it");
+    Overlay overlay;
+    const float width = overlay.text(0, 0, cross, 0xFFAA0080, 1, false);
+    check(overlay.quads().size() == 1 && overlay.quads()[0].color == 0xFFAA0080 && width == Overlay::textWidth(cross), "one quad in the color of the text");
+    const float english = Overlay::textWidth(keyPicture(0x11));
+    setLanguage("de");
+    check(keyCapText(0x11) == "Strg" && Overlay::textWidth(keyPicture(0x11)) != english, "caps follow the language");
+    setLanguage("en");
+
+    // In a text of a screen rune: the key of a command, a certain one, and of two that of what the player uses
+    ScreenStyle style;
+    std::istringstream file(R"(node 1 screen.frame 0 0
+node 2 screen.text 300 0
+value 2 "text" "{key jump}: jump {button esc pad-b} back {button nothing}"
+flow 1 "out" 2
+)");
+    std::string line, error;
+    while (std::getline(file, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    std::vector<Ui::WidgetInfo> labels;
+    screen.setLabels(&labels);
+    Input input;
+    Bindings keys(input);
+    auto shown = [&] {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.bindings = &keys;
+        frame.padBrand = input.padBrand();
+        labels.clear(), overlay.clear();
+        screen.draw(frame, overlay);
+        return labels.empty() ? std::string() : labels[0].label;
+    };
+    check(shown() == "Space: jump Esc back {button nothing}", "the keys of the keyboard");
+    input.setPadBrand(input::PadBrand::PlayStation);
+    input.onPadButton(input::kPadY, true);
+    check(shown() == "Cross: jump Circle back {button nothing}", "the buttons of the gamepad in use");
+}
+
+// Another window in front, and the cursor of the system (platform/Window.h; no window is shown)
+void anotherWindow() {
+    Window window;
+    window.setHidden(true);
+    window.create("test", 320, 200);
+    window.setMousePointer(true);
+    window.setMouseCaptured(true);
+    window.setPointerHidden(true);
+    check(!window.pointerShown() && !window.captureWaits(), "hidden while playing");
+    window.input().onKey('W', true);
+    window.pretendFocus(false);
+    check(!window.input().isMouseCaptured() && window.captureWaits() && !window.input().isKeyHeld('W'), "the focus takes mouse and keys away");
+    check(!window.pointerShown(), "over the picture there is still no cursor");
+    window.setMouseCaptured(true);
+    check(!window.input().isMouseCaptured(), "nobody catches the mouse from behind");
+    window.pretendFocus(true);
+    window.setMousePointer(false);
+    window.setMousePointer(true);
+    window.setMouseCaptured(true);
+    check(window.input().isMouseCaptured() && !window.pointerShown(), "back: caught again, the cursor stays hidden");
+    window.setMouseCaptured(false);
+    check(window.pointerShown() && !window.captureWaits(), "let go on purpose: it is seen, nothing waits");
+    window.destroy();
+
+    ScreenStyle style;
+    std::istringstream file("node 1 screen.frame 0 0\nnode 2 screen.no_pause 300 0\nflow 1 \"out\" 2\n");
+    std::string line, error;
+    while (std::getline(file, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    check(!screen.goesOn(), "only once it was drawn");
+    screen.draw({}, overlay);
+    check(screen.goesOn(), "a screen that wants no menu");
+    screen.clear();
+    check(!screen.goesOn(), "gone with the screen");
+}
 } // namespace
 
 int main() {
+    keyPictures();
+    groundOnItsWay();
+    anotherWindow();
     places();
     byKeys();
     values();

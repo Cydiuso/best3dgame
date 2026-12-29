@@ -65,7 +65,8 @@ public:
     // Vertical gradient from topRgba to bottomRgba, like gradientH
     void gradientV(float x, float y, float w, float h, uint32_t topRgba, uint32_t bottomRgba, int steps = 32);
 
-    // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.
+    // Text in UTF-8 (characters outside Latin-1 become '?', but keyPicture() of core/InputCode.h is drawn as the key),
+    // y = top of the line.
     // Returns the width in pixels.
     float text(float x, float y, std::string_view utf8, uint32_t rgba, float scale = 1, bool shadow = true,
                FontStyle style = FontStyle::Regular);

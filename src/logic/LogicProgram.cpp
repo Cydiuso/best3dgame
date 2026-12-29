@@ -50,7 +50,7 @@ std::string entryName(const LogicProgram::Variable& v, int index) {
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
-constexpr int      kMaxNativeInputs = 32, kMaxNativeOutputs = 8;
+constexpr int      kMaxNativeInputs = 32, kMaxNativeOutputs = 12;
 constexpr int      kMaxCallValues = 48; // registers a call of a script passes in each direction (16 values of a signature)
 
 // What a table of a property holds for a template (LogicProgram::tables); v: the value, nullptr = it has no such property
