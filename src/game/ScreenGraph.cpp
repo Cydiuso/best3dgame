@@ -645,7 +645,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
-    buttons_.clear();
+    buttons_.clear(), stepButtons_.clear();
     defaultButton_ = -1;
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
@@ -831,6 +831,7 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
     }
     if (buttons_.empty() || edit_ || (f.arrowX == 0 && f.arrowY == 0 && f.tab == 0)) return;
     if (!std::exchange(keysShown_, true)) return; // the first press only shows where they are
+    if (f.tab == 0 && f.arrowX != 0 && std::ranges::find(stepButtons_, keyFocus_) != stepButtons_.end()) return;
     const int count = (int)buttons_.size(), order = f.tab != 0 ? f.tab : f.arrowY;
     if (const int to = f.tab == 0 ? widgetBeside(buttons_, keyFocus_, f.arrowX, f.arrowX != 0 ? 0 : f.arrowY) : -1; to >= 0)
         keyFocus_ = to;
@@ -1653,7 +1654,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm, cancel, radius, primary -> hovered, clicked, focused
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm, cancel, radius, primary, steps -> hovered, clicked, focused
         out[0] = out[1] = out[2] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
@@ -1669,6 +1670,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             buttons_.push_back({left, top, w, h, index});
             if (pressed) keyFocus_ = index;
             if (in[11] != 0 && defaultButton_ < 0) defaultButton_ = index;
+            if (in[15] != 0) stepButtons_.push_back(index);
             chosen = byKeys_ && keysShown_ && keyFocus_ == index;
         }
         // Enter: the button the keys stand on, as long as they are used, otherwise the default one

@@ -252,7 +252,7 @@ enum class LogicFn : uint16_t {
     ScreenHealth, ScreenStamina, ScreenValue, ScreenMatch, ScreenItemCount, ScreenSize,
     ScreenText, ScreenBar, ScreenBox,
     ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
-    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size, hit only -> hovered, clicked, focused
+    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size, hit only ... steps -> hovered, clicked, focused
     ScreenImage,                 // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
                                  // squash, squash direction
     ScreenCircle,                // x, y, size, anchor, color, opacity

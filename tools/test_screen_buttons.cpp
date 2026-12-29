@@ -82,6 +82,28 @@ flow 3 "out" 4
     pressed = draw(0, 5);
     check(pressed.size() == 1 && pressed[0].button == 1, "back at the default button with the mouse");
 
+    // A button that keeps left and right for itself (a row with a value) is left by up, down and Tab only
+    style.graph.parseLine(splitLine("value 3 \"steps\" 1"), error);
+    ScreenGraph steps;
+    steps.load(style);
+    const auto walk = [&](int x, int tab = 0) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.arrowX = x, frame.tab = tab;
+        steps.draw(frame, overlay);
+        return steps.takePresses();
+    };
+    walk(0), walk(0);
+    walk(1); // shows the first one
+    walk(1);
+    steps.requestConfirm();
+    pressed = walk(0);
+    check(pressed.size() == 1 && pressed[0].button == 0, "right stays on a row with a value");
+    walk(0, 1);
+    steps.requestConfirm();
+    pressed = walk(0);
+    check(pressed.size() == 1 && pressed[0].button == 1, "Tab leads on from it");
+
     // The pointer is a hand over a button, but not while a press that began beside it passes over
     const auto point = [&](float x, bool down, bool clicked) {
         ScreenGraph::Frame frame;

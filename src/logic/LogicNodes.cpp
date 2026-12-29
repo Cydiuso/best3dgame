@@ -1308,7 +1308,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1},
                 {"hit_only", "Click area only in game", T::Bool}, {"confirm", "Accept Enter in game", T::Bool},
                 {"cancel", "Accept Esc in game", T::Bool}, {"radius", "Corner radius", T::Number},
-                {"primary", "Primary menu button", T::Bool}},
+                {"primary", "Primary menu button", T::Bool}, {"steps", "Left and right are its own", T::Bool}},
                {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool},
                 {"focused", "Chosen by keys", T::Bool}},
                "A box with a text that the player can click (while playing the screen rune needs \"Mouse pointer\"). With a "
@@ -1319,7 +1319,8 @@ std::vector<NodeDef> buildCatalog() {
                "\"Chosen by keys\" is true for the button they stand on (to draw it raised). {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
                "Click area only leaves the drawing to the graph outside menus. Accept Enter in game makes the first "
                "such button drawn in the HUD take Enter in place of opening chat."
-               " Accept Esc in game does the same for Esc before pausing."),
+               " Accept Esc in game does the same for Esc before pausing. Left and right are its own: chosen while "
+               "playing, only up and down lead on to another button - for a row whose value left and right change."),
         action("screen.button_keys", "Buttons by keys", "Screen", LogicFn::ScreenButtonKeys, {}, {},
                "While this node runs in every picture, the arrow keys, Tab and Enter (a gamepad: the stick and A) choose "
                "the buttons of \"Draw button\" while playing as in a menu - for a page of the screen on which nothing is "

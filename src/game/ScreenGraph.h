@@ -657,6 +657,7 @@ private:
     bool                       keysOfPad_ = false; // the choice shows because a gamepad is used
     int                        keyFocus_ = 0, defaultButton_ = -1; // (the second: the one Enter presses without a choice)
     float                      keysPointerX_ = -1, keysPointerY_ = -1; // the pointer when the keys were used last
+    std::vector<int>           stepButtons_; // those that keep left and right for themselves
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
     void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
