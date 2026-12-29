@@ -624,6 +624,7 @@ int Window::clientHeight() const {
 }
 
 std::string Window::clipboardText() const {
+    if (hidden_) return testClipboard_;
     std::string text;
     if (!OpenClipboard(hwnd_)) return text;
     if (HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
@@ -641,6 +642,10 @@ std::string Window::clipboardText() const {
 }
 
 void Window::setClipboardText(const std::string& utf8) const {
+    if (hidden_) {
+        testClipboard_ = utf8;
+        return;
+    }
     const std::wstring wide = widen(utf8.c_str());
     if (!OpenClipboard(hwnd_)) return;
     EmptyClipboard();

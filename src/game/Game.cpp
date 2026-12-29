@@ -4534,6 +4534,11 @@ void Game::padMenuKeys() {
     if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
     if (input.isMouseCaptured()) { // playing: only what the HUD has a use for
         if (chatOpen_) return;
+        if (screenGraph_.editing()) { // (a line is written: the game sees none of its buttons)
+            for (const auto& [button, key] : {std::pair(input::kPadA, VK_RETURN), std::pair(input::kPadB, VK_ESCAPE)})
+                if (input.wasPadPressed(button)) input.injectPress(key), input.spendPadPress(button);
+            return;
+        }
         if (input.wasCodePressed(input::kPadA) && screenGraph_.takesEnter()) input.injectPress(VK_RETURN);
         if (input.wasCodePressed(input::kPadB) && screenGraph_.takesEscape()) input.injectPress(VK_ESCAPE);
         if (!screenGraph_.buttonsByKeys()) return; // (its buttons are not chosen by keys now)

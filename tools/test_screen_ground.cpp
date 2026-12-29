@@ -1758,6 +1758,81 @@ flow 2 "out" 3
     screen.draw(frame, overlay);
     const auto submitted = screen.takeSubmission();
     check(!screen.editing() && submitted && submitted->letters == "new", "enter commits");
+    // The clipboard: letters of the font only, as many as fit
+    frame.editEnter = false, frame.typed = "";
+    screen.setValues({.lists = {{"Letters", {0, 80, 214, 112, 0}}}});
+    frame.time += 10;
+    auto press = [&](bool ScreenGraph::Frame::*key) {
+        if (key) frame.*key = true;
+        screen.draw(frame, overlay);
+        if (key) frame.*key = false;
+    };
+    press(&ScreenGraph::Frame::clicked);
+    press(&ScreenGraph::Frame::editCopy);
+    check(screen.takeCopy() == "P\xC3\x96p" && screen.editing(), "copied as UTF-8");
+    frame.typed = "a\n\xE2\x82\xAC\xC3\xBC" "bcd";
+    press(nullptr);
+    frame.typed = "";
+    press(&ScreenGraph::Frame::editCopy);
+    check(screen.takeCopy() == "a\xC3\xBC" "bc", "pasted over the selection, cut to the length");
+    press(&ScreenGraph::Frame::editAll);
+    frame.typed = "x";
+    press(nullptr);
+    frame.typed = "";
+    press(&ScreenGraph::Frame::editCut);
+    check(screen.takeCopy() == "x", "cut");
+    press(&ScreenGraph::Frame::editEnter);
+    const auto emptied = screen.takeSubmission();
+    check(emptied && emptied->letters.empty(), "an empty line counts too");
+
+    // With a gamepad: chosen like a button, confirm begins and ends, back cancels
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.edit_text 300 0
+value 2 "name" "Line"
+value 2 "list" "Letters"
+value 2 "length" 4
+node 3 screen.button 600 0
+value 3 "name" "Save"
+value 3 "y" 100
+node 4 screen.button_keys 800 0
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+    ScreenGraph byKeys;
+    byKeys.load(style);
+    byKeys.setValues({.lists = {{"Letters", {80, 105}}}});
+    frame.padUsed = true, frame.mouseUsed = false;
+    auto draw = [&](int down = 0) {
+        frame.arrowY = down;
+        byKeys.draw(frame, overlay);
+        frame.arrowY = 0;
+    };
+    draw();
+    draw();
+    check(byKeys.takesEnter() && byKeys.requestConfirm(), "the field is chosen");
+    draw();
+    check(byKeys.editing(), "confirming begins to write");
+    draw(1);
+    check(byKeys.takesEnter() && byKeys.takesEscape() && byKeys.editing(), "both buttons end it, the arrows do not");
+    frame.typed = "Q";
+    draw();
+    frame.typed = "", frame.editEnter = true;
+    draw();
+    frame.editEnter = false;
+    const auto written = byKeys.takeSubmission();
+    check(!byKeys.editing() && written && written->letters == "Q" && byKeys.takePresses().empty(), "confirming sends it");
+    byKeys.requestConfirm();
+    draw();
+    check(byKeys.editing(), "once more");
+    frame.editCancel = true;
+    draw();
+    frame.editCancel = false;
+    check(!byKeys.editing() && !byKeys.takeSubmission(), "back leaves it");
+    draw(1);
+    byKeys.requestConfirm();
+    draw();
+    check(!byKeys.editing() && byKeys.takePresses().size() == 1, "down to the button");
     InputMsg msg;
     msg.commands.resize(kMaxCommandsPerPacket);
     msg.actions.resize(kMaxPlayerActions, {.kind = PlayerAction::Kind::SubmitText, .index = (uint16_t)(line->field + 300),

@@ -115,7 +115,8 @@ public:
     // active – on Linux input methods (IBus, Fcitx) would otherwise grab all keys.
     void requestTextInput() const { textInputRequested_ = true; }
 
-    // Text from the clipboard (UTF-8), empty if there is none
+    // Text from the clipboard (UTF-8), empty if there is none. Hidden windows (test runs) have one of their own: what
+    // the user has copied stays there
     std::string clipboardText() const;
     void        setClipboardText(const std::string& utf8) const;
 
@@ -209,6 +210,7 @@ private:
     }
     enum class Pretended : uint8_t { No, Front, Behind } pretended_ = Pretended::No;
     bool captureWanted_ = false;
+    inline static std::string testClipboard_; // of the hidden windows of this program
 #ifdef _WIN32
     static LRESULT CALLBACK staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);

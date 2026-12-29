@@ -537,6 +537,7 @@ void Window::refreshCursor() {
 }
 
 std::string Window::clipboardText() const {
+    if (hidden_) return testClipboard_;
     std::string text;
     if (char* data = SDL_GetClipboardText()) {
         text = data;
@@ -545,7 +546,10 @@ std::string Window::clipboardText() const {
     return text;
 }
 
-void Window::setClipboardText(const std::string& utf8) const { SDL_SetClipboardText(utf8.c_str()); }
+void Window::setClipboardText(const std::string& utf8) const {
+    if (hidden_) testClipboard_ = utf8;
+    else SDL_SetClipboardText(utf8.c_str());
+}
 
 std::vector<const char*> Window::vulkanInstanceExtensions() const {
     Uint32 count = 0;

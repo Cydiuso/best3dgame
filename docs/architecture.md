@@ -1294,6 +1294,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.music` has a `speed` (0.5–2, higher is also higher in pitch), which changes smoothly.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
                A click selects the current line, Enter or a click elsewhere commits it, and Esc cancels it.
+               Ctrl+C, X, V and A work with the clipboard of the system (what does not fit or is no letter of the font is
+               left out). The field stands among the buttons the keys choose (buttons_), so a gamepad reaches it too:
+               A begins to write and ends it, B cancels.
                The field shows the committed line until the rules answer (at most 1.5 s), not the old one.
                Only a changed, committed line travels as a reliable SubmitText action. The rules receive
                `event.text_submitted` and read `match.input_letter` at positions 1 through Length. Validate

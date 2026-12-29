@@ -1279,9 +1279,11 @@ std::vector<NodeDef> buildCatalog() {
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 200},
                 {"height", "Height", T::Number, 42}, {"anchor", "Anchor", T::Number, 5}, {"size", "Size", T::Number, 1},
                 {"radius", "Corner radius", T::Number}},
-               {{"focused", "Focused", T::Bool}},
+               {{"focused", "Focused", T::Bool}, {"chosen", "Chosen by keys", T::Bool}},
                "Click to edit up to 32 Latin-1 letters from a public list starting at Index. Enter or clicking away "
-               "submits the change to the rules. Esc cancels. Draw the saved letters with {letters NAME} using "
+               "submits the change to the rules. Esc cancels. Ctrl+C, X, V and A work with the clipboard. While \"Buttons by "
+               "keys\" runs the arrow keys and a gamepad choose the field like a button: confirming begins to write and ends "
+               "it, going back leaves the line as it was. Draw the saved letters with {letters NAME} using "
                "the first number as the starting index and the second as the length."),
         action("screen.send_button", "Send button event", "Screen", LogicFn::ScreenSendButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}}, {},

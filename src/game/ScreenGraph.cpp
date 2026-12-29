@@ -847,7 +847,7 @@ void ScreenGraph::finishEdit(bool submit) {
 }
 
 void ScreenGraph::editField(const double* in, double* out, std::span<const std::string> texts) {
-    out[0] = 0;
+    out[0] = out[1] = 0;
     if (menu_ || ++drawn_ > kMaxDraws || !(in[0] >= 0 && in[0] < (double)buttonOfText_.size()) ||
         !(in[2] >= 0 && in[2] < (double)texts.size())) return;
     const int field = buttonOfText_[(size_t)in[0]];
@@ -858,7 +858,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     const float w = number(in[7], 1, 4000) * f.scale, h = number(in[8], 1, 4000) * f.scale;
     float x, y;
     place(f, in[9], number(in[5], -4000, 4000), number(in[6], -4000, 4000), w, h, x, y);
-    const bool over = f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
+    const bool over = f.mouseUsed && f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
     std::string saved = listLetters(values_, texts[(size_t)in[2]], in[3], (double)limit);
     if (sent_ && sent_->line.field == field && sent_->line.number == id) {
         if (saved == sent_->before && f.time < sent_->until) saved = sent_->line.letters;
@@ -866,12 +866,23 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     }
     bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
     const bool ownClick = takesClick(f, id, x, y, w, h);
-    if (f.clicked && over && ownClick && !focus && !f.typing && screen_->pointerAvailable()) {
+    // One of the things the arrow keys and a gamepad choose, like a button: Enter begins to write, once more ends it
+    const int index = (int)buttons_.size();
+    buttons_.push_back({x, y, w, h, index});
+    const bool chosen = byKeys_ && keysShown_ && keyFocus_ == index;
+    if (chosen || focus) acceptsEnter_ = true;
+    if (focus) acceptsEscape_ = true;
+    const bool confirmed = chosen && !focus && std::exchange(confirmPending_, false);
+    if (((f.clicked && over && ownClick) || confirmed) && !focus && !f.typing && screen_->pointerAvailable()) {
         finishEdit(true);
         edit_ = Edit{{(uint16_t)field, id, saved}, saved};
         focus = true;
+        keyFocus_ = index;
     } else if (focus) {
         auto& line = edit_->line.letters;
+        if (f.editAll) edit_->selected = true;
+        if ((f.editCopy || f.editCut) && !line.empty()) copy_ = letterText(line); // (nothing selected: all of it)
+        if (f.editCut) line.clear();
         if (f.editBack && !line.empty()) {
             if (edit_->selected || f.editClear) line.clear();
             else line.pop_back();
@@ -891,6 +902,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     }
     if (focus) edit_->seen = true, edit_->inList = layout_->area().clipped;
     out[0] = focus;
+    out[1] = chosen;
     const std::string text = letterText(focus ? edit_->line.letters : saved);
     const float pad = 12 * f.scale, room = std::max(1.0f, w - 2*pad);
     const float size = std::min(number(in[10], 0.4, 6) * f.scale,
@@ -899,7 +911,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     const float top = y + (h-line)/2;
     const float radius = number(in[11], 0, 4000) * f.scale;
     controlBox(*overlay_, x, y, w, h, radius, withAlpha(look_.field, .98f),
-               withAlpha(focus || over ? look_.accent : look_.border, 1), std::max(1.0f, 2 * f.scale));
+               withAlpha(focus || over || chosen ? look_.accent : look_.border, 1), std::max(1.0f, 2 * f.scale));
     if (focus && edit_->selected) overlay_->rect(x+pad, top, width, line, withAlpha(look_.accent, .4f));
     overlay_->text(x+pad, top, text, withAlpha(look_.text, 1), size, true, FontStyle::Bold);
     if (focus && std::fmod(f.time, 1.0) < .65)

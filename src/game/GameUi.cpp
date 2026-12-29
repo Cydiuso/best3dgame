@@ -2423,6 +2423,7 @@ void Game::drawHud(const Camera& camera) {
         const Input& input = window_.input();
         const bool pointer = seen && input.isPointer() && (input.isMouseCaptured() || goesOnBehind());
         std::vector<std::string> actionKeys;
+        std::string pasted; // into a text field of the screen rune, or typed
         ScreenGraph::Frame frame = screenFrame(actionKeys);
         fillFriendsFrame(frame);
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
@@ -2465,9 +2466,13 @@ void Game::drawHud(const Camera& camera) {
         const bool editing = screenGraph_.editing();
         frame.clicked = pointer && !chatOpen_ && input.textFieldClicked();
         if (editing && pointer && !chatOpen_) {
-            frame.typed = input.typedText();
+            pasted = input.wasShortcutPressed('V') ? window_.clipboardText() : input.holdsCtrl() ? std::string() : input.typedText();
+            frame.typed = pasted;
+            frame.editAll = input.wasShortcutPressed('A');
+            frame.editCopy = input.wasShortcutPressed('C');
+            frame.editCut = input.wasShortcutPressed('X');
             frame.editBack = input.wasKeyPressed(VK_BACK);
-            frame.editClear = input.isKeyHeld(VK_CONTROL) && frame.editBack;
+            frame.editClear = input.holdsCtrl() && frame.editBack;
             frame.editEnter = input.wasKeyPressed(VK_RETURN);
             frame.editCancel = input.wasKeyPressed(VK_ESCAPE);
         }

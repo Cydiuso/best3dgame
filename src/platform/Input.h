@@ -116,6 +116,11 @@ public:
     // Backspace (otherwise typing "W" would make you walk). Typed text arrives through typedText
     void setTextMode(bool on) { textMode_ = on; }
     bool textMode() const { return textMode_; }
+    // For the field itself: Ctrl with this letter (AltGr is Ctrl + Alt under Windows: it types letters), and a button of
+    // the gamepad pressed in this frame
+    bool holdsCtrl() const { return keys_[0x11] && !keys_[0x12]; }
+    bool wasShortcutPressed(char letter) const { return holdsCtrl() && framePressed_[(uint8_t)letter]; }
+    bool wasPadPressed(InputCode code) const { return input::isPad(code) && framePadPressed_[code - input::kPadFirst]; }
     float mouseX() const { return mouseHidden_ ? -100000.0f : mouseX_ - originX_; } // pixels in the window
     float mouseY() const { return mouseHidden_ ? -100000.0f : mouseY_ - originY_; }
     // The mouse counts from this corner of the window (the editor shows the game in a section of its window: for the

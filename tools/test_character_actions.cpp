@@ -168,6 +168,17 @@ void playStationPad() {
     check(input.isCodeHeld(input::kPadA), "The next press counts again");
     input.onWheel(1);
     check(!input.padActive(), "So does the wheel");
+    // While a line is written the game sees no key and no button, the field its own
+    input.setTextMode(true);
+    input.onKey(0x11, true), input.onKey('V', true), input.onPadButton(input::kPadB, true);
+    input.beginFrame();
+    check(input.wasShortcutPressed('V') && !input.wasKeyPressed('V') && input.wasPadPressed(input::kPadB) &&
+              !input.wasCodePressed(input::kPadB), "Keys of a text field");
+    input.onKey(0x11, true), input.onKey(0x12, true), input.onKey('V', true);
+    input.beginFrame();
+    check(!input.wasShortcutPressed('V') && !input.holdsCtrl(), "AltGr writes letters");
+    input.releaseAllKeys();
+    input.setTextMode(false);
     use.walks = true; // now the stick is that of the walk commands
     keys.setUse(use);
     input.beginFrame();
