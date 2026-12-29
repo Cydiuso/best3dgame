@@ -21,6 +21,7 @@ L=(--project Verteidigung --alone --setting Seen=0 --setting Flüsse=0)
 $B/best3dgame --hidden --frames 60 --test-size 3840 2160 --screenshot /tmp/uhd.bmp  # request UHD, check the logged swapchain size
 $B/best3dgame "${L[@]}" --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --screenshot-from 20 --screenshot /tmp/s.bmp  # every picture from 20 on: /tmp/s_0020.bmp ...
+# with --realtime too: as the player sees it, also a map in 2D whose new ground is still being built on other threads
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
 # Local pause regression. Only 90 frames of play should advance the saved clock (about 1.5 s).
 # The second run starts and ends in the menu. Both sky.txt times must match.

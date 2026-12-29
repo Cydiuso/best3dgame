@@ -141,12 +141,13 @@ bool GroundRelief::remember(const PixelGround& ground, const std::vector<uint64_
     // An island is made of many large pieces, which may come over several pictures; what players build is small
     if (large) making_ = kMaking, whole_wanted_ = true;
     // (more than a third of what there is: no explosion does that)
-    if (!fresh && turnover_ > std::max(solid, (size_t)1) / 3 && !meshes_.empty()) replacing_ = whole_wanted_ = true;
+    const bool replaced = !fresh && !replacing_ && turnover_ > std::max(solid, (size_t)1) / 3 && !meshes_.empty();
+    if (replaced) replacing_ = whole_wanted_ = true;
     next->rows = solid_;
     if (!fresh && making_ == 0)
         for (size_t i = 0; i < solid_.size(); ++i) next->rows[i] |= whole_->rows[i];
     whole_ = std::move(next);
-    return large;
+    return large || replaced; // (a ground that mostly loses rock is built as a whole too)
 }
 
 const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const PixelGround& ground, const Look& look,

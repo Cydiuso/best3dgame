@@ -2433,10 +2433,10 @@ void Game::drawHud(const Camera& camera) {
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
         frame.parts = seen ? this : nullptr;
         if ((seen || hudUnseen_) && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {
-            // Pictures of test runs always show all of it (the same command gives the same picture). A project with a
-            // loading screen is waited for behind it; in one without, the first picture waits. Later pictures never
-            // wait: what is strewn over a new crater grows on other threads, the old pieces are shown meanwhile
-            const bool testPicture = options_.maxFrames > 0 && !options_.screenshotPath.empty();
+            // Pictures of test runs always show all of it (the same command gives the same picture; not with --realtime).
+            // A project with a loading screen is waited for behind it; in one without, the first picture waits. Later pictures
+            // never wait: what is strewn over a new crater grows on other threads, the old pieces are shown meanwhile
+            const bool testPicture = options_.maxFrames > 0 && !options_.screenshotPath.empty() && !options_.realTime;
             const bool loading = title_ && titleGraph_.hasLoading();
             frame.waitForScene = testPicture || (!loading && !screenRan_);
             if (!loading) screenRan_ = true;

@@ -606,6 +606,7 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    bool                       strewn_ = false; // the plants of this picture stand already (what is thrown takes them along)
     SceneBodies                sceneBodies_;
     float                      plants_ = 1; // (setPlants)
     int                        pictureParts_ = 0;

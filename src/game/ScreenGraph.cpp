@@ -632,7 +632,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     defaultButton_ = -1;
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
-    drewDebris_ = false;
+    drewDebris_ = strewn_ = false;
     modelsShown_ = 0;
     scorched_.clear();
     groundPicture_.reset();
@@ -651,7 +651,8 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
         land->ground.fillScale = old.fillScale, land->ground.relief = old.relief, land->ground.blendTiles = old.blendTiles;
     }
     unpainted_.reset();
-    if (scene_) strewer_.strewOver(*scene_, frame.waitForScene);
+    // (once per picture: a second time it would find no kinds of plants and say that nothing is on its way)
+    if (scene_ && !strewn_) strewer_.strewOver(*scene_, frame.waitForScene);
     softenGroundChange(frame);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
@@ -1873,7 +1874,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             number(in[9], .05, 8), number(in[10], .05, 8)};
         if (scene_ && !scene_->open && !drewDebris_ && f.terrain) { // (in depth: real pieces)
             drewDebris_ = true;
-            strewer_.strewOver(*scene_, f.waitForScene); // (what grows there is thrown with it)
+            if (!strewn_) strewer_.strewOver(*scene_, f.waitForScene); // (what grows there is thrown with it)
+            strewn_ = true;
             reliefDebris_.throwInto(*scene_, *f.terrain, hit);
             break;
         }

@@ -476,13 +476,13 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
 #endif
     // Everything is written beside the folder and put in place at the end: cancelled or failed, a former export stays
     const fs::path fresh = asideFolder(wish.folder, "exporting", wish.project);
-    fs::create_directories(fresh, ec);
-    if (ec || !writeBytes(fresh / kExportList, listText(project, written)))
-        return fail(packText("Nothing can be written into {}. Choose another folder.", shown(wish.folder)));
     const auto undo = [&](std::string problem) {
         fs::remove_all(fresh, ec);
         return fail(std::move(problem));
     };
+    fs::create_directories(fresh, ec);
+    if (ec || !writeBytes(fresh / kExportList, listText(project, written)))
+        return undo(packText("Nothing can be written into {}. Choose another folder.", shown(wish.folder)));
     std::vector<ExportFile> all;
     for (const Program& program : plan.programs) all.push_back({program.from, program.to});
     all.insert(all.end(), plan.files.begin(), plan.files.end());
@@ -520,9 +520,19 @@ ExportResult exportGame(const GameExport& wish, ExportProgress& progress) {
         const std::vector<uint8_t> png = encodePng(iconPixels(icon, 256), 256, 256);
         writeBytes(fresh / "icon.png", {(const char*)png.data(), png.size()});
     }
+    // (a title may hold any sign: escaped for the double quotes of the shell, for the single ones around them, and a
+    // backslash and % once more for the entry itself)
+    std::string quoted;
+    for (const char c : plan.programs.front().to) {
+        if (c == '\\' || c == '"' || c == '$' || c == '`') quoted += "\\\\";
+        if (c == '\\') quoted += "\\\\";
+        else if (c == '\'') quoted += "'\\\\''";
+        else if (c == '%') quoted += "%%";
+        else quoted += c;
+    }
     const std::string entry = std::format("[Desktop Entry]\nType=Application\nName={0}\nExec=sh -c 'exec \"$(dirname \"$1\")/{1}\"' sh %k\n"
                                           "Icon={0}\nTerminal=false\nCategories=Game;\nStartupWMClass={0}\n",
-                                          project.gameTitle(), plan.programs.front().to);
+                                          project.gameTitle(), quoted);
     writeBytes(fresh / pathOf(desktop), entry);
     fs::permissions(fresh / pathOf(desktop), fs::perms::owner_exec, fs::perm_options::add, ec);
 #endif
