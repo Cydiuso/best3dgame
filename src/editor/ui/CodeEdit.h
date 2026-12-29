@@ -7,6 +7,7 @@
 //
 // Lines and columns count from 0 here and from 1 on the screen; positions are bytes into the text. The font has one
 // width for all characters, a tab reaches to the next multiple of four columns.
+#include <cstdint>
 #include <cstddef>
 #include <functional>
 #include <optional>
