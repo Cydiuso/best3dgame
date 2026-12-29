@@ -2,6 +2,7 @@
 
   python tools/dev.py test [CASE ...] [--all] [--engine]   tests of the project; without a project those of the engine
   python tools/dev.py shot NAME [--scene S] [--ui STEPS]   a picture of the game (--film FIRST EVERY COUNT: of a movement)
+  python tools/dev.py series NAME                          the pictures of a page that tools/quality.json lists, as one sheet
   python tools/dev.py editor NAME [--script STEPS]         a picture of the editor
   python tools/dev.py online NAME [--ui STEPS] [--ui2 ...]  a dedicated server and two players, a picture of each
 
@@ -11,6 +12,8 @@ logs lie in build/dev/PROJECT/.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import copy
+from fnmatch import fnmatch
 import hashlib
 import json
 import os
@@ -78,28 +81,45 @@ def build_engine(targets):
         sys.exit('The engine does not build:\n' + '\n'.join(lines[:20] or [result.stdout[-2000:], result.stderr[-1000:]]))
 
 
-def compiled(project, source, out):
+def with_headers(source):
+    """A source and what it includes from its own folder, directly or not: the other headers there do not concern it."""
+    found, open_ones = {source}, [source]
+    while open_ones:
+        for name in re.findall(r'^\s*#\s*include\s*"([^"]+)"', open_ones.pop().read_text(encoding='utf-8'), re.M):
+            path = source.parent/name
+            if path not in found and path.is_file():
+                found.add(path)
+                open_ones.append(path)
+    return sorted(found)
+
+
+def compiled(project, source, out, fast=False):
     """The test program of tools/NAME_test.cpp. Its name says what it was made from: the same sources need no new one,
-    and one that still runs is in nobody's way."""
+    and one that still runs is in nobody's way. fast: without optimization, for a few cases (half the time to compile)."""
     build = release()
     libraries = ([build/'b3d_common.lib', build/'_deps/joltphysics-build/Jolt.lib', build/'luau.lib'] if WINDOWS else
                  [build/'libb3d_common.a', build/'_deps/joltphysics-build/libJolt.a', build/'libluau.a'])
     made_of = hashlib.sha256()
-    for path in [source, *sorted((project/'tools').glob('*.h'))]:
+    for path in with_headers(source):
         made_of.update(path.read_bytes())
     for path in libraries:
         made_of.update(f'{path.stat().st_mtime_ns} {path.stat().st_size}'.encode())
-    program = out/f'{source.stem}-{made_of.hexdigest()[:12]}{EXE}'
+    name = f'{source.stem}-{made_of.hexdigest()[:12]}'
+    program = out/f'{name}{EXE}'
     if program.is_file():
         return program
+    if fast:
+        program = out/f'{name}-fast{EXE}'
+        if program.is_file():
+            return program
     folder = out/source.stem # (cl.exe leaves its object file where it runs)
     folder.mkdir(exist_ok=True)
     fresh = folder/f'new{EXE}' # (named at the end: a compiler that was stopped leaves no half program)
     if WINDOWS:
-        command = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2', f'/I{ROOT/"src"}', source, *libraries,
+        command = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/Od' if fast else '/O2', f'/I{ROOT/"src"}', source, *libraries,
                    'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', 'winmm.lib', 'user32.lib', 'advapi32.lib', f'/Fe:{fresh}']
     else:
-        command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O1', f'-I{ROOT/"src"}', source, *libraries, '-pthread', '-o', fresh]
+        command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O0' if fast else '-O1', f'-I{ROOT/"src"}', source, *libraries, '-pthread', '-o', fresh]
     result = subprocess.run(command, cwd=folder, capture_output=True, text=True, errors='replace', check=False)
     if result.returncode:
         raise RuntimeError('does not compile\n' + '\n'.join(
@@ -111,6 +131,41 @@ def compiled(project, source, out):
             pass # (it still runs)
     fresh.replace(program)
     return program
+
+
+def failures(text):
+    """What a test program says about what failed: its lines "FAIL NAME: why" with what it saw ("  | ..."), else its errors."""
+    lines, found = text.splitlines(), []
+    for line in lines:
+        if line.startswith('FAIL ') or found and found[-1] is not None and line.startswith('  | '):
+            found.append(line[:1500])
+        elif found:
+            found.append(None) # (what follows belongs to something else)
+    found = [line for line in found if line]
+    other = r'^(?:Game test:|Logic: .*(?:aborted|error)|AssertionError|FAILED|ERROR|\S*error)'
+    found += [line for line in lines if re.match(other, line, re.I) and line not in found]
+    return (found or lines[-12:])[:40]
+
+
+def settings_of(project, program):
+    """What tools/quality.json says about a test program ("tests"): ignores - files of the project it does not depend on;
+    variables - of the environment that change what it does."""
+    path = project/'tools/quality.json'
+    return json.loads(path.read_text(encoding='utf-8')).get('tests', {}).get(program, {}) if path.is_file() else {}
+
+
+def fingerprint(project, program, ignores):
+    """Everything the result of a test program depends on: the program itself (its name holds its sources and the engine) and
+    the files of the project. The folders of tools, documents and artwork do not count, nor what it says it ignores."""
+    digest = hashlib.sha256(program.name.encode())
+    for folder, inner, names in os.walk(project):
+        here = Path(folder).relative_to(project)
+        inner[:] = sorted(name for name in inner if name != '__pycache__' and (here.parts or name not in IGNORED))
+        for name in sorted(names):
+            path = (here/name).as_posix()
+            if path != '.git' and not any(fnmatch(path, pattern) for pattern in ignores):
+                digest.update(path.encode() + b'\0' + hashlib.sha256((project/path).read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def test(args, project, out):
@@ -127,8 +182,7 @@ def test(args, project, out):
         if result.returncode == 0:
             left_out = re.findall(r'^Left out: .*$', text, re.M)
             return True, '; '.join([done, *left_out])
-        failed = re.findall(r'^(?:FAIL|Game test:|Logic: .*(?:aborted|error)|AssertionError|FAILED|ERROR|\S*error).*$', text, re.M | re.I)
-        return False, done + '\n    ' + '\n    '.join((failed or text.splitlines()[-12:])[:20])
+        return False, '\n    '.join([done, *failures(text)])
 
     engine = args.engine or not project
     if engine or list((project/'tools').glob('*_test.cpp')):
@@ -150,7 +204,7 @@ def test(args, project, out):
         one = threading.Lock()
 
         def native(source):
-            exe = compiled(project, source, out)
+            exe = compiled(project, source, out, fast=bool(args.cases))
             options = []
             if args.cases:
                 there = subprocess.run([exe, '--list'], cwd=project, capture_output=True, text=True, check=True).stdout.split()
@@ -160,8 +214,23 @@ def test(args, project, out):
                     return True, 'none of these cases'
             elif staged and not args.all:
                 options = ['--quick']
+            # A whole run that has passed says the same again as long as nothing it depends on has changed
+            told = settings_of(project, source.stem)
+            note = None
+            if not args.cases and not any(name in os.environ for name in told.get('variables', ())):
+                passed = ROOT/'build/dev/passed' # (by content, so it holds for every working copy of the project)
+                passed.mkdir(exist_ok=True)
+                note = passed/fingerprint(project, exe, told.get('ignores', ()))
+                if note.is_file() and not args.again and (note.read_text() == 'all' or options):
+                    return True, 'nothing it depends on has changed since it passed (--again runs it)'
             with one:
-                return program(source.stem, [exe, *options], project)
+                result = program(source.stem, [exe, *options], project)
+            if note and result[0]:
+                note.write_text('quick' if options else 'all')
+                for old in note.parent.iterdir():
+                    if old.stat().st_mtime < time.time() - 30 * 86400:
+                        old.unlink(missing_ok=True)
+            return result
         known = set()
         for source in sources:
             jobs[source.stem] = lambda source=source: native(source)
@@ -185,11 +254,11 @@ def test(args, project, out):
     return 0 if all(passed) else 1
 
 
-def contact_sheet(frames, target, columns=4):
-    """The pictures side by side, for a look at a movement."""
+def contact_sheet(frames, target, columns=4, width=None):
+    """The pictures side by side, for a look at a movement or at a page in all its states."""
     from PIL import Image
     pictures = [Image.open(path).convert('RGB') for path in frames]
-    width = 480 if len(pictures) > 2 else 800
+    width = width or (480 if len(pictures) > 2 else 800)
     pictures = [p.resize((width, p.height * width // p.width), Image.LANCZOS) for p in pictures]
     columns = min(columns, len(pictures))
     rows = -(-len(pictures) // columns)
@@ -277,6 +346,37 @@ def picture(args, project, out, label):
         return 0 if code == 0 and target.is_file() else 1
 
 
+def series(args, project, out, label):
+    """The pictures of "series" in tools/quality.json: each shot has steps (ui) after those all begin with (begin), and may
+    bring a begin, flags, size, lang and frames of its own."""
+    listed = json.loads((project/'tools/quality.json').read_text(encoding='utf-8')).get('series', {}) \
+        if project and (project/'tools/quality.json').is_file() else {}
+    if args.name not in listed:
+        sys.exit(f'No series "{args.name}" in tools/quality.json. There are: {", ".join(listed) or "none"}')
+    common = listed[args.name]
+    shots = {name: shot for name, shot in common['shots'].items() if not args.only or name in args.only}
+
+    def take(name):
+        shot = {**common, **shots[name]}
+        one = copy.copy(args)
+        one.command, one.name = 'shot', f'{args.name}-{name}'
+        one.ui = '; '.join(filter(None, (shot.get('begin'), shot.get('ui'))))
+        one.size, one.lang = args.size or shot.get('size', (1280, 720)), args.lang or shot.get('lang')
+        # (60 pictures more than the steps wait: they are long over, and the clock of a match goes on)
+        one.frames = shot.get('frames') or 60 + sum(map(int, re.findall(r'\bwait (\d+)', one.ui)))
+        one.flags = shot.get('flags')
+        return picture(one, project, out, label)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        codes = list(pool.map(take, shots))
+    taken = [out/f'{args.name}-{name}.png' for name in shots]
+    if any(codes) or not taken:
+        return 1
+    sheet = out/f'{args.name}.png'
+    contact_sheet(taken, sheet, columns=2, width=960)
+    print(f'DONE {", ".join(shots)} (in rows of two): {sheet}')
+    return 0
+
+
 def free_port():
     """One of the ports the developers have (CLAUDE.md), that no server uses."""
     for port in range(8191, 8171, -1):
@@ -354,6 +454,7 @@ def main():
     tests = commands.add_parser('test', help='tests, the long ones only with --all')
     tests.add_argument('cases', nargs='*', help='only these cases of the C++ tests of the project')
     tests.add_argument('--all', action='store_true', help='everything, before a commit')
+    tests.add_argument('--again', action='store_true', help='also what has passed and depends on nothing that changed')
     tests.add_argument('--engine', action='store_true', help='the tests of the engine too')
     shot = commands.add_parser('shot', help='a picture of the game')
     shot.add_argument('--ui', help='steps of a UI script (docs/testing/game.md)')
@@ -361,6 +462,13 @@ def main():
     shot.add_argument('--random', type=int, default=3, help='seed of what is rolled')
     shot.add_argument('--film', type=int, nargs=3, metavar=('FIRST', 'EVERY', 'COUNT'), help='a sheet of COUNT pictures from frame FIRST on')
     shot.add_argument('--title', action='store_true', help='stay at the title of the project')
+    several = commands.add_parser('series', help='the pictures of a page in all its states, as one sheet')
+    several.add_argument('name', help='an entry of "series" in tools/quality.json')
+    several.add_argument('--only', nargs='+', help='only these of its shots')
+    several.add_argument('--size', type=int, nargs=2)
+    several.add_argument('--lang')
+    several.add_argument('--timeout', type=int, default=100, help='seconds')
+    several.set_defaults(film=None, scene=None, title=False, debug=False, random=3)
     editor = commands.add_parser('editor', help='a picture of the editor')
     editor.add_argument('--script', help='steps of an editor script (docs/testing/editor.md)')
     editor.set_defaults(film=None)
@@ -380,7 +488,7 @@ def main():
         command.add_argument('--debug', action='store_true', help='the Debug build with its Vulkan validation')
         command.add_argument('--flags', help='further options of the program')
         command.add_argument('--timeout', type=int, default=100, help='seconds')
-    for command in (tests, shot, editor, pair):
+    for command in (tests, shot, several, editor, pair):
         command.add_argument('--project', type=Path)
     args = parser.parse_args()
     quality.own_python()
@@ -401,6 +509,8 @@ def main():
         if not project:
             parser.error('A server needs a project')
         return online(args, project, out, label)
+    if args.command == 'series':
+        return series(args, project, out, label)
     if args.command != 'test':
         return picture(args, project, out, label)
     if args.cases and args.all:

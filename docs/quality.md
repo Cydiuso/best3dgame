@@ -63,6 +63,7 @@ python ../best3dgame/tools/dev.py test --all                  # everything, once
 python ../best3dgame/tools/dev.py shot isle --scene 03 --lang de   # begins in this scene (a part of its name)
 python ../best3dgame/tools/dev.py shot battle                 # the steps of a visual entry of tools/quality.json
 python ../best3dgame/tools/dev.py shot run --scene S --film 200 6 8   # 8 pictures, every 6th from 200 on, as a sheet
+python ../best3dgame/tools/dev.py series shop                 # a page in all its states as one sheet ("series" in quality.json)
 python ../best3dgame/tools/dev.py editor levels --scene S --script "asset-tab project; wait 20"
 python ../best3dgame/tools/dev.py online duo --ui "wait 200; click-at 547 234"   # dedicated server, two players
 ```
@@ -72,12 +73,27 @@ without a project `test` runs the tests of the engine and tools/lang.py; `--engi
 and logs lie in build/dev/PROJECT. `--debug` takes a picture with the Debug build and its Vulkan validation. Games run on
 a copy of the project with data of their own. A second test run of the same project waits for the first one (a run that
 was moved to the background is still going on). Test programs are kept by the content of their sources and of the engine:
-unchanged ones are not compiled again, also not by tools/quality.py. They run one after the other because each uses many
+unchanged ones are not compiled again, also not by tools/quality.py. Only the headers a program includes from its folder
+count, and for single cases it is compiled without optimization. They run one after the other because each uses many
 threads and scripts have limits in real time.
 
 A test program of a project can take part in the stages: `--list` prints the names of its cases, names run only those,
 `--quick` leaves out the long ones and prints `Left out: ...`; for each case a line `ok NAME` or `FAIL NAME: why`. Without
-the text `"--quick"` in its sources it always runs as a whole.
+the text `"--quick"` in its sources it always runs as a whole. Lines `  | ...` below a `FAIL` line (what the case saw) are shown too.
+
+A whole run (`test`, `test --all`) of a program that has passed is left out until something it depends on changes: its
+sources, the engine or a file of the project (by content, for every working copy; tools, docs and artworks do not count).
+`--again` runs it all the same, and tools/quality.py always runs everything. tools/quality.json can say more:
+
+```json
+"tests": { "game_test": { "ignores": ["runes/Bay/*", "lang/*"], "variables": ["SEEDS"] } },
+"series": { "shop": { "size": [1536, 1024], "lang": "de", "begin": "wait 170; key enter",
+                      "shots": { "mouse": { "ui": "move-at 270 270; wait 30" }, "training": { "flags": "--setting Mode=2" } } } }
+```
+
+`ignores`: files whose content cannot change the result - only list what the program really never reads. `variables`: of the
+environment, that change what it does; with one of them set it always runs. A shot of a series has the steps `ui` after
+`begin`, and may bring its own `begin`, `flags`, `size`, `lang` and `frames`; `--only NAME ...` takes some of them.
 
 ## Automated checks
 

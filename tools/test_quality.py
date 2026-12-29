@@ -51,6 +51,31 @@ class QualityTest(unittest.TestCase):
         for line in ('Rune "A": 0 nodes -> 11 rules, 0 errors', '300 frames, 0 validation errors, 2 ms'):
             self.assertFalse(fault(line), line)
 
+    def test_failures(self):
+        text = 'ok one (0.1 s)\nFAIL two: why (cases.h:3)\n  | pointer 1 2\n  | words: [Error]\nok three\n  | not of it\n1 failed\n'
+        self.assertEqual(dev.failures(text), ['FAIL two: why (cases.h:3)', '  | pointer 1 2', '  | words: [Error]'])
+        self.assertEqual(dev.failures('a\nGame test: project: broken\n'), ['Game test: project: broken'])
+        self.assertEqual(dev.failures('a\nb'), ['a', 'b'])
+
+    def test_what_a_test_depends_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            files = {'tools/a_test.cpp': '#include "host.h"\n#include "core/Text.h"', 'tools/host.h': '#include "more.h"', 'tools/more.h': '',
+                     'tools/other.h': '', 'runes/Rules.luau': '1', 'runes/Screen/Page.luau': '1', 'docs/a.md': '1'}
+            for name, text in files.items():
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                (root/name).write_text(text, encoding='utf-8')
+            self.assertEqual([path.name for path in dev.with_headers(root/'tools/a_test.cpp')], ['a_test.cpp', 'host.h', 'more.h'])
+            def now(program='a'):
+                return dev.fingerprint(root, Path(program), ['runes/Screen/*'])
+            before = now()
+            self.assertNotEqual(before, now('b'))
+            for name in ('runes/Screen/Page.luau', 'docs/a.md', 'tools/other.h'):
+                (root/name).write_text('2', encoding='utf-8')
+            self.assertEqual(before, now())
+            (root/'runes/Rules.luau').write_text('2', encoding='utf-8')
+            self.assertNotEqual(before, now())
+
     def test_roles(self):
         for path, data in sync_agents.definitions():
             self.assertEqual((quality.ROOT/path).read_text(encoding='utf-8'), data, str(path))
