@@ -1287,14 +1287,18 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"settings\":[{}]", list));
          }},
-        {"variable", "NAME VALUE",
-         "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic)",
+        {"variable", "NAME [VALUE]",
+         "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic). "
+         "Without VALUE: what it is now",
          [](Server& s, std::string& args, double) {
+             for (const LogicVm& vm : s.logics_)
+                 if (const auto [variable, entry] = vm.program().value(args); variable)
+                     return ok(std::format("\"value\":{}", vm.value(*variable, entry)));
              // The name may contain spaces: the last word is the value
              const size_t split = args.find_last_of(' ');
              double value = 0;
              if (split == std::string::npos || !parse(std::string_view(args).substr(split + 1), value))
-                 return fail("Expected: NAME VALUE (VALUE is a number; truth: 0 or 1).");
+                 return fail("Expected: NAME of a variable, or NAME VALUE (VALUE is a number; truth: 0 or 1).");
              std::string name = args.substr(0, split);
              while (!name.empty() && name.back() == ' ') name.pop_back();
              bool found = false;

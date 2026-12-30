@@ -191,7 +191,7 @@ bool taken(const std::string& answer) { return answer.find("\"ok\":true") != std
 
 // The number the API says of a variable of the rules
 double variable(uint16_t port, const std::string& name) {
-    const std::string answer = ask(port, "logic"), key = "\"" + name + "\":";
+    const std::string answer = ask(port, "variable " + name), key = "\"value\":";
     const size_t at = answer.find(key);
     require(at != std::string::npos, "variable " + name);
     return std::strtod(answer.c_str() + at + key.size(), nullptr);
