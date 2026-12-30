@@ -1399,6 +1399,7 @@ void Server::sendFelling(double now) {
 }
 
 void Server::tick(double now) {
+    SlowPart part("server: a tick"); // (a rule that works too long holds up all players)
     ++tick_;
     for (Client& c : clients_)
         if (c.active) applyStyle(c);

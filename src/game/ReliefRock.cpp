@@ -604,6 +604,8 @@ ReliefVertex vertexOf(const Vec3& p, const Vec3& n, float sway, uint32_t rgb, Re
 }
 
 void finish(ReliefMesh& mesh) {
+    // A ground keeps a few hundred of these: what growing the lists left unused would be a quarter more memory
+    mesh.vertices.shrink_to_fit(), mesh.indices.shrink_to_fit();
     mesh.number = nextReliefNumber();
     mesh.lo = {1e9f, 1e9f, 1e9f}, mesh.hi = {-1e9f, -1e9f, -1e9f};
     for (const ReliefVertex& v : mesh.vertices) {

@@ -236,6 +236,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                at most 1/120 s. Supply the foot centre, velocity (up to 48 m/s per axis), half width (0.05–2 m),
                height (0.1–4 m), downward gravity (0–64 m/s²), restitution and friction. The rune keeps the returned
                position and velocity between calls and can save them. Bodies interact only with the ground.
+               `match.step_ground_ball` (GroundPhysics::roll) does the same for a ball: its middle, radius (0.05-2 m),
+               restitution and rolling resistance as a share of its weight. It rolls down slopes and off edges, up ramps,
+               and lies still where the slope is gentler than about 1.4 times that share. It follows the smooth direction of
+               PixelGround::contact, not boxes, so the stairs of the pixels do not stop it. It returns how hard it struck the
+               ground and how far it turned.
                On a 2D map a Screen camera delegates
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
@@ -1312,8 +1317,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
                and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
-               Under the body the painted image rests (Frame::groundBefore: composing a new map takes 50 ms); it is
-               brought up to date in the same picture when the body is missing. The pieces lie in a few large buffers
+               Once a screen has shown the body the painted image rests (Frame::groundBefore: composing a new map takes
+               50 ms), also over pictures without a body (a shop, a scene of its own); it is brought up to date at the
+               end of the same picture when the ground is seen without one. The pieces lie in a few large buffers
                (vulkan/Buffer.h BufferArena): allocating or freeing device memory can take tens of milliseconds, so no crater
                does either. What no picture shows any more gives its room back there; leaving for the title frees nothing
                and waits for nothing - the memory, the pictures of the models and the images drawn into stay.
@@ -1614,12 +1620,16 @@ src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as t
                volume pick of a rune and the script step "place" work as in 3D; placeAsset puts a block into the cell
                under the mouse and other objects onto the block below; dragging moves the selection (blocks by cells,
                others by 0.25 m; Esc puts it back: grabs_). The view bar names "Map in 2D" (no gizmo) and has the
-               tool "Paint ground" (tool_ Sculpt): the ground of pixels (world/PixelGround) - the left button paints
-               the chosen material in a circle (PixelGround::paint, along the way of the mouse in steps of half the
-               radius), Shift or the material "Air" erases; the inspector adds one where the view is (addFlatGround),
-               moves and sizes it (reframe keeps what overlaps), names the pictures of its materials (fill and what
-               grows on top) and removes it. Undo covers it as text of the scene (its rows of runs of materials); the
-               copies of the scene the history keeps share the pixels until one changes them (PixelGround::cells_).
+               tool "Paint ground" (tool_ Sculpt, EditorGround.cpp): the ground of pixels (world/PixelGround) with its
+               own row of tools in the inspector - brush, line, shape (corners or curve, rough edge), fill, smooth,
+               roughen, select (move, copy, mirror, delete, clipboard) and clean up -, a preview of what each will change
+               and a cursor with its size; the inspector also adds a ground where the view is (addFlatGround), moves
+               and sizes it (reframe keeps what overlaps), names the pictures of its materials (fill and what grows on
+               top) and removes it. What a tool does to the pixels stands in world/PixelEdit (b3d_common, no editor in
+               it): every tool makes a Patch - a material per pixel of a box, or "keep" - that can be shown first and
+               that apply() writes, noting one change for all of it (the look composes only that box). Undo keeps of the
+               ground only what changed (pixeledit::note: the box, in runs); the scenes of its steps hold no pixels
+               (PixelGround::dropMapPixels), and the text it compares leaves out the rows (Scene::text(false)).
                New scene: "Terrain: Map in 2D" (Scene::flatMap: a floor of grass blocks and a start).
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
@@ -1872,6 +1882,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
+               Ending also gives back what the match drew with (Renderer::releaseGamePictures: the atlas of its pictures,
+               the ground in depth; Overlay::release: the layers that still held its body) - hundreds of MB.
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
                the session), then the editor loads its scene, models and graphics levels into the renderer again.
                Where it starts is the project's (Project::playStart, project.txt `play map|title [PAGE]|save NAME`):

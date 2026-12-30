@@ -389,7 +389,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
-    bodyShown_ = false;
+    bodyUsed_ = false;
     pictureParts_ = 0;
     debris_ = {};
     effects_.clear(), vibrations_.clear();
@@ -684,7 +684,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     endAreas();
-    bodyShown_ = scene_ && !scene_->open;
+    bodyUsed_ |= scene_ && !scene_->open;
     // The ground in depth did not come after all: the painted one is seen, and must be up to date
     if (FlatLayer* land = overlay.groundFlat(); unpainted_ && land && !land->relief) {
         const FlatGroundImage old = land->ground;
@@ -2013,7 +2013,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
         const Painting painting{(int)number(in[6], 0, 255), in[7] > 0, in[17] != 0};
-        if (bodyShown_ && f.groundBefore && f.groundBefore().rgba) {
+        // (a screen that shows the ground in depth hides the painted one: that is composed only at the end of a picture
+        // whose body did not come after all, not for each picture without one - a shop, a scene of its own)
+        if (bodyUsed_ && f.groundBefore && f.groundBefore().rgba) {
             layer.ground = f.groundBefore();
             unpainted_ = painting;
         } else {

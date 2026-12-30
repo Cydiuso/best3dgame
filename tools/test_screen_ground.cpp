@@ -588,6 +588,57 @@ void rigidBody() {
     }
 }
 
+// A round body: rolls down a slope and over an edge, stays where the slope is gentle, comes off a ramp, meets a wall
+void rollingBall() {
+    PixelGround g;
+    std::istringstream definition("0 0 1280 480 1 16"); // 80 x 30 m
+    g.readLine("ground", definition);
+    auto fill = [&](auto height) { // the ground is so high (m) at x
+        for (int c = 0; c < g.width(); ++c) {
+            const float y = height((c + .5f) / 16);
+            for (int r = 0; r < g.height(); ++r) g.setMaterial(c, r, (g.height() - r - .5f) / 16 < y);
+        }
+    };
+    using Ball = GroundPhysics::Ball;
+    auto run = [&](Ball ball, int steps, GroundPhysics::BallSettings s = {.9, .1, 24, .3, .08}) {
+        GroundPhysics::BallResult out{ball};
+        double turned = 0, strike = 0;
+        int n = 0;
+        for (; n < steps && !out.resting; ++n) {
+            out = GroundPhysics::roll(g, out.ball, s);
+            turned += out.turned, strike = std::max(strike, out.strike);
+        }
+        out.turned = turned, out.strike = strike;
+        return std::pair{out, n};
+    };
+    fill([](float) { return 5.f; });
+    auto [flat, ticks] = run({10, 5.9, 8, 0}, 200);
+    // (8 m/s against 0.08 x 24 m/s2: it rolls 64 / 3.84 = 16.7 m)
+    check(flat.resting && std::abs(flat.ball.x - 26.7) < .5 && std::abs(flat.ball.y - 5.9) < .02, "rolls out on flat ground");
+    check(std::abs(flat.turned - (flat.ball.x - 10) / .9 * 57.3) < 15, "turns as far as it rolls");
+    auto [dropped, fell] = run({10, 12, 0, 0}, 200);
+    check(dropped.resting && std::abs(dropped.ball.x - 10) < .01 && dropped.strike > 14 && fell < 60, "falls, hops and lies still");
+    fill([](float x) { return std::max(2.f, 20 - x * .5f); });
+    auto [down, downTicks] = run({4, 19.2, 0, 0}, 300);
+    check(down.ball.x > 45, "rolls down a slope and out below it");
+    auto [held, heldTicks] = run({4, 19.2, 0, 0}, 300, {.9, .1, 24, .3, .5});
+    check(held.resting && held.ball.x < 6 && heldTicks < 60, "deep ground holds it on the same slope");
+    fill([](float x) { return x < 40 ? 10 - std::pow((x - 20) / 20, 2.f) * 6 : 4; });
+    auto [hill, hillTicks] = run({26, 10.3, 0, 0}, 300);
+    check(hill.ball.x > 40, "from the side of a round hill it rolls down");
+    fill([](float x) { return x < 20 ? 4 : x < 26 ? 4 + (x - 20) * .6f : 4; });
+    Ball ramp{8, 4.9, 22, 0};
+    double highest = 0;
+    for (int i = 0; i < 25; ++i) ramp = GroundPhysics::roll(g, ramp, {.9, .1, 24, .3, .08}).ball, highest = std::max(highest, ramp.y);
+    check(highest > 9, "jumps off a ramp");
+    fill([](float x) { return x > 40 && x < 40.3f ? 20 : 4; });
+    auto [wall, wallTicks] = run({30, 6, 47, 0}, 200);
+    check(wall.ball.x < 39.2 && wall.strike > 40, "bounces off a thin wall, also at full speed");
+    fill([](float x) { return 4 + std::abs(x - 30) * 2; });
+    auto [notch, notchTicks] = run({27, 14, 0, 0}, 300);
+    check(notch.resting && std::abs(notch.ball.x - 30) < .3, "comes to rest in a notch");
+}
+
 void groundImage() {
     PixelGround ground;
     ground.resize(16, 16);
@@ -1602,7 +1653,7 @@ flow 9 "out" 7
     built = false;
     check(!draw(0) && painted == 2 && !draw(0) && painted == 3, "without it the painted one is up to date in the same picture");
     built = true;
-    check(draw(0) && painted == 4 && draw(0) && painted == 4, "and rests again");
+    check(draw(0) && painted == 3 && draw(0) && painted == 3, "and rests again at once, no picture composed for the body's return");
 
     ReliefDebris pieces;
     ReliefPicture scene;
@@ -2458,6 +2509,7 @@ int main() {
     keptGround();
     otherHeights();
     rigidBody();
+    rollingBall();
     groundImage();
     detailedPrint();
     pictures();

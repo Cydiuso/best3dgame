@@ -145,6 +145,31 @@ const char kImage[] = {
 #include "icon-image.svg.inc"
 };
 
+const char kGroundBrush[] = {
+#include "icon-ground-brush.svg.inc"
+};
+const char kGroundLine[] = {
+#include "icon-ground-line.svg.inc"
+};
+const char kGroundShape[] = {
+#include "icon-ground-shape.svg.inc"
+};
+const char kGroundFill[] = {
+#include "icon-ground-fill.svg.inc"
+};
+const char kGroundSmooth[] = {
+#include "icon-ground-smooth.svg.inc"
+};
+const char kGroundRough[] = {
+#include "icon-ground-rough.svg.inc"
+};
+const char kGroundSelect[] = {
+#include "icon-ground-select.svg.inc"
+};
+const char kGroundClean[] = {
+#include "icon-ground-clean.svg.inc"
+};
+
 struct Source {
     const char* name; // for the log
     const char* svg;
@@ -195,6 +220,14 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"stop", kStop},
     {"sound", kSound},
     {"image", kImage},
+    {"ground-brush", kGroundBrush},
+    {"ground-line", kGroundLine},
+    {"ground-shape", kGroundShape},
+    {"ground-fill", kGroundFill},
+    {"ground-smooth", kGroundSmooth},
+    {"ground-rough", kGroundRough},
+    {"ground-select", kGroundSelect},
+    {"ground-clean", kGroundClean},
 }};
 
 // Place in the image atlas: the strip below the thumbnails (from kIconStripTop), one cell per icon – first all small,

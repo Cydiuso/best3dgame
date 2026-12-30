@@ -267,6 +267,14 @@ public:
     void prepareScene() { createScene("a title"); }
     // The ground in depth of a game that ends or makes way for another map
     void releaseGroundInDepth() { flat_.releaseGroundInDepth(); }
+    // The memory of what a game drew in 2D, given back: the atlas of its pictures and its ground in depth - hundreds of MB
+    // the editor has no use for after playing
+    void releaseGamePictures() {
+        vkDeviceWaitIdle(ctx_.device());
+        flat_.trimGroundInDepth(ctx_.device());
+        const uint32_t clear = 0;
+        hud_.uploadSprites(ctx_, std::span(&clear, 1), 1);
+    }
     // ... ahead of time, a part with every call (HudRenderer::stageSprites)
     bool stageScreenSprites(std::span<const uint32_t> rgba, int height) { return hud_.stageSprites(ctx_, rgba, height); }
     void dropStagedScreenSprites() { hud_.dropStagedSprites(ctx_.device()); }

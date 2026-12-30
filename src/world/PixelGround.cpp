@@ -357,18 +357,19 @@ int PixelGround::clearCrumbs(float area, std::vector<int>* changed) {
     return count;
 }
 
-int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float roughness, uint32_t seed, std::vector<int>* changed) {
+void PixelGround::outlineSpans(std::span<const OutlinePoint> given, float roughness, uint32_t seed,
+                               const std::function<void(int col, int first, int last)>& span) const {
     struct Point { float x, y; };
     constexpr float kFar = 1000, kStep = .2f; // metres: farther away no point counts; the line is made of straights so long
-    if (empty() || !std::isfinite(roughness) || given.size() > kOutlinePoints) return 0;
+    if (empty() || !std::isfinite(roughness) || given.size() > kOutlinePoints) return;
     std::vector<OutlinePoint> points; // (without the ones on top of each other: they have no direction)
     for (const OutlinePoint& p : given) {
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > kFar || std::abs(p.y) > kFar) return 0;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > kFar || std::abs(p.y) > kFar) return;
         if (points.empty() || std::hypot(p.x - points.back().x, p.y - points.back().y) > .01f) points.push_back(p);
     }
     while (points.size() > 1 && std::hypot(points[0].x - points.back().x, points[0].y - points.back().y) <= .01f) points.pop_back();
     const size_t n = points.size();
-    if (n < 3) return 0;
+    if (n < 3) return;
     auto at = [&](size_t i) -> const OutlinePoint& { return points[i % n]; };
     auto length = [&](size_t i) { return std::hypot(at(i + 1).x - at(i).x, at(i + 1).y - at(i).y); }; // of the piece behind i
     // The direction of the line in a point it swings through: between those to both neighbours, more like that to the closer one
@@ -405,11 +406,10 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
     }
     float x0 = kFar, x1 = -kFar, y0 = kFar, y1 = -kFar;
     for (const Point& p : line) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
-    if (x1 < left || x0 > right() || y1 < bottom || y0 > top()) return 0;
+    if (x1 < left || x0 > right() || y1 < bottom || y0 > top()) return;
     const int c0 = std::max(colOf(x0), 0), c1 = std::min(colOf(x1), width_ - 1);
     const int r0 = std::max(rowOf(y1), 0), r1 = std::min(rowOf(y0), height_ - 1);
-    if (c1 < c0 || r1 < r0) return 0;
-    if (fill) dropGone(c0, r0, c1, r1);
+    if (c1 < c0 || r1 < r0) return;
     // Where the line crosses the middle of every column, and whether it runs to the right there or back
     struct Crossing { float row; int way; };
     std::vector<std::vector<Crossing>> crossings((size_t)(c1 - c0 + 1));
@@ -424,7 +424,6 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
             crossings[(size_t)(c - c0)].push_back({(top() - (l.y + (r.y - l.y) * t)) * density_ - .5f, rightward ? 1 : -1});
         }
     }
-    int count = 0;
     for (int c = c0; c <= c1; ++c) {
         auto& in = crossings[(size_t)(c - c0)];
         std::ranges::sort(in, {}, &Crossing::row);
@@ -433,12 +432,48 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
             turns += in[i].way;
             if (turns == 0) continue;
             const int first = std::max(r0, (int)std::ceil(in[i].row)), last = std::min(r1, (int)std::ceil(in[i + 1].row) - 1);
-            for (int r = first; r <= last; ++r) count += shape(c, r, fill);
-            if (fill) paintedOver(c, first, last);
+            if (first <= last) span(c, first, last);
         }
+    }
+}
+
+int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float roughness, uint32_t seed, std::vector<int>* changed) {
+    struct Span { int col, first, last; };
+    std::vector<Span> spans;
+    int c0 = width_, c1 = -1, r0 = height_, r1 = -1;
+    outlineSpans(given, roughness, seed, [&](int c, int first, int last) {
+        spans.push_back({c, first, last});
+        c0 = std::min(c0, c), c1 = std::max(c1, c), r0 = std::min(r0, first), r1 = std::max(r1, last);
+    });
+    if (spans.empty()) return 0;
+    if (fill) dropGone(c0, r0, c1, r1);
+    int count = 0;
+    for (const Span& s : spans) {
+        for (int r = s.first; r <= s.last; ++r) count += shape(s.col, r, fill);
+        if (fill) paintedOver(s.col, s.first, s.last);
     }
     if (count) changedArea(c0, r0, c1, r1, changed);
     return count;
+}
+
+bool PixelGround::takeMapPixels(const PixelGround& from) {
+    if (from.width_ != width_ || from.height_ != height_ || from.lift_ != lift_) return false;
+    cells_ = from.cells_;
+    changes_ = from.changes_;
+    history_ = from.history_;
+    // Anything else the look shows of the ground: all of it anew
+    const bool same = left == from.left && bottom == from.bottom && density_ == from.density_ && detail == from.detail &&
+                      std::ranges::equal(materials, from.materials, [](const Material& a, const Material& b) {
+                          return a.fill == b.fill && a.top == b.top;
+                      });
+    if (!same) touch(0, 0, width_, height_);
+    return true;
+}
+
+void PixelGround::setMapPixels(std::span<const uint8_t> pixels) {
+    if (pixels.size() != (size_t)width_ * (size_t)mapHeight()) return;
+    cells_ = std::make_shared<std::vector<uint8_t>>(pixels.begin(), pixels.end());
+    touch(0, 0, width_, height_);
 }
 
 int PixelGround::Brush::sample(const GroundStamp& stamp, int x, int y) const {
@@ -783,7 +818,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 //   groundrow COUNT MATERIAL ...      (one per row from the top: runs of pixels of one material, 0 = air;
 //                                      a row may end early - the rest is air)
 // ---------------------------------------------------------------------------
-void PixelGround::write(std::ostream& out) const {
+void PixelGround::write(std::ostream& out, bool pixels) const {
     if (empty()) return;
     out << "ground " << left << " " << bottom << " " << width_ << " " << mapHeight(); // (the map, whatever a match made of it)
     if (detail == 2 || density_ != kPixelsPerMeter) out << " " << detail;
@@ -811,7 +846,7 @@ void PixelGround::write(std::ostream& out) const {
         if (m.hard) out << "materialhard\n";
         if (m.hits > 1) out << "materialhits " << m.hits << "\n";
     }
-    for (int r = 0; r < mapHeight(); ++r) {
+    for (int r = 0; pixels && r < mapHeight(); ++r) {
         out << "groundrow";
         const uint8_t* row = cells_->data() + (size_t)r * (size_t)width_;
         int end = width_;
