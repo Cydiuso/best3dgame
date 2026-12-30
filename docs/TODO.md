@@ -267,3 +267,5 @@ pipeline cache on disk brought nothing here (worth a look on phones).
 - Snapshots of a full server: with all 32 places taken a `SnapshotMsg` has about 1650 bytes, more than `kMaxPacketSize`
   (about 25 players fit). The check at the top of Protocol.cpp counts only the older fields of a player. Send the players
   in two messages or leave out what is at rest.
+- The choice of a gamepad goes by the order of the buttons (ScreenGraph::moveKeyFocus, Ui): a button that appears or goes
+  shifts it to the button after it. Runes draw such a button last; the choice could stay with node and number instead.
