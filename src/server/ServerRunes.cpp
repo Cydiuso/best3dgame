@@ -464,11 +464,19 @@ void Server::noteShownValues(double now) {
     shown_.resize(n);
 }
 
-void Server::sendScreenValues(Client& c, double now) {
-    c.screenDirty = false;
-    c.screenSentAt = now;
+// quick: one in between, with what changed since the last one or two (the regular ones repeat it, should it get lost)
+void Server::sendScreenValues(Client& c, double now, bool quick) {
+    if (quick) {
+        // (a rune can have changed what it shows nobody)
+        c.screenQuickAt = now;
+        if (c.screenUpdates < 20 || shownChangedAt_ <= std::max(c.screenSentAt, c.screenShownAt)) return;
+    } else {
+        c.screenDirty = false;
+        c.screenSentAt = now;
+    }
+    c.screenShownAt = now;
     // All of it now and then, and at first (a client that is still loading takes none); otherwise what changed lately
-    const bool full = now - c.screenFullAt >= kScreenFullSeconds || c.screenUpdates < 20;
+    const bool full = !quick && (now - c.screenFullAt >= kScreenFullSeconds || c.screenUpdates < 20);
     if (full) c.screenFullAt = now;
     ++c.screenUpdates;
     // The values of the player, then what the rules show: single values by name, a list as a block. As many packets as
@@ -497,7 +505,7 @@ void Server::sendScreenValues(Client& c, double now) {
             all = false;
             break;
         }
-        if (!full && now - shown.changedAt > kScreenRepeatSeconds) continue;
+        if (!full && now - shown.changedAt > (quick ? 2 * kScreenQuickSeconds : kScreenRepeatSeconds)) continue;
         if (shown.entries.size() == 1) {
             addValue(shown.name, shown.entries[0]);
             continue;

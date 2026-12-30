@@ -1516,11 +1516,16 @@ void Server::updateMatch(double now) {
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_ || !shotNotes_.empty() || !endNotes_.empty()))
         sendProjectiles();
     bool noted = false;
-    for (Client& c : clients_) { // values for the screen rune: after a change (at most 10/s) and every 2 s
+    // Values for the screen rune: what changed lately ten times per second and all every 2 s. In between a change goes out
+    // at once, up to 30/s and without the rest: what the rules move by the keys of a player follows them closely
+    for (Client& c : clients_) {
         const bool due = c.screenDirty || now - shownChangedAt_ < kScreenRepeatSeconds;
-        if (!c.connected() || !((due && now - c.screenSentAt >= 0.1) || now - c.screenSentAt >= 2.0)) continue;
+        const double since = now - c.screenSentAt;
+        const bool regular = (due && since >= 0.1) || since >= 2.0;
+        const bool quick = !regular && c.screenDirty && now - std::max(c.screenSentAt, c.screenQuickAt) >= kScreenQuickSeconds;
+        if (!c.connected() || !(regular || quick)) continue;
         if (!std::exchange(noted, true)) noteShownValues(now);
-        sendScreenValues(c, now);
+        sendScreenValues(c, now, quick);
     }
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s
     // per player)

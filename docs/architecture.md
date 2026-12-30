@@ -1168,7 +1168,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                core/InputCode.h anyInputCode); values of the rules by name from ScreenMsg, an
                entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as a block of up to 1024
                entries, one byte each while they are whole numbers 0..255, two up to +-32767; what changed lately goes
-               out at most 10/s, everything every 2 s, in up to kMaxScreenParts packets the client shows together;
+               out 10/s, everything every 2 s, and in between what has just changed up to 30/s (Server::sendScreenValues:
+               what rules move by the keys of a player follows closely), in up to kMaxScreenParts packets the client shows together;
                the server tells the players if the rules show more); "Draw image" draws an
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
                names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,

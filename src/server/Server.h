@@ -191,6 +191,8 @@ private:
         std::vector<std::pair<std::string, double>> values;
         bool        screenDirty = true;
         double      screenSentAt = -100, screenFullAt = -100; // the last update, the last one with all values
+        double      screenQuickAt = -100; // the last look in between, for what had just changed
+        double      screenShownAt = -100; // when anything went out at last
         int         screenUpdates = 0; // how many it got
         uint32_t    templatesKnown = 0;  // the changes of templates it has (TemplatesKnownMsg)
         double      templatesSentAt = -100;
@@ -413,7 +415,7 @@ private:
     std::array<std::optional<Moment>, kMoments> moments_;
     std::optional<Moment>                       present_;
     void        keepVariables();
-    void        sendScreenValues(Client& c, double now);
+    void        sendScreenValues(Client& c, double now, bool quick);
     // The variables of the rules shown "for a screen rune" as they are, and since when (sendScreenValues)
     struct ShownVariable {
         std::string        name;
@@ -433,6 +435,7 @@ private:
     double                     shownChangedAt_ = -100;
     // What changed goes out with every update for this long (s), in case one is lost; then only with the full ones
     static constexpr double    kScreenRepeatSeconds = 0.35;
+    static constexpr double    kScreenQuickSeconds = 0.03; // between two updates at least (two ticks)
     void        sendSound(Client& c, std::string_view name, float loudness, const Vec3* at);
     bool                      wasNight_ = false;   // events "Day begins" / "Night begins"
     CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)
