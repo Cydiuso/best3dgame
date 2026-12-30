@@ -255,6 +255,8 @@ set(COMMON_SOURCES
   src/world/Felling.cpp
   src/world/Felling.h
   src/world/Grass.cpp
+  src/world/PixelEdit.cpp   # drawing that map (brush, shapes, filling, smoothing) and its undo
+  src/world/PixelEdit.h
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
   src/world/PixelGround.h
   src/world/GroundPhysics.cpp
@@ -686,6 +688,11 @@ target_link_libraries(test_logic PRIVATE b3d_common)
 add_executable(test_script EXCLUDE_FROM_ALL tools/test_script.cpp)
 apply_project_options(test_script)
 target_link_libraries(test_script PRIVATE b3d_common)
+
+# The tools that draw the ground of pixels and what undo keeps of them (world/PixelEdit)
+add_executable(test_pixel_edit EXCLUDE_FROM_ALL tools/test_pixel_edit.cpp)
+apply_project_options(test_pixel_edit)
+target_link_libraries(test_pixel_edit PRIVATE b3d_common)
 
 # Where projects lie: the projects folder and those added from elsewhere
 add_executable(test_projects EXCLUDE_FROM_ALL tools/test_projects.cpp)

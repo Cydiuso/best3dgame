@@ -906,7 +906,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   grid ID X Y Z PITCH              (model cell counts and cell size in metres)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
 //   picture ID FILE...                (a map in 2D: an image of the project it is drawn as, SceneEntity::picture)
-std::string Scene::text() const {
+std::string Scene::text(bool groundPixels) const {
     std::ostringstream out;
     out << "scene 1\n";
     out << "name " << name << "\n";
@@ -937,7 +937,7 @@ std::string Scene::text() const {
     if (!air.isDefault())
         out << std::format("air {} {} {} {:06X} {:06X} {} {}\n", air.haze, air.top, air.bottom, air.tint, air.voidColor,
                            air.sky, air.sun);
-    ground.write(out);
+    ground.write(out, groundPixels);
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);

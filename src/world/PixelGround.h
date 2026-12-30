@@ -9,6 +9,7 @@
 // Shared by server and client (b3d_common): the same collision in the prediction and on the server.
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <limits>
 #include <memory>
@@ -186,8 +187,21 @@ public:
     };
     Area changedSince(uint64_t changes) const;
 
+    // --- Editing the map in blocks (world/PixelEdit.h) ---
+    // The pixels of the map itself, width() x mapHeight(), row by row from the top, a material each (0 = air)
+    std::span<const uint8_t> mapPixels() const { return *cells_; }
+    std::span<uint8_t>       mapPixelsToWrite() { return cellsToWrite(); } // then noteEdit
+    void noteEdit(int x0, int y0, int x1, int y1) { touch(x0, y0, x1, y1); } // pixels that were written (x1, y1 exclusive)
+    // A copy that keeps everything but the pixels (a step of undo), and the pixels back (width() x mapHeight() of them)
+    void dropMapPixels() { cells_ = std::make_shared<std::vector<uint8_t>>(); }
+    void setMapPixels(std::span<const uint8_t> pixels);
+    // What lies inside the closed line of outline(), column by column: the rows first..last (may reach outside)
+    void outlineSpans(std::span<const OutlinePoint> points, float roughness, uint32_t seed,
+                      const std::function<void(int col, int first, int last)>& span) const;
+
     // --- File (lines of the scene) ---
-    void write(std::ostream& out) const;
+    // pixels false: without the rows of the pixels (what the editor compares to see whether anything else changed)
+    void write(std::ostream& out, bool pixels = true) const;
     // A line of the scene with this key (ground, material, materialtop, groundrow): true if it was one of them
     bool readLine(std::string_view key, std::istream& rest);
 
