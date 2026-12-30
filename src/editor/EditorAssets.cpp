@@ -493,12 +493,6 @@ void Editor::dropEngineAssets() {
     };
     for (const std::string& folder : held)
         if (!holds(folder)) std::erase(project_.runeFolders, folder);
-    // A project that never listed its assets (an older one, the built-in examples): its templates get a folder
-    if (!project_.assetsListed) {
-        project_.assetsListed = true;
-        for (AssetTemplate& t : project_.templates)
-            if (t.folder.empty() && !t.ofPackage() && entryNameFree(tr("Templates"), t.name)) t.folder = tr("Templates");
-    }
     project_.sortRunes();
 }
 

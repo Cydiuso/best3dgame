@@ -629,6 +629,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (Project::exampleDir, projectFilePath); projectImage/projectImageNames know both places - the server's
                content, the title screen and the editor use them, and Project::save copies the files into a project
                made from the example (a file already there stays).
+               Saving (Project::save, also the runes of packages) changes only the lines of what was changed, so a diff
+               shows at once what that was (SavedText.h, keepWritten): comments, blank lines, order, spelling, values left
+               to the standard and the line ends of a file stay, a file without a change is not written. What the files on
+               the disk say is read and written in the form of the program and compared with the project line by line, a
+               line being known by its key (a property: its template and its name); the differences go into the lines of
+               the file. The result is read again and must say what the project says, otherwise that file is written in the
+               form of the program (the log says so: "is written anew"). A new keyword of a format that may stand more than
+               once needs an entry in the tables of SavedText.cpp (what its key is), a new kind of file a Format. A new
+               template writes only what differs from the standards of its type.
                Scripts (Script.h, for users docs/scripts.md): a logic rune may be a text in Luau instead of a graph -
                Rune::script, file NAME.luau beside the .rune files, one name space (both of one name: Project::load
                fails). Project::compileRune makes a LogicProgram of either, so server, saving, API and tests know no
@@ -1765,8 +1774,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                explanation of a template's card names the first values that differ from a fresh one of its type, the
                same for every type (Editor::templateFacts). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
-               files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
-               KEY", "template-folder NAME FOLDER"). Older projects listed the engine's assets there too: loading drops
+               files (Project::assets = ProjectAsset: path in the project + key; project.txt "asset PATH KEY",
+               "template-folder NAME FOLDER" - only what the user has put into a folder). Older projects listed the engine's assets there too: loading drops
                them and the folders that only held them (Editor::dropEngineAssets; saved so with the next save). Left of
                the cards the folders as a tree (Editor::drawAssetTree; in the project with arrows to fold, a card dropped
                on a row moves there, right click = menu of the folder; in an engine tab "All" and the categories; its
