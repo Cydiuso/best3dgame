@@ -26,6 +26,7 @@ local things = {
 }
 
 on("match_start", function() flow.start_timer("Look", .05, true) end)
+on("player_joined", function() flow.start_timer("Look", .05, true) end) -- (a match that is continued has no timers yet)
 
 on("timer", { name = "Look" }, function()
     for n = 1, 24 do

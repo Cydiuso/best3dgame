@@ -340,6 +340,51 @@ void fallingGround(const fs::path& folder) {
     first.net.disconnect(), late.net.disconnect();
     server.stop();
 }
+
+// The match is left while a piece falls and continued later: it hangs where it was, falls on and becomes ground
+void leftInMidFall(const fs::path& folder) {
+    enum { Fill = 2, Loosen = 9 };
+    const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "ground"));
+    WorldSettings settings;
+    settings.mode = 1;
+    std::string error, before;
+    int64_t rock = 0;
+    for (const bool again : {false, true}) {
+        HostedServer server;
+        ServerConfig config;
+        config.consoleHelp = false;
+        bool runs = false;
+        for (config.port = kDefaultPort + kGamePorts - 1; !runs && config.port >= kDefaultPort; --config.port)
+            runs = server.start(folder / "left", 1, settings, config, error, project);
+        require(runs, "server: " + error);
+        const uint16_t port = server.port();
+        GroundPlayer player;
+        const PixelGround& g = player.ground;
+        if (!again) {
+            player.join(port, 'e');
+            require(runUntil({&player}, 20, [&] { return !g.empty() && player.state; }), "the player joins");
+            const float x = (g.left + g.right()) / 2, high = g.top() - 2.2f;
+            require(rulesDo(port, Fill, x, high, 1.5) > 0 && rulesDo(port, Loosen, 0.2, 0.5, 0) == 1, "a piece that hangs in the air");
+            require(taken(ask(port, "move_ground_piece 1 0 -0.7")), "it has come down a little");
+            require(runUntil({&player}, 20, [&] { return g.pieces().size() == 1 && g.pieces()[0].down > 0 && player.pieces.complete(); }), "it is seen");
+            runUntil({&player}, 3, [] { return false; });
+            rock = player.rock();
+            before = ask(port, "ground_pieces");
+        } else {
+            require(ask(port, "ground_pieces") == before, "it is where it was: " + ask(port, "ground_pieces") + " instead of " + before);
+            player.join(port, 'e');
+            require(runUntil({&player}, 20, [&] { return !g.empty() && g.pieces().size() == 1 && player.pieces.complete(); }), "who comes back sees it");
+            runUntil({&player}, 3, [] { return false; });
+            require(player.rock() == rock, "no rock is missing");
+            require(taken(ask(port, "variable C 1.5")), "it falls on");
+            require(runUntil({&player}, 30, [&] { return g.pieces().empty() && g.layers().size() == 1 && player.pieces.complete(); }), "it lands");
+            runUntil({&player}, 3, [] { return false; });
+            require(player.rock() == rock, "and is ground again, all of it");
+        }
+        player.net.disconnect();
+        server.stop();
+    }
+}
 } // namespace
 
 int main() {
@@ -352,6 +397,7 @@ int main() {
 #endif
     keptGrounds(data / "worlds");
     fallingGround(data / "worlds");
+    leftInMidFall(data / "worlds");
     const fs::path world = fs::temp_directory_path() / std::format("b3d-test-templates-{}", std::chrono::steady_clock::now().time_since_epoch().count());
     const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "live"));
     require(project == "Live", "project of the test");
