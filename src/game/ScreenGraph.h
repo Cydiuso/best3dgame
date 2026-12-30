@@ -377,6 +377,8 @@ public:
         // That image as it was composed last (may be left out): enough while a ground in depth hides it - composing a new
         // map takes 50 ms and more
         std::function<const FlatGroundImage&()> groundBefore;
+        // The picture showed the ground in depth: the painted one may let go of its image
+        std::function<void()> releaseGround;
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)

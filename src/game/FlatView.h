@@ -121,12 +121,23 @@ public:
                                  PieceMotion* motion = nullptr);
     // The image as update made it last (rgba null: never): enough where a ground in depth hides it
     const FlatGroundImage& last() const { return image_; }
-    // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
-    uint32_t colorAt(int col, int row) const;
+    // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or never composed)
+    uint32_t colorAt(const PixelGround& ground, const ScreenSprites& sprites, int col, int row);
+    // Lets go of the image where a ground in depth hides it (as large as the level: 64 MB here and twice that on the
+    // GPU, FlatRenderer). The next update composes all of it anew - and from then on it stays, so that a screen that
+    // needs it now and then does not pay that each time
+    void release();
 
 private:
-    void compose(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1);
-    void scorch(const PixelGround& ground, const PixelGround::Area& area); // chars what was composed there
+    // Where composed texels go: `stride` of them a row, the first the texel (left, top) of the image
+    struct Canvas {
+        uint8_t* rgba;
+        int      stride, left, top;
+        uint8_t* at(int x, int y) const { return rgba + ((size_t)(y - top) * (size_t)stride + (size_t)(x - left)) * 4; }
+    };
+    Canvas whole() { return {rgba_.data(), image_.width, 0, 0}; }
+    void compose(const PixelGround& ground, const ScreenSprites& sprites, const Canvas& to, int x0, int y0, int x1, int y1);
+    void scorch(const PixelGround& ground, const Canvas& to, const PixelGround::Area& area); // chars what was composed there
 
     // A loose piece: its colours as it came loose, laid over the image wherever it is on its way
     struct Piece {
@@ -142,6 +153,12 @@ private:
     template <class F> void overlap(Piece& piece, F&& fn); // fn(texel of the image, index in the box)
 
     std::vector<uint8_t> rgba_;
+    bool                 released_ = false, needed_ = false; // release() has run / the image was wanted again after it
+    // colorAt without the image: the square of the ground composed last for it
+    static constexpr int kColorTile = 64; // pixels of the ground
+    std::vector<uint8_t> tile_;
+    int                  tileCol_ = -1, tileRow_ = -1;
+    uint64_t             tileChanges_ = 0;
     std::vector<Piece>   pieces_;
     std::vector<GroundScorch> scorched_; // the burnt places in the image
     FlatGroundImage      image_;

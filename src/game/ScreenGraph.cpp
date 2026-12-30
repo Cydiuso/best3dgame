@@ -694,6 +694,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
         land->ground.fillScale = old.fillScale, land->ground.relief = old.relief, land->ground.blendTiles = old.blendTiles;
     }
     unpainted_.reset();
+    if (FlatLayer* land = overlay.groundFlat(); land && land->relief && frame.releaseGround) frame.releaseGround();
     // (once per picture: a second time it would find no kinds of plants and say that nothing is on its way)
     if (scene_ && !strewn_) strewOver(frame);
     softenGroundChange(frame);

@@ -836,6 +836,7 @@ private:
     double                 reportNoteUntil_ = 0;  // uiTime_
     std::vector<Ui::WidgetInfo> drawnLabels_, lastDrawnLabels_; // test runs: texts and buttons of the screen runes
     void                   onGround(const GroundMsg& msg);
+    bool anyoneDigs() const;
     void                   useGround(const GroundMsg& msg); // once its loose pieces are here
     void                   onGroundPieces(const GroundPiecesMsg& msg);
     void                   syncGroundPieces(); // what waited for them, what is missing of them; every frame

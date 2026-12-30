@@ -2053,13 +2053,18 @@ void Game::syncGroundPieces() {
     if (const GroundRequestMsg want = groundPieces_.missing(time_); !want.parts.empty()) net_.requestGround(want);
 }
 
+// Does a character of the match strike the ground (rules/PlayStyle.h attackDig)? Only then is what was just dug kept
+bool Game::anyoneDigs() const {
+    return std::ranges::any_of(playStyles_.characters, [](const CharacterStyle& c) { return c.side.attackDig > 0; });
+}
+
 void Game::useGround(const GroundMsg& msg) {
     if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
     for (const GroundMsg::Chunk& c : msg.chunks) {
         if ((int32_t)(c.revision - ground_.revision(c.index)) < 0) continue; // (overtaken by a newer one)
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
         const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);
-        if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512)
+        if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512 && anyoneDigs())
             for (int r = 0; r < PixelGround::kChunk; ++r) {
                 const uint64_t fresh = (c.rows[(size_t)r] & ~bits[(size_t)r]) | (c.cracks[(size_t)r] & ~cracks[(size_t)r]);
                 for (int k = 0; fresh != 0 && k < PixelGround::kChunk && recentDug_.size() < 512; ++k) {
@@ -2067,7 +2072,7 @@ void Game::useGround(const GroundMsg& msg) {
                     RecentDig d;
                     d.col = c.index % ground_.chunkCols() * PixelGround::kChunk + k;
                     d.row = c.index / ground_.chunkCols() * PixelGround::kChunk + r;
-                    d.color = groundLook_.colorAt(d.col, d.row);
+                    d.color = groundLook_.colorAt(ground_, screenSprites_, d.col, d.row);
                     const int m = ground_.material(d.col, d.row);
                     d.stone = m >= 1 && m <= (int)ground_.materials.size() &&
                               (ground_.materials[(size_t)m - 1].hard || ground_.materials[(size_t)m - 1].hits >= 2);
@@ -2779,6 +2784,7 @@ void Game::leaveSession(std::string message, bool isError) {
     part.next("leaving: the ground");
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
+    groundLook_ = {};
     groundGoal_.clear();
     groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
     player_.setGround(nullptr);
@@ -3588,7 +3594,7 @@ void Game::strikeGround(const Vec3& feet, float facing, bool crouched, const Cha
         const PixelGround::Material* def =
             m >= 1 && m <= (int)ground_.materials.size() ? &ground_.materials[(size_t)m - 1] : nullptr;
         strike.at = place(col, row);
-        strike.color = groundLook_.colorAt(col, row);
+        strike.color = groundLook_.colorAt(ground_, screenSprites_, col, row);
         strike.stone = def && (def->hard || def->hits >= 2);
     } else {
         // (only air now: the server's chunk of this blow came first - what it dug just now, nearest to where it began)
