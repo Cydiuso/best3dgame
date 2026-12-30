@@ -1319,7 +1319,7 @@ flow 9 "out" 7
     built = false;
     check(!draw(0) && painted == 2 && !draw(0) && painted == 3, "without it the painted one is up to date in the same picture");
     built = true;
-    check(draw(0) && painted == 4 && draw(0) && painted == 4, "and rests again");
+    check(draw(0) && painted == 3 && draw(0) && painted == 3, "and rests again at once, no picture composed for the body's return");
 
     ReliefDebris pieces;
     ReliefPicture scene;
