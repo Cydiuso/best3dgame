@@ -1255,7 +1255,7 @@ void bodyInDepth() {
             std::istringstream data(value);
             check(post.readLine(key, data), "ground with a brush");
         }
-        check(post.print(4, 1, 3, 3, 1, false) > 0, "something is built");
+        check(post.print(4, 0.5f, 3, 3, 1, false) > 0, "something is built"); // (y 0.5 to 3.5 m: its top inside a chunk)
         GroundRelief::Look kept = named;
         kept.built = from;
         GroundRelief body;
@@ -1275,7 +1275,7 @@ void bodyInDepth() {
         };
         check(rock() == 0, "it is no rock");
         for (int c = 24; c < 104; ++c)
-            for (int r = 48; r < 64; ++r) post.setMaterial(c, r, 1); // y 4 to 5 m, right on top of it
+            for (int r = 56; r < 72; ++r) post.setMaterial(c, r, 1); // y 3.5 to 4.5 m, right on top of it
         check(from ? rock() == 0 : rock() > 10, "with rock on it only what is built stays");
     }
 
