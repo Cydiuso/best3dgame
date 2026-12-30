@@ -1284,8 +1284,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
                and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
-               Under the body the painted image rests (Frame::groundBefore: composing a new map takes 50 ms); it is
-               brought up to date in the same picture when the body is missing. The pieces lie in a few large buffers
+               Once a screen has shown the body the painted image rests (Frame::groundBefore: composing a new map takes
+               50 ms), also over pictures without a body (a shop, a scene of its own); it is brought up to date at the
+               end of the same picture when the ground is seen without one. The pieces lie in a few large buffers
                (vulkan/Buffer.h BufferArena): allocating or freeing device memory can take tens of milliseconds, so no crater
                does either. What no picture shows any more gives its room back there; leaving for the title frees nothing
                and waits for nothing - the memory, the pictures of the models and the images drawn into stay.
@@ -1844,6 +1845,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
+               Ending also gives back what the match drew with (Renderer::releaseGamePictures: the atlas of its pictures,
+               the ground in depth; Overlay::release: the layers that still held its body) - hundreds of MB.
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
                the session), then the editor loads its scene, models and graphics levels into the renderer again.
                Where it starts is the project's (Project::playStart, project.txt `play map|title [PAGE]|save NAME`):
