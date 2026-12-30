@@ -379,6 +379,18 @@ std::vector<NodeDef> buildCatalog() {
                "Advance one upright box against the current pixel ground with Jolt for up to 0.1 s. "
                "Use the centre of its feet in metres, velocity in m/s and downward gravity in m/s². "
                "Keep the new position and velocity for the next step. Restitution and friction range from 0 to 1."),
+        action("match.step_ground_ball", "Roll ball on pixel ground", "Match", LogicFn::StepGroundBall,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"vx", "Velocity X", T::Number},
+                {"vy", "Velocity Y", T::Number}, {"radius", "Radius", T::Number, .5}, {"seconds", "Seconds", T::Number, .1},
+                {"gravity", "Gravity", T::Number, 9.81}, {"bounce", "Restitution", T::Number, .3},
+                {"rolling", "Rolling resistance", T::Number, .1}},
+               {{"next_x", "x", T::Number}, {"next_y", "y", T::Number}, {"next_vx", "Velocity X", T::Number},
+                {"next_vy", "Velocity Y", T::Number}, {"touching", "Touching", T::Bool}, {"strike", "Strike", T::Number},
+                {"turned", "Turned", T::Number}, {"resting", "At rest", T::Bool}},
+               "Advance a ball (its middle in metres, radius up to 2 m) against the current pixel ground for up to 0.1 s: it rolls "
+               "down slopes, up ramps and over edges. Rolling resistance as a share of its weight: 0 rolls for ever, 0.1 is grass, "
+               "0.5 deep snow; it stays lying where the slope is gentler than that. Strike: how hard it hit the ground in this step "
+               "(m/s into it). Turned: degrees it rolled, positive to the right."),
         value("player.action_held", "Player holds action", "Players", LogicFn::PlayerActionHeld,
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"held", "Held", T::Bool}},
               "Uses the triggering input during a player action event, otherwise the player's last simulated input."),

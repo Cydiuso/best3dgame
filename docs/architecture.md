@@ -236,6 +236,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                at most 1/120 s. Supply the foot centre, velocity (up to 48 m/s per axis), half width (0.05–2 m),
                height (0.1–4 m), downward gravity (0–64 m/s²), restitution and friction. The rune keeps the returned
                position and velocity between calls and can save them. Bodies interact only with the ground.
+               `match.step_ground_ball` (GroundPhysics::roll) does the same for a ball: its middle, radius (0.05-2 m),
+               restitution and rolling resistance as a share of its weight. It rolls down slopes and off edges, up ramps,
+               and lies still where the slope is gentler than about 1.4 times that share. It follows the smooth direction of
+               PixelGround::contact, not boxes, so the stairs of the pixels do not stop it. It returns how hard it struck the
+               ground and how far it turned.
                On a 2D map a Screen camera delegates
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`

@@ -364,6 +364,7 @@ enum class LogicFn : uint16_t {
     ResetGround,              // height (m, 0 = as high as the map): restore the scene ground without restarting the match
     GroundSize,               // -> left, bottom, width, height (m) of the ground of pixels as it is now
     StepGroundBody,           // feet, velocity, dimensions and settings -> new feet, velocity and resting flag
+    StepGroundBall,           // middle, velocity, radius and settings -> new middle, velocity, touching, strike, turned, resting
     ScreenSendButton,         // name, number -> the same single action channel as a clicked button
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels
     InputLetter,              // position -> character code in the submitted text

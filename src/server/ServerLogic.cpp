@@ -865,6 +865,18 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[4] = result.resting;
         break;
     }
+    case LogicFn::StepGroundBall: {
+        const auto result = GroundPhysics::roll(ground_, {in[0], in[1], in[2], in[3]}, {in[4], in[5], in[6], in[7], in[8]});
+        out[0] = result.ball.x;
+        out[1] = result.ball.y;
+        out[2] = result.ball.vx;
+        out[3] = result.ball.vy;
+        out[4] = result.touching;
+        out[5] = result.strike;
+        out[6] = result.turned;
+        out[7] = result.resting;
+        break;
+    }
     case LogicFn::StampGround:
         if (std::isfinite(in[6])) {
             out[0] = ground_.stamp((float)in[0], (float)in[1], (float)in[2], (float)in[3], in[4] != 0, (float)in[5],
