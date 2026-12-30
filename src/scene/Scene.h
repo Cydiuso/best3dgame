@@ -420,7 +420,8 @@ public:
     bool save(const std::filesystem::path& dir, std::string& error) const;
     static std::optional<Scene> load(const std::filesystem::path& dir, std::string& error);
     // The same without files (transfer to the clients): content of scene.txt and the heights as in heights.bin
-    std::string              text() const;
+    // groundPixels false: without the pixels of the ground (the editor's undo keeps those apart, world/PixelEdit.h)
+    std::string              text(bool groundPixels = true) const;
     std::span<const uint8_t> heightBytes() const; // empty in seed mode
     static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
     // The text for who only reads the 2D side of the scene (net/Content.h kSceneFile): it says the map has no terrain, so that

@@ -52,6 +52,8 @@ enum class Icon {
     Stop, // stops a sound that is playing
     Sound, // a sound file of the project
     Image, // an image file of the project
+    // The tools of the ground of pixels of a map in 2D (EditorGround.cpp)
+    GroundBrush, GroundLine, GroundShape, GroundFill, GroundSmooth, GroundRough, GroundSelect, GroundClean,
     Count
 };
 

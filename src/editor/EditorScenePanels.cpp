@@ -65,8 +65,7 @@ void Editor::drawSceneWorkspace(float dt) {
     drawAssets();
 
     if (!placing_.empty()) hint_ = tr("Click into the scene to place it  ·  Shift: several in a row  ·  Esc: cancel");
-    else if (tool_ == Tool::Sculpt && flatScene())
-        hint_ = tr("Paint the ground with the left button  ·  Shift: erase  ·  right button: move the view  ·  Esc: back to selecting");
+    else if (tool_ == Tool::Sculpt && flatScene()) hint_ = groundHint();
     else if (tool_ == Tool::Sculpt) hint_ = tr("Paint with the left button  ·  right button + WASD: fly  ·  Esc: back to selecting");
     else if (partActive())
         hint_ = part_ == Handle::Face

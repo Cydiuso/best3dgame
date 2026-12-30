@@ -31,6 +31,7 @@
 #include "renderer/overlay/Overlay.h"
 #include "scene/Prefabs.h"
 #include "scene/Scene.h"
+#include "world/PixelEdit.h"
 #include "ui/Ui.h"
 #include "world/Details.h"
 #include "world/Wind.h"
@@ -124,15 +125,64 @@ private:
     // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
     bool       lightRows(SceneEntity& e, float x, float& y, float w);
     bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
-    // The ground of pixels (Scene::ground) with the tool "Paint ground" (tool_ Sculpt in a map in 2D): the left button
-    // paints the chosen material in a circle, Shift erases; the inspector has its place, size and materials
-    void       paintFlatGround();
+    // The ground of pixels (Scene::ground) with the tool "Paint ground" (tool_ Sculpt in a map in 2D, EditorGround.cpp):
+    // its own row of tools in the inspector; each shows what it will change before it does, and is one step of undo.
+    // What the tools do to the pixels: world/PixelEdit.h
+    enum class GroundTool { Brush, Line, Shape, Fill, Smooth, Rough, Select, Clean, Count };
+    struct GroundEdit {
+        GroundTool tool = GroundTool::Brush;
+        bool       erase = false;      // add or take away (Shift turns it round while held)
+        int        material = 1;       // what is added
+        float      radius = 1.0f;      // m: brush, line, smoothing, roughening
+        int        strength = 1;       // of smoothing, 0..2
+        float      rockSize = 0.6f;    // m: how far roughening breaks the edge
+        float      edge = 0;           // m: how rough the edge of a shape is
+        bool       curved = false;     // the shape swings through its points instead of having corners there
+        float      crumbArea = 2.0f;   // m²: smaller pieces are crumbs
+        // A stroke, a line or a drag while the left button is held
+        bool        down = false;
+        Vec3        start, last;       // m of the plane
+        double      lastPass = 0;      // smoothing and roughening go in passes
+        PixelGround before;            // roughening: the ground as the stroke found it
+        bool        lineStarted = false; // a line begun with a click: the next click ends it
+        std::vector<PixelGround::OutlinePoint> points; // of the shape being drawn
+        // The selection: what is selected (of the ground with this number of changes; another one: dropped), the drag
+        // that frames or moves it, and what was copied
+        pixeledit::Mask  selection;
+        uint64_t         selectionOf = 0;
+        enum class Drag { None, Frame, Move } drag = Drag::None;
+        bool             copy = false; // moving leaves the pixels where they were
+        pixeledit::Piece clipboard;
+        // What the tool would change where the mouse is, made anew only when something of the key is another
+        pixeledit::Patch preview;
+        std::string      previewKey;
+        int              crumbs = 0;   // pieces in the preview of "clean up"
+        pixeledit::Fill  filled = pixeledit::Fill::Done; // of the preview of filling
+    };
+    GroundEdit ground_;
+    bool       groundActive() const { return tool_ == Tool::Sculpt && flatScene() && !scene_->ground.empty(); }
+    void       updateGround();         // the mouse (instead of selecting objects)
+    void       updateGroundKeys();     // the keys of the tools (instead of those of the objects)
+    void       drawGround(const FlatView& view); // preview and cursor over the picture of the map
     void       flatGroundRows(float x, float& y, float w);
-    void       addFlatGround();      // a ground where the view is (64 x 16 m, its bottom 4 m of the first material)
-    int        groundMaterial_ = 1;  // what the brush paints (0 = air)
-    float      groundRadius_ = 1.0f; // m
-    bool       groundPainting_ = false;
-    Vec3       groundFrom_;          // where the stroke was in the frame before (x, y of the plane)
+    void       addFlatGround();        // a ground where the view is (64 x 16 m, its bottom 4 m of the first material)
+    std::string groundHint() const;    // the hint bar while a tool of the ground is chosen
+    bool       groundScript(const std::string& cmd, std::istream& in); // the script steps "ground-..."
+    void       chooseGroundTool(GroundTool tool);
+    int        groundPaint() const;    // what adding or erasing writes now (Shift included)
+    void       groundApply(const pixeledit::Patch& patch); // writes it; the selection stays with its ground
+    void       groundStroke(const Vec3& from, const Vec3& to); // brush, smoothing, roughening along this way
+    void       groundFill(const Vec3& at);
+    void       closeGroundShape();
+    pixeledit::Patch groundShape(const Vec3* mouse) const; // the shape as it is, with the mouse as its next point
+    void       groundSelect(const Vec3& from, const Vec3& to, bool add); // a frame, or a click on a piece
+    void       groundMove(int dx, int dy, bool copy); // the selection by so many pixels (dy down)
+    void       groundMirror();
+    void       groundDeleteSelection();
+    void       groundCopy();
+    void       groundPaste(const Vec3& at);
+    void       groundRemoveCrumbs();
+    void       resizeGroundBrush(int steps); // larger or smaller, in fixed steps
     static constexpr float kMinFlatPixels = 0.5f; // the farthest a map in 2D is seen from (FlatCamera::pixels)
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
     FlatGroundLook groundLook_;      // the colours of the ground of pixels of the map (game/FlatView.h)
@@ -1500,6 +1550,7 @@ private:
     struct HistoryStep {
         HistoryState state;   // undo: the state before the change; redo: the one after it
         TerrainPatch terrain; // heights the change touched
+        pixeledit::Undo ground; // pixels of a ground of pixels it touched (the scenes of the steps hold none)
         std::string  what;    // for the message: "scene", "project" ...
     };
     static constexpr size_t kMaxHistory = 200;
@@ -1515,6 +1566,9 @@ private:
     std::string        historySceneText_, historyProjectText_; // what historyNow_ looks like as text
     std::string        projectStateText() const;               // ... that of the project now, with its translations
     std::vector<float> historyHeights_;   // heights of the custom map at the last step
+    pixeledit::Kept    historyPixels_;    // the pixels of the ground of pixels at the last step
+    uint64_t           historyChanges_ = 0; // ... and its number of changes then
+    void               snapshotScene();   // historyNow_.scene: the scene without the pixels of its ground
     bool               historyPending_ = false; // input since the last comparison
     bool               terrainTouched_ = false; // sculpted since the last step
     int                documents_ = 0, historyDocuments_ = -1; // counts loaded scenes and projects

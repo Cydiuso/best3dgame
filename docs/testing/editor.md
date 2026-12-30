@@ -37,11 +37,18 @@ color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arr
 tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it was copied); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; focus (key F: the view to the selection); hours H (time of day of the scene); group; duplicate; delete;
 picture ID FILE|- and backdrop FILE|- (a map in 2D: an image of the project an object is drawn as; one more image
 behind the level, up to three far to near, - removes them); glow ID REACH [RRGGBB] (light from a 2D object or a 3D light.point, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touches this box of the plane, as a frame drawn
-from an empty spot; the log says how many); ground-tool (the tool "Paint ground" of a map in 2D, its rows in the
-inspector), ground-add (as its button: 64 x 16 m where the view is, the bottom 4 m solid), ground-size LEFT BOTTOM WIDTH HEIGHT
-(m; what overlaps stays), ground-material N FILL|- [TOP|-] (pictures of material N; N = one more adds one), ground-hard N
+from an empty spot; the log says how many); the ground of pixels of a map in 2D (positions and sizes in m of the plane):
+ground-tool [brush|line|shape|fill|smooth|rough|select|clean] (the tool "Paint ground", with a name one of its tools),
+ground-add (as its button: 64 x 16 m where the view is, the bottom 4 m solid), ground-size LEFT BOTTOM WIDTH HEIGHT
+(what overlaps stays), ground-material N FILL|- [TOP|-] (pictures of material N; N = one more adds one), ground-hard N
 0|1 (material N cannot be dug), ground-hits N 1|2 (blows material N takes: 2 = cracked by the first), ground-paint X Y
-RADIUS MATERIAL (m; 0 = air: one dab of the brush); box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N; surface ID NAME|- (the material of the project a shape is covered with, - = its look again);
+RADIUS MATERIAL (0 = air: one dab of the brush), ground-mode add|erase, ground-pick N (material), ground-option
+size|strength|jagged|edge|curved|crumbs VALUE, ground-stroke X Y [X Y ...] (brush, smooth or rough along this way),
+ground-line X0 Y0 X1 Y1, ground-point X Y and ground-close (a shape), ground-fill X Y, ground-select X0 Y0 X1 Y1 [add]
+(the same point twice: the piece there), ground-move DX DY, ground-copy DX DY, ground-mirror, ground-delete,
+ground-clipboard copy|paste [X Y], ground-clean [apply]; each logs its time and the bytes its undo step keeps.
+The tools with the mouse: press-at X Y, move-at X Y, release-at X Y (pixels of the window; a screenshot between them
+shows the preview), press LETTER|[|]|delete|backspace|enter (keys of the tools), hold|let-go shift|ctrl; box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N; surface ID NAME|- (the material of the project a shape is covered with, - = its look again);
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
 0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its
