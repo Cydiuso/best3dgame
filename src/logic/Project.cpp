@@ -385,7 +385,6 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                     oldBuilding |= key == "building";
                 }
             }
-            else if (w[0] == "assets") p.assetsListed = true;
             else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2], w.size() > 3 ? w[3] : std::string()});
             else if (w[0] == "scene-folder" && w.size() > 2) p.sceneFolders.push_back({w[1], w[2]});
             else if (w[0] == "template-folder" && w.size() > 2) templateFolders.push_back({w[1], w[2]});
@@ -1498,7 +1497,6 @@ static Project makeStandard() {
     Project p;
     p.name = std::string(kStandardPackage);
     p.mode.name = p.name;
-    p.assetsListed = true;
     std::string error;
     for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
                                      {"Hud", embedded(kStandardHudRune, sizeof(kStandardHudRune))},
@@ -1538,7 +1536,6 @@ const Project& Project::builtinNature() {
     static const Project nature = [] {
         Project p;
         p.name = p.mode.name = std::string(kNaturePackage);
-        p.assetsListed = true;
         std::string error;
         if (!parseTemplateLines(embedded(kNatureTemplates, sizeof(kNatureTemplates)), p.templates, error, &p.types))
             fatal("The built-in package Natur is broken: {}", error);
@@ -1657,7 +1654,6 @@ Project Project::empty(std::string_view name) {
     p.name = std::string(name);
     p.mode.name = p.name;
     p.mode.phases.push_back({"Match", PhaseKind::Attack}); // (one phase: the match simply runs)
-    p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
     p.areaMeters = 0;      // (no border around a player area; no world either: a map or a landscape brings one)
     p.runes.push_back(Rune{.path = std::string(kFirstRune)}); // (an empty rune for its rules: where one begins)
     p.projectRunes.push_back(std::string(kFirstRune));
@@ -1740,7 +1736,6 @@ std::optional<Project> Project::package(std::string_view name) {
     Project p;
     p.name = std::string(name);
     p.mode.name = p.name;
-    p.assetsListed = true;
     bool ok = false;
     std::string error;
     for (const auto& [path, folder] : listFolder(runesDir, true)) {
@@ -2771,7 +2766,6 @@ static std::string projectFileText(const Project& p) {
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
-    if (p.assetsListed) projectText += "assets 1\n";
     for (const ProjectAsset& asset : p.assets) // (a prefab keeps its objects in a file of its own)
         projectText += asset.key == kModelFileKey ? std::format("asset {} {} {}\n", quoteText(asset.path), asset.key, quoteText(asset.data))
                                                  : std::format("asset {} {}\n", quoteText(asset.path), asset.key);

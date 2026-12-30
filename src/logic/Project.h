@@ -33,7 +33,7 @@
 //                           ("mode NAME", "phase NAME KIND"), the settings of its worlds ("setting NAME STANDARD
 //                           OPTIONS" – ProjectSetting), the runes every match runs ("rune PATH", in order), the
 //                           default character and camera ("character PATH", "camera PATH": runes of these kinds) and
-//                           the assets of the project in their folders ("assets 1", "asset PATH KEY [DATA]",
+//                           the assets of the project in their folders ("asset PATH KEY [DATA]",
 //                           "template-folder NAME FOLDER", "scene-folder NAME FOLDER" – ProjectAsset)
 //                           Without a map its landscape is what a world is made of ("landscape NAME": a template of
 //                           the base type "landscape", "landscape none": no world)
@@ -477,9 +477,6 @@ struct Project {
     // them (saved as directories below runes/)
     std::vector<std::string>   runeFolders;
     std::vector<ProjectAsset>  assets;       // the engine's assets the project uses, sorted by path
-    // project.txt lists the assets ("assets 1"). Without it (older projects, a new one) the editor fills in all assets
-    // of the engine, sorted into folders
-    bool                       assetsListed = false;
     // Folder the asset browser shows a scene of the project in (name of the scene, folder; the others: top level)
     std::vector<std::pair<std::string, std::string>> sceneFolders;
     std::string sceneFolder(std::string_view scene) const;

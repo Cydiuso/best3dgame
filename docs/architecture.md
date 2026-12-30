@@ -1765,8 +1765,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                explanation of a template's card names the first values that differ from a fresh one of its type, the
                same for every type (Editor::templateFacts). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
-               files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
-               KEY", "template-folder NAME FOLDER"). Older projects listed the engine's assets there too: loading drops
+               files (Project::assets = ProjectAsset: path in the project + key; project.txt "asset PATH KEY",
+               "template-folder NAME FOLDER" - only what the user has put into a folder). Older projects listed the engine's assets there too: loading drops
                them and the folders that only held them (Editor::dropEngineAssets; saved so with the next save). Left of
                the cards the folders as a tree (Editor::drawAssetTree; in the project with arrows to fold, a card dropped
                on a row moves there, right click = menu of the folder; in an engine tab "All" and the categories; its
