@@ -119,6 +119,22 @@ void testSmooth() {
     }
 }
 
+// Bumps and notches of half a metre go with a stronger pass, and a bar half a metre thick keeps its thickness
+void testSmoothCoarse() {
+    PixelGround g = ground(200, 120);
+    fill(g, 0, 60, 199, 119);
+    for (int c = 20; c < 180; c += 16) fill(g, c, 57, c + 5, 59); // teeth
+    const int before = solidCount(g);
+    for (int i = 0; i < 20; ++i) apply(g, smooth(g, xOf(g, 30), yOf(g, 58), xOf(g, 170), yOf(g, 58), 1.5f, 2));
+    int high = 0;
+    for (int c = 40; c < 160; ++c) high += g.solid(c, 57);
+    require(high == 0 && solidCount(g) < before, "the teeth go");
+    PixelGround b = ground(200, 120);
+    fill(b, 20, 50, 179, 54);
+    for (int i = 0; i < 20; ++i) apply(b, smooth(b, xOf(b, 60), yOf(b, 52), xOf(b, 140), yOf(b, 52), 2.0f, 2));
+    for (int c = 60; c < 140; ++c) require(b.solid(c, 51) && b.solid(c, 52) && b.solid(c, 53), "a bar keeps its thickness");
+}
+
 void testRoughen() {
     PixelGround g = ground(300, 120);
     fill(g, 0, 60, 299, 119);
@@ -224,6 +240,7 @@ int main() {
     testShape();
     testFlood();
     testSmooth();
+    testSmoothCoarse();
     testRoughen();
     testSelect();
     testCrumbs();

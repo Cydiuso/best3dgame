@@ -240,14 +240,19 @@ Fill flood(const PixelGround& ground, int col, int row, int material, Patch& out
 
 Patch smooth(const PixelGround& ground, float x0, float y0, float x1, float y1, float radius, int strength) {
     // A solid pixel goes when less than `low` of the square around it is solid, an air pixel fills when more than
-    // `high` is. A straight edge has a little more than half on its own side: it stays at every strength
-    static constexpr float kLow[] = {0.36f, 0.43f, 0.49f}, kHigh[] = {0.56f, 0.53f, 0.51f};
+    // `high` is. A straight edge has a little more than half on its own side: it stays at every strength. A stronger
+    // pass looks at a larger square (bumps of its size go), and also at the small one: what is a few pixels thick is
+    // no bump and stays
+    static constexpr float kLow[] = {0.36f, 0.44f, 0.46f}, kHigh[] = {0.56f, 0.54f, 0.53f};
+    static constexpr float kReach[] = {0.19f, 0.38f, 0.62f}; // m
     strength = std::clamp(strength, 0, 2);
     std::vector<std::pair<int, int>> near;
     Patch p = eachNear(ground, x0, y0, x1, y1, radius, [&](uint8_t&, int c, int r) { near.emplace_back(c, r); });
     if (p.empty()) return p;
-    const int reach = ground.pixelsPerMeter() >= 16 && strength > 0 ? 3 : 2;
-    const Density density(ground, p, reach);
+    const int fine = ground.pixelsPerMeter() >= 16 ? 3 : 2;
+    const int reach = std::max(fine, (int)std::lround(kReach[strength] * (float)ground.pixelsPerMeter()));
+    const Density density(ground, p, reach), close(ground, p, fine);
+    const float edge = (float)(fine + 1) / (float)(2 * fine + 1); // the share of a pixel of a straight edge
     // In place, one after the other: what the test below looks at is the ground as it is by then
     auto now = [&](int c, int r) {
         c = std::clamp(c, 0, ground.width() - 1);
@@ -269,13 +274,14 @@ Patch smooth(const PixelGround& ground, float x0, float y0, float x1, float y1, 
     for (const auto& [c, r] : near) {
         const float share = (float)density.around(c, r) / (float)density.square();
         const int   was = cellAt(ground, c, r);
-        if (was && share < kLow[strength] && spare(c, r)) {
+        const float near3 = (float)close.around(c, r) / (float)close.square();
+        if (was && share < kLow[strength] && near3 < edge - 0.01f && spare(c, r)) {
             write(c, r, 0);
-        } else if (!was && share > kHigh[strength]) {
+        } else if (!was && share > kHigh[strength] && near3 > 1.0f - edge - 0.05f) {
             // The material most of its neighbours have
             int votes[PixelGround::kMaxMaterials + 1] = {}, best = 0;
-            for (int j = -reach; j <= reach; ++j)
-                for (int i = -reach; i <= reach; ++i)
+            for (int j = -fine; j <= fine; ++j)
+                for (int i = -fine; i <= fine; ++i)
                     if (const int m = cellAt(ground, c + i, r + j); m > 0 && m <= PixelGround::kMaxMaterials)
                         if (++votes[m] > votes[best] || best == 0) best = m;
             if (best) write(c, r, (uint8_t)best);
