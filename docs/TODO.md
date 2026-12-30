@@ -171,7 +171,10 @@ of images). Open:
 - **"This view as the picture of the project"** does nothing on a map in 2D (the grab is only on the way of 3D).
 - **Crouching** has nothing to crouch under in Pixelsprung (decided: none wanted for now).
 - **Jumping on an enemy is not predicted** (corrections of 0.2-0.6 m).
-- **The ground of pixels** (world/PixelGround): no fill, line or smoothing in the editor; digging not predicted;
+- **Drawing the ground of pixels in the editor** (EditorGround.cpp): no spline that stays editable, no layers (a shape
+  is pixels once closed); selections are whole pixels only (no turning or scaling); objects on an island do not move
+  with it; filling a hollow that touches the edge of the ground is refused. Not tried with a real mouse and keyboard.
+- **The ground of pixels** (world/PixelGround): digging not predicted;
   physics crates do not collide with it; cut-off pieces do not fall; no tool digs harder materials faster, no shot
   digs; a figure in a deep shaft cannot climb out; enemies walk into shallow dug holes and stay.
 - Not checked with a real mouse: dragging volumes and painting the ground in the editor; the camera's calm with real

@@ -3721,3 +3721,9 @@ language "Deutsch"
 "Take away {} crumbs" = "{} Krümel wegnehmen"
 "No crumbs" = "Keine Krümel"
 "Size of the ground" = "Größe des Bodens"
+
+# src/editor/EditorHelp.cpp
+"B brush, L line, P shape, F fill" = "B Pinsel, L Linie, P Form, F Füllen"
+"S smooth, R roughen, M select, C clean up" = "S Glätten, R Aufrauen, M Auswahl, C Aufräumen"
+"[ ] or Ctrl+wheel: size, X: add or erase" = "[ ] oder Strg+Rad: Größe, X: auftragen oder radieren"
+"Shift while painting: the other way" = "Shift beim Malen: umgekehrt"
