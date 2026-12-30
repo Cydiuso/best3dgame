@@ -749,6 +749,24 @@ struct Written {
     }
 };
 
+// An older project without the line "features" gets templates on loading that no file names. Deleted in the editor they stay
+// deleted, and the comments of the other files stay too
+void savedOldProject(const fs::path& root) {
+    Written files{.dir = root / "old", .before = {}};
+    files.write("project.txt", "# from long ago\nname \"Old\"\nlandscape none\nmode \"Old\"\nphase \"Battle\" attack\n", false);
+    files.write("templates.txt", "# Ours\ntype \"weapon\" \"Weapon\"\nfield \"price\" number 0 0 500 \"\" \"Price\" \"\"\n\ntemplate \"Ball\" weapon\n"
+                                 "# cheap on purpose\nproperty price 3\n", false);
+    std::string error;
+    auto project = Project::load(files.dir, error);
+    require(project && project->templates.size() > 1, "loading adds templates to an older project");
+    std::erase_if(project->templates, [](const AssetTemplate& t) { return t.name != "Ball"; });
+    require(project->save(files.dir, error), "an older project is saved");
+    auto again = Project::load(files.dir, error);
+    require(again && again->templates.size() == 1 && again->templates[0].value("price") == 3, "what was deleted stays deleted");
+    const std::string text = files.now("templates.txt");
+    require(text.find("# Ours") != std::string::npos && text.find("# cheap on purpose") != std::string::npos, "the comments stay");
+}
+
 void savedLines(const fs::path& root, bool returns) {
     Written files{.dir = root / (returns ? "CRLF" : "LF"), .before = {}};
     files.write("project.txt", "name \"Kept\"\nlandscape none\n# What the keys are called\nkey \"action Fire\" \"Shoot\"\nscreen Bay\n"
@@ -895,6 +913,7 @@ int main() {
     ownWords(root / "words");
     savedLines(root / "saved", false);
     savedLines(root / "saved", true);
+    savedOldProject(root / "saved");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

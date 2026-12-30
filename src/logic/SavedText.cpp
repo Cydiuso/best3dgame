@@ -513,11 +513,24 @@ TextFiles keepWritten(const TextFiles& onDisk, const TextFiles& mine,
         // Not to be had line by line. (Unless even the form of the program reads as something else, e.g. a number with more
         // decimals than a file has: then what comes out of that is what is meant)
         const std::optional<TextFiles> meant = reread(mine);
+        if (meant) std::erase_if(differ, [&](const std::string& path) { return saysTheSame(formatOf(path), textOf(*base, path), textOf(*meant, path)); });
+        if (differ.empty()) return result;
+        // What differs in one file may come from another: an older project.txt adds templates of its own ("features building",
+        // or without that line). So project.txt first, the others still line by line
+        const std::string main = "project.txt";
+        if (const auto it = onDisk.find(main); it != onDisk.end() && mine.contains(main) && it->second != mine.at(main)) {
+            logInfo("Saving: {} is written anew (its lines could not be kept)", main);
+            TextFiles from = onDisk;
+            from[main] = mine.at(main);
+            return keepWritten(from, mine, reread);
+        }
         for (const std::string& path : differ) {
-            if (meant && saysTheSame(formatOf(path), textOf(*base, path), textOf(*meant, path))) continue;
             logInfo("Saving: {} is written anew (its lines could not be kept)", path);
             result[path] = mine.at(path);
         }
+        if (!meant || !(base = reread(result))) return mine;
+        for (const auto& [path, text] : *meant)
+            if (!saysTheSame(formatOf(path), textOf(*base, path), text)) return mine;
         return result;
     }
 }
