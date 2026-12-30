@@ -428,7 +428,7 @@ void Editor::ensureFlatSprites() {
     if (flatSpritesFresh_ && key == flatImagesKey_) return;
     for (const std::string& name : names) pack.files.push_back({name, projectImage(project_, name)});
     screenSprites_.build(pack, true, {}, renderer_.imageLimit());
-    renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+    renderer_.uploadScreenSprites(screenSprites_.atlas(), screenSprites_.height());
     flatImagesKey_ = key;
     flatSpritesFresh_ = true;
     screenImagesKey_.clear(); // (the screen page builds its own when it opens)

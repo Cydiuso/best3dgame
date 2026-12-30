@@ -147,7 +147,8 @@ private:
     FlatGroundImage      image_;
     const PixelGround*   of_ = nullptr;    // the ground it was composed of, as it was then
     uint64_t             changes_ = 0;
-    const void*          atlas_ = nullptr; // the atlas then (another project, new pictures: all anew)
+    uint64_t             atlas_ = 0; // ScreenSprites::key then (another project, new pictures: all anew)
+    std::string          fillName_;  // the picture of the repeating material (mapped_)
     bool                 mapped_ = false; // top may extend into the fill (screen.ground)
     bool                 coverBases_ = false; // grow the upper strip across rooted pictures
     int                  material_ = 0; // 0 uses each cell's own material
@@ -309,7 +310,7 @@ private:
                     float w, float h, bool mirror, float angle, bool behind = false) const;
     // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
     // row ending at v1 in the atlas, times tint; 0xRRGGBBAA)
-    uint32_t bottomColor(float u0, float v1, int pixels, uint32_t tint) const;
+    uint32_t bottomColor(std::span<const uint32_t> row, int pixels, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
     // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")

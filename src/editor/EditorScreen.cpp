@@ -401,11 +401,11 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             imagesKey += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
             pack.files.push_back({name, std::move(bytes)});
         }
-        if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
+        if (imagesKey != screenImagesKey_ || screenSprites_.empty()) {
             screenImagesKey_ = imagesKey;
             screenSprites_.build(pack, true, {}, renderer_.imageLimit()); // (with the built-in looks of a map in 2D: EditorFlat.cpp)
             flatSpritesFresh_ = false;        // (that one has the images of the project folder)
-            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+            renderer_.uploadScreenSprites(screenSprites_.atlas(), screenSprites_.height());
         }
         screenPreview_.load(style, &screenSprites_);
         screenPreview_.setRecording(true); // (which node drew what: for picking)

@@ -10,9 +10,11 @@
 #include <cstring>
 #include <future>
 #include <iterator>
+#include <mutex>
 #include <thread>
 
 #include "core/Log.h"
+#include "platform/Clock.h"
 #include "game/Bindings.h"
 #include "core/Text.h"
 #include "logic/Project.h"
@@ -1975,7 +1977,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         FlatFilm film;
         const ScreenSprites::Sprite* sheet = in[9] >= 0 && (size_t)in[9] < imageOfText_.size() ? &imageOfText_[(size_t)in[9]] : nullptr;
         if (sheet && sheet->width > 0 && sprites_ && sprites_->height() > 0) {
-            const float down = (float)sprites_->height(), across = (float)sprites_->pixels().size() / down; // texels of the atlas
+            const float down = (float)sprites_->height(), across = (float)sprites_->width(); // texels of the atlas
             film = {.x = (int)std::lround(sheet->u0 * across), .y = (int)std::lround(sheet->v0 * down),
                     .w = (int)std::lround((sheet->u1 - sheet->u0) * across), .h = (int)std::lround((sheet->v1 - sheet->v0) * down),
                     .columns = std::max((int)number(in[10], 1, 64), 1), .rows = std::max((int)number(in[11], 1, 64), 1), .rate = number(in[12], 0, 120)};
@@ -2200,10 +2202,10 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     if (const auto known = pictures_.find(name); known != pictures_.end()) return known->second;
     TextureRef& made = pictures_[name];
     const ScreenSprites::Sprite* sprite = sprites_ ? sprites_->find(name) : nullptr;
-    if (!sprite || sprite->width <= 0 || sprites_->pixels().empty()) return made;
+    if (!sprite || sprite->width <= 0) return made;
     ModelTexture texture{.width = sprite->width, .height = sprite->height};
     texture.pixels.resize((size_t)texture.width * (size_t)texture.height * 4);
-    const int left = (int)std::lround(sprite->u0 * (float)sprites_->width()), top = (int)std::lround(sprite->v0 * (float)sprites_->height());
+    const std::vector<uint32_t> texels = sprites_->copyOf(*sprite);
     // Colors times alpha in linear light: the smaller sizes then have no dark seam around what is cut out. A table of
     // every color at every alpha, made once: a power per pixel took 30 ms in the first picture of a match
     static const std::vector<uint8_t> faded = [] {
@@ -2222,7 +2224,7 @@ TextureRef ScreenGraph::pictureFor(const std::string& name) {
     }();
     const auto rows = [&](int first, int end) {
         for (int y = first; y < end; ++y) {
-            const uint8_t* from = (const uint8_t*)&sprites_->pixels()[(size_t)(top + y) * (size_t)sprites_->width() + (size_t)left];
+            const uint8_t* from = (const uint8_t*)&texels[(size_t)y * (size_t)texture.width];
             uint8_t* to = &texture.pixels[(size_t)y * (size_t)texture.width * 4];
             for (int x = 0; x < texture.width; ++x, from += 4, to += 4) {
                 const uint8_t* colors = &faded[(size_t)from[3] * 256];
@@ -2377,21 +2379,169 @@ ImageFile shrunk(ImageFile image, int maxSpriteSide) {
     return image;
 }
 
-// A pixel picture that names an image for its pixels (its line "image", renderer/image/ImageFile.h): that image of the
-// pack with the cells the picture says; invalid if the pack lacks it
-ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
-    for (const ContentPack::File& file : pack.files)
-        if (file.name == picture.image) {
-            ImageFile image = decodeImageFile(file.bytes, 4);
-            if (!image.valid() || !image.image.empty()) break;
-            image.frames = image.width % std::max(1, picture.frames) == 0 ? std::max(1, picture.frames) : 1;
-            image.cells = std::move(picture.cells);
-            image.image = std::move(picture.image);
-            return image;
-        }
-    return {};
+// A pixel picture that names an image for its pixels (its line "image", renderer/image/ImageFile.h): that image with
+// the cells the picture says; invalid if it is missing
+ImageFile withPixelsOf(ImageFile picture, const ScreenSprites::Files& files) {
+    ImageFile image = decodeImageFile(files(picture.image), 4);
+    if (!image.valid() || !image.image.empty()) return {};
+    image.frames = image.width % std::max(1, picture.frames) == 0 ? std::max(1, picture.frames) : 1;
+    image.cells = std::move(picture.cells);
+    image.image = std::move(picture.image);
+    return image;
+}
+
+// The image of a file as the atlas holds it (before it is halved for lack of room)
+ImageFile spriteImage(const std::string& name, const ScreenSprites::Files& files, int maxSpriteSide) {
+    ImageFile image = decodeImageFile(files(name), 4);
+    if (!image.image.empty()) image = withPixelsOf(std::move(image), files); // (a picture drawn as another file)
+    return shrunk(std::move(image), maxSpriteSide);
+}
+
+// Unpacked beside each other: dozens of large ones took a second or more one after the other
+void beside(size_t count, const std::function<void(size_t)>& one) {
+    std::atomic<size_t> next = 0;
+    auto work = [&] {
+        for (size_t i; (i = next++) < count;) one(i);
+    };
+    std::vector<std::future<void>> helpers; // (they end with this function)
+    const size_t most = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+    for (size_t i = 1; i < std::min(count, most); ++i) helpers.push_back(std::async(std::launch::async, work));
+    work();
 }
 } // namespace
+
+struct ScreenSprites::State {
+    struct Source {
+        int                   halvings = 0; // for lack of room in the atlas
+        std::vector<uint32_t> kept;         // its pixels, once asked for (a built-in look: always, it has no file)
+        std::vector<uint32_t> bottom;       // its lowest row
+        bool                  look = false, wanted = false;
+    };
+    std::vector<std::pair<std::string, Sprite>> sprites;
+    std::vector<Source>                         sources; // by Sprite::index
+    std::vector<uint64_t>                       opaque;  // a bit for every pixel of the atlas
+    std::vector<uint32_t>                       atlas;
+    Files                                       files;
+    std::mutex                                  mutex; // of kept
+    uint64_t                                    key = 0;
+    int                                         width = 0, height = 0, maxSpriteSide = 0;
+
+    int left(const Sprite& s) const { return (int)std::lround(s.u0 * (float)width); }
+    int top(const Sprite& s) const { return (int)std::lround(s.v0 * (float)height); }
+    // The pixels of a sprite as they stand in the atlas, read from its file; blank if that is gone or another one
+    std::vector<uint32_t> read(const Sprite& s) const {
+        std::vector<uint32_t> out((size_t)s.width * (size_t)s.height, 0u);
+        const std::string& name = sprites[(size_t)s.index].first;
+        ImageFile image = files ? spriteImage(name, files, maxSpriteSide) : ImageFile{};
+        for (int i = 0; image.valid() && i < sources[(size_t)s.index].halvings; ++i) image = halved(std::move(image));
+        if (image.valid() && image.width == s.width && image.height == s.height)
+            std::memcpy(out.data(), image.pixels.data(), out.size() * 4);
+        else
+            logInfo("Screen rune: the image \"{}\" cannot be read again", name);
+        return out;
+    }
+    void copyFromAtlas(const Sprite& s, uint32_t* to) const {
+        for (int row = 0; row < s.height; ++row)
+            std::memcpy(to + (size_t)row * (size_t)s.width,
+                        atlas.data() + (size_t)(top(s) + row) * (size_t)width + (size_t)left(s), (size_t)s.width * 4);
+    }
+    void copyToAtlas(const Sprite& s, const uint32_t* from) {
+        for (int row = 0; row < s.height; ++row)
+            std::memcpy(atlas.data() + (size_t)(top(s) + row) * (size_t)width + (size_t)left(s),
+                        from + (size_t)row * (size_t)s.width, (size_t)s.width * 4);
+    }
+};
+
+uint64_t ScreenSprites::key() const { return state_ ? state_->key : 0; }
+int ScreenSprites::width() const { return state_ ? state_->width : 0; }
+int ScreenSprites::height() const { return state_ ? state_->height : 0; }
+size_t ScreenSprites::count() const { return state_ ? state_->sprites.size() : 0; }
+
+void ScreenSprites::reloadFrom(Files files) const {
+    if (state_ && !state_->files) state_->files = std::move(files);
+}
+
+const std::vector<uint32_t>& ScreenSprites::atlas() const {
+    static const std::vector<uint32_t> none;
+    if (!state_) return none;
+    State& st = *state_;
+    if (st.atlas.empty() && st.files) {
+        Clock clock;
+        st.atlas.assign((size_t)st.width * (size_t)st.height, 0u);
+        // (each into its own rectangle: no two threads write the same pixels)
+        beside(st.sprites.size(), [&](size_t i) {
+            const Sprite& sprite = st.sprites[i].second;
+            const State::Source& source = st.sources[i];
+            if (!source.kept.empty()) st.copyToAtlas(sprite, source.kept.data());
+            else st.copyToAtlas(sprite, st.read(sprite).data());
+        });
+        logInfo("Screen rune: {} images read again in {:.0f} ms", st.sprites.size(), clock.tick() * 1000.0f);
+    }
+    return st.atlas;
+}
+
+void ScreenSprites::releaseAtlas() const {
+    if (!state_ || !state_->files || state_->atlas.empty()) return;
+    State& st = *state_;
+    std::lock_guard lock(st.mutex);
+    for (size_t i = 0; i < st.sprites.size(); ++i) {
+        State::Source& source = st.sources[i];
+        const Sprite& sprite = st.sprites[i].second;
+        if (source.look) continue;
+        if (!source.wanted) std::vector<uint32_t>().swap(source.kept);
+        else if (source.kept.empty()) {
+            source.kept.resize((size_t)sprite.width * (size_t)sprite.height);
+            st.copyFromAtlas(sprite, source.kept.data());
+        }
+    }
+    std::vector<uint32_t>().swap(st.atlas);
+}
+
+void ScreenSprites::keep(std::span<const std::string> names) const {
+    for (const std::string& name : names)
+        if (const Sprite* s = name.empty() ? nullptr : find(name)) {
+            std::lock_guard lock(state_->mutex);
+            State::Source& source = state_->sources[(size_t)s->index];
+            source.wanted = true;
+            if (source.kept.empty() && state_->atlas.empty()) source.kept = state_->read(*s);
+        }
+}
+
+ScreenSprites::Texels ScreenSprites::texels(const Sprite& sprite) const {
+    if (!state_) return {};
+    State& st = *state_;
+    std::lock_guard lock(st.mutex);
+    State::Source& source = st.sources[(size_t)sprite.index];
+    if (source.kept.empty()) {
+        if (!st.atlas.empty())
+            return {st.atlas.data() + (size_t)st.top(sprite) * (size_t)st.width + (size_t)st.left(sprite), st.width};
+        source.kept = st.read(sprite);
+        source.wanted = true;
+    }
+    return {source.kept.data(), sprite.width};
+}
+
+std::vector<uint32_t> ScreenSprites::copyOf(const Sprite& sprite) const {
+    if (!state_) return {};
+    State& st = *state_;
+    std::lock_guard lock(st.mutex);
+    if (const State::Source& source = st.sources[(size_t)sprite.index]; !source.kept.empty()) return source.kept;
+    if (st.atlas.empty()) return st.read(sprite);
+    std::vector<uint32_t> out((size_t)sprite.width * (size_t)sprite.height);
+    st.copyFromAtlas(sprite, out.data());
+    return out;
+}
+
+bool ScreenSprites::opaque(int x, int y) const {
+    if (!state_ || x < 0 || y < 0 || x >= state_->width || y >= state_->height) return false;
+    const size_t at = (size_t)y * (size_t)state_->width + (size_t)x;
+    return state_->opaque[at / 64] >> (at % 64) & 1;
+}
+
+std::span<const uint32_t> ScreenSprites::bottomRow(const Sprite& sprite) const {
+    if (!state_) return {};
+    return state_->sources[(size_t)sprite.index].bottom;
+}
 
 namespace {
 // Mixes bytes into a key, eight at a time: tens of megabytes of images in a few milliseconds
@@ -2435,46 +2585,38 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     for (const auto& [name, image] : looks)
         if (image.valid()) key = mixed(mixed(key, name.data(), name.size()), image.pixels.data(), image.pixels.size());
     key = std::max<uint64_t>(key, 1);
-    if (known && known->key_ == key && known->pixels_) {
+    if (known && known->key() == key) {
         const ScreenSprites same = *known; // (it may be this one)
         *this = same;
         return;
     }
-    key_ = key;
+    const auto made = std::make_shared<State>();
+    State& st = *made;
+    st.key = key;
     const int maxSpriteSide = maxHeight < 8192 ? 2048 : 3840;
-    sprites_.clear();
+    st.maxSpriteSide = maxSpriteSide;
     // The images in rows ("shelves"), the tallest first. One pixel of room
     // around everything in the atlas
     struct Loaded {
         std::string name;
         ImageFile   image;
-        int         x = 0, y = 0;
+        int         x = 0, y = 0, halvings = 0;
+        bool        look = false;
     };
     std::vector<Loaded> images;
     for (const ContentPack::File& file : pack.files)
         if (isImageFileName(file.name) && std::ranges::find(skip, file.name) == skip.end()) images.push_back({file.name, {}});
-    // Unpacked beside each other: dozens of large ones took a second or more one after the other
-    std::atomic<size_t> next = 0;
-    auto unpack = [&] {
-        for (size_t i; (i = next++) < images.size();) {
-            const auto file = std::ranges::find(pack.files, images[i].name, &ContentPack::File::name);
-            ImageFile image = decodeImageFile(file->bytes, 4);
-            if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
-            images[i].image = shrunk(std::move(image), maxSpriteSide);
-        }
+    const Files fromPack = [&pack](const std::string& name) {
+        const auto file = std::ranges::find(pack.files, name, &ContentPack::File::name);
+        return file == pack.files.end() ? std::vector<uint8_t>() : file->bytes;
     };
-    {
-        std::vector<std::future<void>> helpers; // (they end with this block)
-        const size_t most = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
-        for (size_t i = 1; i < std::min(images.size(), most); ++i) helpers.push_back(std::async(std::launch::async, unpack));
-        unpack();
-    }
+    beside(images.size(), [&](size_t i) { images[i].image = spriteImage(images[i].name, fromPack, maxSpriteSide); });
     std::erase_if(images, [](const Loaded& loaded) {
         if (!loaded.image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", loaded.name);
         return !loaded.image.valid();
     });
     for (auto& [name, image] : looks)
-        if (image.valid()) images.push_back({name, std::move(image)});
+        if (image.valid()) images.push_back({.name = name, .image = std::move(image), .look = true});
     // Finds every image its place. Without room for all: false, or with leaveOut only those that fit remain
     auto arrange = [&](bool leaveOut) {
         std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) {
@@ -2486,20 +2628,20 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         struct Shelf { int x, y, height; };
         const int first = images.empty() ? 1 : images.front().image.height;
         std::vector<Shelf> shelves{{1, 1, first}};
-        height_ = first + 2;
+        st.height = first + 2;
         const size_t out = std::erase_if(images, [&](Loaded& loaded) {
             const ImageFile& image = loaded.image;
             auto shelf = std::ranges::find_if(shelves, [&](Shelf row) {
-                return row.height >= image.height && row.x + image.width + 1 <= width_;
+                return row.height >= image.height && row.x + image.width + 1 <= st.width;
             });
             if (shelf == shelves.end()) {
-                if (height_ + image.height + 2 > maxHeight) {
-                    if (!leaveOut) return height_ = maxHeight + 1, false; // (too high from now on: the caller tries again)
+                if (st.height + image.height + 2 > maxHeight) {
+                    if (!leaveOut) return st.height = maxHeight + 1, false; // (too high from now on: the caller tries again)
                     logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
                     return true;
                 }
-                shelves.push_back({1, height_ + 1, image.height});
-                height_ += image.height + 2;
+                shelves.push_back({1, st.height + 1, image.height});
+                st.height += image.height + 2;
                 shelf = std::prev(shelves.end());
             }
             loaded.x = shelf->x;
@@ -2512,11 +2654,11 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
             }
             return false;
         });
-        return out == 0 && height_ <= maxHeight;
+        return out == 0 && st.height <= maxHeight;
     };
     // Many large images get a wider atlas first, where the GPU can hold it
-    width_ = kAtlas;
-    if (maxHeight == kMaxAtlasHeight && !arrange(false)) width_ = kWideAtlas;
+    st.width = kAtlas;
+    if (maxHeight == kMaxAtlasHeight && !arrange(false)) st.width = kWideAtlas;
     // A GPU with smaller textures gets the largest images at half the size (with their normal maps, which must match)
     // before any image is missing
     while (!arrange(false)) {
@@ -2529,38 +2671,56 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         const std::string name = largest->name, normals = normalMapOf(name);
         logInfo("Screen rune: the image \"{}\" at half the size, the images do not fit into {} rows", name, maxHeight);
         for (Loaded& loaded : images)
-            if (loaded.name == name || loaded.name == normals) loaded.image = halved(std::move(loaded.image));
+            if (loaded.name == name || loaded.name == normals)
+                loaded.image = halved(std::move(loaded.image)), ++loaded.halvings;
     }
-    auto pixels = std::make_shared<std::vector<uint32_t>>((size_t)width_ * (size_t)height_, 0u);
+    st.atlas.assign((size_t)st.width * (size_t)st.height, 0u);
+    st.opaque.assign(((size_t)st.width * (size_t)st.height + 63) / 64, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
-        return Sprite{(float)x0 / (float)width_, (float)y0 / (float)height_, (float)(x0 + w) / (float)width_, (float)(y0 + h) / (float)height_, w, h};
+        return Sprite{(float)x0 / (float)st.width, (float)y0 / (float)st.height, (float)(x0 + w) / (float)st.width,
+                      (float)(y0 + h) / (float)st.height, w, h};
     };
-    for (const Loaded& loaded : images) {
-        const ImageFile& image = loaded.image;
-        for (int row = 0; row < image.height; ++row)
-            std::memcpy(&(*pixels)[(size_t)(loaded.y + row) * (size_t)width_ + (size_t)loaded.x],
-                        &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
-        sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
-        sprites_.back().second.frames = std::max(1, image.frames);
-        sprites_.back().second.cells = image.cells;
-        sprites_.back().second.pixelsOf = image.image;
+    for (Loaded& loaded : images) {
+        ImageFile& image = loaded.image;
+        for (int row = 0; row < image.height; ++row) {
+            const size_t at = (size_t)(loaded.y + row) * (size_t)st.width + (size_t)loaded.x;
+            std::memcpy(&st.atlas[at], &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
+            for (int x = 0; x < image.width; ++x)
+                if (st.atlas[at + (size_t)x] >> 31) st.opaque[(at + (size_t)x) / 64] |= 1ull << ((at + (size_t)x) % 64);
+        }
+        State::Source source{.halvings = loaded.halvings, .look = loaded.look};
+        const uint32_t* last = &st.atlas[(size_t)(loaded.y + image.height - 1) * (size_t)st.width + (size_t)loaded.x];
+        source.bottom.assign(last, last + image.width);
+        if (loaded.look) {
+            source.kept.resize((size_t)image.width * (size_t)image.height);
+            std::memcpy(source.kept.data(), image.pixels.data(), source.kept.size() * 4);
+        }
+        st.sources.push_back(std::move(source));
+        st.sprites.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
+        Sprite& sprite = st.sprites.back().second;
+        sprite.index = (int)st.sprites.size() - 1;
+        sprite.frames = std::max(1, image.frames);
+        sprite.cells = std::move(image.cells);
+        sprite.pixelsOf = std::move(image.image);
+        std::vector<uint8_t>().swap(image.pixels); // (not the atlas and every image of it at once)
     }
-    pixels_ = std::move(pixels);
     // Pictures with a normal map beside them (a map in 2D lights them with it) - one whose pixels are another image:
     // the normal map of that one
-    for (auto& [name, sprite] : sprites_) {
+    for (auto& [name, sprite] : st.sprites) {
         const std::string normals = normalMapOf(name), ofPixels = sprite.pixelsOf.empty() ? normals : normalMapOf(sprite.pixelsOf);
-        for (const auto& [other, map] : sprites_)
+        for (const auto& [other, map] : st.sprites)
             if ((other == normals || other == ofPixels) && map.width == sprite.width && map.height == sprite.height) {
                 sprite.normals = true;
                 sprite.normalDu = map.u0 - sprite.u0;
                 sprite.normalDv = map.v0 - sprite.v0;
             }
     }
+    state_ = made;
 }
 
 const ScreenSprites::Sprite* ScreenSprites::find(std::string_view name) const {
-    for (const auto& [key, sprite] : sprites_)
+    if (!state_) return nullptr;
+    for (const auto& [key, sprite] : state_->sprites)
         if (key == name) return &sprite;
     return nullptr;
 }
