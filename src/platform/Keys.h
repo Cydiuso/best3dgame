@@ -30,6 +30,10 @@ enum : int {
     VK_NUMPAD0 = 0x60, // number pad 0..9 = 0x60..0x69
     // '0'..'9' and 'A'..'Z' as in ASCII
     VK_F1 = 0x70, // F1..F12 = 0x70..0x7B
-    VK_OEM_2 = 0xBF, // the key "#" of a German keyboard, "/" of an American one
+    VK_OEM_PLUS = 0xBB,  // the key "+"
+    VK_OEM_MINUS = 0xBD, // the key "-"
+    VK_OEM_2 = 0xBF,     // the key "#" of a German keyboard, "/" of an American one
+    VK_OEM_4 = 0xDB,     // the key "[" of an American keyboard
+    VK_OEM_6 = 0xDD,     // the key "]" of an American keyboard
 };
 #endif

@@ -354,7 +354,8 @@ endforeach()
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
     options quit rune script scene template translation character camera screen chevron-right eye eye-off lock search prefab model
     crosshair check
-    group volume tree light spawn rock wall road star crystal house cone stop sound image)
+    group volume tree light spawn rock wall road star crystal house cone stop sound image
+    ground-brush ground-line ground-shape ground-fill ground-smooth ground-rough ground-select ground-clean)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -773,7 +774,7 @@ apply_project_options(test_templates)
 target_link_libraries(test_templates PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
-add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp
+add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp src/editor/EditorGround.cpp
                src/editor/EditorChrome.cpp src/editor/ui/EditorLayout.h src/editor/ui/EditorTheme.cpp src/editor/ui/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp

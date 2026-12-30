@@ -1023,7 +1023,8 @@ void Editor::updateViewport(float dt) {
         return;
     }
     // Shortcuts (not while typing)
-    if (!ui_->typing() && gizmoDrag_ == Handle::None) {
+    if (!ui_->typing() && groundActive()) updateGroundKeys();
+    else if (!ui_->typing() && gizmoDrag_ == Handle::None) {
         const bool ctrl = in.isKeyHeld(VK_CONTROL);
         if (ctrl && in.wasKeyPressed('D') && selected_) duplicateSelection();
         if (ctrl && in.wasKeyPressed('C') && selected_) copySelection();
@@ -1341,7 +1342,7 @@ void Editor::runScript(int frame) {
     // click-at X Y, right-click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
     // press enter|esc|tab|up|down|pageup|pagedown|f1|f5 (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
     if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
-        cmd == "right-click-at" || cmd == "wheel-at" || cmd == "type" || cmd == "press") {
+        cmd == "right-click-at" || cmd == "wheel-at" || cmd == "type" || cmd == "press" || cmd == "hold" || cmd == "let-go") {
         Input& input = window_->input();
         if (cmd.ends_with("-at")) {
             float x = 0, y = 0;
@@ -1351,6 +1352,10 @@ void Editor::runScript(int frame) {
             if (cmd == "right-click-at") input.onRightClick(x, y), input.onRightRelease();
             if (cmd == "move-at" || cmd == "wheel-at") input.onCursor(x, y);
             if (float notches = 0; cmd == "wheel-at" && in >> notches) input.onWheel(notches);
+        } else if (cmd == "hold" || cmd == "let-go") { // hold|let-go shift|ctrl (a modifier for the steps between)
+            std::string key;
+            in >> key;
+            input.onKey(key == "ctrl" ? VK_CONTROL : VK_SHIFT, cmd == "hold");
         } else if (cmd == "type") {
             std::string text;
             std::getline(in >> std::ws, text);
@@ -1358,7 +1363,14 @@ void Editor::runScript(int frame) {
         } else {
             std::string key;
             in >> key;
-            const int code = key == "enter" ? VK_RETURN : key == "esc" ? VK_ESCAPE : key == "tab" ? VK_TAB : key == "up" ? VK_UP : key == "down" ? VK_DOWN
+            if (key.size() == 1) { // a letter, a digit or a sign: as its key and as typed text
+                const char c = key[0];
+                const int  vk = std::isalnum((unsigned char)c) ? std::toupper((unsigned char)c) : 0;
+                if (vk) input.onKey(vk, true), input.onKey(vk, false);
+                else input.onChar((char32_t)c);
+                return;
+            }
+            const int code = key == "delete" ? VK_DELETE : key == "backspace" ? VK_BACK : key == "enter" ? VK_RETURN : key == "esc" ? VK_ESCAPE : key == "tab" ? VK_TAB : key == "up" ? VK_UP : key == "down" ? VK_DOWN
                              : key == "pageup" ? VK_PRIOR : key == "pagedown" ? VK_NEXT : key == "f1" ? VK_F1 : key == "f5" ? VK_F1 + 4 : 0;
             if (code) {
                 input.onKey(code, true);
@@ -1817,50 +1829,7 @@ void Editor::runScript(int frame) {
         in >> v[0] >> v[1] >> v[2] >> v[3] >> add;
         logInfo("Frame: {} objects selected", selectInFlatFrame(std::min(v[0], v[2]), std::min(v[1], v[3]),
                                                                  std::max(v[0], v[2]), std::max(v[1], v[3]), add == "add"));
-    } else if (cmd == "ground-tool") { // the tool "Paint ground" of a map in 2D (its rows in the inspector)
-        tool_ = Tool::Sculpt;
-        placing_.clear();
-    } else if (cmd == "ground-add") { // like the button "Add ground"
-        addFlatGround();
-    } else if (cmd == "ground-size") { // ground-size LEFT BOTTOM WIDTH HEIGHT (m): place and size of the ground of pixels
-        float l = 0, b = 0, w = 0, h = 0;
-        in >> l >> b >> w >> h;
-        scene_->ground.reframe(l, b, (int)std::lround(w * scene_->ground.pixelsPerMeter()), (int)std::lround(h * scene_->ground.pixelsPerMeter()));
-        markChanged(false);
-    } else if (cmd == "ground-material") { // ground-material N FILL [TOP]: picture(s) of material N (one more: a new one)
-        size_t n = 0;
-        std::string fill, top;
-        in >> n >> fill >> top;
-        auto& materials = scene_->ground.materials;
-        if (n == materials.size() + 1 && (int)n <= PixelGround::kMaxMaterials) materials.push_back({});
-        if (n >= 1 && n <= materials.size()) {
-            materials[n - 1].fill = fill == "-" ? std::string() : fill;
-            materials[n - 1].top = top == "-" ? std::string() : top;
-            scene_->ground.materialsChanged();
-            markChanged(false);
-        }
-    } else if (cmd == "ground-hard") { // ground-hard N 0|1: material N cannot be dug
-        size_t n = 0;
-        int hard = 1;
-        in >> n >> hard;
-        if (n >= 1 && n <= scene_->ground.materials.size()) {
-            scene_->ground.materials[n - 1].hard = hard != 0;
-            markChanged(false);
-        }
-    } else if (cmd == "ground-hits") { // ground-hits N K: material N takes K blows to be dug (2: cracked by the first)
-        size_t n = 0;
-        int hits = 1;
-        in >> n >> hits;
-        if (n >= 1 && n <= scene_->ground.materials.size()) {
-            scene_->ground.materials[n - 1].hits = std::clamp(hits, 1, PixelGround::kMaxHits);
-            markChanged(false);
-        }
-    } else if (cmd == "ground-paint") { // ground-paint X Y RADIUS MATERIAL (m; 0 = air): one dab of the brush
-        float x = 0, y = 0, r = 1;
-        int m = 1;
-        in >> x >> y >> r >> m;
-        scene_->ground.paint(x, y, r, m);
-        markChanged(false);
+    } else if (cmd.starts_with("ground-") && groundScript(cmd, in)) {
     } else if (cmd == "group") { // the selected objects into a new group (button of the inspector)
         groupSelection();
     } else if (cmd == "duplicate") { // like Ctrl+D
