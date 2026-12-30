@@ -2676,7 +2676,6 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
                 loaded.image = halved(std::move(loaded.image)), ++loaded.halvings;
     }
     st.atlas.assign((size_t)st.width * (size_t)st.height, 0u);
-    st.opaque.assign(((size_t)st.width * (size_t)st.height + 63) / 64, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
         return Sprite{(float)x0 / (float)st.width, (float)y0 / (float)st.height, (float)(x0 + w) / (float)st.width,
                       (float)(y0 + h) / (float)st.height, w, h};
@@ -2686,8 +2685,6 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         for (int row = 0; row < image.height; ++row) {
             const size_t at = (size_t)(loaded.y + row) * (size_t)st.width + (size_t)loaded.x;
             std::memcpy(&st.atlas[at], &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
-            for (int x = 0; x < image.width; ++x)
-                if (st.atlas[at + (size_t)x] >> 31) st.opaque[(at + (size_t)x) / 64] |= 1ull << ((at + (size_t)x) % 64);
         }
         State::Source source{.halvings = loaded.halvings, .look = loaded.look};
         const uint32_t* last = &st.atlas[(size_t)(loaded.y + image.height - 1) * (size_t)st.width + (size_t)loaded.x];
@@ -2705,6 +2702,17 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         sprite.pixelsOf = std::move(image.image);
         std::vector<uint8_t>().swap(image.pixels); // (not the atlas and every image of it at once)
     }
+    // What of the atlas is at least half opaque: a bit per pixel. In pieces beside each other, without a branch - a
+    // pixel at a time over a hundred million of them took a tenth of a second
+    st.opaque.assign((st.atlas.size() + 63) / 64, 0u);
+    constexpr size_t kWords = 16384; // (a megapixel)
+    beside((st.opaque.size() + kWords - 1) / kWords, [&](size_t piece) {
+        for (size_t w = piece * kWords, end = std::min(w + kWords, st.opaque.size()); w < end; ++w) {
+            uint64_t bits = 0;
+            for (size_t i = w * 64, k = 0; k < 64 && i < st.atlas.size(); ++i, ++k) bits |= (uint64_t)(st.atlas[i] >> 31) << k;
+            st.opaque[w] = bits;
+        }
+    });
     // Pictures with a normal map beside them (a map in 2D lights them with it) - one whose pixels are another image:
     // the normal map of that one
     for (auto& [name, sprite] : st.sprites) {
