@@ -46,7 +46,7 @@ struct SoundDef {
 };
 const SoundDef& soundDef(Sound sound);
 
-// Keeps the sounds in memory (mono, 48 kHz, float; all of them together 16 MB, more than half of it the wind loops).
+// Keeps the sounds in memory (mono, 48 kHz, 16 bit; all of them together 8 MB, more than half of it the wind loops).
 // A sound is made when it is first asked for, on another thread: generated procedurally (SoundSynth.cpp), or read from
 // a WAV file with a matching name in the folder sounds/ next to the program (e.g. sounds/axt_holz_2.wav replaces that
 // variation). A game pays only for the sounds it plays - one of screens has two clicks, not wind and axes.
