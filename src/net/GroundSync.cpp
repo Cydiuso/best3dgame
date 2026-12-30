@@ -11,13 +11,15 @@ constexpr size_t kPart = (size_t)kGroundPieceBytes - groundPartBytes(0);
 constexpr double kFirstAsk = 0.06, kAskAgain = 0.15; // s: what is missing may still be on its way
 constexpr double kLongest = 1.0;                      // s a message waits for its pieces
 constexpr size_t kMostHeld = 512, kMostBlocks = 1024;
+constexpr int    kPatience = 6; // asked so often for pixels, and nothing came: the table is asked for anew
 
 bool later(uint32_t a, uint32_t b) { return a != b && ((a - b) & 0x7FFFFFFFu) < 0x40000000u; } // (31 bits travel)
 
 bool nothing(const PixelGround& pixels) { return pixels.pieces().empty() && pixels.layers().empty() && pixels.ended().empty(); }
 uint32_t stateOf(const PixelGround& pixels) { return pixels.pieceState() & 0x7FFFFFFFu; }
 
-// The table of a state: which pieces there are and what they are made of, the layers of the ground, what became of the last ones
+// The table of a state: which pieces there are and what they are made of, the layers of the ground, what became of the last ones.
+// Where the pieces are is not in it (every message says that): a state has one table, whose parts fit together whenever they are sent
 std::vector<uint8_t> tableOf(const PixelGround& pixels) {
     std::vector<uint8_t> out;
     auto layers = [&](const std::vector<GroundLayer>& list) {
@@ -26,7 +28,7 @@ std::vector<uint8_t> tableOf(const PixelGround& pixels) {
     };
     putNumber(out, (uint32_t)pixels.pieces().size());
     for (const GroundPiece& p : pixels.pieces()) {
-        putNumber(out, (uint32_t)p.slot), putNumber(out, p.number), putNumber(out, p.born), putSigned(out, p.right), putSigned(out, p.down);
+        putNumber(out, (uint32_t)p.slot), putNumber(out, p.number), putNumber(out, p.born);
         layers(p.layers);
         putNumber(out, (uint32_t)p.prints.size());
         for (const GroundPiece::Print& print : p.prints) {
@@ -64,7 +66,7 @@ std::vector<GroundPiecesMsg::Place> placesOf(const PixelGround& pixels) {
 // Blocks in messages, each as full as it gets
 class Packer {
 public:
-    Packer(const PixelGround& pixels, uint16_t ground, uint32_t tick) {
+    Packer(const PixelGround& pixels, uint16_t ground, uint32_t tick, size_t most = SIZE_MAX) : most_(most) {
         head_.ground = ground, head_.state = stateOf(pixels), head_.none = nothing(pixels), head_.tick = tick;
         head_.places = placesOf(pixels);
     }
@@ -74,7 +76,10 @@ public:
         for (size_t i = 0; i < count; ++i) {
             if (only != GroundRequestMsg::Part::kAll && i != only) continue;
             const size_t from = i * kPart, n = std::min(kPart, bytes.size() - from);
-            if (messages.empty() || used_ + groundPartBytes(n) > (size_t)kGroundPieceBytes) messages.push_back(head_), used_ = 0;
+            if (messages.empty() || used_ + groundPartBytes(n) > (size_t)kGroundPieceBytes) {
+                if (full()) return;
+                messages.push_back(head_), used_ = 0;
+            }
             messages.back().parts.push_back({number, (uint16_t)i, (uint16_t)count, {bytes.begin() + (std::ptrdiff_t)from, bytes.begin() + (std::ptrdiff_t)(from + n)}});
             used_ += groundPartBytes(n);
         }
@@ -82,10 +87,12 @@ public:
     void alone() { // at least the places
         if (messages.empty()) messages.push_back(head_), used_ = 0;
     }
+    bool full() const { return messages.size() >= most_; }
     std::vector<GroundPiecesMsg> messages;
 
 private:
     GroundPiecesMsg head_;
+    size_t          most_;
     size_t          used_ = 0;
 };
 } // namespace
@@ -127,23 +134,29 @@ std::vector<GroundPiecesMsg> GroundPieceSender::update(const PixelGround& pixels
 }
 
 std::vector<GroundPiecesMsg> GroundPieceSender::answer(const PixelGround& pixels, uint16_t ground, uint32_t tick,
-                                                       std::span<const GroundRequestMsg::Part> asked) const {
-    Packer out(pixels, ground, tick);
-    if (nothing(pixels)) out.alone();
-    else {
-        uint32_t last = 0; // (the parts of a block are asked for one after the other: it is packed once)
+                                                       std::span<const GroundRequestMsg::Part> asked, size_t most) const {
+    if (most == 0) return {};
+    Packer out(pixels, ground, tick, most);
+    if (!nothing(pixels)) {
+        // Every block is packed once and nothing of it goes out twice, whatever is asked for
+        std::vector<std::pair<uint32_t, uint16_t>> parts;
+        for (const GroundRequestMsg::Part& p : asked) parts.emplace_back(p.number, p.index);
+        std::ranges::sort(parts);
+        parts.erase(std::ranges::unique(parts).begin(), parts.end());
         std::vector<uint8_t> bytes;
-        for (size_t i = 0; i < asked.size(); ++i) {
-            if (i == 0 || asked[i].number != last) {
-                last = asked[i].number;
-                bytes.clear();
-                if (last == 0) bytes = tableOf(pixels);
-                else if (const GroundMask* mask = maskOf(pixels, last)) mask->pack(bytes);
-            }
-            if (!bytes.empty()) out.add(last, bytes, asked[i].index);
+        for (size_t i = 0, end; i < parts.size() && !out.full(); i = end) {
+            const uint32_t number = parts[i].first;
+            for (end = i; end < parts.size() && parts[end].first == number;) ++end;
+            bytes.clear();
+            if (number == 0) bytes = tableOf(pixels);
+            else if (const GroundMask* mask = maskOf(pixels, number)) mask->pack(bytes);
+            if (bytes.empty()) continue;
+            if (parts[end - 1].second == GroundRequestMsg::Part::kAll) out.add(number, bytes); // (it is the largest index)
+            else
+                for (size_t k = i; k < end; ++k) out.add(number, bytes, parts[k].second);
         }
-        out.alone();
     }
+    out.alone();
     return std::move(out.messages);
 }
 
@@ -187,7 +200,6 @@ std::optional<GroundPieceReceiver::Table> GroundPieceReceiver::Table::read(std::
     for (uint32_t i = 0; i < pieces; ++i) {
         Piece p;
         p.piece.slot = (int)in.number(), p.piece.number = in.number(), p.piece.born = in.number();
-        p.piece.right = in.signedNumber(), p.piece.down = in.signedNumber();
         if (!layers(p.layers)) return std::nullopt;
         const uint32_t prints = in.number();
         if (!in.ok || prints > (uint32_t)kGroundStamps) return std::nullopt;
@@ -225,6 +237,7 @@ void GroundPieceReceiver::want(uint32_t state, bool none, double now) {
     wanted_ = state, none_ = none;
     table_.reset();
     blocks_.erase(0);
+    unanswered_ = 0;
     askAt_ = now + kFirstAsk;
 }
 
@@ -265,17 +278,28 @@ void GroundPieceReceiver::take(const GroundPiecesMsg& msg, PixelGround& pixels, 
         places_.clear();
         for (const GroundPiecesMsg::Place& p : msg.places) places_[p.number] = p, pixels.placePiece(p.number, p.right, p.down);
     }
+    // (what the table does not name belongs to a piece that is over: it would be kept for ever)
+    std::vector<uint32_t> named;
+    auto name = [&] {
+        named = table_->numbers();
+        std::erase_if(blocks_, [&](const auto& b) { return std::ranges::find(named, b.first) == named.end(); });
+    };
+    if (table_) name();
     for (const GroundPiecesMsg::Part& p : msg.parts) {
+        if (none_ || (table_ && std::ranges::find(named, p.number) == named.end())) continue;
         if (p.count == 0 || p.index >= p.count || p.bytes.empty() || (p.number == 0 ? msg.state != wanted_ || table_ : masks_.contains(p.number))) continue;
         if (!blocks_.contains(p.number) && blocks_.size() >= kMostBlocks) continue;
         Block& b = blocks_[p.number];
         if (b.parts.size() != p.count) b.parts.assign(p.count, {});
+        if (b.parts[p.index].empty()) unanswered_ = 0;
         b.parts[p.index] = p.bytes;
         if (!b.complete()) continue;
         const std::vector<uint8_t> whole = b.whole();
         blocks_.erase(p.number);
-        if (p.number == 0) table_ = Table::read(whole);
-        else if (GroundMask mask; GroundMask::unpack(whole, mask)) masks_[p.number] = std::make_shared<const GroundMask>(std::move(mask));
+        if (p.number == 0) {
+            table_ = Table::read(whole);
+            if (table_) name();
+        } else if (GroundMask mask; GroundMask::unpack(whole, mask)) masks_[p.number] = std::make_shared<const GroundMask>(std::move(mask));
     }
     if (applied_ == wanted_) return;
     if (none_ || (table_ && std::ranges::all_of(table_->numbers(), [&](uint32_t n) { return masks_.contains(n); }))) apply(pixels);
@@ -326,6 +350,7 @@ GroundRequestMsg GroundPieceReceiver::missing(double now) {
     GroundRequestMsg out;
     if (applied_ == wanted_ || none_ || now < askAt_) return out;
     askAt_ = now + kAskAgain;
+    if (++unanswered_ > kPatience) table_.reset(), blocks_.clear(), unanswered_ = 0;
     auto ask = [&](uint32_t number) {
         const auto b = blocks_.find(number);
         if (b == blocks_.end()) out.parts.push_back({number});

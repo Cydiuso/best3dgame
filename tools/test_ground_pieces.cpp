@@ -387,6 +387,137 @@ void overTheLine(float loss) {
     check(same(g, line.player) && line.player.pieces().empty() && line.player.layers().empty(), "all gone with a new match");
 }
 
+// Slabs of a stone that cracks first: with their cracks the table takes several messages
+PixelGround slabs() {
+    PixelGround g = map(512, 384);
+    std::istringstream three("c.png"), hits("2");
+    g.readLine("material", three);
+    g.readLine("materialhits", hits);
+    box(g, 0, 368, 512, 384, 1);
+    for (int i = 0; i < 8; ++i) box(g, 8 + 62 * i, 20, 56 + 62 * i, 80, 3);
+    return g;
+}
+void crack(Line& line) {
+    PixelGround& g = line.server;
+    for (int i = 0; i < 8; ++i)
+        for (int k = 0; k < 9; ++k) {
+            const float x = g.left + (float)(14 + 62 * i + 4 * k) * g.pixelSize(), y = g.top() - (float)(26 + 6 * k) * g.pixelSize();
+            check(g.dig(x, y, x, y, 0.3f, &line.changed).cracked > 0, "cracked");
+        }
+}
+
+// The table of a state is the same whenever its parts are sent: they come one by one while the pieces fall
+void tableWhileFalling() {
+    using Part = GroundRequestMsg::Part;
+    {
+        PixelGround g = slabs(), player = g;
+        Line line;
+        line.server = g;
+        crack(line);
+        g = line.server;
+        check(g.loosen(0.5f, 1, {}).pieces == 8, "eight slabs");
+        const Part table[] = {{0}};
+        std::vector<Part> pixels;
+        for (const GroundPiece& p : g.pieces()) pixels.push_back({p.layers[0].number});
+        GroundPieceReceiver receiver;
+        for (GroundPiecesMsg m : line.sender.answer(g, 0, 10, table)) {
+            std::erase_if(m.parts, [](const auto& p) { return p.index > 0; }); // (the others are lost)
+            receiver.take(m, player, 1);
+        }
+        for (const GroundPiece& p : std::vector(g.pieces())) g.movePiece(p.slot, 0, -0.25f);
+        for (GroundPiecesMsg m : line.sender.answer(g, 0, 20, table)) {
+            std::erase_if(m.parts, [](const auto& p) { return p.index == 0; });
+            receiver.take(m, player, 1);
+        }
+        for (const GroundPiecesMsg& m : line.sender.answer(g, 0, 21, pixels)) receiver.take(m, player, 1);
+        check(receiver.complete() && samePieces(g, player), "parts of the table from before and after they fell fit together");
+    }
+    for (int seed = 0; seed < 12; ++seed) {
+        Line line;
+        line.random = Random(100 + (uint64_t)seed);
+        line.server = line.player = slabs();
+        crack(line);
+        PixelGround& g = line.server;
+        check(g.loosen(0.5f, 1, {}, &line.changed).pieces == 8, "eight slabs");
+        line.step();
+        const Part table[] = {{0}};
+        check(line.sender.answer(g, 0, line.tick, table).size() > 1, "a table of several messages");
+        line.way.clear(), line.back.clear(), line.receiver.clear();
+        line.player = slabs();
+        line.loss = 0.5f;
+        int complete = 0;
+        for (int i = 0; i < 260; ++i) { // (they fall all the time)
+            for (const GroundPiece& p : std::vector(g.pieces())) g.movePiece(p.slot, 0, -0.002f * (float)(i % 9));
+            line.step();
+            if (!complete && line.receiver.complete() && !line.player.pieces().empty()) complete = i;
+        }
+        check(complete > 0 && line.player.pieces().size() == 8, "who joins has them while they fall");
+        line.loss = 0;
+        for (int i = 0; i < 200; ++i) line.step();
+        check(samePieces(g, line.player) && same(g, line.player), "and they are the same");
+        for (int i = 0; i < 8; ++i) check(line.player.pieces()[(size_t)i].cracks->bits == g.pieces()[(size_t)i].cracks->bits, "with their cracks");
+    }
+}
+
+void requests() {
+    using Part = GroundRequestMsg::Part;
+    Line line;
+    line.server = line.player = slabs();
+    crack(line);
+    PixelGround& g = line.server;
+    check(g.loosen(0.5f, 1, {}, &line.changed).pieces == 8, "eight slabs");
+    const uint32_t a = g.pieces()[0].layers[0].number, b = g.pieces()[1].layers[0].number;
+    auto bytes = [&](const std::vector<Part>& asked, size_t most = GroundPieceSender::kMostAnswers) {
+        size_t n = 0;
+        for (const GroundPiecesMsg& m : line.sender.answer(g, 0, 1, asked, most))
+            for (const GroundPiecesMsg::Part& p : m.parts) n += p.bytes.size();
+        return n;
+    };
+    const std::vector<Part> once{{0}, {a}, {b}};
+    std::vector<Part> often;
+    for (int i = 0; i < 33; ++i) often.insert(often.end(), {{0}, {a}, {b}, {0, 1}, {a, 0}});
+    check(bytes(once) > 1000 && bytes(often) == bytes(once), "nothing goes out twice");
+    check(bytes({{0, 1}, {0, 0}, {0, 1}}) <= bytes({{0}}) && bytes({{12345}}) == 0, "parts, and what there is not");
+    check(line.sender.answer(g, 0, 1, often, 1).size() == 1 && line.sender.answer(g, 0, 1, often, 0).empty(), "not more than allowed");
+}
+
+// Parts of masks that are not needed any more, and a table that names what nobody has
+void leftOver() {
+    Line line;
+    line.server = line.player = slabs();
+    crack(line);
+    PixelGround& g = line.server;
+    line.step();
+    PixelGround other = g; // (as if it were the same state)
+    check(g.loosen(0.5f, 1, {}, &line.changed).pieces == 8, "eight slabs");
+    line.step();
+    check(line.receiver.complete() && line.player.pieces().size() == 8, "there");
+    for (uint32_t n = 5000; n < 8000; ++n) {
+        GroundPiecesMsg m{.state = g.pieceState(), .tick = line.tick};
+        m.parts.push_back({n, 0, 2, {1, 2, 3}});
+        line.receiver.take(m, line.player, line.now);
+    }
+    for (const GroundPiece& p : std::vector(g.pieces())) g.endPiece(p.slot, false, &line.changed);
+    g.stamp(16, 14, 6, 2, true, 0.3f, 4, &line.changed);
+    check(g.loosen(0.5f, 1, {}, &line.changed).pieces >= 1, "a new one");
+    for (int i = 0; i < 60; ++i) line.step();
+    check(line.receiver.complete() && samePieces(g, line.player), "it comes, whatever was left over");
+
+    check(other.loosen(0.5f, 1, {}).pieces == 8, "other pieces");
+    std::vector<GroundPiece> pieces = other.pieces();
+    for (GroundPiece& p : pieces)
+        for (GroundLayer& l : p.layers) l.number += 9000;
+    g.uncarveAll(&line.changed);
+    crack(line);
+    check(g.loosen(0.5f, 1, {}, &line.changed).pieces >= 1, "loose again");
+    other.setPieces(pieces, {}, g.pieceState());
+    const GroundRequestMsg::Part table[] = {{0}};
+    for (const GroundPiecesMsg& m : line.sender.answer(other, 0, line.tick, table)) line.receiver.take(m, line.player, line.now);
+    check(!line.receiver.complete(), "a table without its pixels");
+    for (int i = 0; i < 240; ++i) line.step();
+    check(line.receiver.complete() && samePieces(g, line.player), "asked for anew");
+}
+
 void time() {
     PixelGround g = map(4096, 2304); // the largest there is: 256 x 144 m
     box(g, 0, 2280, 4096, 2304, 1);
@@ -429,6 +560,9 @@ int main() {
     fewAndMany();
     saved();
     for (float loss : {0.0f, 0.1f, 0.3f}) overTheLine(loss);
+    tableWhileFalling();
+    requests();
+    leftOver();
     time();
     std::puts("Ground pieces OK");
 }

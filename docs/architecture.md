@@ -364,11 +364,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                there. A piece takes the printed pictures in it along. Put back unmoved the ground is as before, bit for bit.
                To the players a piece goes as GroundPiecesMsg (net/GroundSync.h): packed blocks in parts - a table of all
                pieces and layers per state, and a mask per number, runs that differ from the row above, about 3 bytes a row -
-               and the places 30 times a second while something moves. Every GroundMsg says which state of the pieces it belongs
+               and the places 30 times a second while something moves (they are not in the table: a state has one table, whenever its parts are sent). Every GroundMsg says which state of the pieces it belongs
                to: a player that does not have it yet keeps the message until then (at most 1 s), and once the pieces are there
                takes their pixels out of its ground (or puts them back) without waiting for the chunks. So the hole and the
                piece are always seen together, on a line that loses packets as well; what is missing is asked for after 60 ms
-               (GroundRequestMsg::parts). In a chunk rows like the one above do not travel, and a quarter of a second after a
+               (GroundRequestMsg::parts; at most 32 messages per player and tick answer it). In a chunk rows like the one above do not travel, and a quarter of a second after a
                change the revisions go out once more.
                `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
                Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit

@@ -260,10 +260,18 @@ void Server::receivePackets(double now) {
         } else if (auto* request = std::get_if<ContentRequestMsg>(&*message)) {
             sendContent(*client, *request);
         } else if (auto* ground = std::get_if<GroundRequestMsg>(&*message)) {
-            const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            std::ranges::sort(chunks);
+            chunks.erase(std::ranges::unique(chunks).begin(), chunks.end());
             if (ground_.empty()) continue;
-            if (!ground->parts.empty())
-                for (const GroundPiecesMsg& m : pieceSender_.answer(ground_, groundState_, tick_, ground->parts)) send(*client, m);
+            if (!ground->parts.empty()) {
+                if (client->pieceAnswersAt != tick_) client->pieceAnswersAt = tick_, client->pieceAnswers = 0;
+                for (const GroundPiecesMsg& m : pieceSender_.answer(ground_, groundState_, tick_, ground->parts,
+                                                                    GroundPieceSender::kMostAnswers - client->pieceAnswers)) {
+                    send(*client, m);
+                    ++client->pieceAnswers;
+                }
+            }
             if (!chunks.empty()) sendGroundChunks(chunks, client);
             if (chunks.empty() && ground->parts.empty()) sendGroundRevisions(client);
         } else if (auto* known = std::get_if<TemplatesKnownMsg>(&*message)) {

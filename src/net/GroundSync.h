@@ -22,7 +22,9 @@ class GroundPieceSender {
 public:
     // At the end of a tick, before the chunks of the ground that changed. ground: GroundMsg::state
     std::vector<GroundPiecesMsg> update(const PixelGround& pixels, uint16_t ground, uint32_t tick);
-    std::vector<GroundPiecesMsg> answer(const PixelGround& pixels, uint16_t ground, uint32_t tick, std::span<const GroundRequestMsg::Part> asked) const;
+    std::vector<GroundPiecesMsg> answer(const PixelGround& pixels, uint16_t ground, uint32_t tick, std::span<const GroundRequestMsg::Part> asked,
+                                        size_t most = kMostAnswers) const;
+    static constexpr size_t kMostAnswers = 32; // messages a player gets in one tick for what it asks (it asks again for the rest)
     // What a GroundMsg says about the pieces
     static void note(const PixelGround& pixels, GroundMsg& msg);
 
@@ -77,6 +79,7 @@ private:
     uint32_t applied_ = 0, wanted_ = 0;
     bool     none_ = true; // of wanted_
     double   askAt_ = 0;
+    int      unanswered_ = 0; // asked for since something new came
     std::optional<Table>       table_;  // of wanted_
     std::map<uint32_t, Block>  blocks_; // on their way, by their number (0: the table of wanted_)
     std::map<uint32_t, std::shared_ptr<const GroundMask>> masks_;

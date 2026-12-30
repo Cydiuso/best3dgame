@@ -109,6 +109,8 @@ private:
         // Computer player of a match (setBots): no connection and no save state either, but a player like the humans
         // for the rules – it has values, is in volumes, picks things up, triggers the actions of its character
         bool        bot = false;
+        uint32_t    pieceAnswersAt = 0;    // the tick in which it got so many answers about loose pieces of the ground
+        size_t      pieceAnswers = 0;
         bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
         NpcBrain    brain;              // bot on foot that goes for the players it may hurt (rules/NpcAi.h)
