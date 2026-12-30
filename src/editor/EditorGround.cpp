@@ -295,9 +295,9 @@ void Editor::updateGroundKeys() {
     }
     if (selecting) {
         if (in.wasKeyPressed(VK_DELETE)) groundDeleteSelection();
-        const int far = shift ? 8 : 1;
-        const int dx = (in.wasKeyPressed(VK_RIGHT) ? far : 0) - (in.wasKeyPressed(VK_LEFT) ? far : 0);
-        const int dy = (in.wasKeyPressed(VK_DOWN) ? far : 0) - (in.wasKeyPressed(VK_UP) ? far : 0);
+        const int stride = shift ? 8 : 1;
+        const int dx = (in.wasKeyPressed(VK_RIGHT) ? stride : 0) - (in.wasKeyPressed(VK_LEFT) ? stride : 0);
+        const int dy = (in.wasKeyPressed(VK_DOWN) ? stride : 0) - (in.wasKeyPressed(VK_UP) ? stride : 0);
         if (dx || dy) groundMove(dx, dy, false);
     }
 }
