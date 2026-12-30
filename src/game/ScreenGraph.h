@@ -628,7 +628,7 @@ private:
     uint32_t                   mayShow_ = 0; // bit = Part
     bool                       fitsWindow_ = false;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
-    bool                           bodyShown_ = false; // the picture before showed a ground in depth
+    bool                           bodyUsed_ = false; // a picture of this screen has shown a ground in depth
     struct Painting { int material; bool mapped, coverBases; };
     std::optional<Painting>        unpainted_; // the painted ground of this picture, left as it was under the one in depth
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown

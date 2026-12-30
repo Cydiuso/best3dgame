@@ -2901,6 +2901,11 @@ bool Game::hasFile(const std::string& name) const {
            std::ranges::find(contentModelNames_, name) != contentModelNames_.end();
 }
 
+void Game::serverLine(std::string line) {
+    if (host_.isRunning()) host_.consoleLine(std::move(line));
+    else logInfo("Server line \"{}\": no server of its own is running", line);
+}
+
 void Game::updateNetwork(double now) {
     const auto status = net_.status();
     if (status != NetClient::Status::Connecting && status != NetClient::Status::Connected) return;

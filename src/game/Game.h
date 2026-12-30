@@ -207,6 +207,8 @@ public:
     void changeTemplates(std::span<const TemplateChange> changes, const std::shared_ptr<const TemplateTable>& now);
     // Whether the running game has loaded this image or model file of the project: a template can only name one of them
     bool hasFile(const std::string& name) const;
+    // A line for the server this game runs itself, as with --server (test scripts)
+    void serverLine(std::string line);
 
 private:
     // Own window and renderer (the program) or those of the editor; declared first: everything below may use them
