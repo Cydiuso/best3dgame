@@ -126,6 +126,8 @@ VALUE` sets a fixed value of the picked node (the rows of the panel: `screen-val
 and what hung at the exits of a building block or was drawn inside a card or list go with it). `click-at X Y`, `right-click-at X Y`, `press-at`/`move-at`/`release-at X Y` (dragging, e.g. a scroll bar), `wheel-at X Y NOTCHES` (negative = down), `type TEXT` and `press enter|esc|tab|up|down|pageup|pagedown|f1|f5` use the mouse and the keys of the editor's own interface as a person would (a click at that pixel of the window, characters into the field with focus, one key; e.g. `select 93; wait 2; click-at 1520 158; wait 2; type 4; press enter` types the floors of the apartment building of a copy of Funkstille - the inspector at 1600 x 900). `game-key
 esc|enter|up|down|left|right|pad-start|pad-a ...` presses a key or a button of a gamepad in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game; Start of a gamepad opens and closes it directly).
+`game-server LINE` sends a line to the server of the match played inside the editor (as `--server`, e.g.
+`game-server variable Wind 0`, `game-server button 0 Map 19`).
 
 Images and sounds of the project are cards too: `browse images|sounds` shows the folder, their paths are
 `:images/NAME.png` and `:sounds/NAME.wav`. `asset-choose` shows one in the inspector, `asset-open` in the large view
