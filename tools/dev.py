@@ -254,10 +254,12 @@ def test(args, project, out):
     return 0 if all(passed) else 1
 
 
-def contact_sheet(frames, target, columns=4, width=None):
-    """The pictures side by side, for a look at a movement or at a page in all its states."""
+def contact_sheet(frames, target, columns=4, width=None, crop=None):
+    """The pictures side by side, for a look at a movement or at a page in all its states. crop: x, y, width, height of a part."""
     from PIL import Image
     pictures = [Image.open(path).convert('RGB') for path in frames]
+    if crop:
+        pictures = [p.crop((crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3])) for p in pictures]
     width = width or (480 if len(pictures) > 2 else 800)
     pictures = [p.resize((width, p.height * width // p.width), Image.LANCZOS) for p in pictures]
     columns = min(columns, len(pictures))
@@ -338,7 +340,7 @@ def picture(args, project, out, label):
         target = out/f'{args.name}.png'
         target.unlink(missing_ok=True) # (never an old picture for a new one)
         if args.film and pictures:
-            contact_sheet(pictures[::args.film[1]][:args.film[2]], target)
+            contact_sheet(pictures[::args.film[1]][:args.film[2]], target, crop=args.crop)
         elif pictures:
             with Image.open(pictures[-1]) as image:
                 image.convert('RGB').save(target)
@@ -461,6 +463,7 @@ def main():
     shot.add_argument('--size', type=int, nargs=2, default=(1280, 720))
     shot.add_argument('--random', type=int, default=3, help='seed of what is rolled')
     shot.add_argument('--film', type=int, nargs=3, metavar=('FIRST', 'EVERY', 'COUNT'), help='a sheet of COUNT pictures from frame FIRST on')
+    shot.add_argument('--crop', type=int, nargs=4, metavar=('X', 'Y', 'W', 'H'), help='only this part of every picture of a film, enlarged')
     shot.add_argument('--title', action='store_true', help='stay at the title of the project')
     several = commands.add_parser('series', help='the pictures of a page in all its states, as one sheet')
     several.add_argument('name', help='an entry of "series" in tools/quality.json')
@@ -468,10 +471,10 @@ def main():
     several.add_argument('--size', type=int, nargs=2)
     several.add_argument('--lang')
     several.add_argument('--timeout', type=int, default=100, help='seconds')
-    several.set_defaults(film=None, scene=None, title=False, debug=False, random=3)
+    several.set_defaults(film=None, crop=None, scene=None, title=False, debug=False, random=3)
     editor = commands.add_parser('editor', help='a picture of the editor')
     editor.add_argument('--script', help='steps of an editor script (docs/testing/editor.md)')
-    editor.set_defaults(film=None)
+    editor.set_defaults(film=None, crop=None)
     pair = commands.add_parser('online', help='a dedicated server with two players')
     pair.add_argument('name', help='name of the pictures')
     pair.add_argument('--ui', help='steps of the first player, who is the host of the lobby')

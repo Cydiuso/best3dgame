@@ -63,6 +63,7 @@ python ../best3dgame/tools/dev.py test --all                  # everything, once
 python ../best3dgame/tools/dev.py shot isle --scene 03 --lang de   # begins in this scene (a part of its name)
 python ../best3dgame/tools/dev.py shot battle                 # the steps of a visual entry of tools/quality.json
 python ../best3dgame/tools/dev.py shot run --scene S --film 200 6 8   # 8 pictures, every 6th from 200 on, as a sheet
+                                                                          # (--crop X Y W H: only this part of each, enlarged)
 python ../best3dgame/tools/dev.py series shop                 # a page in all its states as one sheet ("series" in quality.json)
 python ../best3dgame/tools/dev.py editor levels --scene S --script "asset-tab project; wait 20"
 python ../best3dgame/tools/dev.py online duo --ui "wait 200; click-at 547 234"   # dedicated server, two players
