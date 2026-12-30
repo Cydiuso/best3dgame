@@ -398,7 +398,10 @@ void GameAudio::death(const Vec3& position, bool own) {
 
 static std::shared_ptr<const SoundBuffer> projectSound(const std::string& file, std::span<const uint8_t> bytes) {
     auto sound = std::make_shared<SoundBuffer>();
-    if (decodeWavMono(bytes, AudioDevice::kSampleRate, sound->samples)) return sound;
+    if (std::vector<float> values; decodeWavMono(bytes, AudioDevice::kSampleRate, values)) {
+        sound->set(values);
+        return sound;
+    }
     logInfo("Sound of the project \"{}\" not readable (PCM/float WAV expected)", file);
     return {};
 }
@@ -482,11 +485,11 @@ void GameAudio::endLoops(float seconds) {
 
 float GameAudio::speechLoudness(float at) const {
     constexpr int kWindow = AudioDevice::kSampleRate / 25; // 40 ms: about a syllable's flank
-    const std::vector<float>& samples = speechSound_->samples;
-    const size_t from = std::min((size_t)(std::max(at, 0.0f) * AudioDevice::kSampleRate), samples.size());
-    const size_t to = std::min(from + kWindow, samples.size());
+    const size_t count = speechSound_->samples.size();
+    const size_t from = std::min((size_t)(std::max(at, 0.0f) * AudioDevice::kSampleRate), count);
+    const size_t to = std::min(from + kWindow, count);
     float sum = 0;
-    for (size_t i = from; i < to; ++i) sum += samples[i] * samples[i];
+    for (size_t i = from; i < to; ++i) sum += speechSound_->at(i) * speechSound_->at(i);
     return std::sqrt(sum / kWindow);
 }
 

@@ -3,13 +3,20 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 
 #include "math/Math.h"
 
-// A finished sound: mono, 48 kHz (AudioDevice::kSampleRate), values about -1..1
+// A finished sound: mono, 48 kHz (AudioDevice::kSampleRate), values about -1..1. Kept as 16-bit numbers, half the
+// memory of float, and turned into float while mixing
 struct SoundBuffer {
-    std::vector<float> samples;
+    std::vector<int16_t> samples;
+    float                scale = 1.0f / 32768; // value of one step; larger for a sound that goes beyond -1..1
+
+    float at(size_t i) const { return (float)samples[i] * scale; }
+    // Takes these values, rounded to the nearest step (a 16-bit file at 48 kHz comes through exactly)
+    void set(std::span<const float> values);
 };
 
 // Mixes all currently playing voices to stereo.

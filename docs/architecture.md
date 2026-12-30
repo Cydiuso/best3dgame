@@ -55,7 +55,9 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
-               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A project's own
+               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A SoundBuffer holds
+               16-bit numbers and a step size, turned into float while mixing (a 16-bit file at 48 kHz comes through
+               exactly; minutes of speech and music are half the memory of float). A project's own
                sounds live in its "sounds" folder. Server::buildContent sends WAVs up to 2 MB each and 8 MB total,
                or checks the local copies without those limits for "content installed". GameAudio::useProjectSounds
                decodes them. "Play sound" and the API command "sound" find them first by name. A screen rune can
@@ -258,6 +260,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Its first 12 collision rows grow above a ledge, up to 36 more blend into the surface below.
                The lip follows the local mean height across 13 columns and fades on steep walls.
                FlatGroundLook keeps coverage, stamped pictures and cracked cells in the dirty-row image.
+               Where a ground in depth is what a picture shows, the image is let go (release(); FlatRenderer frees its
+               texture and staging buffer with it): 192 MB on a 144 m map. It is composed anew - about 40 ms - the
+               first time a picture has to show the painted ground after all (a rune that draws no body then), and
+               from then on it stays. colorAt composes the 64 x 64 pixels around the asked one meanwhile; what was just
+               dug is only noted in a match with a character that strikes the ground (attackDig).
                Its alpha values 160..255 blend from painted colour to atlas fill. The default scale of zero
                keeps the original pixel rendering. In mapped mode a screen can add a local light each frame.
                Set `light_x`, `light_y` and `light_radius` in world metres, `light_strength` from 0 to 8 and
@@ -1179,7 +1186,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                texels (256 to 384 MiB), capped by the device limit. Images above 3840 pixels per side are halved
                until they fit (2048 on devices limited to less than 8192). If the images together need more rows, the
                largest are halved one after the other. Only small ones that still find no room are left out. Separate storage keeps the
-               editor's thumbnails intact during play. ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
+               editor's thumbnails intact during play. The processor's copy of this atlas is only needed until the
+               renderer has it: the game lets go of it a few seconds after the upload (ScreenSprites::releaseAtlas).
+               What it reads meanwhile stays - a bit per pixel of what is opaque (the shadow mask), the bottom row of
+               every picture, and the pictures the painted ground is composed of (keep) -, anything else is read again
+               from where it came (reloadFrom: the project's files, or the content block of the server, which
+               NetClient shares), and atlas() packs all of it anew when the renderer needs it once more (leaving a
+               match for a title with other pictures: well under a second). The editor gives no reloadFrom and keeps it. ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
                (number of its name among screenButtonNames – the same list on client and server, from the graph in the
                content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;

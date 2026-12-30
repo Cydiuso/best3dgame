@@ -490,6 +490,13 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     const float dt = paused ? 0.0f : frameSeconds_;
     if (!paused) now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
     time_ += dt;
+    // The processor's copy of the pictures goes a few seconds after the renderer got them: what the screen rune makes
+    // textures of in its first pictures (ScreenGraph::pictureFor) still reads it, not the files
+    if (releaseSpritesAt_ > 0 && time_ >= releaseSpritesAt_ && !screenSpritesWait_) {
+        screenSprites_.releaseAtlas();
+        titleSprites_.releaseAtlas();
+        releaseSpritesAt_ = 0;
+    }
     // CPU time = frame time without the waiting for GPU and display in the last drawFrame
     fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
                   renderer_.gpuMilliseconds());
@@ -627,7 +634,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         part.next("playing: images");
         // (the images of the match go to the GPU meanwhile, a part with every picture)
         const bool spritesStaged = screenSpritesWait_ && (spritesInRenderer_ == screenSprites_.key()
-            || renderer_.stageScreenSprites(screenSprites_.pixels(), screenSprites_.height()));
+            || renderer_.stageScreenSprites(screenSprites_.atlas(), screenSprites_.height()));
         if (screenSpritesWait_ && spritesStaged && !awaitsMatch()) {
             screenSpritesWait_ = false;
             uploadSprites(screenSprites_);
@@ -1060,11 +1067,23 @@ int Game::end() {
 // ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
+namespace {
+// The pictures the processor composes the painted ground of
+std::vector<std::string> groundImageNames(const PixelGround& ground) {
+    std::vector<std::string> names{ground.brush().image};
+    for (const auto& material : ground.materials) names.insert(names.end(), {material.fill, material.top});
+    return names;
+}
+} // namespace
+
 // The images of a screen rune, unless the renderer has exactly these (the match often draws those of the title)
 void Game::uploadSprites(const ScreenSprites& sprites) {
-    if (!embedded_ && sprites.key() != 0 && sprites.key() == spritesInRenderer_) return; // (the editor uploads its own in between)
-    renderer_.uploadScreenSprites(sprites.pixels(), sprites.height());
-    spritesInRenderer_ = embedded_ ? 0 : sprites.key();
+    // (the editor uploads its own in between)
+    if (embedded_ || sprites.key() == 0 || sprites.key() != spritesInRenderer_) {
+        renderer_.uploadScreenSprites(sprites.atlas(), sprites.height());
+        spritesInRenderer_ = embedded_ ? 0 : sprites.key();
+    }
+    releaseSpritesAt_ = time_ + kKeepSpritesSeconds; // (hundreds of megabytes: frameUpdate lets go of them)
 }
 
 // The title screen of a project: its screen rune as a match would get it, read here because no server is asked yet.
@@ -1090,12 +1109,15 @@ void Game::loadTitle(const std::string& name) {
         if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
     }
     titleSprites_.build(images, flat.has_value(), {}, renderer_.imageLimit()); // (with the built-in looks of a map in 2D)
+    titleSprites_.reloadFrom([project](const std::string& file) { return projectImage(project, file); });
+    if (flat) titleSprites_.keep(groundImageNames(flat->ground));
     // Its items too: the screen rune may name them (an icon, what is in the hand) - a match replaces them with those
     // the server sends
     items_ = Project::itemCatalogOf(project.templates);
     useItems(items_);
     titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
+    if (!title_) titleSprites_.releaseAtlas();
     if (title_) {
         uploadSprites(titleSprites_);
         // A title runs before any server sends its content. Only read WAVs named by nodes of music and loops.
@@ -1439,9 +1461,11 @@ void Game::loadGround(std::span<const AssetTemplate> templates, std::string_view
     renderer_.setGround(landLook_.look);
 }
 
-std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map) {
+std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map,
+                                      std::shared_ptr<const Project>& own) {
     std::string note;
-    const Project project = Project::forName(pack.project, note);
+    own = std::make_shared<const Project>(Project::forName(pack.project, note));
+    const Project& project = *own;
     if (!project.problem.empty()) {
         if (fileExists(projectDirFor(pack.project) / "project.txt")) { // (e.g. a package of it is missing)
             logInfo("Content of the server: the own copy of the project \"{}\" is not complete: {}", pack.project, project.problem);
@@ -2031,13 +2055,18 @@ void Game::syncGroundPieces() {
     if (const GroundRequestMsg want = groundPieces_.missing(time_); !want.parts.empty()) net_.requestGround(want);
 }
 
+// Does a character of the match strike the ground (rules/PlayStyle.h attackDig)? Only then is what was just dug kept
+bool Game::anyoneDigs() const {
+    return std::ranges::any_of(playStyles_.characters, [](const CharacterStyle& c) { return c.side.attackDig > 0; });
+}
+
 void Game::useGround(const GroundMsg& msg) {
     if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
     for (const GroundMsg::Chunk& c : msg.chunks) {
         if ((int32_t)(c.revision - ground_.revision(c.index)) < 0) continue; // (overtaken by a newer one)
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
         const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);
-        if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512)
+        if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512 && anyoneDigs())
             for (int r = 0; r < PixelGround::kChunk; ++r) {
                 const uint64_t fresh = (c.rows[(size_t)r] & ~bits[(size_t)r]) | (c.cracks[(size_t)r] & ~cracks[(size_t)r]);
                 for (int k = 0; fresh != 0 && k < PixelGround::kChunk && recentDug_.size() < 512; ++k) {
@@ -2045,7 +2074,7 @@ void Game::useGround(const GroundMsg& msg) {
                     RecentDig d;
                     d.col = c.index % ground_.chunkCols() * PixelGround::kChunk + k;
                     d.row = c.index / ground_.chunkCols() * PixelGround::kChunk + r;
-                    d.color = groundLook_.colorAt(d.col, d.row);
+                    d.color = groundLook_.colorAt(ground_, screenSprites_, d.col, d.row);
                     const int m = ground_.material(d.col, d.row);
                     d.stone = m >= 1 && m <= (int)ground_.materials.size() &&
                               (ground_.materials[(size_t)m - 1].hard || ground_.materials[(size_t)m - 1].hits >= 2);
@@ -2747,6 +2776,8 @@ void Game::leaveSession(std::string message, bool isError) {
     if (screenSpritesWait_ && screenSprites_.key() != spritesInRenderer_) spritesInRenderer_ = 0;
     screenSpritesWait_ = false;
     if (title_) uploadSprites(titleSprites_);
+    renderer_.dropStagedScreenSprites();
+    screenSprites_ = {}; // (its images go with the match, and the block of the server they are read from)
     recipes_.clear();
     gatherDefs_.clear();
     if (!title_ && !embedded_) loadBareWorld(); // the engine's menu shows none: let go of the world of the match
@@ -2755,6 +2786,7 @@ void Game::leaveSession(std::string message, bool isError) {
     part.next("leaving: the ground");
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
+    groundLook_ = {};
     groundGoal_.clear();
     groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
     player_.setGround(nullptr);
@@ -2817,15 +2849,17 @@ void Game::abandonJoining() {
 }
 
 // Everything of a match that is only computing and reading files: it touches nothing of the game
-std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number,
-                                                      ScreenSprites known) {
+std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::shared_ptr<const std::vector<uint8_t>> block, int imageLimit,
+                                                      uint32_t number, ScreenSprites known) {
+    const std::vector<uint8_t>& content = *block;
     auto made = std::make_unique<MatchContent>();
     ContentPack& pack = made->pack;
     std::optional<Scene>& map = made->map;
     std::string& problem = made->problem;
     if (!content.empty() && !unpackContent(content, pack)) problem = trKey("unknown format");
+    std::shared_ptr<const Project> own; // ... the copy of the project here, of an installed one
     if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
-        made->wrong = takeInstalledContent(pack, map);
+        made->wrong = takeInstalledContent(pack, map, own);
         if (!made->wrong.empty()) return made;
     } else if (problem.empty() && !pack.scene.empty()) {
         map = Scene::parse(pack.scene, pack.heights, problem);
@@ -2858,6 +2892,18 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::vector<uint8_t> conte
                     if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
         }
         made->sprites.emplace().build(pack, flat, ofMaterials, imageLimit, &known);
+        // (pictures are read again from where they came: the own copy of the project, or the block of the server)
+        if (pack.installed()) {
+            made->sprites->reloadFrom([own](const std::string& file) { return projectImage(*own, file); });
+        } else {
+            made->sprites->reloadFrom([block](const std::string& file) {
+                const std::span<const uint8_t> bytes = contentFile(*block, file);
+                return std::vector<uint8_t>(bytes.begin(), bytes.end());
+            });
+        }
+        if (map && map->flat) made->sprites->keep(groundImageNames(map->ground));
+        for (const auto& [name, scene] : made->scenes)
+            if (scene->flat) made->sprites->keep(groundImageNames(scene->ground));
     }
     return made;
 }
@@ -2952,8 +2998,7 @@ void Game::updateNetwork(double now) {
         if (auto* welcome = std::get_if<WelcomeMsg>(&message)) {
             // Content from the server (net/Content.h): templates of the project and, if it has one, the map
             if (!unpacked) {
-                std::vector<uint8_t> content(net_.content().begin(), net_.content().end());
-                auto work = std::async(std::launch::async, unpackMatch, std::move(content), renderer_.imageLimit(), ++lastJoin,
+                auto work = std::async(std::launch::async, unpackMatch, net_.sharedContent(), renderer_.imageLimit(), ++lastJoin,
                                        titleSprites_);
                 if (waitForContent) unpacked = work.get();
                 else {
@@ -3550,7 +3595,7 @@ void Game::strikeGround(const Vec3& feet, float facing, bool crouched, const Cha
         const PixelGround::Material* def =
             m >= 1 && m <= (int)ground_.materials.size() ? &ground_.materials[(size_t)m - 1] : nullptr;
         strike.at = place(col, row);
-        strike.color = groundLook_.colorAt(col, row);
+        strike.color = groundLook_.colorAt(ground_, screenSprites_, col, row);
         strike.stone = def && (def->hard || def->hits >= 2);
     } else {
         // (only air now: the server's chunk of this blow came first - what it dug just now, nearest to where it began)

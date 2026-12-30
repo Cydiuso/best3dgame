@@ -2475,6 +2475,7 @@ void Game::drawHud(const Camera& camera) {
                 return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched, &pieceMotion_);
             };
             frame.groundBefore = [this]() -> const FlatGroundImage& { return groundLook_.last(); };
+            frame.releaseGround = [this] { groundLook_.release(); };
             frame.model = [this](const std::string& file) { return groundModel(file); };
             frame.land = &world_->terrain();
             frame.scene = [this](const std::string& name) {

@@ -52,5 +52,7 @@ constexpr uint32_t kMaxContentBytes = 16u << 20; // largest map: ±1200 m = 3.7 
 
 std::vector<uint8_t> packContent(const ContentPack& pack);
 bool                 unpackContent(std::span<const uint8_t> bytes, ContentPack& pack);
+// One file of a packed block without unpacking the rest; empty if the block has none of that name
+std::span<const uint8_t> contentFile(std::span<const uint8_t> bytes, std::string_view name);
 // Checksum over the block (FNV-1a): lets the client tell whether all chunks arrived correctly
 uint32_t contentHash(std::span<const uint8_t> bytes);

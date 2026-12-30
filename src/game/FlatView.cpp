@@ -471,7 +471,7 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     // row - stretching that row down would show its pixels as long vertical streaks. Its lowest kFade rows of pixels
     // fade into that colour, so its pattern does not end in an edge
     constexpr int kFade = 12;
-    const uint32_t fill = bottomColor(s->u0, s->v1, s->width / frames, tint);
+    const uint32_t fill = bottomColor(sprites_.bottomRow(*s), s->width / frames, tint);
     if (fill == 0) return; // (a picture without a bottom row: nothing below it)
     const float row = camera_.pixels;
     for (int i = 0; i < kFade; ++i) {
@@ -482,17 +482,13 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     if (bottom < y_ + h_) rect(x_, bottom, w_, y_ + h_ - bottom, fill);
 }
 
-uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) const {
-    // (the atlas: rows of HudRenderer::kImageAtlasSize pixels, each R, G, B, A from the lowest byte up)
-    const std::vector<uint32_t>& atlas = sprites_.pixels();
-    const int rows = sprites_.height();
-    if (atlas.empty() || rows <= 0) return tint;
-    const int width = (int)(atlas.size() / (size_t)rows);
-    const int y = std::clamp((int)std::lround(v1 * (float)rows) - 1, 0, rows - 1);
-    const int x0 = (int)std::lround(u0 * (float)width), count = std::max(1, pixels);
+uint32_t FlatView::bottomColor(std::span<const uint32_t> row, int pixels, uint32_t tint) const {
+    // (rows of R, G, B, A from the lowest byte up)
+    if (row.empty()) return tint;
+    const int count = std::max(1, pixels);
     float sum[3] = {0, 0, 0}, weight = 0;
-    for (int x = x0; x < std::min(width, x0 + count); ++x) {
-        const uint32_t p = atlas[(size_t)y * (size_t)width + (size_t)x];
+    for (int x = 0; x < std::min((int)row.size(), count); ++x) {
+        const uint32_t p = row[(size_t)x];
         const float a = (float)(p >> 24) / 255.0f;
         for (int c = 0; c < 3; ++c) sum[c] += (float)(p >> (8 * c) & 0xFF) * a;
         weight += a;
@@ -702,10 +698,8 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
     if (left + reach < firstX || left - reach > firstX + (float)layer_->cols * pp || top + reach < firstY ||
         top - reach > firstY + (float)layer_->rows * pp)
         return;
-    const std::vector<uint32_t>& atlas = sprites.pixels();
-    const int atlasRows = sprites.height();
-    if (atlas.empty() || atlasRows <= 0) return;
-    const int atlasWidth = (int)(atlas.size() / (size_t)atlasRows);
+    const int atlasRows = sprites.height(), atlasWidth = sprites.width();
+    if (atlasRows <= 0) return;
     const int x0 = (int)std::lround(u0 * (float)atlasWidth), y0 = (int)std::lround(v0 * (float)atlasRows);
     const float cx = left + w * 0.5f, cy = top + h * 0.5f, c = std::cos(angle), s = std::sin(angle);
     for (int r = 0; r < rows; ++r) {
@@ -714,7 +708,7 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
         for (int col = 0; col < cols; ++col) {
             const int sxInFrame = col * frameWidth / cols;
             const int sx = x0 + (mirror ? frameWidth - 1 - sxInFrame : sxInFrame);
-            if (sx < 0 || sx >= atlasWidth || (atlas[(size_t)sy * (size_t)atlasWidth + (size_t)sx] >> 24) < 128) continue;
+            if (!sprites.opaque(sx, sy)) continue;
             // (the middle of the pixel on the screen, turned as flat.vert turns the picture)
             float px = left + ((float)col + 0.5f) * pp, py = top + ((float)r + 0.5f) * pp;
             if (angle != 0) {
@@ -1188,7 +1182,9 @@ template <class F> void FlatGroundLook::overlap(Piece& p, F&& fn) {
 // output pixels. Small edits such as impact craters stay on the calling thread.
 void FlatGroundLook::composeWide(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {
     const int scale = image_.width / ground.width();
-    inParts(x1 - x0, (int64_t)(x1 - x0) * (y1 - y0) * scale * scale, 12, [&](int from, int to) { compose(ground, sprites, x0 + from, y0, x0 + to, y1); });
+    inParts(x1 - x0, (int64_t)(x1 - x0) * (y1 - y0) * scale * scale, 12, [&](int from, int to) {
+        compose(ground, sprites, whole(), x0 + from, y0, x0 + to, y1);
+    });
 }
 
 // A piece is painted where it came loose, in a copy of the ground that has it back, and its pixels are kept: it takes its
@@ -1212,8 +1208,9 @@ void FlatGroundLook::takePieces(const PixelGround& ground, const ScreenSprites& 
         composeWide(*whole, sprites, p.x, p.y, p.x + p.w, p.y + p.h);
         p.colors.assign((size_t)p.w * (size_t)p.h * (size_t)(scale * scale), 0);
         const auto* texels = (const uint32_t*)rgba_.data();
-        const std::vector<uint32_t>& atlas = sprites.pixels();
-        const size_t stride = sprites.height() > 0 ? atlas.size() / (size_t)sprites.height() : 0;
+        const ScreenSprites::Sprite* material =
+            mapped_ && image_.fillW > 0 && image_.fillH > 0 ? sprites.find(fillName_) : nullptr;
+        const ScreenSprites::Texels paint = material ? sprites.texels(*material) : ScreenSprites::Texels{};
         inParts(p.h, (int64_t)p.colors.size(), 12, [&](int from, int to) {
             for (int r = from; r < to; ++r)
                 for (int c = 0; c < p.w; ++c) {
@@ -1228,11 +1225,11 @@ void FlatGroundLook::takePieces(const PixelGround& ground, const ScreenSprites& 
                             uint32_t color = texels[(size_t)y * (size_t)image_.width + (size_t)x];
                             const uint32_t alpha = color >> 24;
                             if (alpha < kGrownAlpha) continue;
-                            if (mapped_ && image_.fillW > 0 && image_.fillH > 0) {
+                            if (paint.data) {
                                 // The picture of the material lies fixed in the plane (flat.frag): what moves carries it in its pixels
                                 const auto wrap = [](int v, int n) { return (v % n + n) % n; };
-                                const uint32_t fill = atlas[(size_t)(image_.fillY + wrap(y + image_.originRow, image_.fillH)) * stride +
-                                                            (size_t)(image_.fillX + wrap(x + image_.originCol, image_.fillW))];
+                                const uint32_t fill = paint.data[(size_t)wrap(y + image_.originRow, image_.fillH) * (size_t)paint.stride +
+                                                            (size_t)wrap(x + image_.originCol, image_.fillW)];
                                 const float bare = (float)(alpha - kGrownAlpha) / (255 - kGrownAlpha);
                                 uint32_t mixed = kGrownAlpha << 24;
                                 for (int shift = 0; shift < 24; shift += 8)
@@ -1269,7 +1266,8 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     coverBases = mapped && coverBases;
     const bool all = mapped_ != mapped || coverBases_ != coverBases || material_ != material || of_ != &ground ||
                      image_.width != w * scale || image_.height != h * scale ||
-                     atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
+                     atlas_ != sprites.key() || atlasRows_ != sprites.height() || rgba_.empty();
+    if (all && released_) needed_ = true;
     // Rows of the image that change, in pixels of the ground
     int firstRow = h, endRow = 0;
     const auto touched = [&](const Piece& p) {
@@ -1328,6 +1326,7 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     std::erase_if(pieces_, [](const Piece& p) { return p.over; });
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
     mapped_ = mapped;
+    fillName_ = mapped ? ground.materials[(size_t)material - 1].fill : std::string();
     coverBases_ = coverBases;
     material_ = material;
     image_.width = w * scale;
@@ -1336,8 +1335,7 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
         rgba_.assign((size_t)image_.width * (size_t)image_.height * 4, 0);
         image_.fillW = image_.fillH = 0;
         if (mapped) {
-            const size_t stride = sprites.pixels().size() / (size_t)sprites.height();
-            image_.fillX = (int)std::lround(fill->u0 * (float)stride);
+            image_.fillX = (int)std::lround(fill->u0 * (float)sprites.width());
             image_.fillY = (int)std::lround(fill->v0 * (float)sprites.height());
             image_.fillW = fill->width / std::max(fill->frames, 1);
             image_.fillH = fill->height;
@@ -1377,14 +1375,14 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     if (!areas.empty()) {
         for (const auto& [x0, y0, x1, y1] : areas) {
             composeWide(ground, sprites, x0, y0, x1, y1);
-            scorch(ground, {x0, y0, x1, y1});
+            scorch(ground, whole(), {x0, y0, x1, y1});
             firstRow = std::min(firstRow, y0), endRow = std::max(endRow, y1);
         }
     }
     lay();
     changed(all);
     changes_ = ground.changes();
-    atlas_ = sprites.pixels().data();
+    atlas_ = sprites.key();
     atlasRows_ = sprites.height();
     image_.rgba = &rgba_;
     return image_;
@@ -1421,12 +1419,33 @@ static float crackShade(int pc, int pr) {
     return 1.12f;
 }
 
-uint32_t FlatGroundLook::colorAt(int col, int row) const {
-    if (!of_ || col < 0 || row < 0 || col >= of_->width() || row >= of_->height()) return 0;
-    const int scale = image_.width / of_->width();
-    const size_t i = ((size_t)(row * scale) * (size_t)image_.width + (size_t)(col * scale)) * 4;
-    if (i + 3 >= rgba_.size()) return 0;
-    return (uint32_t)rgba_[i] << 24 | (uint32_t)rgba_[i + 1] << 16 | (uint32_t)rgba_[i + 2] << 8 | 0xFFu;
+void FlatGroundLook::release() {
+    if (needed_ || rgba_.empty()) return;
+    std::vector<uint8_t>().swap(rgba_); // (image_.rgba still points at it: empty = there is a ground, not painted)
+    std::vector<Piece>().swap(pieces_);
+    released_ = true;
+}
+
+uint32_t FlatGroundLook::colorAt(const PixelGround& ground, const ScreenSprites& sprites, int col, int row) {
+    if (of_ != &ground || col < 0 || row < 0 || col >= ground.width() || row >= ground.height()) return 0;
+    const int scale = image_.width / ground.width();
+    if (scale < 1 || image_.height != ground.height() * scale) return 0;
+    const uint8_t* at = nullptr;
+    if (!rgba_.empty()) at = whole().at(col * scale, row * scale);
+    else {
+        // Without the image: the square around the pixel, composed as it is now (one square is asked many times over)
+        const int x0 = col / kColorTile * kColorTile, y0 = row / kColorTile * kColorTile;
+        const int x1 = std::min(x0 + kColorTile, ground.width()), y1 = std::min(y0 + kColorTile, ground.height());
+        const Canvas tile{nullptr, (x1 - x0) * scale, x0 * scale, y0 * scale};
+        if (tileCol_ != x0 || tileRow_ != y0 || tileChanges_ != ground.changes() || tile_.empty()) {
+            tile_.assign((size_t)tile.stride * (size_t)((y1 - y0) * scale) * 4, 0);
+            compose(ground, sprites, {tile_.data(), tile.stride, tile.left, tile.top}, x0, y0, x1, y1);
+            scorch(ground, {tile_.data(), tile.stride, tile.left, tile.top}, {x0, y0, x1, y1});
+            tileCol_ = x0, tileRow_ = y0, tileChanges_ = ground.changes();
+        }
+        at = Canvas{tile_.data(), tile.stride, tile.left, tile.top}.at(col * scale, row * scale);
+    }
+    return (uint32_t)at[0] << 24 | (uint32_t)at[1] << 16 | (uint32_t)at[2] << 8 | 0xFFu;
 }
 
 // Smooth noise of a whole number grid (0..1), cell texels wide: the same on every computer
@@ -1444,7 +1463,7 @@ static float grain(int x, int y, int cell) {
 
 // Burnt ground: soot that is deepest at the surface and frays out into the rock, a little ash, and what grew over the
 // surface is gone where the fire was hottest
-void FlatGroundLook::scorch(const PixelGround& g, const PixelGround::Area& area) {
+void FlatGroundLook::scorch(const PixelGround& g, const Canvas& to, const PixelGround::Area& area) {
     if (scorched_.empty()) return;
     std::vector<PixelGround::Area> burnt;
     for (const GroundScorch& s : scorched_) burnt.push_back(common(areaOf(g, s), area));
@@ -1454,7 +1473,7 @@ void FlatGroundLook::scorch(const PixelGround& g, const PixelGround::Area& area)
     for (const PixelGround::Area& part : burnt)
         for (int y = part.y0 * scale; y < part.y1 * scale; ++y)
             for (int x = part.x0 * scale; x < part.x1 * scale; ++x) {
-                uint8_t* pixel = rgba_.data() + ((size_t)y * (size_t)image_.width + (size_t)x) * 4;
+                uint8_t* pixel = to.at(x, y);
                 if (!pixel[3]) continue; // air
                 const float wx = g.left + ((float)x + 0.5f) * texel, wy = g.top() - ((float)y + 0.5f) * texel;
                 float cool = 1; // what no fire reached
@@ -1496,30 +1515,26 @@ void FlatGroundLook::scorch(const PixelGround& g, const PixelGround::Area& area)
             }
 }
 
-void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {
+void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites, const Canvas& to, int x0, int y0,
+                             int x1, int y1) {
     // A picture of the atlas as the pixels of one of its cells (the first): where it lies and how large
     struct Tile {
-        const uint32_t* atlas = nullptr;
-        int stride = 0, x = 0, y = 0, w = 0, h = 0;
+        const uint32_t* pixels = nullptr;
+        int stride = 0, w = 0, h = 0;
         uint32_t at(int col, int row) const { // (repeated: col and row may be anything)
             const int c = ((col % w) + w) % w, r = ((row % h) + h) % h;
-            return atlas[(size_t)(y + r) * (size_t)stride + (size_t)(x + c)];
+            return pixels[(size_t)r * (size_t)stride + (size_t)c];
         }
     };
-    const std::vector<uint32_t>& atlas = sprites.pixels();
-    const int atlasWidth = sprites.height() > 0 ? (int)(atlas.size() / (size_t)sprites.height()) : 0;
     auto tileOf = [&](const std::string& name) {
         Tile t;
-        const ScreenSprites::Sprite* s = name.empty() || atlas.empty() ? nullptr : sprites.find(name);
+        const ScreenSprites::Sprite* s = name.empty() ? nullptr : sprites.find(name);
         if (!s) return t;
-        if (atlasWidth <= 0) return t;
-        const float aw = (float)atlasWidth, ah = (float)sprites.height();
-        t.atlas = atlas.data();
-        t.stride = atlasWidth;
-        t.x = (int)std::lround(s->u0 * aw);
-        t.y = (int)std::lround(s->v0 * ah);
-        t.w = std::max(1, (int)std::lround((s->u1 - s->u0) * aw) / std::max(s->frames, 1));
-        t.h = std::max(1, (int)std::lround((s->v1 - s->v0) * ah));
+        const ScreenSprites::Texels texels = sprites.texels(*s);
+        t.pixels = texels.data;
+        t.stride = texels.stride;
+        t.w = std::max(1, s->width / std::max(s->frames, 1));
+        t.h = std::max(1, s->height);
         return t;
     };
     std::vector<Tile> fills(PixelGround::kMaxMaterials + 1), tops(PixelGround::kMaxMaterials + 1);
@@ -1541,7 +1556,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     static_assert(kGroundStamps <= 255);
     const int inkBottom = std::min(g.height(), y1 + kLookReach);
     auto index = [&](int c, int r) { return (size_t)((r - y0) * (x1 - x0) + c - x0); };
-    if (sheet.atlas && sheet.w == stride && sheet.h == brush.rows * brush.h) {
+    if (sheet.pixels && sheet.w == stride && sheet.h == brush.rows * brush.h) {
         for (size_t i = 0; i < g.prints().size(); ++i) {
             const auto& p = g.prints()[i];
             const int endX = std::min(x1, p.x + std::abs((int)p.width));
@@ -1555,7 +1570,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
         }
     }
     auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
-        uint8_t* p = rgba_.data() + ((size_t)r * (size_t)image_.width + (size_t)c) * 4;
+        uint8_t* p = to.at(c, r);
         p[0] = (uint8_t)std::clamp((float)(rgb & 0xFF) * shade.x, 0.0f, 255.0f);
         p[1] = (uint8_t)std::clamp((float)(rgb >> 8 & 0xFF) * shade.y, 0.0f, 255.0f);
         p[2] = (uint8_t)std::clamp((float)(rgb >> 16 & 0xFF) * shade.z, 0.0f, 255.0f);
@@ -1563,7 +1578,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     };
     auto fillOf = [&](int m, int pc, int pr) -> uint32_t { // (the colour of material m at a pixel of the plane)
         const Tile& fill = fills[(size_t)m];
-        if (fill.atlas) return fill.at(pc, pr);
+        if (fill.pixels) return fill.at(pc, pr);
         const uint32_t c0 = kMaterialColors[(size_t)((material_ ? material_ : m) - 1) % std::size(kMaterialColors)];
         return (c0 >> 16 & 0xFF) | (c0 & 0xFF00) | (c0 & 0xFF) << 16; // (0xRRGGBB -> bytes R, G, B)
     };
@@ -1640,7 +1655,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                         const int tx = c * scale + dx, ty = r * scale + dy;
                         const int lip = mapped_ ? std::min(top.h, kLookReach * scale) : top.h;
                         const int row = lip - distance * scale + dy - edge.offset;
-                        if (top.atlas && row >= 0 && row < top.h && edge.strength >= 128) {
+                        if (top.pixels && row >= 0 && row < top.h && edge.strength >= 128) {
                             const uint32_t grown = top.at(x, row);
                             if (grown >> 24 >= 128) {
                                 put(tx, ty, grown, kGrownAlpha, kSame);
@@ -1733,12 +1748,12 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             } else paint(original, mapped_ ? kGrownAlpha : 255, {shade, shade, shade});
             ++below;
         }
-    if (!coverBases_ || !sheet.atlas || sheet.w != stride || sheet.h != brush.rows * brush.h) return;
+    if (!coverBases_ || !sheet.pixels || sheet.w != stride || sheet.h != brush.rows * brush.h) return;
     // Carry the same strip over the foot of a picture and down the rock.
     // Read support directly from the mask, also when a dirty band begins
     // below the stamp. Never grow across air or an excavated cell.
     const auto& strip = tops[(size_t)material_];
-    if (!strip.atlas || strip.h <= kLookReach * scale) return;
+    if (!strip.pixels || strip.h <= kLookReach * scale) return;
     for (const auto& stamp : g.prints()) {
         const int end = stamp.y + stamp.height;
         if (stamp.height < 2 * kLookReach || end + kDrapeDepth <= y0 || end - 2 * kLookReach >= y1) continue;
@@ -1773,7 +1788,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                         if (opacity <= 0) continue;
                         // Alpha encodes the share of the underlying tile. Keep
                         // the two painted colours weighted by their coverage.
-                        auto* pixel = rgba_.data() + ((size_t)(r * scale + dy) * image_.width + c * scale + dx) * 4;
+                        auto* pixel = to.at(c * scale + dx, r * scale + dy);
                         if (pixel[3] < kGrownAlpha) continue;
                         const float paint = (1 - opacity) * (255 - pixel[3]) / (255 - kGrownAlpha);
                         for (int k = 0; k < 3; ++k) {
