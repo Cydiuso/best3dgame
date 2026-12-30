@@ -93,8 +93,8 @@ private:
     };
     std::chrono::steady_clock::time_point renewed_{}; // when pieces were last strewn anew for other kinds
     int jobs_ = 0;                                    // pieces without plants that are being strewn
-    std::vector<std::shared_ptr<const ReliefMesh>> shown_; // of the last picture in which all had them
-    std::vector<std::shared_ptr<const ReliefMesh>> next_;  // pieces being grown over, to be shown together
+    std::vector<ReliefLoose> shown_; // of the last picture in which all had them (layer 0: ReliefPicture::meshes)
+    std::vector<ReliefLoose> next_;  // pieces being grown over, to be shown together
     std::vector<Kind> kinds_;                  // of this picture
     std::unordered_map<uint64_t, Built> built_; // by the number of the piece of rock
 };
@@ -103,6 +103,7 @@ private:
 // of printed models in clusters. The clock is that of the graph (GroundDebris::Impact)
 class ReliefDebris {
 public:
+    // (after the loose parts of the body have become instances of the scene)
     void throwInto(ReliefPicture& scene, const PixelGround& ground, const GroundDebris::Impact& impact);
     void clear() { *this = {}; }
 
@@ -117,7 +118,7 @@ private:
     void step(const PixelGround& ground, float gravity, float depth);
 
     PixelGround before_;
-    std::vector<std::shared_ptr<const ReliefMesh>> bodies_; // of the ground as it was before
+    std::vector<ReliefInstance> bodies_; // of the ground as it was before
     std::shared_ptr<const ReliefMesh> mesh_;                // of all pieces, where they were
     std::vector<Piece> pieces_;
     float    event_ = 0;

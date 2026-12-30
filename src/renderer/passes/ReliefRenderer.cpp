@@ -969,7 +969,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more
     std::erase_if(meshes_, [&](auto& entry) {
         if (entry.second.used + kKeep * kMaxTargets >= pictures_) return false;
-        const bool shown = std::ranges::any_of(look.meshes, [&](const auto& m) { return m->number == entry.first; });
+        const bool shown = std::ranges::any_of(look.meshes, [&](const auto& m) { return m->number == entry.first; }) ||
+                           std::ranges::any_of(look.instances, [&](const ReliefInstance& i) { return i.ground && i.mesh->number == entry.first; });
         if (shown) return false; // (only out of the view: it stays)
         arena_.free(entry.second.piece);
         return true;

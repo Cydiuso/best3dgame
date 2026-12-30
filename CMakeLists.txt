@@ -582,6 +582,7 @@ set(SOURCES
   src/game/GroundDebris.cpp
   src/game/GroundRelief.cpp
   src/game/ReliefModels.cpp
+  src/game/ReliefPieces.cpp
   src/game/ReliefRock.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp

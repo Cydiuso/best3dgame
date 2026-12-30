@@ -2482,8 +2482,11 @@ void Game::drawHud(const Camera& camera) {
                 -> const std::vector<std::shared_ptr<const ReliefMesh>>& {
                 groundBodyShown_ = true;
                 return groundRelief_.update(ground_, look, [this](const std::string& file) { return groundModel(file); },
-                                            testPicture, loading);
+                                            testPicture, loading, &pieceMotion_);
             };
+            pieceMotion_.follow(ground_, groundPieces_.tick(), frame.seconds);
+            frame.pieces = &pieceMotion_;
+            frame.groundLoose = [this]() -> const std::vector<ReliefLoose>& { return groundRelief_.loose(); };
             frame.groundComing = [this]() -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return groundRelief_.coming(); };
             frame.groundReplacing = [this] { return groundRelief_.replacing(); };
         }

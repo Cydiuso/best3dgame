@@ -625,13 +625,25 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
                 if (p.own[(size_t)(r - p.stamp.y) * (size_t)wide + (size_t)(c - p.stamp.x)])
                     rock[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] = 0;
     }
+    std::vector<uint8_t> elsewhere; // where a layer lies, which has a body of its own
+    for (const GroundLayer& l : g.layers()) {
+        const GroundMask& m = *l.mask;
+        const int x = m.x + l.dx, y = m.y + l.dy;
+        for (int r = std::max(y, r0); r < std::min(y + m.height, r0 + height); ++r)
+            for (int c = std::max(x, c0); c < std::min(x + m.width, c0 + width); ++c)
+                if (m.at(c - l.dx, r - l.dy)) {
+                    if (elsewhere.empty()) elsewhere.resize(solid.size());
+                    const size_t i = (size_t)(r - r0) * (size_t)width + (size_t)(c - c0);
+                    elsewhere[i] = 1, rock[i] = 0;
+                }
+    }
     if (!whole) return;
     std::vector<uint8_t> gone(solid.size());
     bool any = false;
     for (int r = std::max(-r0, 0); r < std::min(height, g.height() - r0); ++r)
         for (int c = std::max(-c0, 0); c < std::min(width, g.width() - c0); ++c) {
             const size_t i = (size_t)r * (size_t)width + (size_t)c;
-            gone[i] = !solid[i] && whole->at(c0 + c, r0 + r);
+            gone[i] = (!solid[i] || (!elsewhere.empty() && elsewhere[i])) && whole->at(c0 + c, r0 + r);
             any |= gone[i] != 0;
         }
     if (any) broken = std::move(gone);

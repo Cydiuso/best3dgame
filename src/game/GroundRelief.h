@@ -6,6 +6,9 @@
 // everything follows from the mask and fixed random numbers (only that rock was torn open lately is known just to those
 // who saw it happen, like the pieces that fly).
 //
+// Pieces that came loose from the ground (world/GroundPieces.h), and those that have become ground again, are bodies of their
+// own beside it (loose()). The ground without a piece and the piece itself always appear in the same picture.
+//
 // It is built in tiles of 8 x 8 m on other threads; a crater builds only the tiles around it anew, and the old ones are
 // shown until the new ones are done (a few hundredths of a second). Another look or a mostly new ground builds all of it
 // in the background and takes the place of the old body as a whole, never half of each.
@@ -22,8 +25,12 @@
 #include "renderer/overlay/ReliefData.h"
 #include "world/PixelGround.h"
 
+class PieceMotion;
+
 class GroundRelief {
 public:
+    GroundRelief();
+    ~GroundRelief();
     struct Look { // what the shape depends on (another one: all of it is built anew)
         float depth = 5, bulge = 1.2f; // m behind and in front of the plane
         float plates = 1.6f;           // m, width of the larger stones (half as large to a little larger, twice as long)
@@ -42,9 +49,13 @@ public:
 
     // Up to date with the ground as far as it is built. wait: only return when all of it is (pictures of test runs, a
     // game without a loading screen). background: the first build of a ground may still be under way when this returns
-    // (then nothing is returned until it is whole)
+    // (then nothing is returned until it is whole). motion: where the loose pieces are shown (the pictures printed on one
+    // that has become ground wait until it has arrived there)
     const std::vector<std::shared_ptr<const ReliefMesh>>& update(const PixelGround& ground, const Look& look,
-                                                                 const ModelSource& models, bool wait, bool background = false);
+                                                                 const ModelSource& models, bool wait, bool background = false,
+                                                                 const PieceMotion* motion = nullptr);
+    // What belongs to the meshes update() returned but moves: loose pieces, and what has become ground elsewhere
+    const std::vector<ReliefLoose>& loose() const { return looseShown_; }
     bool ready() const { return shownWhole_; } // the body of this ground has been returned whole at least once
     // Pieces of the body that takes the place of the shown one in some pictures: a few more with every update, so that
     // not all of them (100 MB) go to the GPU in the one picture that shows them first
@@ -76,8 +87,8 @@ public:
 
 private:
     // Notes what is solid in the chunks that changed; the state of the ground counts as whole while an island is made
-    // True when much was added (a build of the whole)
-    bool remember(const PixelGround& ground, const std::vector<uint64_t>& held);
+    // True when much was added (a build of the whole). base: what is solid and lies where it was in the map
+    bool remember(const PixelGround& ground, const std::vector<uint64_t>& held, const std::vector<uint64_t>& base);
 
     struct Tile {
         uint64_t wanted = 0, building = 0, shown = 0; // hash of what it was built from
@@ -86,6 +97,17 @@ private:
         std::shared_ptr<const ReliefMesh> mesh;
         std::future<std::shared_ptr<const ReliefMesh>> job;
     };
+    template <class F> void everyTile(F&& fn); // of the three lists
+    bool shows() const { return !meshes_.empty() || !looseShown_.empty(); }
+    void leave(Tile& tile);                   // its job, if any, ends by itself
+    // Which bodies of loose pieces there are to build; true if pieces came loose or became ground
+    bool planLoose(const PixelGround& ground, const Covers& before);
+
+    struct Loose; // (GroundRelief.cpp)
+    std::unique_ptr<Loose>    loose_;
+    std::vector<ReliefLoose>  looseShown_;
+    std::vector<std::future<std::shared_ptr<const ReliefMesh>>> left_; // jobs nobody waits for any more
+    bool arriving_ = false;    // the next picture has printed pictures of pieces that must have arrived first
     std::vector<Tile> tiles_;  // of the rock
     std::vector<Tile> prints_; // one per printed picture
     std::vector<std::shared_ptr<const ReliefMesh>> meshes_; // of all, not the empty ones

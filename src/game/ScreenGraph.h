@@ -14,6 +14,7 @@
 #include "game/GroundDebris.h"
 #include "game/GroundRelief.h"
 #include "game/ReliefModels.h"
+#include "game/ReliefPieces.h"
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "logic/ScreenLayout.h"
@@ -358,6 +359,8 @@ public:
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
+        std::function<const std::vector<ReliefLoose>&()> groundLoose; // what of the body moves (GroundRelief::loose)
+        PieceMotion* pieces = nullptr; // where loose pieces of the ground are shown (game/ReliefPieces.h)
         std::function<bool()> groundReplacing; // another ground takes the place of the shown one (GroundRelief::replacing)
         // The ground is on its way, or another one takes its place; how far that is (Game::followGround)
         bool  groundLoading = false;
@@ -621,6 +624,9 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    struct Sway { int piece = 0; float angle = 0, right = 0, up = 0; }; // radians, m
+    std::vector<Sway>          sways_; // of this picture
+    void strewOver(const Frame& f); // what grows on the body, then its loose parts where they are now
     bool                       strewn_ = false; // the plants of this picture stand already (what is thrown takes them along)
     SceneBodies                sceneBodies_;
     float                      plants_ = 1; // (setPlants)

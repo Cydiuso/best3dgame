@@ -429,6 +429,7 @@ enum class LogicFn : uint16_t {
     PieceContact,             // piece, x, y, radius -> touching, direction, depth
     PieceProbe,               // piece, x, y, depth -> found, top, bottom
     SetGroundPiece,           // piece, keep: ground again where it is, or gone
+    ScreenSwayPiece,          // piece, angle, right, up: how it is shown in this picture
     ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     Count,
 };

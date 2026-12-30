@@ -675,7 +675,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = strewn_ = false;
     modelsShown_ = 0;
-    scorched_.clear();
+    scorched_.clear(), sways_.clear();
     groundPicture_.reset();
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
@@ -693,7 +693,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     unpainted_.reset();
     // (once per picture: a second time it would find no kinds of plants and say that nothing is on its way)
-    if (scene_ && !strewn_) strewer_.strewOver(*scene_, frame.waitForScene);
+    if (scene_ && !strewn_) strewOver(frame);
     softenGroundChange(frame);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
@@ -701,6 +701,37 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = screen_ = nullptr;
     overlay_ = nullptr;
+}
+
+void ScreenGraph::strewOver(const Frame& f) {
+    strewer_.strewOver(*scene_, f.waitForScene);
+    if (scene_->loose.empty() || !f.terrain) return;
+    const PixelGround& ground = *f.terrain;
+    const float pixel = ground.pixelSize();
+    std::vector<ReliefInstance> shown;
+    for (const ReliefLoose& part : scene_->loose) {
+        ReliefInstance& one = shown.emplace_back();
+        one.mesh = part.mesh;
+        one.rock = one.ground = true;
+        const PieceMotion::Place at = f.pieces ? f.pieces->draw(part.layer) : PieceMotion::Place{};
+        one.place[0][3] = (at.right + part.right) * pixel, one.place[1][3] = -(at.down + part.down) * pixel;
+        if (sways_.empty()) continue;
+        const auto piece = std::ranges::find_if(ground.pieces(), [&](const GroundPiece& p) {
+            return std::ranges::any_of(p.layers, [&](const GroundLayer& l) { return l.number == part.layer; });
+        });
+        const auto sway = piece == ground.pieces().end() ? sways_.end() : std::ranges::find(sways_, piece->slot, &Sway::piece);
+        if (sway == sways_.end()) continue;
+        // (about the centre of mass of the piece where it is shown)
+        const PixelGround::PieceBox box = ground.pieceBox(*piece);
+        const Vec3  off = f.pieces ? f.pieces->offset(ground, *piece) : Vec3{};
+        const float x = box.x + off.x, y = box.y + off.y, c = std::cos(sway->angle), s = std::sin(sway->angle);
+        const float dx = one.place[0][3] - x, dy = one.place[1][3] - y;
+        one.place[0][0] = c, one.place[0][1] = s, one.place[1][0] = -s, one.place[1][1] = c;
+        one.place[0][3] = x + c * dx + s * dy + sway->right, one.place[1][3] = y - s * dx + c * dy + sway->up;
+    }
+    // (first of all: they are part of the ground)
+    scene_->instances.insert(scene_->instances.begin(), std::make_move_iterator(shown.begin()), std::make_move_iterator(shown.end()));
+    scene_->loose.clear();
 }
 
 // Another map: until its body and what grows on it are there, the picture of the old one stays; then it goes over into
@@ -1816,7 +1847,16 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     case LogicFn::GroundPiece:
         std::fill_n(out, 8, 0.0);
-        if (f.terrain) askGroundPiece(*f.terrain, in, out);
+        if (!f.terrain) break;
+        askGroundPiece(*f.terrain, in, out);
+        if (out[0] != 0 && f.pieces) {
+            const Vec3 off = f.pieces->offset(*f.terrain, *f.terrain->piece((int)in[0]));
+            out[1] += off.x, out[3] += off.x, out[4] += off.x, out[2] += off.y, out[5] += off.y, out[6] += off.y;
+        }
+        break;
+    case LogicFn::ScreenSwayPiece: // piece, angle, right, up
+        if (sways_.size() < (size_t)PixelGround::kMaxPieces)
+            sways_.push_back({(int)number(in[0], 0, 1000), number(in[1], -45, 45) * 0.017453293f, number(in[2], -2, 2), number(in[3], -2, 2)});
         break;
     case LogicFn::GroundContact: {
         out[0] = out[1] = out[2] = 0;
@@ -1953,7 +1993,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             number(in[9], .05, 8), number(in[10], .05, 8)};
         if (scene_ && !scene_->open && !drewDebris_ && f.terrain) { // (in depth: real pieces)
             drewDebris_ = true;
-            if (!strewn_) strewer_.strewOver(*scene_, f.waitForScene); // (what grows there is thrown with it)
+            if (!strewn_) strewOver(f); // (what grows there is thrown with it)
             strewn_ = true;
             reliefDebris_.throwInto(*scene_, *f.terrain, hit);
             break;
@@ -2024,7 +2064,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         };
         auto picture = std::make_shared<ReliefPicture>();
         picture->meshes = f.groundBody(shape);
-        if (picture->meshes.empty()) break; // (the painted ground stays)
+        if (f.groundLoose) picture->loose = f.groundLoose();
+        if (picture->meshes.empty() && picture->loose.empty()) break; // (the painted ground stays)
         if (f.groundComing) picture->coming = f.groundComing();
         picture->rock = linear(in[7]), picture->rockLow = linear(in[8]), picture->groove = linear(in[9]);
         picture->wet = linear(in[10]), picture->cover = linear(in[11]), picture->coverDry = linear(in[12]);

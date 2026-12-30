@@ -8,6 +8,7 @@
 #include <future>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "core/Log.h"
@@ -192,13 +193,28 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
         mix((uint64_t)(k.smallest * 1000)), mix((uint64_t)(k.largest * 1000)), mix((uint64_t)(k.clusters * 1000));
     }
     for (auto& [number, of] : built_) ++of.unused;
-    for (const auto& mesh : scene.meshes)
-        if (const auto known = built_.find(mesh->number); known != built_.end()) known->second.unused = 0;
+    // The body as one list: the ground, and what of it moves
+    std::vector<ReliefLoose> given;
+    given.reserve(scene.meshes.size() + scene.loose.size());
+    for (const auto& mesh : scene.meshes) given.push_back({mesh});
+    given.insert(given.end(), scene.loose.begin(), scene.loose.end());
+    std::unordered_set<uint64_t> there;
+    for (const ReliefLoose& rock : given) {
+        there.insert(rock.mesh->number);
+        if (const auto known = built_.find(rock.mesh->number); known != built_.end()) known->second.unused = 0;
+    }
+    const auto show = [&](const std::vector<ReliefLoose>& pieces) {
+        scene.meshes.clear(), scene.loose.clear();
+        for (const ReliefLoose& p : pieces) {
+            if (p.layer) scene.loose.push_back(p);
+            else scene.meshes.push_back(p.mesh);
+        }
+    };
     // The pieces taken over stay the same until all of them have their plants, however many new ones arrive meanwhile: a
     // ground that is dug all the time would never be done otherwise
     // (none of them left: another ground, which must not be shown after it)
-    auto kept = [&](const auto& rock) { return std::ranges::find(scene.meshes, rock) != scene.meshes.end(); };
-    if (wait || std::ranges::none_of(next_, kept)) next_ = scene.meshes;
+    auto kept = [&](const ReliefLoose& rock) { return there.contains(rock.mesh->number); };
+    if (wait || std::ranges::none_of(next_, kept)) next_ = given;
     const auto   now = std::chrono::steady_clock::now();
     const bool   renew = now - renewed_ >= std::chrono::milliseconds(500);
     // (as GroundRelief: with something to show already, half of the cores stay free for the frame)
@@ -212,7 +228,7 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
     }
     // (references into the map stay valid when it grows)
     std::vector<std::pair<std::shared_ptr<const ReliefMesh>, Built*>> fresh, stale;
-    for (const auto& rock : next_) {
+    for (const auto& [rock, layer, right, down] : next_) {
         Built& of = built_[rock->number];
         of.unused = 0;
         if (of.job.valid() || of.kinds == all) continue;
@@ -246,21 +262,21 @@ void ReliefStrewer::strewOver(ReliefPicture& scene, bool wait) {
             }
         }
     jobs_ = 0;
-    for (const auto& rock : next_) jobs_ += built_[rock->number].kinds == 0;
-    auto grown = [&](std::vector<std::shared_ptr<const ReliefMesh>>& pieces) { // adds the plants of each
+    for (const ReliefLoose& rock : next_) jobs_ += built_[rock.mesh->number].kinds == 0;
+    auto grown = [&](std::vector<ReliefLoose>& pieces) { // adds the plants of each, which move with it
         for (size_t i = 0, n = pieces.size(); i < n; ++i)
-            if (const auto& mesh = built_[pieces[i]->number].mesh) pieces.push_back(mesh);
+            if (const auto& mesh = built_[pieces[i].mesh->number].mesh) pieces.push_back({mesh, pieces[i].layer, pieces[i].right, pieces[i].down});
     };
     if (jobs_ == 0) {
         grown(next_);
         shown_ = std::move(next_);
         next_.clear();
-        scene.meshes = shown_;
+        show(shown_);
     } else {
-        if (!shown_.empty()) scene.meshes = shown_;
-        else grown(scene.meshes); // (nothing grown over yet: bare first is better than nothing)
+        if (!shown_.empty()) show(shown_);
+        else grown(given), show(given); // (nothing grown over yet: bare first is better than nothing)
         // What will be shown soon goes to the graphics card already and stays there: all at once would be a hitch
-        for (const auto& rock : next_) {
+        for (const auto& [rock, layer, right, down] : next_) {
             scene.coming.push_back(rock);
             if (const Built& of = built_[rock->number]; of.kinds != 0 && of.mesh) scene.coming.push_back(of.mesh);
         }
@@ -418,7 +434,11 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
     Random rng((uint64_t)(int)hit.event);
     const auto gone = [&](float x, float y) {
         const int c = ground.colOf(x), r = ground.rowOf(y);
-        return before_.solid(c, r) && !ground.solid(c, r);
+        if (!before_.solid(c, r) || ground.solid(c, r)) return false;
+        // (what came loose has not been torn to pieces)
+        return std::ranges::none_of(ground.pieces(), [&](const GroundPiece& p) {
+            return p.mask->at(c - (p.right >> 8), r - (p.down >> 8)) || p.mask->at(c, r);
+        });
     };
     const auto thrown = [&](const Vec3& at, float grade, float radius) {
         Piece p;
@@ -435,17 +455,20 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
     };
 
     // Models of printed pictures and what grows there: their triangles, each to the nearest of a few places
-    struct Triangle { const ReliefMesh* of; uint32_t at; Vec3 middle; };
+    struct Triangle { const ReliefMesh* of; uint32_t at; Vec3 middle, moved; };
     std::vector<Triangle> torn;
-    for (const auto& body : bodies_) {
-        if (body->lo.x > hit.x + hit.radius || body->hi.x < hit.x - hit.radius || body->lo.y > hit.y + hit.radius || body->hi.y < hit.y - hit.radius) continue;
+    for (const ReliefInstance& one : bodies_) {
+        const ReliefMesh* body = one.mesh.get();
+        const Vec3 moved{one.place[0][3], one.place[1][3], one.place[2][3]};
+        if (body->lo.x + moved.x > hit.x + hit.radius || body->hi.x + moved.x < hit.x - hit.radius || body->lo.y + moved.y > hit.y + hit.radius ||
+            body->hi.y + moved.y < hit.y - hit.radius) continue;
         for (uint32_t t = 0; t + 2 < body->indices.size(); t += 3) {
             const ReliefVertex* v[3];
             for (uint32_t q = 0; q < 3; ++q) v[q] = &body->vertices[body->indices[t + q]];
             if (v[0]->extra[0] == ReliefVertex::Rock || v[0]->extra[0] == ReliefVertex::Plant) continue;
-            const Vec3 middle = (v[0]->position + v[1]->position + v[2]->position) * (1.0f / 3);
+            const Vec3 middle = (v[0]->position + v[1]->position + v[2]->position) * (1.0f / 3) + moved;
             const float dx = middle.x - hit.x, dy = middle.y - hit.y;
-            if (dx * dx + dy * dy < hit.radius * hit.radius && gone(middle.x, middle.y)) torn.push_back({body.get(), t, middle});
+            if (dx * dx + dy * dy < hit.radius * hit.radius && gone(middle.x, middle.y)) torn.push_back({body, t, middle, moved});
         }
     }
     if (!torn.empty()) {
@@ -470,6 +493,7 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
                 for (uint32_t q = 0; q < 3; ++q) {
                     mesh->indices.push_back((uint32_t)mesh->vertices.size());
                     mesh->vertices.push_back(torn[i].of->vertices[torn[i].of->indices[torn[i].at + q]]);
+                    mesh->vertices.back().position = mesh->vertices.back().position + torn[i].moved;
                 }
             p.count = (uint32_t)mesh->indices.size() - p.first;
             pieces_.push_back(p);
@@ -531,7 +555,10 @@ void ReliefDebris::throwInto(ReliefPicture& scene, const PixelGround& ground, co
         mesh_.reset();
         sampled_ = 0, tick_ = 0, event_ = hit.event;
         if (ground.changes() != before_.changes()) before_ = ground;
-        bodies_ = scene.meshes; // (shared: a few dozen pointers)
+        bodies_.clear(); // (shared: a few dozen pointers)
+        for (const auto& mesh : scene.meshes) bodies_.emplace_back().mesh = mesh;
+        for (const ReliefInstance& one : scene.instances)
+            if (one.ground) bodies_.push_back(one);
         return;
     }
     if (hit.elapsed >= hit.lifetime || hit.radius <= 0 || !hit.count) return;

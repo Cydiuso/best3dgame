@@ -1590,6 +1590,11 @@ std::vector<NodeDef> buildCatalog() {
                "Blades, leaves, strewn plants and every part of a model whose material is \"leaf\" bend away from it as it comes "
                "by, swing back and are at rest about 2 seconds later. Strength 0 to 2, weaker the farther off. Elapsed: seconds "
                "since the explosion. Only the picture: rules and shots know nothing of it."),
+        action("screen.sway_ground_piece", "Sway a loose piece", "Screen", LogicFn::ScreenSwayPiece,
+               {{"piece", "Piece", T::Number, 1}, {"angle", "Angle", T::Number}, {"right", "Right", T::Number}, {"up", "Up", T::Number}},
+               {}, "In every picture while it lasts: the loose piece of the ground with this number is shown turned about its centre of mass "
+               "(degrees, clockwise, up to 45; only in depth) and moved (m, up to 2) - it trembles before it falls, tilts on its way. "
+               "Only the picture: for the rules it is where it was."),
         value("screen.depth_point", "Place in depth", "Screen", LogicFn::ScreenDepthPoint,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}},
               {{"screen_x", "Screen x", T::Number}, {"screen_y", "Screen y", T::Number}, {"scale", "Scale", T::Number}},

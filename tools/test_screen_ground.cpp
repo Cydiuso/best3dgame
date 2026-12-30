@@ -1157,6 +1157,164 @@ flow 2 "out" 3
 }
 
 // Models placed in the scene of a ground in depth, the turned eye and what a blast tears out
+// Pictures printed on a piece go with it, as the models that stand for them
+void loosePicturesInDepth() {
+    PixelGround ground;
+    for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{{"ground", "0 0 256 256 2 16"},
+             {"groundfill", "1"}, {"material", "plain"}, {"groundbrush", "2 1 2 2 sample.pix"}, {"brushrow", "a"}, {"brushrow", "f"}}) {
+        std::istringstream data(value);
+        check(ground.readLine(key, data), "ground with a brush");
+    }
+    for (int c = 0; c < 256; ++c) ground.setMaterial(c, 250, 1);
+    ground.stamp(8, 9, 5, 2, true, 0, 1); // an island in the air
+    check(ground.print(8, 10.5f, 4, 4, 1, false) > 0, "a picture on it");
+    GroundRelief::Look look;
+    look.models = "Thing#.glb";
+    const auto thing = [](const std::string&) {
+        ModelData model;
+        model.vertices.resize(3);
+        model.vertices[0].position = {-0.4f, 0.2f, 0}, model.vertices[1].position = {0.4f, 0.2f, 0}, model.vertices[2].position = {0, 1, 0};
+        model.indices = {0, 1, 2};
+        model.parts.emplace_back().indexCount = 3;
+        return model;
+    };
+    const auto models = [](const std::vector<std::shared_ptr<const ReliefMesh>>& meshes, const std::vector<ReliefLoose>& loose) {
+        std::vector<float> at; // their corners, where they are shown
+        for (const auto& mesh : meshes)
+            for (const ReliefVertex& v : mesh->vertices)
+                if (v.extra[0] == ReliefVertex::Model) at.push_back(v.position.y);
+        for (const ReliefLoose& l : loose)
+            for (const ReliefVertex& v : l.mesh->vertices)
+                if (v.extra[0] == ReliefVertex::Model) at.push_back(v.position.y - l.down * 0.0625f);
+        return at;
+    };
+    GroundRelief relief;
+    const auto before = models(relief.update(ground, look, thing, true), {});
+    check(before.size() == 3, "its model");
+    const PixelGround::Loosened off = ground.loosen(1, 1, {});
+    check(off.pieces == 1 && ground.pieces()[0].prints.size() == 1, "the picture goes with the island");
+    check(models(relief.update(ground, look, thing, true), {}).empty() && models({}, relief.loose()) == before, "and so does its model");
+    while (!ground.movePiece(1, 0, -0.5f).blocked) {}
+    check(ground.endPiece(1, true) && ground.prints().size() == 1, "down on the ground");
+    const auto after = models(relief.update(ground, look, thing, true), relief.loose());
+    check(after.size() == 3 && std::abs(before[0] - after[0] - (float)ground.layers()[0].dy * ground.pixelSize()) < 1e-3f, "its model stands there");
+}
+
+// A piece that comes loose, falls and becomes ground again: the ground without it and its own body change in the same
+// picture, its rock keeps its look, and nothing of the ground is built anew where it lands
+void loosePiecesInDepth() {
+    PixelGround ground;
+    ground.detail = 2; // 8 pixels are a metre
+    ground.resize(1280, 512);
+    ground.fillMaterial = 1;
+    for (int c = 80; c < 1200; ++c)
+        for (int r = 400; r < 480; ++r) ground.setMaterial(c, r, 1);  // the foot: y 4 to 14 m
+    for (int c = 80; c < 200; ++c)
+        for (int r = 100; r < 400; ++r) ground.setMaterial(c, r, 1);  // a pillar on it
+    for (int c = 200; c < 900; ++c)
+        for (int r = 100; r < 300; ++r) ground.setMaterial(c, r, 1);  // a slab of 87 x 25 m that hangs on the pillar
+    const auto none = [](const std::string&) { return ModelData{}; };
+    const GroundRelief::Look look;
+    using Meshes = std::vector<std::shared_ptr<const ReliefMesh>>;
+    const auto vertices = [](const Meshes& meshes, const std::vector<ReliefLoose>& loose, float left, float right, float low, float high) {
+        // The rock in the plane there, as sorted places
+        std::vector<std::array<float, 3>> at;
+        const auto add = [&](const ReliefMesh& m) {
+            for (const ReliefVertex& v : m.vertices)
+                if (v.position.x > left && v.position.x < right && v.position.y > low && v.position.y < high) at.push_back({v.position.x, v.position.y, v.position.z});
+        };
+        for (const auto& m : meshes) add(*m);
+        for (const ReliefLoose& l : loose) add(*l.mesh);
+        std::ranges::sort(at);
+        return at;
+    };
+    GroundRelief relief, live;
+    const Meshes before = relief.update(ground, look, none, true);
+    check(relief.loose().empty(), "nothing is loose");
+    live.update(ground, look, none, true);
+    ground.carve(26, 39, 14.5f); // through the slab at the pillar
+    const PixelGround::Anchor foot{40, 6, 2};
+    relief.update(ground, look, none, true);
+    const Meshes cut = live.update(ground, look, none, true);
+    const PixelGround uncut = ground;
+    const auto out = ground.loosen(1, 1, {&foot, 1});
+    check(out.pieces == 1 && ground.pieces().size() == 1, "the slab comes loose");
+    const GroundPiece& piece = ground.pieces()[0];
+    const Meshes hole = relief.update(ground, look, none, true);
+    const std::vector<ReliefLoose> loose = relief.loose();
+    check(!loose.empty(), "it has a body");
+    size_t shared = 0;
+    for (const ReliefLoose& l : loose) {
+        check(l.layer == piece.layers[0].number && l.right == 0 && l.down == 0, "which moves with it");
+        shared += std::ranges::find(cut, l.mesh) != cut.end() || std::ranges::any_of(before, [&](const auto& m) { return m->vertices.size() == l.mesh->vertices.size(); });
+    }
+    check(shared > 0, "tiles in its middle are those of the ground");
+    check(vertices(hole, {}, 45, 110, 30, 50).empty(), "the ground has none of it left");
+    check(vertices(hole, loose, 45, 110, 34, 50) == vertices(cut, {}, 45, 110, 34, 50), "and nothing of it looks another way");
+
+    // In the game, where nobody waits: old or new, never something between
+    int pictures = 0;
+    for (; pictures < 5000; ++pictures) {
+        const Meshes& now = live.update(ground, look, none, false);
+        if (!live.loose().empty()) {
+            check(live.loose().size() == loose.size() && now.size() == hole.size(), "all of it at once");
+            break;
+        }
+        check(now == cut, "until then the ground as it was");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(pictures < 5000, "in the end it is there");
+
+    // On its way: shown smoothly between the messages, behind them
+    PieceMotion motion;
+    const uint32_t layer = piece.layers[0].number;
+    motion.follow(ground, 100, 1 / 60.0f);
+    check(motion.draw(layer).down == 0 && motion.arrived(layer), "where it was");
+    float last = 0, real = 0;
+    uint32_t tick = 200;
+    for (const uint32_t pace : {6u, 2u}) { // the rules move it 10 or 30 times a second, always with 3 m/s
+        float longest = 0, shortest = 1e9f;
+        const uint32_t begins = tick;
+        for (; tick < begins + 96; ++tick) {
+            if (tick % pace == 0) ground.movePiece(1, 0, -0.05f * (float)pace);
+            motion.follow(ground, tick - tick % pace, 1 / 60.0f);
+            const float now = motion.draw(layer).down;
+            check(now >= last - 1e-3f, "never back");
+            if (tick > begins + 66) longest = std::max(longest, now - last), shortest = std::min(shortest, now - last);
+            last = now;
+        }
+        check(shortest > 0.4f * 0.7f && longest < 0.4f * 1.35f, "at an even speed");
+        real = (float)ground.pieces()[0].down / GroundPiece::kUnits;
+        check(last < real && last > real - 0.4f * 13, "a little behind");
+    }
+    check(std::abs(motion.offset(ground, ground.pieces()[0]).y - (real - last) / 8) < 1e-3f, "how far");
+
+    // It becomes ground again: its body stays as it is, and so does all the rest
+    while (!ground.movePiece(1, 0, -0.25f).blocked) {}
+    check(ground.endPiece(1, true) && ground.pieces().empty() && ground.layers().size() == 1, "it lies on the foot");
+    const Meshes landed = relief.update(ground, look, none, true);
+    check(landed == hole, "nothing of the ground is built anew");
+    check(relief.loose().size() == loose.size(), "the same body");
+    for (size_t i = 0; i < loose.size(); ++i) check(relief.loose()[i].mesh == loose[i].mesh, "to the last tile");
+    for (int i = 0; !motion.arrived(layer) && i < 60; ++i) motion.follow(ground, tick, 1 / 60.0f);
+    check(motion.arrived(layer) && std::abs(motion.at(layer).down - (float)ground.layers()[0].dy) < 0.05f, "it arrives where it lies");
+    // A crater in it is open, and the rest of it stays
+    const GroundLayer& l = ground.layers()[0];
+    const float x = 70, y = 45 - (float)l.dy / 8;
+    ground.carve(x, y, 3);
+    relief.update(ground, look, none, true);
+    size_t kept = 0;
+    for (const ReliefLoose& now : relief.loose()) {
+        kept += std::ranges::any_of(loose, [&](const ReliefLoose& b) { return b.mesh == now.mesh; });
+        for (const ReliefVertex& v : now.mesh->vertices)
+            if (v.extra[0] == ReliefVertex::Rock && std::abs(v.position.z) < 0.2f) check(std::hypot(v.position.x - x, v.position.y - 45) > 2.6f, "the crater is open");
+    }
+    check(kept > 0 && kept < relief.loose().size(), "far from it nothing changes");
+    // Another match: all of it as at first
+    ground.uncarveAll();
+    check(vertices(relief.update(ground, look, none, true), relief.loose(), 0, 200, 0, 100) == vertices(before, {}, 0, 200, 0, 100) && relief.loose().empty(), "the map as it was");
+}
+
 void modelsInDepth() {
     ModelData data;
     data.vertices.resize(6);
@@ -2183,6 +2341,8 @@ int main() {
     runes();
     scorchedGround();
     bodyInDepth();
+    loosePiecesInDepth();
+    loosePicturesInDepth();
     modelsInDepth();
     sceneInDepth();
     firesAndLight();

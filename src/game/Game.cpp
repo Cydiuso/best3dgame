@@ -1336,7 +1336,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
-    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1382,7 +1382,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     ground_ = scene_->ground;
     groundState_.reset();
     groundGoal_.clear(); // (that of another match)
-    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -2012,7 +2012,7 @@ void Game::onGround(const GroundMsg& msg) {
         // It has begun anew, with another height perhaps
         if (groundState_ || msg.height != ground_.height()) ground_.setHeight(msg.height);
         groundState_ = msg.state;
-        groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
+        groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
         if (!groundGoal_.empty()) groundGoal_.assign((size_t)ground_.chunkCount(), std::nullopt);
     }
     if (msg.count != ground_.chunkCount() || msg.height != ground_.height()) return; // (another map)
@@ -2756,7 +2756,7 @@ void Game::leaveSession(std::string message, bool isError) {
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
     groundGoal_.clear();
-    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear(), pieceMotion_.clear();
     player_.setGround(nullptr);
     groundRelief_.clear();
     renderer_.releaseGroundInDepth();
