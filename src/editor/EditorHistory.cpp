@@ -192,9 +192,19 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     if (sceneDiffers) {
         const std::shared_ptr<HeightGrid> grid = scene_->grid; // the heights stay: they have their own patches
         pixeledit::replay(historyPixels_, step.ground, forward);
+        const PixelGround before = scene_->ground; // (shares its pixels)
         *scene_ = *step.state.scene;
         scene_->grid = grid;
-        scene_->ground.setMapPixels(historyPixels_.pixels);
+        PixelGround& ground = scene_->ground;
+        if (!ground.takeMapPixels(before)) {
+            ground.setMapPixels(historyPixels_.pixels); // (another size)
+        } else if (const pixeledit::Undo& u = step.ground; !u.empty()) { // only the box that changed
+            const std::span<uint8_t> pixels = ground.mapPixelsToWrite();
+            const size_t width = (size_t)historyPixels_.w;
+            for (int r = u.y; r < u.y + u.h; ++r)
+                std::memcpy(pixels.data() + (size_t)r * width + u.x, historyPixels_.pixels.data() + (size_t)r * width + u.x, (size_t)u.w);
+            ground.noteEdit(u.x, u.y, u.x + u.w, u.y + u.h);
+        }
         historyChanges_ = scene_->ground.changes();
         changed_ = true;
         clearPart();

@@ -195,6 +195,9 @@ public:
     // A copy that keeps everything but the pixels (a step of undo), and the pixels back (width() x mapHeight() of them)
     void dropMapPixels() { cells_ = std::make_shared<std::vector<uint8_t>>(); }
     void setMapPixels(std::span<const uint8_t> pixels);
+    // After such a copy took the place of `from` (undo): the pixels of `from` and what it noted as changed, so the look
+    // composes only what is written next. Same size only; false otherwise
+    bool takeMapPixels(const PixelGround& from);
     // What lies inside the closed line of outline(), column by column: the rows first..last (may reach outside)
     void outlineSpans(std::span<const OutlinePoint> points, float roughness, uint32_t seed,
                       const std::function<void(int col, int first, int last)>& span) const;

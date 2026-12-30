@@ -444,6 +444,20 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
     return count;
 }
 
+bool PixelGround::takeMapPixels(const PixelGround& from) {
+    if (from.width_ != width_ || from.height_ != height_ || from.lift_ != lift_) return false;
+    cells_ = from.cells_;
+    changes_ = from.changes_;
+    history_ = from.history_;
+    // Anything else the look shows of the ground: all of it anew
+    const bool same = left == from.left && bottom == from.bottom && density_ == from.density_ && detail == from.detail &&
+                      std::ranges::equal(materials, from.materials, [](const Material& a, const Material& b) {
+                          return a.fill == b.fill && a.top == b.top;
+                      });
+    if (!same) touch(0, 0, width_, height_);
+    return true;
+}
+
 void PixelGround::setMapPixels(std::span<const uint8_t> pixels) {
     if (pixels.size() != (size_t)width_ * (size_t)mapHeight()) return;
     cells_ = std::make_shared<std::vector<uint8_t>>(pixels.begin(), pixels.end());
