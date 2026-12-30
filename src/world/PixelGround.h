@@ -170,6 +170,14 @@ public:
         float left = 0, right = 0, bottom = 0, top = 0;
         float area = 0;     // m2
     };
+    // The pieces that ended last, for the players: they know then what became of theirs before the ground there arrives
+    struct Ended {
+        uint32_t number = 0, state = 0; // the piece; pieceState() since then
+        bool     kept = false;          // it is ground again
+        int32_t  right = 0, down = 0;   // how far it had moved
+    };
+    static constexpr size_t kEnded = 8;
+    const std::vector<Ended>& ended() const { return ended_; }
     PieceBox pieceBox(const GroundPiece& piece) const;
     // So far (m) as nothing solid is in the way: the ground, and other pieces. Returns how far it came
     struct Moved {
@@ -188,6 +196,10 @@ public:
     bool endPiece(int slot, bool keep, std::vector<int>* changed = nullptr);
     // The pieces and layers as the server or a save has them. Pieces without pixels are left out
     void setPieces(std::vector<GroundPiece> pieces, std::vector<GroundLayer> layers, uint32_t state);
+    // On a player's computer: where a piece is now, and what the ground must look like without or with it in these chunks (a
+    // byte each) before the server's arrive - no other revision, so they still will
+    void placePiece(uint32_t number, int32_t right, int32_t down);
+    void foresee(const GroundMask& mask, int dx, int dy, bool solid, std::span<const uint8_t> chunks);
     static uint32_t newPieceNumber(); // for a piece or a layer
     // The pixels a picture brought as runs (inkRuns) and back, for the pictures of a piece
     std::vector<uint32_t> inkRuns(const GroundStamp& stamp, const std::vector<uint64_t>& ink) const;
@@ -278,6 +290,7 @@ private:
     void clearPieces();
     std::vector<GroundPiece> pieces_;
     std::vector<GroundLayer> layers_;
+    std::vector<Ended>       ended_;
     uint32_t                 pieceState_ = 0;
     void loseInk(int c0, int r0, int c1, int r1);     // what was dug there belongs to no picture any more
     void paintedOver(int col, int first, int last);   // what was filled there (rows) neither

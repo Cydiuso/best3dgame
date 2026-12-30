@@ -22,11 +22,18 @@ local things = {
         local removed, frame = match.remove_picture(A, B)
         Result, Frame = number(removed), frame
     end,
+    function() Result = match.loosen_ground(A, B) end, -- what comes loose falls with C metres per second until it lies on something
 }
 
 on("match_start", function() flow.start_timer("Look", .05, true) end)
 
 on("timer", { name = "Look" }, function()
+    for n = 1, 24 do
+        if match.ground_piece(n) then
+            local _, _, blocked = match.move_ground_piece(n, 0, -C * .05)
+            if blocked then match.set_ground_piece(n, true) end
+        end
+    end
     if Do == Done then return end
     things[Do % 10]()
     Done = Do

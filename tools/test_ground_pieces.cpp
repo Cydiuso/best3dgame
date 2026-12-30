@@ -1,4 +1,6 @@
 // Loose pieces of a ground of pixels (world/GroundPieces.h): what comes loose, moving, becoming ground again, saving, time
+#include "math/Random.h"
+#include "net/GroundSync.h"
 #include "server/WorldStore.h"
 #include "world/PixelGround.h"
 
@@ -236,6 +238,155 @@ void saved() {
     fs::remove_all(path);
 }
 
+// Server and player with the messages between them, any of which is lost, late or overtaken by another
+struct Line {
+    PixelGround         server, player;
+    GroundPieceSender   sender;
+    GroundPieceReceiver receiver;
+    std::vector<int>    changed;
+    std::vector<std::pair<double, std::vector<uint8_t>>> way; // to the player, when it arrives
+    std::vector<std::pair<double, std::vector<uint8_t>>> back;
+    Random   random{5};
+    float    loss = 0;
+    double   now = 1;
+    uint32_t tick = 60;
+    size_t   bytes = 0, largest = 0;
+
+    void put(std::vector<std::pair<double, std::vector<uint8_t>>>& to, std::vector<uint8_t> packet) {
+        check(packet.size() <= (size_t)kMaxPacketSize, "fits into a packet");
+        bytes += packet.size();
+        largest = std::max(largest, packet.size());
+        if (random.uniform() >= loss) to.emplace_back(now + (loss > 0 ? 0.01 + 0.05 * random.uniform() : 0), std::move(packet));
+    }
+    void toPlayer(const ServerMessage& m) { put(way, encode(m)); }
+    void chunks(std::span<const int> list) {
+        for (const int c : list) {
+            GroundMsg m{.count = (uint16_t)server.chunkCount(), .height = (uint16_t)server.height()};
+            GroundPieceSender::note(server, m);
+            GroundMsg::Chunk chunk{.index = (uint16_t)c, .revision = server.revision(c)};
+            std::ranges::copy(server.chunkBits(c), chunk.rows.begin());
+            std::ranges::copy(server.chunkCracks(c), chunk.cracks.begin());
+            m.chunks.push_back(chunk);
+            toPlayer(m);
+        }
+    }
+    void revisions() {
+        GroundMsg m{.count = (uint16_t)server.chunkCount(), .height = (uint16_t)server.height(), .prints = server.prints()};
+        GroundPieceSender::note(server, m);
+        for (int c = 0; c < server.chunkCount(); ++c) m.revisions.push_back(server.revision(c));
+        toPlayer(m);
+    }
+    void use(const GroundMsg& m) {
+        if (!m.revisions.empty()) player.setPrints(m.prints);
+        for (const GroundMsg::Chunk& c : m.chunks) {
+            if ((int32_t)(c.revision - player.revision(c.index)) < 0) continue;
+            player.setChunk(c.index, c.rows, c.cracks, c.revision);
+            receiver.placed(player, c.index, m.pieces);
+        }
+        GroundRequestMsg want;
+        for (size_t i = 0; i < m.revisions.size(); ++i)
+            if (player.revision((int)i) != m.revisions[i]) want.chunks.push_back((uint16_t)i);
+        if (!want.chunks.empty()) put(back, encode(ClientMessage(want)));
+    }
+    void step() { // a tick of both
+        for (const GroundPiecesMsg& m : sender.update(server, 0, tick)) toPlayer(m);
+        chunks(changed);
+        changed.clear();
+        if (tick % 30 == 7) revisions();
+        ++tick, now += 1 / 60.0;
+        auto arrived = [&](auto& list) {
+            std::vector<std::vector<uint8_t>> out;
+            std::erase_if(list, [&](auto& p) { return p.first <= now && (out.push_back(std::move(p.second)), true); });
+            return out;
+        };
+        for (const auto& packet : arrived(way)) {
+            const auto message = decodeServerMessage(packet);
+            check(message.has_value(), "a message that can be read");
+            if (const auto* m = std::get_if<GroundMsg>(&*message)) {
+                if (receiver.ready(*m, player, now)) use(*m);
+            } else receiver.take(std::get<GroundPiecesMsg>(*message), player, now);
+        }
+        for (const GroundMsg& m : receiver.released(now)) use(m);
+        if (const GroundRequestMsg want = receiver.missing(now); !want.parts.empty()) put(back, encode(ClientMessage(want)));
+        for (const auto& packet : arrived(back)) {
+            const auto message = decodeClientMessage(packet);
+            check(message.has_value(), "a request that can be read");
+            const auto& ask = std::get<GroundRequestMsg>(*message);
+            if (!ask.parts.empty()) for (const GroundPiecesMsg& m : sender.answer(server, 0, tick, ask.parts)) toPlayer(m);
+            chunks(std::vector<int>(ask.chunks.begin(), ask.chunks.end()));
+        }
+    }
+};
+
+int64_t rock(const PixelGround& g) {
+    int64_t n = solid(g);
+    for (const GroundPiece& p : g.pieces()) n += p.pixels;
+    return n;
+}
+
+bool samePieces(const PixelGround& a, const PixelGround& b) {
+    return std::ranges::equal(a.pieces(), b.pieces(), [](const GroundPiece& p, const GroundPiece& q) {
+        return p.slot == q.slot && p.number == q.number && p.right == q.right && p.down == q.down && p.pixels == q.pixels && p.prints.size() == q.prints.size() &&
+               std::ranges::equal(p.layers, q.layers, [](const GroundLayer& l, const GroundLayer& m) { return l.number == m.number && l.dx == m.dx && l.dy == m.dy && l.mask->bits == m.mask->bits; });
+    }) && std::ranges::equal(a.layers(), b.layers(), [](const GroundLayer& l, const GroundLayer& m) { return l.number == m.number && l.dx == m.dx && l.dy == m.dy; });
+}
+
+void overTheLine(float loss) {
+    Line line;
+    line.loss = loss;
+    line.random = Random(7 + (uint64_t)(loss * 100));
+    line.server = map(512, 384); // 32 x 24 m
+    box(line.server, 0, 368, 512, 384, 1);
+    line.player = line.server;
+    PixelGround& g = line.server;
+    g.stamp(16, 16, 10, 3, true, 0.6f, 3, &line.changed);
+    for (int i = 0; i < 900; ++i) line.step();
+    check(same(g, line.player), "the island is there");
+    const int64_t all = rock(g);
+    line.bytes = 0;
+    check(g.loosen(0.5f, 1, {}, &line.changed).pieces == 1, "comes loose");
+    int64_t left = all;
+    bool    landed = false, broken = false;
+    float   v = 0;
+    int     seen = 0;
+    for (int i = 0; i < 900; ++i) {
+        if (!broken && i == 40) { // a shot into it: a slice goes, what is left is two pieces
+            for (const GroundPiece& p : std::vector(g.pieces())) g.endPiece(p.slot, true, &line.changed);
+            line.server.dig(16, 10, 16, 22, 0.3f, &line.changed);
+            check(g.loosen(0.5f, 1, {}, &line.changed).pieces == 2, "breaks in two");
+            left = rock(g), broken = true;
+        }
+        v = std::min(v + 9.81f / 60, 8.0f);
+        for (const GroundPiece& p : std::vector(g.pieces()))
+            if (g.movePiece(p.slot, 0, -v / 60).blocked) landed = true, g.endPiece(p.slot, true, &line.changed);
+        line.step();
+        const int64_t now = rock(line.player);
+        check(now == all || now == left || (broken && loss > 0 && i < 300), "never a hole without its piece, never both");
+        seen += !line.player.pieces().empty();
+    }
+    check(landed && seen > 60 && line.receiver.complete() && same(g, line.player) && samePieces(g, line.player) && rock(line.player) == left, "the same in the end");
+    std::printf("Pieces over a line that loses %.0f %%: %zu bytes, the largest packet %zu\n", loss * 100, line.bytes, line.largest);
+
+    // One that joins while pieces are in the air and others have become ground elsewhere
+    line.server.stamp(8, 20, 4, 1.5f, true, 0.2f, 9, &line.changed);
+    line.server.loosen(0.5f, 1, {}, &line.changed);
+    line.step();
+    check(!g.pieces().empty() && !g.layers().empty(), "something to join into");
+    line.way.clear(), line.back.clear();
+    line.receiver.clear();
+    line.player = map(512, 384);
+    box(line.player, 0, 368, 512, 384, 1);
+    for (int i = 0; i < 900; ++i) {
+        if (i < 200)
+            for (const GroundPiece& p : std::vector(g.pieces())) g.movePiece(p.slot, 0.01f, -0.01f);
+        line.step();
+    }
+    check(line.receiver.complete() && same(g, line.player) && samePieces(g, line.player), "who joins later has the same");
+    g.uncarveAll(&line.changed);
+    for (int i = 0; i < 900; ++i) line.step();
+    check(same(g, line.player) && line.player.pieces().empty() && line.player.layers().empty(), "all gone with a new match");
+}
+
 void time() {
     PixelGround g = map(4096, 2304); // the largest there is: 256 x 144 m
     box(g, 0, 2280, 4096, 2304, 1);
@@ -277,6 +428,7 @@ int main() {
     putBack();
     fewAndMany();
     saved();
+    for (float loss : {0.0f, 0.1f, 0.3f}) overTheLine(loss);
     time();
     std::puts("Ground pieces OK");
 }

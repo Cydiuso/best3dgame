@@ -1131,11 +1131,15 @@ int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
 // or joined later asks for what it lacks (GroundRequestMsg) - about 0.6 KB per s and player for a map of 1024 chunks
 void Server::sendGround() {
     if (ground_.empty()) return;
+    for (const GroundPiecesMsg& m : pieceSender_.update(ground_, groundState_, tick_)) sendToAll(m); // (first: the chunks wait for them)
     if (!groundChanged_.empty()) {
         sendGroundChunks(groundChanged_, nullptr);
         groundChanged_.clear();
+        if (!groundCheckAt_) groundCheckAt_ = tick_ + kTickRate / 4; // (a lost chunk is not missing for long)
     }
-    if (tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints() || sentGroundState_ != groundState_) {
+    const bool check = groundCheckAt_ && (int32_t)(tick_ - groundCheckAt_) >= 0;
+    if (check) groundCheckAt_ = 0;
+    if (check || tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints() || sentGroundState_ != groundState_) {
         sentPrints_ = ground_.prints();
         sentGroundState_ = groundState_;
         sendGroundRevisions(nullptr);
@@ -1144,6 +1148,7 @@ void Server::sendGround() {
 
 void Server::sendGroundRevisions(const Client* to) {
     GroundMsg msg;
+    GroundPieceSender::note(ground_, msg);
     msg.prints = ground_.prints();
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
@@ -1160,6 +1165,7 @@ void Server::sendGroundRevisions(const Client* to) {
 
 void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
     GroundMsg msg;
+    GroundPieceSender::note(ground_, msg);
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
     msg.state = groundState_;

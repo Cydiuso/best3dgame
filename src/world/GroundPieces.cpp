@@ -14,32 +14,6 @@ std::atomic<uint32_t> gNumbers{0};
 
 int floorDiv(int a, int b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }
 
-void putNumber(std::vector<uint8_t>& out, uint32_t v) {
-    for (; v >= 0x80; v >>= 7) out.push_back((uint8_t)(v | 0x80));
-    out.push_back((uint8_t)v);
-}
-void putSigned(std::vector<uint8_t>& out, int v) { putNumber(out, v < 0 ? (uint32_t)(-(v + 1)) * 2 + 1 : (uint32_t)v * 2); }
-
-struct NumberReader {
-    std::span<const uint8_t> bytes;
-    size_t at = 0;
-    bool   ok = true;
-    uint32_t number() {
-        uint32_t v = 0;
-        for (int shift = 0; shift < 35; shift += 7) {
-            if (at >= bytes.size()) break;
-            const uint8_t b = bytes[at++];
-            v |= (uint32_t)(b & 0x7F) << shift;
-            if (!(b & 0x80)) return v;
-        }
-        ok = false;
-        return 0;
-    }
-    int signedNumber() {
-        const uint32_t v = number();
-        return v & 1 ? -(int)(v / 2) - 1 : (int)(v / 2);
-    }
-};
 
 // Runs of set bits of a row of words: fn(first, end)
 template <class W, class F> void eachRun(int words, W&& wordAt, F&& fn) {
@@ -66,6 +40,31 @@ template <class W, class F> void eachRun(int words, W&& wordAt, F&& fn) {
     if (open >= 0) fn(open, words * 64);
 }
 } // namespace
+
+void packed::putNumber(std::vector<uint8_t>& out, uint32_t v) {
+    for (; v >= 0x80; v >>= 7) out.push_back((uint8_t)(v | 0x80));
+    out.push_back((uint8_t)v);
+}
+
+void packed::putSigned(std::vector<uint8_t>& out, int v) { putNumber(out, v < 0 ? (uint32_t)(-(v + 1)) * 2 + 1 : (uint32_t)v * 2); }
+
+uint32_t packed::Reader::number() {
+    uint32_t v = 0;
+    for (int shift = 0; shift < 35 && at < bytes.size(); shift += 7) {
+        const uint8_t b = bytes[at++];
+        v |= (uint32_t)(b & 0x7F) << shift;
+        if (!(b & 0x80)) return v;
+    }
+    ok = false;
+    return 0;
+}
+
+int packed::Reader::signedNumber() {
+    const uint32_t v = number();
+    return v & 1 ? -(int)(v / 2) - 1 : (int)(v / 2);
+}
+
+using packed::putNumber, packed::putSigned;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Masks
@@ -143,7 +142,7 @@ void GroundMask::pack(std::vector<uint8_t>& out) const {
 }
 
 bool GroundMask::unpack(std::span<const uint8_t> bytes, GroundMask& mask) {
-    NumberReader in{bytes};
+    packed::Reader in{bytes};
     const int left = in.signedNumber(), top = in.signedNumber(), wide = in.signedNumber(), high = in.signedNumber();
     if (!in.ok || wide < 1 || high < 1 || wide > PixelGround::kMaxWidth || high > PixelGround::kMaxHeight || std::abs(left) > 2 * kFarthest ||
         std::abs(top) > 2 * kFarthest) return false;
@@ -315,9 +314,10 @@ const GroundPiece* PixelGround::piece(int slot) const {
 }
 
 void PixelGround::clearPieces() {
-    if (pieces_.empty() && layers_.empty()) return;
+    if (pieces_.empty() && layers_.empty() && ended_.empty()) return;
     pieces_.clear();
     layers_.clear();
+    ended_.clear();
     ++pieceState_;
 }
 
@@ -336,6 +336,8 @@ void PixelGround::setPieces(std::vector<GroundPiece> pieces, std::vector<GroundL
     pieces_ = std::move(pieces);
     layers_ = std::move(layers);
     pieceState_ = state;
+    for (GroundPiece& p : pieces_)
+        if (!p.born) p.born = state;
     if (a.x0 < a.x1 && a.y0 < a.y1) touch(a.x0, a.y0, a.x1, a.y1);
 }
 
@@ -407,7 +409,7 @@ PixelGround::Loosened PixelGround::loosen(float depth, float area, std::span<con
 
     for (size_t b = 1; b < masks.size(); ++b) {
         const GroundMask& mask = masks[b];
-        GroundPiece p{.slot = free[b - 1], .number = newPieceNumber()};
+        GroundPiece p{.slot = free[b - 1], .number = newPieceNumber(), .born = pieceState_ + 1};
         // The look of its pixels: that of the layer that lies on top there, else that of the map
         GroundMask left = mask;
         auto part = [&](int dx, int dy, auto&& wordOf, const GroundLayer* from) {
@@ -470,6 +472,31 @@ PixelGround::Loosened PixelGround::loosen(float depth, float area, std::span<con
     dropLayers();
     ++pieceState_;
     return out;
+}
+
+void PixelGround::placePiece(uint32_t number, int32_t right, int32_t down) {
+    if (const auto p = std::ranges::find(pieces_, number, &GroundPiece::number); p != pieces_.end()) p->right = right, p->down = down;
+}
+
+void PixelGround::foresee(const GroundMask& mask, int dx, int dy, bool solid, std::span<const uint8_t> chunks) {
+    const int c0 = std::max(mask.x + dx, 0), c1 = std::min(mask.x + dx + mask.width, width_) - 1;
+    const int r0 = std::max(mask.y + dy, 0), r1 = std::min(mask.y + dy + mask.height, height_) - 1;
+    if (c0 > c1 || r0 > r1 || chunks.size() != (size_t)chunkCount()) return;
+    const Rows rows(*this);
+    const uint64_t edge = width_ % 64 ? (uint64_t{1} << (width_ % 64)) - 1 : ~uint64_t{0};
+    bool any = false;
+    for (int r = r0; r <= r1; ++r)
+        for (int k = c0 / kChunk; k <= c1 / kChunk; ++k) {
+            const int chunk = r / kChunk * chunkCols() + k;
+            if (!chunks[(size_t)chunk]) continue;
+            const uint64_t now = rows.aligned(k, r);
+            uint64_t w = mask.word(k * kChunk - dx, r - dy) & (solid ? ~now : now);
+            if (solid && !fillMaterial) w &= rows.map(k, r);
+            if (k == chunkCols() - 1) w &= edge;
+            carved_[(size_t)chunk * kChunk + (size_t)(r % kChunk)] ^= w;
+            any |= w != 0;
+        }
+    if (any) touch(c0, r0, c1 + 1, r1 + 1);
 }
 
 PixelGround::PieceBox PixelGround::pieceBox(const GroundPiece& p) const {
@@ -560,6 +587,8 @@ bool PixelGround::endPiece(int slot, bool keep, std::vector<int>* changed) {
     const GroundPiece p = std::move(*found);
     pieces_.erase(found);
     ++pieceState_;
+    if (ended_.size() == kEnded) ended_.erase(ended_.begin());
+    ended_.push_back({p.number, pieceState_, keep, p.right, p.down});
     if (!keep) return true;
     const int  dx = floorDiv(p.right + kUnits / 2, kUnits), dy = floorDiv(p.down + kUnits / 2, kUnits);
     GroundMask now = *p.mask;

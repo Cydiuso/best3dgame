@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 119; // 119: a ground of pixels says how high it is, its revisions take the bytes they need; 118: a project names the actions of its characters, a screen says that it fits itself to the window; 117: a character has up to 32 actions; 116: up to 80 pictures in the ground; the number of a button has 32 bits, so that it can say a place on the map; 115: who joins says which version of the project they have; 114: the content brings the scenes a screen shows; 113: templates that stand on maps and name scenes; 112: values of templates changed in the running match; 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
+constexpr uint16_t kProtocolVersion = 120; // 119: a ground of pixels says how high it is, its revisions take the bytes they need; 118: a project names the actions of its characters, a screen says that it fits itself to the window; 117: a character has up to 32 actions; 116: up to 80 pictures in the ground; the number of a button has 32 bits, so that it can say a place on the map; 115: who joins says which version of the project they have; 114: the content brings the scenes a screen shows; 113: templates that stand on maps and name scenes; 112: values of templates changed in the running match; 111: up to 96 values and 96 lists for a screen; 110: more pictures in the ground (40) and lists for a screen (64); 109: a character has up to 24 actions (32 bits); 108: a project says texts in its own words; 107: the welcome carries sunrise and sunset; 106: races and figures look as the templates of the project say; 105: the templates sent include those of packages
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int32_t  kMaxButtonNumber = 1'000'000'000; // numbers of buttons of a screen rune: -this .. this
@@ -73,6 +73,8 @@ constexpr int      kContentChunk = 1200;        // bytes per ContentMsg (content
 constexpr int      kContentChunksPerRequest = 16; // a ContentRequestMsg requests at most this many chunks
 constexpr int      kGroundRevisionsPerMsg = 160; // first revision page also carries picture placements
 constexpr int      kGroundChunkBytes = 1100;     // the chunks of a GroundMsg take at most this (one always fits)
+constexpr int      kGroundPieceBytes = 1000;     // the parts of a GroundPiecesMsg take at most this; so many bytes has one
+constexpr int      kGroundRequestParts = 100;    // parts a GroundRequestMsg asks for at most
 constexpr int      kGroundRequestChunks = 32;    // chunks a GroundRequestMsg asks for at most
 
 enum class MessageType : uint8_t {
@@ -106,6 +108,7 @@ enum class MessageType : uint8_t {
     Props = 28,
     Structures = 29,
     Templates = 30,
+    GroundPieces = 31,
 };
 
 // ---------------------------------------------------------------------------
@@ -476,6 +479,8 @@ struct GroundMsg {
     uint16_t              count = 0;
     uint16_t              height = 0;    // pixels
     uint16_t              state = 0;
+    uint32_t              pieces = 0;    // the state of its loose pieces this belongs to (GroundPiecesMsg::state)
+    bool                  noPieces = true; // ... in which there is none, nor anything left of one
     uint16_t              first = 0;     // the revisions are those of the chunks first, first + 1 ...
     std::vector<uint32_t> revisions;
     std::vector<Chunk>    chunks;
@@ -500,8 +505,38 @@ struct TemplatesMsg {
     std::vector<Value> values;       // together at most kMaxTemplatesBytes
 };
 
+// The loose pieces of that ground (world/GroundPieces.h, net/GroundSync.h). `state` counts how often one came or went. What
+// they are made of are packed blocks in parts: the table of this state (which pieces there are, number 0) and the masks of
+// their layers, each with a number of its own. All of them go to everyone when they are new; a player that misses a part asks
+// for it. The places go out 30 times a second while something moves
+struct GroundPiecesMsg {
+    struct Place {
+        uint32_t number = 0;
+        int32_t  right = 0, down = 0; // GroundPiece::right, down
+    };
+    struct Part {
+        uint32_t number = 0;
+        uint16_t index = 0, count = 0; // which part, of how many
+        std::vector<uint8_t> bytes;
+    };
+    uint16_t           ground = 0; // GroundMsg::state
+    uint32_t           state = 0;
+    bool               none = false; // no pieces, and nothing left of one: there is no table
+    uint32_t           tick = 0;   // of the server: when the pieces were there
+    std::vector<Place> places;     // at most kMaxGroundPieces
+    std::vector<Part>  parts;      // together at most kGroundPieceBytes
+};
+constexpr int kMaxGroundPieces = 24; // PixelGround::kMaxPieces
+constexpr size_t groundPartBytes(size_t bytes) { return 10 + bytes; } // it takes in the message
+
 struct GroundRequestMsg {
-    std::vector<uint16_t> chunks; // at most kGroundRequestChunks; none: asks for the revisions of all chunks
+    std::vector<uint16_t> chunks; // at most kGroundRequestChunks; none and no parts: asks for the revisions of all chunks
+    struct Part {
+        uint32_t number = 0;
+        uint16_t index = kAll; // of a block of GroundPiecesMsg
+        static constexpr uint16_t kAll = 0xFFFF;
+    };
+    std::vector<Part> parts; // at most kGroundRequestParts
 };
 
 // Chunk index of the content (kContentChunk bytes, the last one shorter)
@@ -515,7 +550,7 @@ using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, Ch
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
                                    FellingMsg, MatchMsg, MonstersMsg, ResourcesMsg, ChatMsg, LogsMsg,
                                    ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, ScreenMsg, PropsMsg, StructuresMsg,
-                                   GroundMsg, TemplatesMsg>;
+                                   GroundMsg, TemplatesMsg, GroundPiecesMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

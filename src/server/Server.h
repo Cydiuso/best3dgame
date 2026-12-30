@@ -31,6 +31,7 @@
 #include "rules/NpcAi.h"
 #include "rules/PlayerMovement.h"
 #include "world/LogPhysics.h"
+#include "net/GroundSync.h"
 #include "world/GroundPhysics.h"
 #include "world/World.h"
 #include "math/Random.h"
@@ -771,6 +772,8 @@ private:
     GroundPhysics            groundPhysics_;     // Jolt scratch space for bodies stepped by the rules
     std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
     std::vector<GroundStamp> sentPrints_;
+    GroundPieceSender        pieceSender_;       // its loose pieces, to the players
+    uint32_t                 groundCheckAt_ = 0; // tick: the revisions go to all once more after a change (0: not)
     uint16_t                 groundState_ = 0;    // counts how often it began anew with another height (GroundMsg::state)
     uint16_t                 sentGroundState_ = 0;
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)

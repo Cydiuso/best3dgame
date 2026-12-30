@@ -1336,7 +1336,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     renderer_.releaseGroundInDepth();
     groundBodyShown_ = screenRan_ = false;
     groundGoal_.clear();
-    groundTold_.clear(), groundMissing_ = 0;
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1382,7 +1382,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     ground_ = scene_->ground;
     groundState_.reset();
     groundGoal_.clear(); // (that of another match)
-    groundTold_.clear(), groundMissing_ = 0;
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -2012,12 +2012,29 @@ void Game::onGround(const GroundMsg& msg) {
         // It has begun anew, with another height perhaps
         if (groundState_ || msg.height != ground_.height()) ground_.setHeight(msg.height);
         groundState_ = msg.state;
-        groundTold_.clear(), groundMissing_ = 0;
+        groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
         if (!groundGoal_.empty()) groundGoal_.assign((size_t)ground_.chunkCount(), std::nullopt);
     }
     if (msg.count != ground_.chunkCount() || msg.height != ground_.height()) return; // (another map)
+    if (groundPieces_.ready(msg, ground_, time_)) useGround(msg);
+}
+
+void Game::onGroundPieces(const GroundPiecesMsg& msg) {
+    if (ground_.empty() || groundState_ != msg.ground) return; // (of another ground: asked for once that one is known)
+    groundPieces_.take(msg, ground_, time_);
+    syncGroundPieces();
+}
+
+void Game::syncGroundPieces() {
+    if (ground_.empty()) return;
+    for (const GroundMsg& m : groundPieces_.released(time_)) useGround(m);
+    if (const GroundRequestMsg want = groundPieces_.missing(time_); !want.parts.empty()) net_.requestGround(want);
+}
+
+void Game::useGround(const GroundMsg& msg) {
     if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
     for (const GroundMsg::Chunk& c : msg.chunks) {
+        if ((int32_t)(c.revision - ground_.revision(c.index)) < 0) continue; // (overtaken by a newer one)
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
         const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);
         if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512)
@@ -2036,6 +2053,7 @@ void Game::onGround(const GroundMsg& msg) {
                 }
             }
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
+        groundPieces_.placed(ground_, c.index, msg.pieces);
     }
     groundTold_.resize((size_t)ground_.chunkCount());
     for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundTold_.size(); ++i) groundTold_[msg.first + i] = msg.revisions[i];
@@ -2082,7 +2100,7 @@ bool Game::groundReady() const {
     if (groundGoal_.empty()) return false;
     for (size_t i = 0; i < groundGoal_.size(); ++i) // (a newer one than told: dug since then)
         if (!groundGoal_[i] || (int32_t)(ground_.revision((int)i) - *groundGoal_[i]) < 0) return false;
-    return true;
+    return groundPieces_.complete();
 }
 
 void Game::followGround() {
@@ -2738,7 +2756,7 @@ void Game::leaveSession(std::string message, bool isError) {
     abandonJoining();
     ground_ = {}; // (the body of its ground goes with the match)
     groundGoal_.clear();
-    groundTold_.clear(), groundMissing_ = 0;
+    groundTold_.clear(), groundMissing_ = 0, groundPieces_.clear();
     player_.setGround(nullptr);
     groundRelief_.clear();
     renderer_.releaseGroundInDepth();
@@ -3173,6 +3191,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onObjects(*objects);
         } else if (auto* props = std::get_if<PropsMsg>(&message)) {
             if (screen_ == Screen::Playing) onProps(*props);
+        } else if (auto* pieces = std::get_if<GroundPiecesMsg>(&message)) {
+            onGroundPieces(*pieces);
         } else if (auto* ground = std::get_if<GroundMsg>(&message)) {
             if (screen_ == Screen::Playing) onGround(*ground);
         } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
@@ -3185,6 +3205,7 @@ void Game::updateNetwork(double now) {
         }
     }
 
+    syncGroundPieces();
     if (net_.status() == NetClient::Status::Failed) {
         logInfo("Network: {}", plainText(net_.error()));
         leaveSession(trText(net_.error()), true);

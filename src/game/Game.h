@@ -832,6 +832,10 @@ private:
     double                 reportNoteUntil_ = 0;  // uiTime_
     std::vector<Ui::WidgetInfo> drawnLabels_, lastDrawnLabels_; // test runs: texts and buttons of the screen runes
     void                   onGround(const GroundMsg& msg);
+    void                   useGround(const GroundMsg& msg); // once its loose pieces are here
+    void                   onGroundPieces(const GroundPiecesMsg& msg);
+    void                   syncGroundPieces(); // what waited for them, what is missing of them; every frame
+    GroundPieceReceiver    groundPieces_;
     void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
     bool                   groundReady() const; // it is here, all of it
     std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came

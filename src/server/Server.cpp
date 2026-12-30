@@ -261,8 +261,11 @@ void Server::receivePackets(double now) {
             sendContent(*client, *request);
         } else if (auto* ground = std::get_if<GroundRequestMsg>(&*message)) {
             const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            if (ground_.empty()) continue;
+            if (!ground->parts.empty())
+                for (const GroundPiecesMsg& m : pieceSender_.answer(ground_, groundState_, tick_, ground->parts)) send(*client, m);
             if (!chunks.empty()) sendGroundChunks(chunks, client);
-            else if (!ground_.empty()) sendGroundRevisions(client);
+            if (chunks.empty() && ground->parts.empty()) sendGroundRevisions(client);
         } else if (auto* known = std::get_if<TemplatesKnownMsg>(&*message)) {
             client->templatesKnown = std::max(client->templatesKnown, std::min(known->revision, templateRevision_));
             client->templatesSentAt = -100; // (there may be more than fits into one packet)

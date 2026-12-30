@@ -509,7 +509,7 @@ void otherHeights() {
         const auto back = decodeServerMessage(packet);
         check(back && std::get<GroundMsg>(*back).revisions == msg.revisions && std::get<GroundMsg>(*back).height == 2304 &&
               std::get<GroundMsg>(*back).state == 65535 && std::get<GroundMsg>(*back).first == 160, "a page of revisions");
-        check(large > 255 || packet.size() < kGroundRevisionsPerMsg + 20, "small numbers are short");
+        check(large > 255 || packet.size() < kGroundRevisionsPerMsg + 24, "small numbers are short");
     }
 }
 

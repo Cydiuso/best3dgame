@@ -8,11 +8,13 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <atomic>
 #include <thread>
 
 #include "core/Log.h"
 #include "core/System.h"
 #include "logic/Project.h"
+#include "net/GroundSync.h"
 #include "net/Content.h"
 #include "net/NetClient.h"
 #include "scene/Scene.h"
@@ -118,6 +120,9 @@ struct GroundPlayer {
     NetClient     net;
     PixelGround   ground;
     PlayerCommand command;
+    GroundPieceReceiver     pieces;
+    std::optional<uint16_t> state;
+    int                     updates = 0;
 
     void join(uint16_t port, char key) {
         net.setOwnServer(true);
@@ -141,15 +146,36 @@ struct GroundPlayer {
         ++command.sequence;
         net.sendInput({command}, {}, nowSeconds());
         for (const ServerMessage& message : messages) {
-            const auto* msg = std::get_if<GroundMsg>(&message);
-            if (!msg) continue;
-            if (msg->first == 0 && !msg->revisions.empty()) ground.setPrints(msg->prints);
-            for (const GroundMsg::Chunk& c : msg->chunks) ground.setChunk(c.index, c.rows, c.cracks, c.revision);
-            GroundRequestMsg want;
-            for (size_t i = 0; i < msg->revisions.size(); ++i)
-                if (ground.revision(msg->first + (int)i) != msg->revisions[i]) want.chunks.push_back((uint16_t)(msg->first + i));
-            if (!want.chunks.empty()) net.requestGround(want);
+            if (const auto* msg = std::get_if<GroundMsg>(&message)) {
+                if (state != msg->state) state = msg->state, pieces.clear();
+                if (pieces.ready(*msg, ground, nowSeconds())) use(*msg);
+            } else if (const auto* loose = std::get_if<GroundPiecesMsg>(&message); loose && loose->ground == state) pieces.take(*loose, ground, nowSeconds());
         }
+        for (const GroundMsg& m : pieces.released(nowSeconds())) use(m);
+        if (const GroundRequestMsg want = pieces.missing(nowSeconds()); !want.parts.empty()) net.requestGround(want);
+        ++updates;
+    }
+
+    void use(const GroundMsg& msg) {
+        if (msg.first == 0 && !msg.revisions.empty()) ground.setPrints(msg.prints);
+        for (const GroundMsg::Chunk& c : msg.chunks) {
+            if ((int32_t)(c.revision - ground.revision(c.index)) < 0) continue;
+            ground.setChunk(c.index, c.rows, c.cracks, c.revision);
+            pieces.placed(ground, c.index, msg.pieces);
+        }
+        GroundRequestMsg want;
+        for (size_t i = 0; i < msg.revisions.size(); ++i)
+            if (ground.revision(msg.first + (int)i) != msg.revisions[i]) want.chunks.push_back((uint16_t)(msg.first + i));
+        if (!want.chunks.empty()) net.requestGround(want);
+    }
+
+    // All rock there is, in the ground and in loose pieces (pixels)
+    int64_t rock() const {
+        int64_t n = 0;
+        for (int r = 0; r < ground.height(); ++r)
+            for (int c = 0; c < ground.width(); ++c) n += ground.solid(c, r);
+        for (const GroundPiece& p : ground.pieces()) n += p.pixels;
+        return n;
     }
 
     // The same pixels and pictures as in the one before
@@ -257,6 +283,63 @@ void keptGrounds(const fs::path& folder) {
     player.net.disconnect();
     server.stop();
 }
+// Rock comes loose, falls and is ground again, on a line that loses packets: whoever watches never sees a hole without the
+// piece nor both, one that joins meanwhile sees the same, and in the end all have the same ground
+void fallingGround(const fs::path& folder) {
+    enum { Fill = 2, Loosen = 9 };
+    const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "ground"));
+    WorldSettings settings;
+    settings.mode = 1;
+    std::string error;
+    HostedServer server;
+    ServerConfig config;
+    config.consoleHelp = false;
+    bool runs = false;
+    for (config.port = kDefaultPort + kGamePorts - 1; !runs && config.port >= kDefaultPort; --config.port)
+        runs = server.start(folder / "falling", 1, settings, config, error, project);
+    require(runs, "server: " + error);
+    const uint16_t port = server.port();
+    setNetTrouble({.delayMs = 20, .jitterMs = 15, .loss = 0.15f});
+    GroundPlayer first, late;
+    first.join(port, 'c');
+    require(runUntil({&first}, 20, [&] { return !first.ground.empty() && first.state; }), "the player joins");
+    const PixelGround& g = first.ground;
+    const float x = (g.left + g.right()) / 2, high = g.top() - 2.2f;
+    require(rulesDo(port, Fill, x, high, 1.5) > 0, "an island in the air");
+    require(runUntil({&first}, 20, [&] { return g.solidAt(x, high) && g.solidAt(x - 1.2f, high) && g.solidAt(x + 1.2f, high); }), "it reaches the player");
+    runUntil({&first}, 3, [] { return false; });
+    const int64_t rock = first.rock();
+    bool sawPiece = false;
+    auto whole = [&](GroundPlayer& p, const char* who) {
+        require(p.rock() == rock, std::format("{}: all rock is seen, once ({} instead of {} pixels)", who, p.rock(), rock));
+        sawPiece |= !p.ground.pieces().empty();
+    };
+    std::atomic<bool> asked{false};
+    std::thread rules([&] { require(rulesDo(port, Loosen, 0.2, 0.5, 1.5) == 1, "one piece comes loose"); asked = true; });
+    float highest = g.top(), lowest = highest;
+    bool joined = false, lateSaw = false;
+    const bool landed = runUntil({&first, &late}, 30, [&] {
+        whole(first, "the first player");
+        if (!g.pieces().empty()) {
+            const float y = g.pieceBox(g.pieces()[0]).y;
+            require(y <= lowest + 0.001f, "it only falls");
+            lowest = y;
+            if (!joined) late.join(port, 'd'), joined = true;
+        }
+        lateSaw |= !late.ground.pieces().empty();
+        return asked && sawPiece && g.pieces().empty();
+    });
+    rules.join();
+    require(landed && lowest < highest - 2.5f && g.layers().size() == 1, "it lands and keeps its look");
+    require(lateSaw, "who joins later sees it fall");
+    require(runUntil({&first, &late}, 20, [&] { return !late.ground.empty() && late.pieces.complete() && first.shows(late.ground) && late.ground.layers().size() == 1; }), "both have the same ground");
+    require(late.rock() == rock, "of the same rock");
+    require(ask(port, "loosen_ground 0 0.5").find("\"pieces\":") != std::string::npos && taken(ask(port, "reset_ground")), "by the API");
+    require(runUntil({&first, &late}, 20, [&] { return g.pieces().empty() && g.layers().empty() && first.shows(late.ground); }), "a ground restored has none");
+    setNetTrouble({});
+    first.net.disconnect(), late.net.disconnect();
+    server.stop();
+}
 } // namespace
 
 int main() {
@@ -268,6 +351,7 @@ int main() {
     setenv("XDG_DATA_HOME", data.string().c_str(), 1);
 #endif
     keptGrounds(data / "worlds");
+    fallingGround(data / "worlds");
     const fs::path world = fs::temp_directory_path() / std::format("b3d-test-templates-{}", std::chrono::steady_clock::now().time_since_epoch().count());
     const std::string project = projectFromArgument(pathToUtf8(fs::path(__FILE__).parent_path() / "testprojects" / "live"));
     require(project == "Live", "project of the test");

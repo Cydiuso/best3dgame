@@ -280,6 +280,7 @@ set(COMMON_SOURCES
 
   src/net/Protocol.cpp
   src/net/Discovery.cpp
+  src/net/GroundSync.cpp # loose pieces of a ground of pixels between server and players
   src/net/Content.cpp
   src/net/Protocol.h
   src/net/Socket.cpp

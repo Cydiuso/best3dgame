@@ -16,6 +16,19 @@
 
 #include "world/GroundStamp.h"
 
+// Numbers of any size in as few bytes as they need (7 bits each), for what is packed here
+namespace packed {
+void putNumber(std::vector<uint8_t>& out, uint32_t v);
+void putSigned(std::vector<uint8_t>& out, int v);
+struct Reader {
+    std::span<const uint8_t> bytes;
+    size_t at = 0;
+    bool   ok = true; // false: read past the end
+    uint32_t number();
+    int      signedNumber();
+};
+}
+
 // A set of pixels: a box of them, row by row from the top, a bit for each
 struct GroundMask {
     int x = 0, y = 0, width = 0, height = 0; // pixels, the top left corner and the size of its box
@@ -53,6 +66,7 @@ struct GroundPiece {
     };
     int      slot = 0;   // the number the rules know it by, 1 .. PixelGround::kMaxPieces
     uint32_t number = 0; // no other piece has it
+    uint32_t born = 0;   // PixelGround::pieceState since it is loose
     int32_t  right = 0, down = 0; // how far it has moved since it came loose, in kUnits per pixel
     std::vector<GroundLayer> layers; // where they were when it came loose
     std::vector<Print>       prints;

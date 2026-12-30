@@ -25,9 +25,10 @@ static_assert(5 + 4 + 2 * 3 + 2 + kFelledPerMsg * 2 + 1 + kDamagedPerMsg * 3 + 1
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 // GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 2 x (8 + 512) B)
 // always fits into kGroundChunkBytes
-static_assert(kGroundRevisionsPerMsg <= 255 && 5 + 4 * 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
-static_assert(5 + 4 * 2 + 1 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
-static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
+static_assert(kGroundRevisionsPerMsg <= 255 && 5 + 4 * 2 + 4 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
+static_assert(5 + 4 * 2 + 4 + 1 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (16 + 64 * 8) <= kGroundChunkBytes);
+static_assert(5 + 2 + kGroundRequestChunks * 2 + kGroundRequestParts * 6 <= kMaxPacketSize); // GroundRequestMsg
+static_assert(5 + 2 + 4 + 1 + 4 + 1 + kMaxGroundPieces * 12 + 1 + kGroundPieceBytes <= kMaxPacketSize); // GroundPiecesMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 2) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) + 2 + kMaxShotNotes * (2 + 2 + 6 * 4 + 2 + 3 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
@@ -49,6 +50,16 @@ static_assert(5 + 1 + kSignalsPerMsg * (2 + 1 + kMaxSignalNameBytes + 4 + 1 + 12
 static_assert(5 + 4 + 2 + kMaxTemplatesBytes <= kMaxPacketSize); // TemplatesMsg
 
 namespace {
+
+// The rows of a chunk that are not 0, and of those the ones like the row above (solid rock, a sheer wall): they need not travel
+std::pair<uint64_t, uint64_t> groundRows(const std::array<uint64_t, 64>& rows) {
+    uint64_t used = 0, same = 0;
+    for (size_t r = 0; r < 64; ++r) {
+        used |= (uint64_t)(rows[r] != 0) << r;
+        same |= (uint64_t)(r > 0 && rows[r] != 0 && rows[r] == rows[r - 1]) << r;
+    }
+    return {used, same};
+}
 
 class Writer {
 public:
@@ -315,6 +326,9 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 const size_t count = std::min<size_t>(m.chunks.size(), kGroundRequestChunks);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) w.u16(m.chunks[i]);
+                const size_t parts = std::min<size_t>(m.parts.size(), kGroundRequestParts);
+                w.u8((uint8_t)parts);
+                for (size_t i = 0; i < parts; ++i) w.u32(m.parts[i].number), w.u16(m.parts[i].index);
                 return w.take();
             } else if constexpr (std::is_same_v<T, TemplatesKnownMsg>) {
                 Writer w(MessageType::TemplatesKnown);
@@ -437,6 +451,10 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         if (count > kGroundRequestChunks) return std::nullopt;
         m.chunks.resize((size_t)count);
         for (uint16_t& c : m.chunks) c = r.u16();
+        const int parts = r.u8();
+        if (parts > kGroundRequestParts) return std::nullopt;
+        m.parts.resize((size_t)parts);
+        for (GroundRequestMsg::Part& p : m.parts) p.number = r.u32(), p.index = r.u16();
         return finish<ClientMessage>(r, std::move(m));
     }
     case MessageType::TemplatesKnown: {
@@ -735,6 +753,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u16(m.count);
                 w.u16(m.height);
                 w.u16(m.state);
+                w.u32((m.pieces & 0x7FFFFFFFu) | (uint32_t)m.noPieces << 31);
                 w.u16(m.first);
                 const size_t revisions = std::min<size_t>(m.revisions.size(), kGroundRevisionsPerMsg);
                 w.u8((uint8_t)revisions);
@@ -766,13 +785,30 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(c.index);
                     w.u32(c.revision);
                     for (const std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
-                        uint64_t used = 0; // (bit r: row r is not 0 and follows)
-                        for (int row = 0; row < 64; ++row)
-                            if ((*plane)[(size_t)row] != 0) used |= uint64_t{1} << row;
+                        const auto [used, same] = groundRows(*plane);
                         w.u32((uint32_t)used), w.u32((uint32_t)(used >> 32));
-                        for (uint64_t row : *plane)
-                            if (row != 0) w.u32((uint32_t)row), w.u32((uint32_t)(row >> 32));
+                        if (used) w.u32((uint32_t)same), w.u32((uint32_t)(same >> 32));
+                        for (int row = 0; row < 64; ++row)
+                            if ((used & ~same) >> row & 1) w.u32((uint32_t)(*plane)[(size_t)row]), w.u32((uint32_t)((*plane)[(size_t)row] >> 32));
                     }
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, GroundPiecesMsg>) {
+                Writer w(MessageType::GroundPieces);
+                w.u16(m.ground);
+                w.u32((m.state & 0x7FFFFFFFu) | (uint32_t)m.none << 31);
+                w.u32(m.tick);
+                const size_t places = std::min<size_t>(m.places.size(), kMaxGroundPieces);
+                w.u8((uint8_t)places);
+                for (size_t i = 0; i < places; ++i) w.u32(m.places[i].number), w.u32((uint32_t)m.places[i].right), w.u32((uint32_t)m.places[i].down);
+                size_t parts = 0, bytes = 0;
+                while (parts < m.parts.size() && bytes + groundPartBytes(m.parts[parts].bytes.size()) <= kGroundPieceBytes)
+                    bytes += groundPartBytes(m.parts[parts++].bytes.size());
+                w.u8((uint8_t)parts);
+                for (size_t i = 0; i < parts; ++i) {
+                    const GroundPiecesMsg::Part& p = m.parts[i];
+                    w.u32(p.number), w.u16(p.index), w.u16(p.count), w.u16((uint16_t)p.bytes.size());
+                    w.bytes(p.bytes);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, PropsMsg>) {
@@ -1162,6 +1198,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.count = r.u16();
         m.height = r.u16();
         m.state = r.u16();
+        const uint32_t pieces = r.u32();
+        m.pieces = pieces & 0x7FFFFFFFu, m.noPieces = pieces >> 31 != 0;
         m.first = r.u16();
         const int revisions = r.u8();
         if (revisions > kGroundRevisionsPerMsg) return std::nullopt;
@@ -1182,12 +1220,34 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             c.revision = r.u32();
             for (std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
                 const uint64_t low = r.u32(), used = low | (uint64_t)r.u32() << 32;
+                uint64_t same = used ? r.u32() : 0;
+                if (used) same |= (uint64_t)r.u32() << 32;
                 for (int row = 0; row < 64; ++row)
-                    if (used >> row & 1u) {
+                    if (used >> row & same >> row & 1u) (*plane)[(size_t)row] = row ? (*plane)[(size_t)row - 1] : 0;
+                    else if (used >> row & 1u) {
                         const uint64_t a = r.u32();
                         (*plane)[(size_t)row] = a | (uint64_t)r.u32() << 32;
                     }
             }
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::GroundPieces: {
+        GroundPiecesMsg m;
+        m.ground = r.u16();
+        const uint32_t state = r.u32();
+        m.state = state & 0x7FFFFFFFu, m.none = state >> 31 != 0;
+        m.tick = r.u32();
+        const int places = r.u8();
+        if (places > kMaxGroundPieces) return std::nullopt;
+        m.places.resize((size_t)places);
+        for (GroundPiecesMsg::Place& p : m.places) p.number = r.u32(), p.right = (int32_t)r.u32(), p.down = (int32_t)r.u32();
+        m.parts.resize(r.u8());
+        for (GroundPiecesMsg::Part& p : m.parts) {
+            p.number = r.u32(), p.index = r.u16(), p.count = r.u16();
+            const size_t bytes = r.u16();
+            if (!r.ok() || bytes > (size_t)kGroundPieceBytes) return std::nullopt;
+            p.bytes = r.bytes(bytes);
         }
         return finish<ServerMessage>(r, std::move(m));
     }
@@ -1303,10 +1363,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
 }
 
 size_t groundChunkBytes(const GroundMsg::Chunk& chunk) {
-    auto used = [](const std::array<uint64_t, 64>& plane) {
-        return (size_t)std::count_if(plane.begin(), plane.end(), [](uint64_t r) { return r != 0; });
-    };
-    return 2 + 4 + 8 + 8 * used(chunk.rows) + 8 + 8 * used(chunk.cracks);
+    size_t bytes = 2 + 4;
+    for (const auto* plane : {&chunk.rows, &chunk.cracks}) {
+        const auto [used, same] = groundRows(*plane);
+        bytes += (used ? 16 : 8) + 8 * (size_t)std::popcount(used & ~same);
+    }
+    return bytes;
 }
 
 std::string sanitizeName(std::string_view name, size_t maxBytes) {
