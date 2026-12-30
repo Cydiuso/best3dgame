@@ -2293,7 +2293,10 @@ void Game::drawFlatMap(float dt) {
     view.begin(clock_.sunHours());
     view.sky(clock_.sunHours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
     view.level(*scene_, world_->terrain(), time);
-    if (!ground_.empty()) view.ground(ground_, groundLook_.update(ground_, screenSprites_)); // (with what was carved)
+    if (!ground_.empty()) { // (with what was carved, and what came loose)
+        pieceMotion_.follow(ground_, groundPieces_.tick(), frameSeconds_);
+        view.ground(ground_, groundLook_.update(ground_, screenSprites_, 0, false, false, {}, &pieceMotion_));
+    }
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
             const SceneEntity* e = scene_->find(scenePickups_[i].entity);
@@ -2469,7 +2472,7 @@ void Game::drawHud(const Camera& camera) {
             if (!loading) screenRan_ = true;
             frame.terrain = &ground_;
             frame.ground = [this](int material, bool mapped, bool coverBases, std::span<const GroundScorch> scorched) -> const FlatGroundImage& {
-                return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched);
+                return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases, scorched, &pieceMotion_);
             };
             frame.groundBefore = [this]() -> const FlatGroundImage& { return groundLook_.last(); };
             frame.model = [this](const std::string& file) { return groundModel(file); };

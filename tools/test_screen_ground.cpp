@@ -632,6 +632,48 @@ void groundImage() {
     check(copy.detail == 1, "original scene format");
 }
 
+// A loose piece in the painted ground: its colours lie over the image wherever it is, and nothing of them stays behind
+void loosePieceInImage() {
+    for (const int detail : {1, 2}) {
+        PixelGround ground;
+        ground.detail = detail;
+        ground.resize(128, 128);
+        ground.fillMaterial = 1;
+        ground.materials.push_back({});
+        for (int c = 0; c < 128; ++c)
+            for (int r = 112; r < 128; ++r) ground.setMaterial(c, r, 1);
+        for (int c = 20; c < 90; ++c)
+            for (int r = 20; r < 50; ++r) ground.setMaterial(c, r, 1);
+        ScreenSprites sprites;
+        FlatGroundLook look;
+        const std::vector<uint8_t> before = *look.update(ground, sprites).rgba;
+        check(ground.loosen(0.5f, 0.5f, {}).pieces == 1, "loose");
+        const auto& now = *look.update(ground, sprites).rgba;
+        const size_t line = 128 * 4 * (detail == 2 ? 2 : 1), rows = 50 * (detail == 2 ? 2 : 1); // (below it was the wall of a cave)
+        check(std::equal(now.begin(), now.begin() + (std::ptrdiff_t)(line * rows), before.begin()), "nothing is seen of it until it moves");
+        const int scale = detail == 2 ? 2 : 1;
+        const auto at = [&](int c, int r) { const uint8_t* p = look.last().rgba->data() + ((size_t)(r * scale) * 128 * scale + c * scale) * 4; return std::array<int, 4>{p[0], p[1], p[2], p[3]}; };
+        const auto edge = at(30, 20);
+        ground.movePiece(1, 0, -10 * ground.pixelSize());
+        const FlatGroundImage& moved = look.update(ground, sprites);
+        check(at(30, 30) == edge && at(30, 25)[3] == 48 && at(30, 55)[3] == 255 && at(30, 62)[3] < 160, "it has moved, and left a hole");
+        check(moved.previousVersion != 0 && moved.firstRow <= 20 * scale && moved.endRow >= 60 * scale, "only those rows are new");
+        const uint64_t version = moved.version;
+        check(look.update(ground, sprites).version == version, "it rests, and so does the image");
+        ground.carve(ground.left + 100 * ground.pixelSize(), ground.top() - 114 * ground.pixelSize(), 3 * ground.pixelSize());
+        look.update(ground, sprites);
+        check(at(100, 114)[3] == 48 && at(30, 30) == edge, "a crater meanwhile");
+        while (!ground.movePiece(1, 0, -0.25f).blocked) {}
+        ground.endPiece(1, true);
+        FlatGroundLook anew;
+        look.update(ground, sprites), anew.update(ground, sprites);
+        for (size_t i = 0; i < before.size(); i += 4) {
+            const uint8_t *is = look.last().rgba->data() + i, *should = anew.last().rgba->data() + i;
+            check((is[3] == 255) == (should[3] == 255) && (is[3] < 255 || std::equal(is, is + 4, should)), "ground again: as if painted now");
+        }
+    }
+}
+
 void fullAndPartialUpdates() {
     PixelGround ground;
     ground.detail = 2;
@@ -2337,6 +2379,7 @@ int main() {
     detailedPrint();
     pictures();
     fullAndPartialUpdates();
+    loosePieceInImage();
     mappedGround();
     runes();
     scorchedGround();

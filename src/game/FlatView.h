@@ -14,6 +14,7 @@
 #include "scene/Scene.h"
 
 class Overlay;
+class PieceMotion;
 class PixelGround;
 class ScreenSprites;
 struct FlatLayer;
@@ -114,8 +115,10 @@ class FlatGroundLook {
 public:
     // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
     // scorched: the burnt places; a new or a missing one composes anew only what lies around it
+    // motion: where the loose pieces of the ground are shown; their pixels lie in the image too (null: where they are)
     const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0,
-                                 bool mapped = false, bool coverBases = false, std::span<const GroundScorch> scorched = {});
+                                 bool mapped = false, bool coverBases = false, std::span<const GroundScorch> scorched = {},
+                                 PieceMotion* motion = nullptr);
     // The image as update made it last (rgba null: never): enough where a ground in depth hides it
     const FlatGroundImage& last() const { return image_; }
     // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
@@ -125,7 +128,21 @@ private:
     void compose(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1);
     void scorch(const PixelGround& ground, const PixelGround::Area& area); // chars what was composed there
 
+    // A loose piece: its colours as it came loose, laid over the image wherever it is on its way
+    struct Piece {
+        uint32_t number = 0, layer = 0; // GroundPiece::number; the layer it moves with
+        int      baseX = 0, baseY = 0;  // of that layer
+        int      x = 0, y = 0, w = 0, h = 0;     // box in pixels of the ground, where it came loose
+        std::vector<uint32_t> colors, under;     // texels of the box; alpha 0: not the piece's
+        bool drawn = false;
+        int  drawnX = 0, drawnY = 0;    // pixels it lies from there in the image
+        bool over = false;              // it is ground again: only until it has arrived there
+    };
+    void takePieces(const PixelGround& ground, const ScreenSprites& sprites); // the colours of new ones
+    template <class F> void overlap(Piece& piece, F&& fn); // fn(texel of the image, index in the box)
+
     std::vector<uint8_t> rgba_;
+    std::vector<Piece>   pieces_;
     std::vector<GroundScorch> scorched_; // the burnt places in the image
     FlatGroundImage      image_;
     const PixelGround*   of_ = nullptr;    // the ground it was composed of, as it was then

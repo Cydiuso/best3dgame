@@ -7,10 +7,13 @@
 #include <cmath>
 #include <format>
 #include <future>
+#include <optional>
+#include <tuple>
 #include <thread>
 #include <sstream>
 #include <string_view>
 
+#include "game/ReliefPieces.h" // PieceMotion
 #include "game/ScreenGraph.h" // ScreenSprites
 #include "logic/Project.h"
 #include "net/Content.h"       // contentHash
@@ -1156,8 +1159,75 @@ static void joinOverlapping(std::vector<PixelGround::Area>& areas) {
     }
 }
 
+template <class F> void FlatGroundLook::overlap(Piece& p, F&& fn) {
+    const int scale = image_.width / of_->width();
+    const int left = (p.x + p.drawnX) * scale, top = (p.y + p.drawnY) * scale, wide = p.w * scale;
+    auto* texels = (uint32_t*)rgba_.data();
+    for (int r = std::max(-top, 0); r < std::min(p.h * scale, image_.height - top); ++r)
+        for (int c = std::max(-left, 0); c < std::min(wide, image_.width - left); ++c) {
+            const size_t i = (size_t)r * (size_t)wide + (size_t)c;
+            if (p.colors[i] >> 24) fn(texels[(size_t)(top + r) * (size_t)image_.width + (size_t)(left + c)], i);
+        }
+}
+
+// A piece is painted where it came loose, in a copy of the ground that has it back, and its pixels are kept: it takes its
+// edges, its cracks, its pictures and what grows on it along
+void FlatGroundLook::takePieces(const PixelGround& ground, const ScreenSprites& sprites) {
+    std::optional<PixelGround> whole;
+    const int scale = image_.width / ground.width();
+    for (const GroundPiece& g : ground.pieces()) {
+        if (g.layers.empty() || std::ranges::find(pieces_, g.number, &Piece::number) != pieces_.end()) continue;
+        if (!whole) {
+            whole = ground;
+            whole->fillMaterial = std::max<int>(whole->fillMaterial, 1);
+        }
+        whole->placePiece(g.number, 0, 0);
+        whole->endPiece(g.slot, true);
+        const GroundMask& m = *g.mask;
+        Piece p{.number = g.number, .layer = g.layers[0].number, .baseX = g.layers[0].dx, .baseY = g.layers[0].dy};
+        p.x = std::max(m.x, 0), p.y = std::max(m.y - kLookReach, 0);
+        p.w = std::min(m.x + m.width, ground.width()) - p.x, p.h = std::min(m.y + m.height, ground.height()) - p.y;
+        if (p.w <= 0 || p.h <= 0) continue;
+        compose(*whole, sprites, p.x, p.y, p.x + p.w, p.y + p.h);
+        p.colors.assign((size_t)p.w * (size_t)p.h * (size_t)(scale * scale), 0);
+        const auto* texels = (const uint32_t*)rgba_.data();
+        const std::vector<uint32_t>& atlas = sprites.pixels();
+        const size_t stride = sprites.height() > 0 ? atlas.size() / (size_t)sprites.height() : 0;
+        for (int r = 0; r < p.h; ++r)
+            for (int c = 0; c < p.w; ++c) {
+                // (what grows on it stands in the air above it)
+                const bool rock = m.at(p.x + c, p.y + r);
+                bool grown = false;
+                for (int d = 1; !rock && !grown && d <= kLookReach; ++d) grown = m.at(p.x + c, p.y + r + d);
+                if (!rock && (!grown || whole->solid(p.x + c, p.y + r))) continue;
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx) {
+                        const int x = (p.x + c) * scale + dx, y = (p.y + r) * scale + dy;
+                        uint32_t color = texels[(size_t)y * (size_t)image_.width + (size_t)x];
+                        const uint32_t alpha = color >> 24;
+                        if (alpha < kGrownAlpha) continue;
+                        if (mapped_ && image_.fillW > 0 && image_.fillH > 0) {
+                            // The picture of the material lies fixed in the plane (flat.frag): what moves carries it in its pixels
+                            const auto wrap = [](int v, int n) { return (v % n + n) % n; };
+                            const uint32_t fill = atlas[(size_t)(image_.fillY + wrap(y + image_.originRow, image_.fillH)) * stride +
+                                                        (size_t)(image_.fillX + wrap(x + image_.originCol, image_.fillW))];
+                            const float bare = (float)(alpha - kGrownAlpha) / (255 - kGrownAlpha);
+                            uint32_t mixed = kGrownAlpha << 24;
+                            for (int shift = 0; shift < 24; shift += 8)
+                                mixed |= (uint32_t)std::lround(std::lerp((float)(color >> shift & 255), (float)(fill >> shift & 255), bare)) << shift;
+                            color = mixed;
+                        }
+                        p.colors[((size_t)(r * scale + dy) * (size_t)p.w * (size_t)scale) + (size_t)(c * scale + dx)] = color;
+                    }
+            }
+        p.under.resize(p.colors.size());
+        pieces_.push_back(std::move(p));
+    }
+}
+
 const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material,
-                                              bool mapped, bool coverBases, std::span<const GroundScorch> scorched) {
+                                              bool mapped, bool coverBases, std::span<const GroundScorch> scorched,
+                                              PieceMotion* motion) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
     const int scale = ground.detail == 2 ? 2 : 1;
@@ -1168,6 +1238,62 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     const bool all = mapped_ != mapped || coverBases_ != coverBases || material_ != material || of_ != &ground ||
                      image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
+    // Rows of the image that change, in pixels of the ground
+    int firstRow = h, endRow = 0;
+    const auto touched = [&](const Piece& p) {
+        firstRow = std::min(firstRow, std::max(p.y + p.drawnY, 0)), endRow = std::max(endRow, std::min(p.y + p.drawnY + p.h, h));
+    };
+    // Where each loose piece is now; one that has become ground is shown on its way until it has arrived, and until then the
+    // image stays that of the ground without it
+    if (all) pieces_.clear();
+    bool moved = false, waits = false;
+    std::vector<std::pair<int, int>> places;
+    for (Piece& p : pieces_) {
+        const auto now = std::ranges::find(ground.pieces(), p.number, &GroundPiece::number);
+        const bool lies = now == ground.pieces().end() && motion && std::ranges::find(ground.layers(), p.layer, &GroundLayer::number) != ground.layers().end();
+        p.over = now == ground.pieces().end() && !(lies && !motion->arrived(p.layer));
+        waits |= lies && !p.over;
+        std::pair<int, int> at{p.drawnX, p.drawnY};
+        if (motion) {
+            const PieceMotion::Place to = motion->draw(p.layer);
+            at = {(int)std::lround(to.right) - p.baseX, (int)std::lround(to.down) - p.baseY};
+        } else if (!p.over) at = {now->right >> 8, now->down >> 8};
+        moved |= p.over || !p.drawn || at != std::pair{p.drawnX, p.drawnY};
+        places.push_back(at);
+    }
+    const bool fresh = std::ranges::any_of(ground.pieces(), [&](const GroundPiece& g) {
+        return std::ranges::find(pieces_, g.number, &Piece::number) == pieces_.end();
+    });
+    const bool dirty = !waits && (all || fresh || changes_ != ground.changes() || !std::ranges::equal(scorched_, scorched));
+    if (moved || dirty)
+        for (size_t i = pieces_.size(); i-- > 0;)
+            if (Piece& p = pieces_[i]; p.drawn) {
+                overlap(p, [&](uint32_t& texel, size_t k) { texel = p.under[k]; });
+                touched(p), p.drawn = false;
+            }
+    const auto lay = [&] {
+        for (Piece& p : pieces_) {
+            overlap(p, [&](uint32_t& texel, size_t k) { p.under[k] = texel, texel = p.colors[k]; });
+            touched(p), p.drawn = true;
+        }
+    };
+    const auto changed = [&](bool whole) {
+        if (firstRow >= endRow) return;
+        image_.previousVersion = whole ? 0 : image_.version;
+        image_.firstRow = firstRow * scale;
+        image_.endRow = endRow * scale;
+        image_.version = ++gGroundVersions;
+    };
+    if (!dirty) {
+        if (moved) {
+            for (size_t i = 0; i < pieces_.size(); ++i) std::tie(pieces_[i].drawnX, pieces_[i].drawnY) = places[i];
+            lay();
+            changed(false);
+        }
+        return image_;
+    }
+    for (size_t i = 0; i < places.size(); ++i) std::tie(pieces_[i].drawnX, pieces_[i].drawnY) = places[i];
+    std::erase_if(pieces_, [](const Piece& p) { return p.over; });
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
     mapped_ = mapped;
     coverBases_ = coverBases;
@@ -1201,9 +1327,22 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
             if (std::ranges::find(scorched, s) == scorched.end()) areas.push_back(areaOf(ground, s));
         scorched_.assign(scorched.begin(), scorched.end());
     }
+    of_ = &ground;
+    if (fresh) {
+        const size_t known = pieces_.size();
+        takePieces(ground, sprites);
+        for (size_t i = known; i < pieces_.size(); ++i) { // (what was painted for it goes again)
+            Piece& p = pieces_[i];
+            areas.push_back({p.x, p.y, p.x + p.w, p.y + p.h});
+            const auto now = std::ranges::find(ground.pieces(), p.number, &GroundPiece::number);
+            if (motion) {
+                const PieceMotion::Place to = motion->draw(p.layer);
+                p.drawnX = (int)std::lround(to.right) - p.baseX, p.drawnY = (int)std::lround(to.down) - p.baseY;
+            } else p.drawnX = now->right >> 8, p.drawnY = now->down >> 8;
+        }
+    }
     joinOverlapping(areas);
     if (!areas.empty()) {
-        int firstRow = h, endRow = 0;
         for (const auto& [x0, y0, x1, y1] : areas) {
             // A new HD map can cover millions of texels. Each column samples
             // the immutable collision grid and writes only its own output pixels.
@@ -1222,12 +1361,9 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
             scorch(ground, {x0, y0, x1, y1});
             firstRow = std::min(firstRow, y0), endRow = std::max(endRow, y1);
         }
-        image_.previousVersion = all ? 0 : image_.version;
-        image_.firstRow = firstRow * scale;
-        image_.endRow = endRow * scale;
-        image_.version = ++gGroundVersions;
     }
-    of_ = &ground;
+    lay();
+    changed(all);
     changes_ = ground.changes();
     atlas_ = sprites.pixels().data();
     atlasRows_ = sprites.height();
@@ -1456,10 +1592,26 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
         }
         return lip;
     };
+    // What has become ground elsewhere than where it was in the map keeps the picture of its material: it moved along
+    std::vector<uint8_t> layerOf; // per pixel: which layer + 1
+    static_assert(PixelGround::kMaxLayers < 255);
+    if (!mapped_)
+        for (size_t i = 0; i < g.layers().size(); ++i) {
+            const GroundLayer& l = g.layers()[i];
+            const int left = l.mask->x + l.dx, up = l.mask->y + l.dy;
+            for (int r = std::max(y0, up); r < std::min(y1, up + l.mask->height); ++r)
+                for (int c = std::max(x0, left); c < std::min(x1, left + l.mask->width); ++c)
+                    if (l.mask->at(c - l.dx, r - l.dy)) {
+                        if (layerOf.empty()) layerOf.resize((size_t)(x1 - x0) * (size_t)(y1 - y0));
+                        layerOf[index(c, r)] = (uint8_t)(i + 1);
+                    }
+        }
     const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
     for (int r = y0; r < y1; ++r)
         for (int c = x0; c < x1; ++c) {
             const int pc = c + originCol, pr = r + originRow;
+            int movedX = 0, movedY = 0;
+            if (const int i = layerOf.empty() ? 0 : layerOf[index(c, r)]) movedX = g.layers()[(size_t)i - 1].dx, movedY = g.layers()[(size_t)i - 1].dy;
             auto paint = [&](int m, uint32_t alpha, Vec3 shade, int floor = 0, int distance = 0) {
                 const Tile& top = tops[(size_t)floor];
                 const Lip edge = mapped_ && floor ? ledge(c, r + distance) : Lip{-1, 0, 255};
@@ -1476,7 +1628,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                                 continue;
                             }
                         }
-                        put(tx, ty, m ? fillOf(m, x, y) : 0, alpha, shade);
+                        put(tx, ty, m ? fillOf(m, x - movedX * scale, y - movedY * scale) : 0, alpha, shade);
                     }
             };
             const int original = g.material(c, r);
@@ -1636,7 +1788,8 @@ void FlatView::ground(const PixelGround& g, const FlatGroundImage& image, bool s
     for (int r = r0; r < r1; ++r)
         for (int c = c0; c < c1; ++c) {
             const int x = c * step - col0, y = r * step - row0;
-            if (g.solid(x, y) || (step == 2 && (g.solid(x + 1, y) || g.solid(x, y + 1) || g.solid(x + 1, y + 1))))
+            const bool loose = std::ranges::any_of(g.pieces(), [&](const GroundPiece& p) { return p.mask->at(x - (p.right >> 8), y - (p.down >> 8)); });
+            if (loose || g.solid(x, y) || (step == 2 && (g.solid(x + 1, y) || g.solid(x, y + 1) || g.solid(x + 1, y + 1))))
                 layer_->mask(c, r, false);
         }
 }
