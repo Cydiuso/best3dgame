@@ -269,3 +269,5 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   in two messages or leave out what is at rest.
 - The choice of a gamepad goes by the order of the buttons (ScreenGraph::moveKeyFocus, Ui): a button that appears or goes
   shifts it to the button after it. Runes draw such a button last; the choice could stay with node and number instead.
+- `test_templates` ("who joins later sees it fall") fails now and then on Linux: with 15 % of the packets lost the second player
+  can need longer to join than the piece falls. Let the piece fall further or let that player join again.
