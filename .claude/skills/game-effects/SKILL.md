@@ -133,6 +133,8 @@ Is the last quarter faint? Would it still read at half the size?
 - Evenly thick rings and symmetric rows of dots; a pale column of boxes as "light".
 - Glow and no light on the world.
 - Light tuned only at night (invisible at noon) or only at noon (white-out at night).
+- A dusk behind the light that stays as strong by day: against a bright sky it is seen itself, as a dirty disc. Fade it
+  with the daylight.
 - A dark backing disc over the model; a big soft glow over the character for half a second.
 - Particles that all start in one point on top of the thing that arrives (white speckles).
 - Rings of air and ground both large, long and opaque: a soap bubble, a planet with rings.
