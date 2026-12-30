@@ -629,6 +629,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (Project::exampleDir, projectFilePath); projectImage/projectImageNames know both places - the server's
                content, the title screen and the editor use them, and Project::save copies the files into a project
                made from the example (a file already there stays).
+               Saving (Project::save, also the runes of packages) changes only the lines of what was changed, so a diff
+               shows at once what that was (SavedText.h, keepWritten): comments, blank lines, order, spelling, values left
+               to the standard and the line ends of a file stay, a file without a change is not written. What the files on
+               the disk say is read and written in the form of the program and compared with the project line by line, a
+               line being known by its key (a property: its template and its name); the differences go into the lines of
+               the file. The result is read again and must say what the project says, otherwise that file is written in the
+               form of the program (the log says so: "is written anew"). A new keyword of a format that may stand more than
+               once needs an entry in the tables of SavedText.cpp (what its key is), a new kind of file a Format. A new
+               template writes only what differs from the standards of its type.
                Scripts (Script.h, for users docs/scripts.md): a logic rune may be a text in Luau instead of a graph -
                Rune::script, file NAME.luau beside the .rune files, one name space (both of one name: Project::load
                fails). Project::compileRune makes a LogicProgram of either, so server, saving, API and tests know no

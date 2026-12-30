@@ -595,6 +595,8 @@ struct Project {
     // ... likewise values of its templates, changed while it is played
     static void setTemplatesInMemory(std::span<const TemplateChange> changes);
     static std::optional<Project> load(const std::filesystem::path& dir, std::string& error);
+    // Files that are there keep their comments, order and spelling: only the lines of what has changed are written anew,
+    // and a file without a change is not written at all (logic/SavedText.h)
     bool save(const std::filesystem::path& dir, std::string& error) const;
     // Everything that gets saved as one text (project.txt, templates, folders, every rune). The editor compares it to
     // notice that something has changed (undo)

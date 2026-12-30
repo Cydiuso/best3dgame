@@ -1,6 +1,7 @@
 // Where projects lie (logic/Project.h): those added from another folder are found by the name in their project.txt,
 // are listed beside those of the projects folder, keep their folder when renamed and lose no file when taken out.
-// Also what templates.txt holds: types, landscapes, plants and the templates of packages.
+// Also what templates.txt holds: types, landscapes, plants and the templates of packages,
+// and that saving changes only the lines of what was changed.
 // Works in a data folder of its own below the temporary folder of the system
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #include "logic/Project.h"
 #include "models/TreeModels.h"
@@ -699,6 +705,171 @@ void ownWords(const fs::path& dir) {
     require(isEngineText("You have fallen") && !isEngineText("You have fallen over"), "which texts there are");
 }
 
+// Saving changes only the lines of what was changed (logic/SavedText.h): files as a person or a generator of the project
+// writes them, with comments, blank lines, an order and a spelling of their own
+struct Written {
+    fs::path                           dir;
+    std::map<std::string, std::string> before; // path, text
+
+    void write(const std::string& path, std::string text, bool returns) {
+        if (returns)
+            for (size_t at = 0; (at = text.find('\n', at)) != std::string::npos; at += 2) text.insert(at, "\r");
+        fs::create_directories((dir / path).parent_path());
+        std::ofstream(dir / path, std::ios::binary) << text;
+        before[path] = text;
+    }
+    std::string now(const std::string& path) const {
+        std::ifstream file(dir / path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(file), {}};
+    }
+    static std::vector<std::string> lines(const std::string& text) {
+        std::vector<std::string> all;
+        std::istringstream in(text);
+        for (std::string line; std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            all.push_back(line);
+        }
+        return all;
+    }
+    // Lines that are gone ("-...") and new ones ("+...") of all files, in their order (the longest common part stays)
+    std::string diff() const {
+        std::string result;
+        for (const auto& [path, text] : before) {
+            const std::vector<std::string> a = lines(text), b = lines(now(path));
+            std::vector<std::vector<int>> same(a.size() + 1, std::vector<int>(b.size() + 1, 0));
+            for (size_t i = a.size(); i-- > 0;)
+                for (size_t j = b.size(); j-- > 0;) same[i][j] = a[i] == b[j] ? same[i + 1][j + 1] + 1 : std::max(same[i + 1][j], same[i][j + 1]);
+            for (size_t i = 0, j = 0; i < a.size() || j < b.size();) {
+                if (i < a.size() && j < b.size() && a[i] == b[j]) ++i, ++j;
+                else if (i < a.size() && (j == b.size() || same[i + 1][j] >= same[i][j + 1])) result += "-" + a[i++] + "\n";
+                else result += "+" + b[j++] + "\n";
+            }
+        }
+        return result;
+    }
+};
+
+void savedLines(const fs::path& root, bool returns) {
+    Written files{.dir = root / (returns ? "CRLF" : "LF"), .before = {}};
+    files.write("project.txt", "name \"Kept\"\nlandscape none\n# What the keys are called\nkey \"action Fire\" \"Shoot\"\nscreen Bay\n"
+                               "mode \"Kept\"\nfeatures\n# One phase is enough\nphase \"Battle\" attack\narea 100\nrune \"Rules\"\n\n"
+                               "# Folders of the asset browser\ntemplate-folder \"Net\" \"Gear\"\ntemplate-folder \"Ball\" \"Weapons\"\n", returns);
+    files.write("templates.txt", "# Weapons: the order counts\ntype \"weapon\" \"Weapon\"\n# How rare it is\n"
+                                 "field \"rarity\" choice 0 0 0 \"\" \"Rarity\" \"\"\noption \"common\" \"Common\"\noption \"rare\" \"Rare\"\noption \"epic\" \"Epic\"\n"
+                                 "field \"radius\" number 7 4 24 \"m\" \"Radius\" \"\"\nfield \"hint\" text 0 0 0 \"\" \"Hint\" \"\"\n"
+                                 "field \"glow\" color 0 0 16777215 \"\" \"Glow\" \"\"\nfield \"price\" number 0 0 500 \"\" \"Price\" \"\"\n\n"
+                                 "template \"Ball\" weapon\n# cheap on purpose\nproperty \"price\" 0\nproperty radius 7.20\nproperty \"rarity\" 1\n"
+                                 "property \"hint\" \"Rolls\"\nproperty \"glow\" \"#ff8800\"\n\n"
+                                 "# Catches what flies\ntemplate \"Net\" weapon\nproperty \"price\" 3\n\n"
+                                 "template \"Bomb\" weapon\nproperty \"price\" 9\nproperty \"radius\" 12", returns); // (no end of line)
+    files.write("runes/Rules.rune", "# The rules\nrune 1\nvariable \"score\" number 0\nnode 1 event.match_start 0 0\n\n# how long\nnode 2 enemy.flee 100.4 0\nvalue 2 distance 5.0\nvalue 2 place 0\n"
+                                    "flow 1 out 2\n", returns);
+    files.write("runes/Hero.rune", "rune 1 character\nmovement free\nfigure race\nno fly\n# stands still\nspeed 0\naction Fire - - pad-rt\n", returns);
+    files.write("runes/Bay.luau", "--!screen\nlocal a = 1\n", returns);
+    files.write("lang/de.txt", "# What the ships say\n\"Aye\" = \"Jawohl\"\n\n# Weapons\nBall = Kugel\n\"Net\" = \"Netz\"\n", returns);
+
+    std::string error;
+    auto load = [&] {
+        auto project = Project::load(files.dir, error);
+        if (!project) std::fprintf(stderr, "%s\n", error.c_str());
+        require(project.has_value(), "a project written by hand loads");
+        return std::move(*project);
+    };
+    // Changes something, saves it and compares what became of the files; then they are as before again
+    auto check = [&](const char* what, auto change, const std::string& diff) {
+        Project project = load();
+        change(project);
+        project.sortRunes();
+        require(project.save(files.dir, error), what);
+        const std::string got = files.diff();
+        if (got != diff) std::fprintf(stderr, "%s, expected:\n%sgot:\n%s", what, diff.c_str(), got.c_str());
+        require(got == diff, what);
+        if (diff.empty())
+            for (const auto& [path, text] : files.before) require(files.now(path) == text, "byte by byte the same");
+        for (const auto& [path, text] : files.before)
+            if (const std::string now = files.now(path); fs::exists(files.dir / path))
+                require((size_t)std::ranges::count(now, '\r') == (returns ? (size_t)std::ranges::count(now, '\n') : 0), "the ends of the lines stay");
+        Project again = load();
+        require(files.lines(again.text()) == files.lines(project.text()), "read again it says the same");
+        require(again.languages.size() == project.languages.size() && again.languages[0].texts == project.languages[0].texts, "also its languages");
+        for (const auto& [path, text] : files.before) {
+            fs::create_directories((files.dir / path).parent_path());
+            std::ofstream(files.dir / path, std::ios::binary) << text;
+        }
+    };
+    auto in = [](Project& p, const char* name) -> AssetTemplate& { return p.templates[(size_t)p.templateIndex(name)]; };
+
+    check("nothing changed", [](Project&) {}, "");
+    const fs::path untouched = files.dir / "runes" / "Rules.rune";
+    const auto written = fs::last_write_time(untouched);
+    check("a number", [&](Project& p) { in(p, "Ball").set("price", 2); }, "-property \"price\" 0\n+property \"price\" 2\n");
+    require(fs::last_write_time(untouched) >= written, "a file without a change is there");
+    check("a number without quotes", [&](Project& p) { in(p, "Ball").set("radius", 8.5); }, "-property radius 7.20\n+property radius 8.5\n");
+    check("a choice", [&](Project& p) { in(p, "Ball").set("rarity", 2); }, "-property \"rarity\" 1\n+property \"rarity\" epic\n");
+    check("a text", [&](Project& p) { in(p, "Ball").setText("hint", "Rolls \"far\""); }, "-property \"hint\" \"Rolls\"\n+property \"hint\" \"Rolls \\\"far\\\"\"\n");
+    check("a color", [&](Project& p) { in(p, "Ball").set("glow", 0x102030); }, "-property \"glow\" \"#ff8800\"\n+property \"glow\" \"#102030\"\n");
+    check("a value the file left to the standard", [&](Project& p) { in(p, "Net").set("rarity", 1); }, "+property \"rarity\" \"rare\"\n");
+    check("a value behind the last line", [&](Project& p) { in(p, "Bomb").set("glow", 1); }, "+property \"glow\" #000001\n");
+    check("a new template", [&](Project& p) {
+        AssetTemplate harpoon{.name = "Harpoon", .base = "weapon", .type = p.findType("weapon")};
+        harpoon.fillDefaults();
+        harpoon.folder = "Weapons";
+        harpoon.set("price", 4);
+        p.templates.insert(p.templates.begin() + 1, harpoon);
+    }, "+template-folder \"Harpoon\" \"Weapons\"\n+template \"Harpoon\" weapon\n+property \"price\" 4\n+\n");
+    check("a template is gone", [&](Project& p) { p.templates.erase(p.templates.begin()); },
+          "-template-folder \"Ball\" \"Weapons\"\n-template \"Ball\" weapon\n-# cheap on purpose\n-property \"price\" 0\n-property radius 7.20\n"
+          "-property \"rarity\" 1\n-property \"hint\" \"Rolls\"\n-property \"glow\" \"#ff8800\"\n-\n");
+    check("a template gets another name", [&](Project& p) {
+        in(p, "Ball").name = "Cannonball";
+        p.renameTemplateReferences("Ball", "Cannonball");
+    }, "-template-folder \"Ball\" \"Weapons\"\n+template-folder \"Cannonball\" \"Weapons\"\n-template \"Ball\" weapon\n+template \"Cannonball\" weapon\n");
+    check("another order", [&](Project& p) { std::swap(p.templates[1], p.templates[2]); },
+          "-# Catches what flies\n-template \"Net\" weapon\n-property \"price\" 3\n-\n+\n+# Catches what flies\n+template \"Net\" weapon\n+property \"price\" 3\n");
+    check("a type: another standard, a field more", [&](Project& p) {
+        BaseTypeDef type = *p.findType("weapon");
+        type.properties[1].value = 6;
+        type.properties.push_back({.key = "stock", .name = "Stock", .value = 1, .min = 0, .max = 9, .unit = {}, .help = {}});
+        require(p.setType("weapon", type, error), "change the type");
+    }, "-field \"radius\" number 7 4 24 \"m\" \"Radius\" \"\"\n+field \"radius\" number 6 4 24 \"m\" \"Radius\" \"\"\n"
+       "+field \"stock\" number 1 0 9 \"\" \"Stock\" \"\"\n+property \"radius\" 7\n");
+    check("the project: a folder, a phase more, another area", [](Project& p) {
+        p.templates[1].folder = "Traps";
+        p.mode.phases.push_back({"End", PhaseKind::Won});
+        p.areaMeters = 150;
+    }, "-area 100\n+phase \"End\" won\n+area 150\n-template-folder \"Net\" \"Gear\"\n+template-folder \"Net\" \"Traps\"\n");
+    check("a rune: a value, a node more", [&](Project& p) {
+        LogicGraph& graph = p.findRune("Rules")->graph;
+        graph.find(2)->values[2].number = 8;
+        require(graph.parseLine({"node", "3", "enemy.flee", "200", "0"}, error) && graph.parseLine({"flow", "2", "out", "3"}, error), error.c_str());
+    }, "-value 2 distance 5.0\n+value 2 distance 8\n+node 3 enemy.flee 200 0\n+flow 2 out 3\n");
+    check("a node is gone, and what belongs to it", [&](Project& p) { p.findRune("Rules")->graph.remove(2); },
+          "-node 2 enemy.flee 100.4 0\n-value 2 distance 5.0\n-value 2 place 0\n-flow 1 out 2\n");
+    check("a character", [](Project& p) { p.findRune("Hero")->character.fly = true; }, "-no fly\n");
+    // Somebody wrote nonsense into a file while the project was open: that one is written anew, the others stay
+    Project open = load();
+    in(open, "Ball").set("price", 2);
+    std::ofstream(files.dir / "runes" / "Hero.rune", std::ios::binary) << "rune 1 character\nnonsense\n";
+    require(open.save(files.dir, error), "save over a broken file");
+    require(files.lines(files.now("runes/Hero.rune")).size() == 10, "it is as the program writes it");
+    std::ofstream(files.dir / "runes" / "Hero.rune", std::ios::binary) << files.before["runes/Hero.rune"];
+    check("the others beside a broken one", [](Project&) {}, "-property \"price\" 0\n+property \"price\" 2\n");
+    check("a script", [](Project& p) { p.findRune("Bay")->script = "--!screen\nlocal a = 2\n"; }, "-local a = 1\n+local a = 2\n");
+    check("a rune is gone", [](Project& p) { std::erase_if(p.runes, [](const Rune& rune) { return rune.path == "Hero"; }); },
+          "-rune 1 character\n-movement free\n-figure race\n-no fly\n-# stands still\n-speed 0\n-action Fire - - pad-rt\n");
+    check("translations: another, a new one, one less", [](Project& p) {
+        Project::Language& german = p.languages[0];
+        german.texts = {{"Aye", "Aye, aye"}, {"Ball", "Kugel"}, {"Bomb", "Bombe"}};
+        german.own = 3;
+    }, "-\"Aye\" = \"Jawohl\"\n+\"Aye\" = \"Aye, aye\"\n-\"Net\" = \"Netz\"\n+\"Bomb\" = \"Bombe\"\n");
+    // Only the case of a name changes: the same file for Windows, another one for Linux
+    Project named = load();
+    named.findRune("Hero")->path = "hero";
+    require(named.save(files.dir, error), "save a rune under its new name");
+    named = load();
+    require(named.runes.size() == 3 && named.findRune("hero") && !named.findRune("Hero"), "it is there under that name only");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -722,6 +893,8 @@ int main() {
     packages(root / "packages");
     formerlyFixed(root / "fixed");
     ownWords(root / "words");
+    savedLines(root / "saved", false);
+    savedLines(root / "saved", true);
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

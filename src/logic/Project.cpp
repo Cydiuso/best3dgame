@@ -18,6 +18,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
+#include "logic/SavedText.h"
 #include "logic/Script.h"
 #include "rules/Equipment.h"
 #include "scene/Scene.h"
@@ -264,7 +265,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
     });
 }
 
-constexpr std::string_view kRuneFile = ".rune", kScriptFile = ".luau";
+constexpr std::string_view kRuneFile = ".rune", kScriptFile = ".luau", kPrefabFile = ".prefab";
 
 // A rune or a script from its file (relative to the folder "runes": path and extension)
 bool isRuneFile(const fs::path& file) { return file.extension() == kRuneFile || file.extension() == kScriptFile; }
@@ -1660,36 +1661,66 @@ Project Project::empty(std::string_view name) {
     return p;
 }
 
+// The files a project is read from and written to, by their path below its folder (logic/SavedText.h)
+struct ProjectFiles {
+    TextFiles                texts;   // project.txt, templates.txt, runes/PATH.rune|.luau|.prefab, lang/CODE.txt
+    std::vector<std::string> folders; // below runes/
+};
+// known: the project as it was read before - scripts that are the same need not be looked through again (most of the time)
+static std::optional<Project> projectOf(const ProjectFiles& files, std::string& error, const Project* known = nullptr);
+
 std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
-    bool ok = false;
-    const std::string projectText = readFile(dir / "project.txt", ok);
-    if (!ok) {
+    ProjectFiles files;
+    auto take = [&](const std::string& name, const fs::path& path) {
+        bool ok = false;
+        std::string text = readFile(path, ok);
+        if (ok) files.texts.emplace(name, std::move(text));
+        return ok;
+    };
+    if (!take("project.txt", dir / "project.txt")) {
         error = std::format("{} is missing", utf8Of(dir / "project.txt"));
         return std::nullopt;
     }
-    const std::string templatesText = readFile(dir / "templates.txt", ok);
-    const std::string modeText = readFile(dir / "mode.txt", ok); // older projects (see below)
-    Project p;
-    LogicGraph legacyGraph;
-    PlayRules legacyPlay;
-    if (!parseProject(projectText, templatesText, modeText, p, legacyGraph, legacyPlay, error)) return std::nullopt;
+    take("templates.txt", dir / "templates.txt");
+    take("mode.txt", dir / "mode.txt"); // older projects (see below)
     // Runes: every file NAME.rune below runes/, every directory a folder
     const fs::path runesDir = dir / "runes";
     for (const auto& [path, folder] : listFolder(runesDir, true)) {
         std::string relative = utf8Of(path.lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
-        if (folder) {
-            p.runeFolders.push_back(relative);
+        if (folder) files.folders.push_back(relative);
+        else if (isRuneFile(path) || path.extension() == kPrefabFile) take("runes/" + relative, path);
+    }
+    // Language files of the project: lang/CODE.txt
+    for (const FolderEntry& file : listFolder(dir / "lang"))
+        if (file.path.extension() == ".txt") take("lang/" + utf8Of(file.path.filename()), file.path);
+    return projectOf(files, error);
+}
+
+static std::optional<Project> projectOf(const ProjectFiles& files, std::string& error, const Project* known) {
+    auto text = [&](const char* name) {
+        const auto it = files.texts.find(name);
+        return it != files.texts.end() ? std::string_view(it->second) : std::string_view();
+    };
+    Project p;
+    LogicGraph legacyGraph;
+    PlayRules legacyPlay;
+    if (!parseProject(text("project.txt"), text("templates.txt"), text("mode.txt"), p, legacyGraph, legacyPlay, error)) return std::nullopt;
+    p.runeFolders = files.folders;
+    for (const auto& [path, content] : files.texts) {
+        if (path.starts_with("lang/")) {
+            p.languages.push_back(parseProjectLanguage(utf8Of(pathOf(path).stem()), content));
             continue;
         }
-        if (path.extension() == ".prefab") { // the objects of a prefab the project lists
-            const std::string name = relative.substr(0, relative.size() - 7);
+        if (!path.starts_with("runes/")) continue;
+        const std::string relative = path.substr(6);
+        if (relative.ends_with(kPrefabFile)) { // the objects of a prefab the project lists
+            const std::string name = relative.substr(0, relative.size() - kPrefabFile.size());
             for (ProjectAsset& asset : p.assets)
-                if (asset.key == kPrefabKey && asset.path == name) asset.data = readFile(path, ok);
-            continue;
+                if (asset.key == kPrefabKey && asset.path == name) asset.data = content;
+        } else if (!readRuneFile(relative, content, p.runes, error)) {
+            return std::nullopt;
         }
-        if (!isRuneFile(path)) continue;
-        if (!readRuneFile(relative, readFile(path, ok), p.runes, error)) return std::nullopt;
     }
     // An older project: the graph of mode.txt becomes the rune "GameMode" of the project
     if (!legacyGraph.nodes.empty() || !legacyGraph.variables.empty()) {
@@ -1703,11 +1734,10 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     addOldSettings(p);
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
-    // Language files of the project: lang/CODE.txt
-    for (const FolderEntry& file : listFolder(dir / "lang"))
-        if (file.path.extension() == ".txt")
-            p.languages.push_back(parseProjectLanguage(utf8Of(file.path.stem()), readFile(file.path, ok)));
     p.finishRunes();
+    for (Rune& script : p.runes)
+        if (const Rune* same = known && script.isScript() ? known->findRune(script.path) : nullptr; same && same->script == script.script)
+            script.functions = same->functions, script.functionsOf = same->functionsOf, script.uses = same->uses;
     p.loadPackages();
     return p;
 }
@@ -2240,7 +2270,17 @@ bool Project::savePackages(std::string& error) {
         const std::string text = runeFileText(rune);
         if (text == packageRuneTexts[i] || !packageHasFolder(package)) continue;
         const fs::path file = packagesDir() / pathOf(package) / "runes" / pathOf(rune.path + runeFileEnd(rune));
-        if (!writeAtomic(file, text, error)) return false;
+        const std::string name = "runes/" + rune.path + runeFileEnd(rune);
+        bool there = false;
+        TextFiles onDisk;
+        if (std::string before = readFile(file, there); there) onDisk.emplace(name, std::move(before));
+        const TextFiles files = keepWritten(onDisk, {{name, text}}, [&](const TextFiles& read) -> std::optional<TextFiles> {
+            std::vector<Rune> one;
+            std::string       problem;
+            if (!readRuneFile(rune.path + runeFileEnd(rune), read.at(name), one, problem)) return std::nullopt;
+            return TextFiles{{name, runeFileText(one.front())}};
+        });
+        if (!writeAtomic(file, files.at(name), error)) return false;
         packageRuneTexts[i] = text;
     }
     return true;
@@ -2799,59 +2839,79 @@ std::string Project::text() const {
     return all;
 }
 
+// Everything of a project that is text, in the form of the program
+static ProjectFiles filesOf(const Project& p) {
+    ProjectFiles files{.texts = {{"project.txt", projectFileText(p)}, {"templates.txt", p.templatesText()}}, .folders = p.runeFolders};
+    for (const Rune& rune : p.runes) files.texts.emplace("runes/" + rune.path + runeFileEnd(rune), runeFileText(rune));
+    for (const ProjectAsset& asset : p.assets)
+        if (asset.key == kPrefabKey) files.texts.emplace(std::format("runes/{}{}", asset.path, kPrefabFile), asset.data);
+    // Its own texts in other languages, not those of the packages it uses
+    for (const Project::Language& language : p.languages) {
+        if (language.own == 0 && !language.emptied) continue;
+        std::string text = "# best3dgame language file of a project: the texts its screen runes draw\n"
+                           "# (lines \"English\" = \"Translation\", as assets/lang)\n";
+        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
+            text += std::format("{} = {}\n", quoteText(language.texts[i].first), quoteText(language.texts[i].second));
+        files.texts.emplace(std::format("lang/{}.txt", language.code), std::move(text));
+    }
+    return files;
+}
+
 bool Project::save(const fs::path& dir, std::string& error) const {
     std::error_code ec;
-    fs::create_directories(dir, ec);
-    const std::string projectText = projectFileText(*this);
-    if (!writeAtomic(dir / "project.txt", projectText, error) || !writeAtomic(dir / "templates.txt", templatesText(), error))
-        return false;
-    fs::remove(dir / "mode.txt", ec); // older projects: the graph is a rune now
-    // Runes: folders as directories, every rune a file; what no longer exists (deleted, renamed) goes away
     const fs::path runesDir = dir / "runes";
+    fs::create_directories(dir, ec);
     for (const std::string& folder : runeFolders) fs::create_directories(runesDir / pathOf(folder), ec);
-    std::vector<fs::path> written;
-    for (const Rune& rune : runes) {
-        const std::string text = runeFileText(rune);
-        const fs::path file = runesDir / pathOf(rune.path + runeFileEnd(rune));
+    ProjectFiles mine = filesOf(*this);
+    TextFiles    onDisk;
+    for (const auto& [name, text] : mine.texts) {
+        bool there = false;
+        if (std::string before = readFile(dir / pathOf(name), there); there) onDisk.emplace(name, std::move(before));
+    }
+    // (a language without own texts has no file, unless they were taken away here: else they would be back)
+    for (const Language& language : languages)
+        if (const std::string name = std::format("lang/{}.txt", language.code); language.own == 0 && !onDisk.contains(name)) mine.texts.erase(name);
+    // Of what is there only the lines change that say something else now
+    const TextFiles files = keepWritten(onDisk, mine.texts, [&](const TextFiles& texts) -> std::optional<TextFiles> {
+        std::string problem;
+        const std::optional<Project> read = projectOf({texts, mine.folders}, problem, this);
+        if (!read) logInfo("Project \"{}\": {}", name, problem);
+        return read ? std::optional(filesOf(*read).texts) : std::nullopt;
+    });
+    for (const auto& [name, text] : files) {
+        if (const auto before = onDisk.find(name); before != onDisk.end() && before->second == text) continue;
+        const fs::path file = dir / pathOf(name);
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, text, error)) return false;
-        written.push_back(file.lexically_normal());
     }
-    for (const ProjectAsset& asset : assets) {
-        if (asset.key != kPrefabKey) continue;
-        const fs::path file = runesDir / pathOf(asset.path + ".prefab");
-        fs::create_directories(file.parent_path(), ec);
-        if (!writeAtomic(file, asset.data, error)) return false;
-        written.push_back(file.lexically_normal());
-    }
+    fs::remove(dir / "mode.txt", ec); // older projects: the graph is a rune now
     // The files of the example it is made of: one that is there already stays the user's
     for (const char* folder : kFileFolders) {
         if (exampleDir.empty() || !fs::is_directory(exampleDir / folder, ec)) continue;
         fs::copy(exampleDir / folder, dir / folder, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
         if (ec) return error = std::format("Cannot copy {}: {}", utf8Of(exampleDir / folder), ec.message()), false;
     }
-    // Its own texts in other languages (lang/CODE.txt), not those of the packages it uses
-    for (const Language& language : languages) {
-        // (without own texts its file is left alone, unless they were taken away here: else they would be back)
-        if (language.own == 0 && !(language.emptied && fs::exists(dir / "lang" / pathOf(language.code + ".txt"), ec))) continue;
-        std::string text = "# best3dgame language file of a project: the texts its screen runes draw\n"
-                           "# (lines \"English\" = \"Translation\", as assets/lang)\n";
-        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
-            text += std::format("{} = {}\n", quoteText(language.texts[i].first), quoteText(language.texts[i].second));
-        fs::create_directories(dir / "lang", ec);
-        if (!writeAtomic(dir / "lang" / pathOf(language.code + ".txt"), text, error)) return false;
-    }
+    // Folders are directories, every rune a file: what no longer exists (deleted, renamed) goes away
     std::vector<fs::path> stale;
     for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
         std::string relative = utf8Of(it->path().lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
         const bool folder = it->is_directory(ec);
         if (folder ? std::find(runeFolders.begin(), runeFolders.end(), relative) == runeFolders.end()
-                   : (isRuneFile(it->path()) || it->path().extension() == ".prefab") &&
-                         std::find(written.begin(), written.end(), it->path().lexically_normal()) == written.end())
+                   : (isRuneFile(it->path()) || it->path().extension() == kPrefabFile) && !files.contains("runes/" + relative))
             stale.push_back(it->path());
     }
-    for (const fs::path& path : stale) fs::remove_all(path, ec); // (a stale folder takes its contents along)
+    // ("rules" is called "Rules" now: for Windows still the same file, it only gets the new name)
+    auto nowCalled = [&](const fs::path& path) {
+        for (const std::string& folder : runeFolders)
+            if (fs::equivalent(runesDir / pathOf(folder), path, ec)) return runesDir / pathOf(folder);
+        for (const auto& [name, text] : files)
+            if (name.starts_with("runes/") && fs::equivalent(dir / pathOf(name), path, ec)) return dir / pathOf(name);
+        return fs::path();
+    };
+    for (const fs::path& path : stale)
+        if (const fs::path now = nowCalled(path); !now.empty()) fs::rename(path, now, ec);
+        else fs::remove_all(path, ec); // (a stale folder takes its contents along)
     return true;
 }
 

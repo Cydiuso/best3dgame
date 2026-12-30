@@ -305,6 +305,8 @@ set(COMMON_SOURCES
   src/logic/ScreenLayout.h
   src/logic/Project.cpp
   src/logic/Project.h
+  src/logic/SavedText.cpp # saving changes only the lines of what was changed
+  src/logic/SavedText.h
   src/logic/FinishedGame.cpp # an exported game: its file beside the program
   src/logic/FinishedGame.h
 )
