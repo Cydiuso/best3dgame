@@ -408,6 +408,40 @@ std::vector<NodeDef> buildCatalog() {
                {{"pixels", "Pixels", T::Number}},
                "Takes away every piece of the ground of pixels that hangs together with nothing else and is smaller than this "
                "area (m²): what cutting left in the air. Hard terrain stays intact."),
+        action("match.anchor_point", "Place that holds the ground", "Match", LogicFn::AnchorPoint,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}}, {{"points", "Points", T::Number}},
+               "Adds a circle (m) that holds the ground of pixels it touches for the next \"Loosen the ground\", which uses all of "
+               "them up (up to 256): the lower edge of an island, a chain, a pillar."),
+        action("match.loosen_ground", "Loosen the ground", "Match", LogicFn::LoosenGround,
+               {{"depth", "Depth", T::Number, 1}, {"area", "Area", T::Number, 1}},
+               {{"pieces", "Pieces", T::Number}, {"pixels", "Pixels", T::Number}},
+               "Everything solid that hangs together neither with solid ground in the lowest \"Depth\" metres of the ground of "
+               "pixels nor with a \"Place that holds the ground\" comes out of it. What is smaller than the area (m²) is gone "
+               "(Pixels: how much), every larger part becomes a loose piece with a number from 1 to 24 (if there are more, the "
+               "smallest stay ground). Hard ground holds too. A loose piece stays where it is until \"Move a loose piece\"."),
+        value("match.ground_piece", "Loose piece of the ground", "Match", LogicFn::GroundPiece, {{"piece", "Piece", T::Number, 1}},
+              {{"found", "Found", T::Bool}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"left", "Left", T::Number},
+               {"right", "Right", T::Number}, {"bottom", "Bottom", T::Number}, {"top", "Top", T::Number}, {"area", "Area", T::Number}},
+              "Where the loose piece with this number (1 to 24) is now: its centre of mass and the box around it (m), and how large "
+              "it is (m²)."),
+        action("match.move_ground_piece", "Move a loose piece", "Match", LogicFn::MoveGroundPiece,
+               {{"piece", "Piece", T::Number, 1}, {"dx", "Right", T::Number}, {"dy", "Up", T::Number}},
+               {{"moved_x", "Moved right", T::Number}, {"moved_y", "Moved up", T::Number}, {"blocked", "Blocked", T::Bool}},
+               "Moves a loose piece of the ground so far (m) as nothing solid is in the way: the ground or another piece. Falling: "
+               "in every tick a little, with a speed the rules keep. Moved: how far it came."),
+        value("match.piece_contact", "Contact with a loose piece", "Match", LogicFn::PieceContact,
+              {{"piece", "Piece", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
+              {{"touching", "Touching", T::Bool}, {"direction", "Direction", T::Number}, {"depth", "Depth", T::Number}},
+              "Where a circle (radius up to 2 m) lies in this loose piece, as \"Contact with pixel ground\" says it of the ground."),
+        value("match.piece_probe", "Probe a loose piece", "Match", LogicFn::PieceProbe,
+              {{"piece", "Piece", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"depth", "Depth", T::Number, 64}},
+              {{"found", "Found", T::Bool}, {"top", "Top", T::Number}, {"bottom", "Bottom", T::Number}},
+              "The highest top of this loose piece at or below y in the column of x, down to Depth, and the lower side of the rock "
+              "there (m)."),
+        action("match.set_ground_piece", "End a loose piece", "Match", LogicFn::SetGroundPiece,
+               {{"piece", "Piece", T::Number, 1}, {"keep", "Becomes ground", T::Bool, 1}}, {},
+               "The loose piece becomes ground again where it is now, or it is gone. Where the map has a material it is that one "
+               "again, elsewhere it is that of groundfill in the scene. Put back where it came loose the ground is as before."),
         action("match.stamp_picture", "Stamp terrain picture", "Match", LogicFn::StampPicture,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 5},
                 {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},
@@ -1231,6 +1265,11 @@ std::vector<NodeDef> buildCatalog() {
               {{"left", "Left", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "Where the ground of pixels begins in the play plane and how large this player has it at the moment (m) - for "
               "\"Draw pixel ground\", whose picture is all of it. All 0: the map has none."),
+        value("screen.ground_piece", "Loose piece of the ground", "Screen", LogicFn::GroundPiece, {{"piece", "Piece", T::Number, 1}},
+              {{"found", "Found", T::Bool}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"left", "Left", T::Number},
+               {"right", "Right", T::Number}, {"bottom", "Bottom", T::Number}, {"top", "Top", T::Number}, {"area", "Area", T::Number}},
+              "Where the loose piece of the ground of pixels with this number (1 to 24) is shown now: its centre of mass, the box "
+              "around it (m) and how large it is (m²). \"Draw pixel ground\" and \"Draw ground in depth\" show the pieces by themselves."),
         value("screen.ground_contact", "Contact with pixel ground", "Screen", LogicFn::GroundContact,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
               {{"touching", "Touching", T::Bool}, {"direction", "Direction", T::Number}, {"depth", "Depth", T::Number}},

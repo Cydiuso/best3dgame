@@ -421,6 +421,14 @@ enum class LogicFn : uint16_t {
     ForgetGround,             // place
     HasGround,                // place -> kept
     RemovePicture,            // point -> removed, frame: the picture printed there
+    // Loose pieces of the ground of pixels (world/GroundPieces.h)
+    AnchorPoint,              // x, y, radius -> points so far
+    LoosenGround,             // depth, area -> pieces, pixels
+    GroundPiece,              // piece -> found, x, y, left, right, bottom, top, area
+    MoveGroundPiece,          // piece, dx, dy -> moved x, moved y, blocked
+    PieceContact,             // piece, x, y, radius -> touching, direction, depth
+    PieceProbe,               // piece, x, y, depth -> found, top, bottom
+    SetGroundPiece,           // piece, keep: ground again where it is, or gone
     ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     Count,
 };

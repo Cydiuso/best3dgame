@@ -256,6 +256,7 @@ set(COMMON_SOURCES
   src/world/Felling.h
   src/world/Grass.cpp
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
+  src/world/GroundPieces.cpp # ... its loose pieces: what hangs on nothing falls as a whole
   src/world/PixelGround.h
   src/world/GroundPhysics.cpp
   src/world/GroundPhysics.h
@@ -663,6 +664,9 @@ apply_project_options(test_character_actions)
 target_link_libraries(test_character_actions PRIVATE b3d_client)
 
 # Rune queries, carving and placement of map layers in a screen without a graphics device.
+add_executable(test_ground_pieces EXCLUDE_FROM_ALL tools/test_ground_pieces.cpp)
+apply_project_options(test_ground_pieces)
+target_link_libraries(test_ground_pieces PRIVATE b3d_client)
 add_executable(test_screen_ground EXCLUDE_FROM_ALL tools/test_screen_ground.cpp)
 apply_project_options(test_screen_ground)
 target_link_libraries(test_screen_ground PRIVATE b3d_client)

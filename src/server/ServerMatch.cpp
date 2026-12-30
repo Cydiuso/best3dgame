@@ -160,6 +160,7 @@ void Server::loadMatch() {
     moments_ = {};
     groundsInMemory_ = {};
     groundKept_ = {};
+    groundAnchors_.clear();
     ++groundState_; // (whatever a player still has of it is of another match)
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
@@ -1098,6 +1099,25 @@ int Server::carveGround(float x, float y, float radius) {
     // Scripted blasts can span the whole map. Keep the smaller limit for melee strokes.
     const float span = std::hypot(ground_.right() - ground_.left, ground_.top() - ground_.bottom);
     return digGround(x, y, x, y, std::min(radius, std::max(8.0f, span)));
+}
+
+PixelGround::Loosened Server::loosenGround(float depth, float area) {
+    const PixelGround::Loosened out = ground_.loosen(depth, area, groundAnchors_, &groundChanged_);
+    groundAnchors_.clear();
+    if (out.pieces > 0 || out.pixels > 0) groundSave_ = true;
+    return out;
+}
+
+PixelGround::Moved Server::moveGroundPiece(double piece, double dx, double dy) {
+    if (!(piece >= 1 && piece <= PixelGround::kMaxPieces)) return {};
+    const PixelGround::Moved moved = ground_.movePiece((int)piece, (float)dx, (float)dy);
+    if (moved.x != 0 || moved.y != 0) groundSave_ = true;
+    return moved;
+}
+
+bool Server::endGroundPiece(double piece, bool keep) {
+    if (!(piece >= 1 && piece <= PixelGround::kMaxPieces) || !ground_.endPiece((int)piece, keep, &groundChanged_)) return false;
+    return groundSave_ = true;
 }
 
 int Server::digGround(float x0, float y0, float x1, float y1, float radius) {

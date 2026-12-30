@@ -1364,6 +1364,14 @@ SceneThing sceneThing(const Scene& scene, const Terrain& terrain, std::string_vi
     return {};
 }
 
+void askGroundPiece(const PixelGround& ground, const double* in, double* out) {
+    std::fill_n(out, 8, 0.0);
+    const GroundPiece* piece = in[0] >= 1 && in[0] <= PixelGround::kMaxPieces ? ground.piece((int)in[0]) : nullptr;
+    if (!piece) return;
+    const PixelGround::PieceBox b = ground.pieceBox(*piece);
+    out[0] = 1, out[1] = b.x, out[2] = b.y, out[3] = b.left, out[4] = b.right, out[5] = b.bottom, out[6] = b.top, out[7] = b.area;
+}
+
 void askScene(LogicFn fn, const Scene* scene, const Terrain& terrain, std::string_view what, const double* in, double* out) {
     if (fn == LogicFn::SceneCount) {
         out[0] = scene ? countSceneThings(*scene, what) : 0;

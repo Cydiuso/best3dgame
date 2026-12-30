@@ -466,6 +466,8 @@ SceneThing sceneThing(const Scene& scene, const class Terrain& terrain, std::str
 // scene null: there is none of that name
 enum class LogicFn : uint16_t;
 void askScene(LogicFn fn, const Scene* scene, const class Terrain& terrain, std::string_view what, const double* in, double* out);
+// The node "Loose piece of the ground" for the rules and the screen: in[0] its number -> found, middle, box, area
+void askGroundPiece(const PixelGround& ground, const double* in, double* out);
 // Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
 // named, otherwise the shared folder
 std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

@@ -888,6 +888,34 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[0] = ground_.clearCrumbs((float)in[0], &groundChanged_);
         if (out[0] > 0) groundSave_ = true;
         break;
+    case LogicFn::AnchorPoint:
+        if (groundAnchors_.size() < PixelGround::kAnchors) groundAnchors_.push_back({(float)in[0], (float)in[1], (float)in[2]});
+        out[0] = (double)groundAnchors_.size();
+        break;
+    case LogicFn::LoosenGround: {
+        const PixelGround::Loosened loose = loosenGround((float)in[0], (float)in[1]);
+        out[0] = loose.pieces, out[1] = loose.pixels;
+        break;
+    }
+    case LogicFn::GroundPiece: askGroundPiece(ground_, in, out); break;
+    case LogicFn::MoveGroundPiece: {
+        const PixelGround::Moved moved = moveGroundPiece(in[0], in[1], in[2]);
+        out[0] = moved.x, out[1] = moved.y, out[2] = moved.blocked;
+        break;
+    }
+    case LogicFn::PieceContact: {
+        const auto hit = in[0] >= 1 && in[0] <= PixelGround::kMaxPieces ? ground_.pieceContact((int)in[0], (float)in[1], (float)in[2], (float)in[3])
+                                                                        : PixelGround::Contact{};
+        out[0] = hit.touching, out[1] = hit.direction, out[2] = hit.depth;
+        break;
+    }
+    case LogicFn::PieceProbe: {
+        const auto hit = in[0] >= 1 && in[0] <= PixelGround::kMaxPieces ? ground_.pieceProbe((int)in[0], (float)in[1], (float)in[2], (float)in[3])
+                                                                        : PixelGround::PieceProbe{};
+        out[0] = hit.found, out[1] = hit.top, out[2] = hit.bottom;
+        break;
+    }
+    case LogicFn::SetGroundPiece: endGroundPiece(in[0], in[1] != 0); break;
     case LogicFn::StampPicture:
         out[0] = in[4] >= 1 && in[4] <= 255
             ? ground_.print((float)in[0], (float)in[1], (float)in[2], (float)in[3], (int)in[4], in[5] != 0, &groundChanged_)

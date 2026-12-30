@@ -690,6 +690,9 @@ private:
     void        handleSideSwing(Client& client, double now); // side view: a blow ahead
     // The ground of pixels (ServerMatch.cpp): dig a circle away (m; the chunks go to all at the end of the tick and
     // are saved); returns how many pixels went
+    PixelGround::Loosened loosenGround(float depth, float area); // uses up groundAnchors_
+    PixelGround::Moved    moveGroundPiece(double piece, double dx, double dy);
+    bool        endGroundPiece(double piece, bool keep);
     int         carveGround(float x, float y, float radius); // a round hole; pixels that went
     int         digGround(float x0, float y0, float x1, float y1, float radius); // along a line (PixelGround::dig)
     void        writeReport(const std::filesystem::path& folder, double now); // console: report FOLDER
@@ -771,6 +774,7 @@ private:
     uint16_t                 groundState_ = 0;    // counts how often it began anew with another height (GroundMsg::state)
     uint16_t                 sentGroundState_ = 0;
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
+    std::vector<PixelGround::Anchor> groundAnchors_; // what holds the ground at the next match.loosen_ground
     std::vector<PixelGround::OutlinePoint> groundOutline_; // what the rules draw at the moment (match.outline_point)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map

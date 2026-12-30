@@ -381,7 +381,7 @@ struct ScriptApi {
         // Building a large map takes a slow computer longer than an event may run. It counts as little as for runes
         // (runFlows): only the steps do
         // The first picture of a scene in depth loads its models and builds its rock
-        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::FillOutline || fn == LogicFn::ClearCrumbs || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
+        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::FillOutline || fn == LogicFn::ClearCrumbs || fn == LogicFn::LoosenGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround ||
                             fn == LogicFn::KeepGround || fn == LogicFn::ShowGround || fn == LogicFn::HasGround || fn == LogicFn::RemovePicture ||
                             fn == LogicFn::LoadGround || fn == LogicFn::SceneCount || fn == LogicFn::SceneObject || fn == LogicFn::SceneGround ||
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||

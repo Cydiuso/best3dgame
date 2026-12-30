@@ -350,6 +350,13 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                (PixelGround::outline): it swings through its points or has corners there, so cliffs overhang, horns
                end in a tip and caves have a roof - what ellipses cannot say. The points wait on the server until the
                line is filled or cut. `match.clear_crumbs` takes away what cutting left hanging in the air.
+               `match.loosen_ground` (PixelGround::loosen, world/GroundPieces.h) takes what hangs on nothing out of the ground as
+               loose pieces (GroundPiece): a bit mask of its pixels, and how far it has moved in 256ths of a pixel, so that
+               server, save and players have exactly the same place. It looks at all of the ground, 64 pixels at a time
+               (PixelGround::Rows). A piece consists of layers (GroundLayer): pixels of the map and how far they have
+               moved since. Boulders and pictures of materials follow the place in the map, so rock looks the same wherever it
+               falls; when it is ground again its layers stay in the ground (`layers()`, at most 64) and only say how it looks
+               there. A piece takes the printed pictures in it along. Put back unmoved the ground is as before, bit for bit.
                `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
                Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit
                describes four consecutive pixels, most significant bit first, padded with zeros on the right.

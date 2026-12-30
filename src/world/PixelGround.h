@@ -8,15 +8,17 @@
 // (game/FlatView FlatGroundLook: the pictures of its materials, an edge where it meets the air).
 // Shared by server and client (b3d_common): the same collision in the prediction and on the server.
 
+#include <atomic>
 #include <cstdint>
 #include <iosfwd>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "world/GroundStamp.h"
+#include "world/GroundPieces.h"
 
 class PixelGround {
 public:
@@ -143,6 +145,65 @@ public:
     int outline(std::span<const OutlinePoint> points, bool fill, float roughness, uint32_t seed, std::vector<int>* changed = nullptr);
     // Takes away every piece that hangs together with nothing else and is smaller than this (m²; hard ground stays)
     int clearCrumbs(float area, std::vector<int>* changed = nullptr);
+    // --- Loose pieces (a match; world/GroundPieces.cpp) ---
+    static constexpr int    kMaxPieces = 24;  // at once
+    static constexpr int    kMaxLayers = 64;  // of former pieces in the ground: more, and the smallest look like the rest of it
+    static constexpr size_t kAnchors = 256;
+    struct Anchor { // a place that holds the ground (m)
+        float x = 0, y = 0, radius = 0;
+    };
+    struct Loosened {
+        int pieces = 0, pixels = 0; // new loose pieces; pixels of those that were too small for one
+    };
+    // Everything solid that hangs together neither with solid ground in the lowest `depth` metres nor with a solid pixel in
+    // an anchor nor with a hard one comes out of the ground: as a loose piece, or if it is smaller than area (m2) as nothing.
+    // Where there are more than kMaxPieces the smallest stay ground
+    Loosened loosen(float depth, float area, std::span<const Anchor> anchors, std::vector<int>* changed = nullptr);
+    const std::vector<GroundPiece>& pieces() const { return pieces_; } // by their slots
+    const GroundPiece* piece(int slot) const;
+    // The layers of pieces that are ground again, the later ones over the earlier: only how the ground looks there
+    const std::vector<GroundLayer>& layers() const { return layers_; }
+    // Another number whenever a piece came or went or the layers changed (not when one moves)
+    uint32_t pieceState() const { return pieceState_; }
+    struct PieceBox {
+        float x = 0, y = 0; // its middle (centre of mass), m
+        float left = 0, right = 0, bottom = 0, top = 0;
+        float area = 0;     // m2
+    };
+    PieceBox pieceBox(const GroundPiece& piece) const;
+    // So far (m) as nothing solid is in the way: the ground, and other pieces. Returns how far it came
+    struct Moved {
+        float x = 0, y = 0;
+        bool  blocked = false;
+    };
+    Moved   movePiece(int slot, float dx, float dy);
+    Contact pieceContact(int slot, float x, float y, float radius) const; // as contact(), of the piece alone
+    struct PieceProbe {
+        bool  found = false;
+        float top = 0, bottom = 0; // of the rock without a gap in this column
+    };
+    PieceProbe pieceProbe(int slot, float x, float y, float depth) const; // the highest top of it no higher than y
+    // It is ground again where it is now (keep), or gone. The ground holds what it can: where the map has a material that
+    // one, elsewhere fillMaterial. False: there is no such piece
+    bool endPiece(int slot, bool keep, std::vector<int>* changed = nullptr);
+    // The pieces and layers as the server or a save has them. Pieces without pixels are left out
+    void setPieces(std::vector<GroundPiece> pieces, std::vector<GroundLayer> layers, uint32_t state);
+    static uint32_t newPieceNumber(); // for a piece or a layer
+    // The pixels a picture brought as runs (inkRuns) and back, for the pictures of a piece
+    std::vector<uint32_t> inkRuns(const GroundStamp& stamp, const std::vector<uint64_t>& ink) const;
+    std::vector<uint64_t> inkFrom(const GroundStamp& stamp, std::span<const uint32_t> runs) const;
+    // The 64 pixels from this column on: whether they are solid (for work on many of them)
+    class Rows {
+    public:
+        explicit Rows(const PixelGround& ground);
+        uint64_t aligned(int word, int row) const; // columns word * 64 .. (word and row must be inside)
+        uint64_t word(int col, int row) const;
+        uint64_t map(int word, int row) const;     // the pixels of the map itself, nothing dug or filled
+    private:
+        const uint64_t *map_, *carved_;
+        int words_, height_, lift_, stride_;
+        bool fills_;
+    };
     // Stamp an ellipse into the live mask. Radius and optional surface roughness in metres.
     int stamp(float x, float y, float rx, float ry, bool fill, float roughness, uint32_t seed,
               std::vector<int>* changed = nullptr);
@@ -153,7 +214,7 @@ public:
     void uncarveAll(std::vector<int>* changed = nullptr);
     // What was dug, cracked and printed as it was when `kept` was copied from this ground; every chunk that differs gets a
     // new revision (and is in changed). Another map or another height (setHeight first): nothing happens. Returns how many
-    // chunks differed
+    // chunks differed, and one more if loose pieces or layers did
     int  bringBack(const PixelGround& kept, std::vector<int>* changed = nullptr);
     // The solid pixels of another ground in place of all that is here, each at its place in the world (m); where that one
     // has none there is air. Kept as what differs from the map (dug or filled, fillMaterial), so it goes to the players
@@ -196,9 +257,28 @@ private:
     std::vector<GroundStamp> prints_;
     // Per picture a bit for each pixel of its rectangle, row by row: it was air, and nothing has changed it since (inkRuns)
     std::vector<std::vector<uint64_t>> inks_;
-    template <class F> void eachInk(size_t print, F&& fn) const; // fn(bit, col, row) for the pixels of its silhouette
+    template <class F> void eachInk(const GroundStamp& stamp, F&& fn) const; // fn(bit, col, row) for the pixels of its silhouette
     // Takes the pictures within these pixels out that nothing is left of: they would come back on ground filled in there
     void dropGone(int c0, int r0, int c1, int r1);
+    template <class F> static Contact contactOf(float x, float y, float radius, float size, float left, float top, int c0,
+                                                int c1, int r0, int r1, F&& solid);
+    // The solid pixels of every row as runs, with the piece of ground they hang together with
+    struct Run { int row, first, end, root; };
+    struct Runs {
+        std::vector<Run>     all;
+        std::vector<size_t>  rows; // where the runs of a row begin, and the end of the last
+        std::vector<int64_t> size; // pixels, per root
+    };
+    Runs connected() const;
+    // The solid pixels of the mask become air or the other way round; its chunks get a new revision
+    void flip(const GroundMask& mask, std::vector<int>* changed);
+    bool pieceHits(const GroundPiece& piece, int right, int down, const Rows& rows) const; // moved by whole pixels
+    bool pieceFits(const GroundPiece& piece, int right, int down) const; // in kUnits
+    void dropLayers();      // those nothing is left of, and the smallest if there are too many
+    void clearPieces();
+    std::vector<GroundPiece> pieces_;
+    std::vector<GroundLayer> layers_;
+    uint32_t                 pieceState_ = 0;
     void loseInk(int c0, int r0, int c1, int r1);     // what was dug there belongs to no picture any more
     void paintedOver(int col, int first, int last);   // what was filled there (rows) neither
     int brushRow_ = 0;
@@ -220,6 +300,12 @@ private:
     // the editor keeps a copy of the scene per step of its undo, the pixels of a large ground are most of it
     std::shared_ptr<std::vector<uint8_t>> cells_ = std::make_shared<std::vector<uint8_t>>();
     std::vector<uint8_t>& cellsToWrite();
+    struct MapBits { // which of them are no air, a bit each; made when it is asked for the first time
+        std::once_flag        once;
+        std::atomic<bool>     made{false};
+        std::vector<uint64_t> bits;
+    };
+    std::shared_ptr<MapBits> mapBits_ = std::make_shared<MapBits>(); // shared like the pixels
     void                  set(int col, int row, int material); // without noting the change (callers note it once)
     std::vector<uint64_t> carved_;   // bit = occupancy differs from the original (dug solid or filled air)
     std::vector<uint64_t> cracked_;  // the same for the pixels a first blow has cracked

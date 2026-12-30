@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <atomic>
 #include <cmath>
 #include <istream>
 #include <ostream>
@@ -21,6 +20,8 @@ void PixelGround::resize(int width, int height) {
     height_ = std::clamp(height, 0, kMaxHeight);
     lift_ = 0;
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
+    mapBits_ = std::make_shared<MapBits>();
+    clearPieces();
     carved_.assign((size_t)chunkCount() * kChunk, 0);
     cracked_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
@@ -39,6 +40,7 @@ void PixelGround::setHeight(int height) {
     cracked_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
     history_.clear(); // (the rows of the changes before were others)
+    clearPieces();
     touch(0, 0, width_, height_);
 }
 
@@ -49,7 +51,10 @@ int PixelGround::material(int col, int row) const {
 }
 
 std::vector<uint8_t>& PixelGround::cellsToWrite() {
-    if (cells_.use_count() > 1) cells_ = std::make_shared<std::vector<uint8_t>>(*cells_); // (a copy still had them)
+    if (cells_.use_count() > 1) { // (a copy still had them)
+        cells_ = std::make_shared<std::vector<uint8_t>>(*cells_);
+        mapBits_ = std::make_shared<MapBits>();
+    } else if (mapBits_->made) mapBits_ = std::make_shared<MapBits>();
     return *cells_;
 }
 
@@ -187,21 +192,15 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
     return hit;
 }
 
-PixelGround::Contact PixelGround::contact(float x, float y, float radius) const {
-    if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius)) return {};
-    const float r = std::clamp(radius, 0.0f, 2.0f);
-    if (r <= kEps || x + r < left || x - r > right() || y + r < bottom || y - r > top()) return {};
-    // (at most 64 x 64 pixels: 2 m at 16 pixels per metre)
-    const int c0 = std::max(colOf(x - r), 0), c1 = std::min(colOf(x + r), width_ - 1);
-    const int r0 = std::max(rowOf(y + r), 0), r1 = std::min(rowOf(y - r), height_ - 1);
-    const float size = pixelSize();
+template <class F> PixelGround::Contact PixelGround::contactOf(float x, float y, float r, float size, float left, float top, int c0,
+                                                              int c1, int r0, int r1, F&& solid) {
     // The direction is the middle of all the ground inside the circle, the deeper the heavier: it turns smoothly
     // while the circle moves, where the nearest pixel alone would jump from one to the next.
     float sumX = 0, sumY = 0, nearest = r, nearX = 0, nearY = 0;
     for (int row = r0; row <= r1; ++row) {
         for (int col = c0; col <= c1; ++col) {
             if (!solid(col, row)) continue;
-            const float px = left + (float)col * size, py = top() - (float)(row + 1) * size; // its bottom left corner
+            const float px = left + (float)col * size, py = top - (float)(row + 1) * size; // its bottom left corner
             const float dx = std::clamp(x, px, px + size) - x, dy = std::clamp(y, py, py + size) - y; // nearest point
             const float distance = std::sqrt(dx * dx + dy * dy);
             if (distance >= r) continue;
@@ -216,6 +215,48 @@ PixelGround::Contact PixelGround::contact(float x, float y, float radius) const 
     // Ground on all sides (in a narrow shaft, or the middle itself is in it) has no middle to one side
     if (sumX * sumX + sumY * sumY < 1e-8f) sumX = nearX, sumY = nearY;
     return {true, std::atan2(sumY, sumX) * 57.29578f, r - nearest};
+}
+
+PixelGround::Contact PixelGround::contact(float x, float y, float radius) const {
+    if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius)) return {};
+    const float r = std::clamp(radius, 0.0f, 2.0f);
+    if (r <= kEps || x + r < left || x - r > right() || y + r < bottom || y - r > top()) return {};
+    // (at most 64 x 64 pixels: 2 m at 16 pixels per metre)
+    const int c0 = std::max(colOf(x - r), 0), c1 = std::min(colOf(x + r), width_ - 1);
+    const int r0 = std::max(rowOf(y + r), 0), r1 = std::min(rowOf(y - r), height_ - 1);
+    return contactOf(x, y, r, pixelSize(), left, top(), c0, c1, r0, r1, [&](int col, int row) { return solid(col, row); });
+}
+
+// (a piece that has moved: the circle is taken to where the piece came loose)
+PixelGround::Contact PixelGround::pieceContact(int slot, float x, float y, float radius) const {
+    const GroundPiece* p = piece(slot);
+    if (!p || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius)) return {};
+    const float r = std::clamp(radius, 0.0f, 2.0f), unit = pixelSize() / (float)GroundPiece::kUnits;
+    x -= (float)p->right * unit;
+    y += (float)p->down * unit;
+    const GroundMask& m = *p->mask;
+    if (r <= kEps || x + r < left + (float)m.x * pixelSize() || x - r > left + (float)(m.x + m.width) * pixelSize() ||
+        y - r > top() - (float)m.y * pixelSize() || y + r < top() - (float)(m.y + m.height) * pixelSize()) return {};
+    return contactOf(x, y, r, pixelSize(), left, top(), colOf(x - r), colOf(x + r), rowOf(y + r), rowOf(y - r),
+                     [&](int col, int row) { return m.at(col, row); });
+}
+
+PixelGround::PieceProbe PixelGround::pieceProbe(int slot, float x, float y, float depth) const {
+    const GroundPiece* p = piece(slot);
+    if (!p || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(depth) || std::abs(x) > 1e5f || std::abs(y) > 1e5f) return {};
+    const float unit = pixelSize() / (float)GroundPiece::kUnits, right = (float)p->right * unit, down = (float)p->down * unit;
+    const GroundMask& m = *p->mask;
+    const int col = colOf(x - right);
+    const float high = y + down; // (as the piece has not moved)
+    const int first = std::max((int)std::ceil((top() - high) * (float)density_ - kEps * (float)density_), m.y);
+    const int last = std::min((int)std::floor((top() - (high - std::clamp(depth, 0.0f, 512.0f))) * (float)density_), m.y + m.height - 1);
+    for (int r = first; r <= last; ++r) {
+        if (!m.at(col, r)) continue;
+        int end = r + 1;
+        while (m.at(col, end)) ++end;
+        return {true, top() - (float)r * pixelSize() - down, top() - (float)end * pixelSize() - down};
+    }
+    return {};
 }
 
 float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
@@ -304,40 +345,11 @@ bool PixelGround::shape(int c, int r, bool fill) {
 
 int PixelGround::clearCrumbs(float area, std::vector<int>* changed) {
     if (empty() || !(area > 0)) return 0;
-    // The solid pixels of every row as runs, joined with those they touch in the row above
-    struct Run { int row, first, end, piece; };
-    std::vector<Run> runs;
-    std::vector<int> into; // piece -> the piece it belongs to (itself: the first of them)
-    auto root = [&](int p) {
-        while (into[(size_t)p] != p) p = into[(size_t)p] = into[(size_t)into[(size_t)p]];
-        return p;
-    };
-    size_t above = 0, aboveEnd = 0;
-    for (int r = 0; r < height_; ++r) {
-        const size_t begin = runs.size();
-        size_t       a = above;
-        for (int c = 0; c < width_; ++c) {
-            if (!solid(c, r)) continue;
-            Run run{r, c, c, (int)into.size()};
-            while (run.end < width_ && solid(run.end, r)) ++run.end;
-            c = run.end;
-            into.push_back(run.piece);
-            while (a < aboveEnd && runs[a].end <= run.first) ++a;
-            for (size_t k = a; k < aboveEnd && runs[k].first < run.end; ++k) {
-                const int p = root(runs[k].piece), q = root(run.piece);
-                into[(size_t)std::max(p, q)] = std::min(p, q);
-            }
-            runs.push_back(run);
-        }
-        above = begin;
-        aboveEnd = runs.size();
-    }
-    std::vector<int64_t> size(into.size());
-    for (const Run& run : runs) size[(size_t)root(run.piece)] += run.end - run.first;
+    const Runs runs = connected();
     const auto least = (int64_t)(std::min(area, 1e6f) * (float)density_ * (float)density_);
     int count = 0, x0 = width_, x1 = 0, y0 = height_, y1 = 0;
-    for (const Run& run : runs) {
-        if (size[(size_t)root(run.piece)] >= least) continue;
+    for (const Run& run : runs.all) {
+        if (runs.size[(size_t)run.root] >= least) continue;
         for (int c = run.first; c < run.end; ++c) count += shape(c, run.row, false);
         x0 = std::min(x0, run.first), x1 = std::max(x1, run.end - 1), y0 = std::min(y0, run.row), y1 = std::max(y1, run.row);
     }
@@ -492,8 +504,7 @@ int PixelGround::print(float x, float y, float width, float height, int frame, b
     return count;
 }
 
-template <class F> void PixelGround::eachInk(size_t print, F&& fn) const {
-    const GroundStamp& p = prints_[print];
+template <class F> void PixelGround::eachInk(const GroundStamp& p, F&& fn) const {
     const int w = std::abs((int)p.width);
     for (int j = 0; j < p.height; ++j)
         for (int i = 0; i < w; ++i)
@@ -513,7 +524,7 @@ int PixelGround::removePrint(float x, float y, std::vector<int>* changed) {
     if (at-- == 0) return 0;
     const GroundStamp gone = prints_[at];
     const std::vector<uint64_t>& ink = inks_[at];
-    eachInk(at, [&](size_t k, int c, int r) {
+    eachInk(gone, [&](size_t k, int c, int r) {
         if (!solid(c, r) || !(ink.empty() ? isCarved(c, r) : (ink[k / 64] >> (k % 64) & 1) != 0)) return;
         for (size_t later = at + 1; later < prints_.size(); ++later) {
             const GroundStamp& p = prints_[later];
@@ -575,11 +586,14 @@ void PixelGround::paintedOver(int col, int first, int last) {
 }
 
 std::vector<uint32_t> PixelGround::inkRuns(size_t print) const {
+    return print < prints_.size() ? inkRuns(prints_[print], inks_[print]) : std::vector<uint32_t>{};
+}
+
+std::vector<uint32_t> PixelGround::inkRuns(const GroundStamp& stamp, const std::vector<uint64_t>& ink) const {
     std::vector<uint32_t> runs;
-    if (print >= prints_.size() || inks_[print].empty()) return runs;
-    const std::vector<uint64_t>& ink = inks_[print];
+    if (ink.empty()) return runs;
     runs.push_back(0);
-    eachInk(print, [&](size_t k, int, int) {
+    eachInk(stamp, [&](size_t k, int, int) {
         const bool own = (ink[k / 64] >> (k % 64) & 1) != 0;
         if (own != (runs.size() % 2 == 1)) runs.push_back(0);
         ++runs.back();
@@ -589,18 +603,21 @@ std::vector<uint32_t> PixelGround::inkRuns(size_t print) const {
 }
 
 void PixelGround::setInkRuns(size_t print, std::span<const uint32_t> runs) {
-    if (print >= prints_.size() || runs.empty()) return;
-    const GroundStamp& p = prints_[print];
-    std::vector<uint64_t> ink(((size_t)std::abs((int)p.width) * p.height + 63) / 64);
+    if (print < prints_.size() && !runs.empty()) inks_[print] = inkFrom(prints_[print], runs);
+}
+
+std::vector<uint64_t> PixelGround::inkFrom(const GroundStamp& stamp, std::span<const uint32_t> runs) const {
+    if (runs.empty()) return {};
+    std::vector<uint64_t> ink(((size_t)std::abs((int)stamp.width) * stamp.height + 63) / 64);
     size_t   run = 0;
     uint32_t left = runs[0];
-    eachInk(print, [&](size_t k, int, int) {
+    eachInk(stamp, [&](size_t k, int, int) {
         while (left == 0 && run + 1 < runs.size()) left = runs[++run];
         if (left == 0) return;
         --left;
         if (run % 2 == 0) ink[k / 64] |= uint64_t{1} << (k % 64);
     });
-    inks_[print] = std::move(ink);
+    return ink;
 }
 
 uint64_t PixelGround::mapNumber() const {
@@ -630,6 +647,7 @@ void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* 
 }
 
 void PixelGround::uncarveAll(std::vector<int>* changed) {
+    clearPieces();
     prints_.clear();
     inks_.clear();
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
@@ -664,6 +682,10 @@ int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
         a = {std::min(a.x0, x0), std::min(a.y0, y0), std::max(a.x1, std::min(x0 + kChunk, width_)), std::max(a.y1, std::min(y0 + kChunk, height_))};
     }
     if (different) touch(a.x0, a.y0, a.x1, a.y1);
+    if (!pieces_.empty() || !layers_.empty() || !kept.pieces_.empty() || !kept.layers_.empty()) { // (its state only ever grows)
+        setPieces(kept.pieces_, kept.layers_, pieceState_ + 1);
+        ++different;
+    }
     setPrints(kept.prints_);
     if (prints_ == kept.prints_) inks_ = kept.inks_;
     return different;
@@ -672,6 +694,7 @@ int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
 int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
     if (empty()) return 0;
     setPrints({});
+    clearPieces();
     std::vector<int> from((size_t)width_); // the column of the other ground at each of ours (outside: air)
     for (int c = 0; c < width_; ++c) from[(size_t)c] = other.empty() ? -1 : other.colOf(left + ((float)c + 0.5f) * pixelSize());
     int  count = 0;
@@ -706,7 +729,7 @@ int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
 
 bool PixelGround::carved() const {
     auto any = [](const std::vector<uint64_t>& v) { return std::any_of(v.begin(), v.end(), [](uint64_t w) { return w != 0; }); };
-    return !prints_.empty() || any(carved_) || any(cracked_);
+    return !prints_.empty() || !pieces_.empty() || !layers_.empty() || any(carved_) || any(cracked_);
 }
 
 std::span<const uint64_t> PixelGround::chunkBits(int chunk) const {
