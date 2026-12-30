@@ -225,8 +225,7 @@ bool GroundRelief::planLoose(const PixelGround& ground, const Covers& before) {
     for (const GroundLayer& layer : ground.layers()) state.push_back(layer.number);
     const bool other = state != l.state && (state.size() > 1 || l.state.size() > 1);
     l.state = std::move(state);
-    std::vector<LooseTile> plan;
-    if (l.state.size() > 1) plan = l.pieces.plan(ground, *covers_, before, whole_.get(), !look_.models.empty(), (int)std::lround(kFoot * (float)ground.pixelsPerMeter()));
+    std::vector<LooseTile> plan = l.pieces.plan(ground, *covers_, before, whole_.get(), !look_.models.empty(), (int)std::lround(kFoot * (float)ground.pixelsPerMeter()));
     std::vector<Loose::Body> next;
     next.reserve(plan.size());
     size_t from = 0;
@@ -461,7 +460,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         }
     }
     if (begun && whole_wanted_) handing_ = false, coming_.clear(), wholeAsked_ = began; // (what was on its way is outdated)
-    std::erase_if(left_, [](auto& job) { return job.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+    const auto dropLeft = [&] { std::erase_if(left_, [](auto& job) { return job.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }); };
+    dropLeft();
     if (!pending_ && !handing_ && !whole_wanted_ && !changed_) {
         replacing_ = false;
         return meshes_;
@@ -470,7 +470,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     // Take what is done, start what is missing
     const bool   all = wait || (!shows() && !background);
     // (during a match half of the cores stay free: the frame, the sea and the own server must not wait for their turn)
-    const size_t cores = std::max(2u, std::thread::hardware_concurrency());
+    const size_t cores = std::max(2u, threads ? threads : std::thread::hardware_concurrency());
     const size_t limit = all || !shownWhole_ ? cores - 1 : cores / 2;
     do {
         size_t running = left_.size();
@@ -523,10 +523,15 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                                   p, *model, look);
             };
         });
-        if (all && pending_)
-            everyTile([waited = false](Tile& t) mutable {
+        if (all && pending_) {
+            bool waited = false;
+            everyTile([&](Tile& t) {
                 if (!waited && t.job.valid()) t.job.wait(), waited = true;
             });
+            // (jobs nobody waits for any more may take up every thread there is: the next one starts when one of them ends)
+            if (!waited && !left_.empty()) left_.front().wait();
+            dropLeft();
+        }
     } while (all && pending_);
     if (!pending_) snapshot_.reset();
     bool done = true;

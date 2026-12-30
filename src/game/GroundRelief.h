@@ -67,6 +67,7 @@ public:
     float progress() const;
     // Before another ground takes the place of this one
     void clear();
+    unsigned threads = 0; // to build with, as if the processor had so many (0: as many as it has; tests)
 
     struct Cover { // a printed picture a model stands in for
         GroundStamp          stamp;

@@ -333,12 +333,13 @@ void PixelGround::setPieces(std::vector<GroundPiece> pieces, std::vector<GroundL
             if (const auto& other = list == &layers ? layers_ : layers; std::ranges::none_of(other, [&](const GroundLayer& o) { return same(o, l); }))
                 a = {std::min(a.x0, std::max(l.mask->x + l.dx, 0)), std::min(a.y0, std::max(l.mask->y + l.dy, 0)),
                      std::max(a.x1, std::min(l.mask->x + l.dx + l.mask->width, width_)), std::max(a.y1, std::min(l.mask->y + l.dy + l.mask->height, height_))};
+    const bool other = !std::ranges::equal(pieces_, pieces, {}, &GroundPiece::number, &GroundPiece::number);
     pieces_ = std::move(pieces);
     layers_ = std::move(layers);
     pieceState_ = state;
     for (GroundPiece& p : pieces_)
         if (!p.born) p.born = state;
-    if (a.x0 < a.x1 && a.y0 < a.y1) touch(a.x0, a.y0, a.x1, a.y1);
+    if (other || (a.x0 < a.x1 && a.y0 < a.y1)) touch(a.x0, a.y0, a.x1, a.y1); // (empty: only a piece came or went)
 }
 
 PixelGround::Loosened PixelGround::loosen(float depth, float area, std::span<const Anchor> anchors, std::vector<int>* changed) {
@@ -589,7 +590,10 @@ bool PixelGround::endPiece(int slot, bool keep, std::vector<int>* changed) {
     ++pieceState_;
     if (ended_.size() == kEnded) ended_.erase(ended_.begin());
     ended_.push_back({p.number, pieceState_, keep, p.right, p.down});
-    if (!keep) return true;
+    if (!keep) {
+        touch(width_, height_, 0, 0); // (no pixel of the ground, but it does not look the same without the piece)
+        return true;
+    }
     const int  dx = floorDiv(p.right + kUnits / 2, kUnits), dy = floorDiv(p.down + kUnits / 2, kUnits);
     GroundMask now = *p.mask;
     now.x += dx, now.y += dy;

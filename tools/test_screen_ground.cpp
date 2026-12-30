@@ -725,6 +725,39 @@ void loosePieceInImage() {
     }
 }
 
+// A third of a large painted ground falls: what a picture costs the thread that draws
+void largePieceInImage() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(2304, 1024);
+    ground.fillMaterial = 1;
+    ground.materials.push_back({});
+    for (int c = 0; c < 2304; ++c)
+        for (int r = 960; r < 1024; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 100; c < 2200; ++c)
+        for (int r = 100; r < 475; ++r) ground.setMaterial(c, r, 1);
+    ScreenSprites sprites;
+    FlatGroundLook look;
+    const auto ms = [&] {
+        const auto began = std::chrono::steady_clock::now();
+        look.update(ground, sprites);
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    };
+    const double first = ms();
+    ground.loosen(0.5f, 0.5f, {});
+    const double loose = ms();
+    double most = 0, all = 0;
+    for (int i = 0; i < 60; ++i) {
+        ground.movePiece(1, 0, -3 * ground.pixelSize());
+        const double one = ms();
+        most = std::max(most, one), all += one;
+    }
+    ground.endPiece(1, true);
+    const double lies = ms();
+    std::printf("Painted ground of 2304 x 1024 pixels: made %.1f ms, a third of it comes loose %.1f ms, falls %.2f ms a picture (longest %.2f), ground again %.1f ms\n",
+                first, loose, all / 60, most, lies);
+}
+
 void fullAndPartialUpdates() {
     PixelGround ground;
     ground.detail = 2;
@@ -1289,6 +1322,77 @@ void loosePieceOfLargeGround() {
     settle();
     std::printf("Ground in depth, 4096 x 2304 pixels: the longest picture of a crater %.2f ms, of a piece that comes loose %.2f ms, becomes ground %.2f ms\n",
                 crater, loose, most);
+}
+
+// Rock that came down is shot through and a part of it comes loose once more: both parts keep the faces the shot gave them
+void looseTwiceInDepth() {
+    PixelGround ground;
+    ground.detail = 2; // 8 pixels are a metre
+    ground.resize(640, 384);
+    ground.fillMaterial = 1;
+    for (int c = 40; c < 300; ++c)
+        for (int r = 300; r < 384; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 40; c < 90; ++c)
+        for (int r = 60; r < 300; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 90; c < 520; ++c)
+        for (int r = 60; r < 160; ++r) ground.setMaterial(c, r, 1);
+    const auto x = [&](int c) { return ground.left + (float)c * ground.pixelSize(); };
+    const auto y = [&](int r) { return ground.top() - (float)r * ground.pixelSize(); };
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    const auto vertices = [&] {
+        relief.update(ground, {}, none, true);
+        std::vector<std::array<float, 3>> at;
+        for (const ReliefLoose& l : relief.loose())
+            for (const ReliefVertex& v : l.mesh->vertices) at.push_back({v.position.x, v.position.y, v.position.z});
+        std::ranges::sort(at);
+        return at;
+    };
+    vertices();
+    for (int r = 60; r <= 160; r += 8) ground.dig(x(100), y(r), x(100), y(r), 1.5f);
+    vertices();
+    check(ground.loosen(1, 1, {}).pieces == 1, "a slab");
+    vertices();
+    while (!ground.movePiece(1, 0, -0.5f).blocked) {}
+    ground.endPiece(1, true);
+    check(ground.layers().size() == 1, "it lies there");
+    const int down = ground.layers()[0].dy;
+    vertices();
+    for (int r = 60; r <= 160; r += 8) ground.dig(x(360), y(r + down), x(360), y(r + down), 1.5f);
+    const auto cut = vertices();
+    check(ground.loosen(1, 1, {}).pieces == 1 && ground.layers().size() == 1, "a part of it comes loose");
+    const auto broken = vertices();
+    std::vector<std::array<float, 3>> same;
+    std::ranges::set_intersection(cut, broken, std::back_inserter(same));
+    std::printf("Loose twice: %zu and %zu points of the rock, %zu are the same\n", cut.size(), broken.size(), same.size());
+    check(same.size() > cut.size() * 96 / 100 && broken.size() < cut.size() * 103 / 100, "the rock looks as before");
+}
+
+// With one thread to build with (two cores), taken by a body nobody waits for any more
+void abandonedBodies() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(512, 256);
+    ground.fillMaterial = 1;
+    for (int c = 0; c < 512; ++c)
+        for (int r = 200; r < 256; ++r) ground.setMaterial(c, r, 1);
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    relief.threads = 2;
+    relief.update(ground, {}, none, true);
+    for (int i = 0; i < 40; ++i) { // (which body is being built when the piece goes: another one every time)
+        for (int c = 100; c < 400; ++c)
+            for (int r = 40; r < 120; ++r) ground.setMaterial(c, r, r < 41 + i ? 0 : 1); // (never the same shape: that would be known)
+        ground.loosen(1, 1, {});
+        for (int k = 0; k <= i; ++k) {
+            relief.update(ground, {}, none, false);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        ground.endPiece(1, false);
+        for (int c = 0; c < 512; ++c) ground.setMaterial(c, 200 + i, 0); // (and there is something to build)
+        relief.update(ground, {}, none, true);
+        check(relief.loose().empty(), "it is gone");
+    }
 }
 
 // Pictures printed on a piece go with it, as the models that stand for them
@@ -2515,12 +2619,15 @@ int main() {
     pictures();
     fullAndPartialUpdates();
     loosePieceInImage();
+    largePieceInImage();
     mappedGround();
     runes();
     scorchedGround();
     bodyInDepth();
     loosePiecesInDepth();
     loosePicturesInDepth();
+    looseTwiceInDepth();
+    abandonedBodies();
     loosePieceOfLargeGround();
     modelsInDepth();
     sceneInDepth();

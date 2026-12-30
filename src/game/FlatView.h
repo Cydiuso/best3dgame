@@ -133,13 +133,16 @@ private:
         uint32_t number = 0, layer = 0; // GroundPiece::number; the layer it moves with
         int      baseX = 0, baseY = 0;  // of that layer
         int      x = 0, y = 0, w = 0, h = 0;     // box in pixels of the ground, where it came loose
-        std::vector<uint32_t> colors, under;     // texels of the box; alpha 0: not the piece's
+        std::vector<uint32_t> colors, under;     // texels of the box
+        struct Run { int row, first, end; };
+        std::vector<Run> runs;                   // ... that are the piece's
         bool drawn = false;
         int  drawnX = 0, drawnY = 0;    // pixels it lies from there in the image
         bool over = false;              // it is ground again: only until it has arrived there
     };
     void takePieces(const PixelGround& ground, const ScreenSprites& sprites); // the colours of new ones
-    template <class F> void overlap(Piece& piece, F&& fn); // fn(texel of the image, index in the box)
+    template <class F> void overlap(Piece& piece, F&& fn); // fn(texels of the image, index of the first in the box, how many)
+    void composeWide(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1); // on several threads if it is much
 
     std::vector<uint8_t> rgba_;
     std::vector<Piece>   pieces_;

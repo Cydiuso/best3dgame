@@ -1159,15 +1159,36 @@ static void joinOverlapping(std::vector<PixelGround::Area>& areas) {
     }
 }
 
+// fn(from, to) for all of 0 .. count: in parts on several threads when many texels are touched, else here at once
+template <class F> static void inParts(int count, int64_t texels, int most, F&& fn) {
+    const int parts = texels < 1024 * 1024 ? 1 : std::clamp((int)std::thread::hardware_concurrency() - 2, 1, most);
+    const auto at = [&](int i) { return (int)((int64_t)count * i / parts); };
+    std::vector<std::future<void>> jobs;
+    for (int i = 0; i + 1 < parts; ++i) jobs.push_back(std::async(std::launch::async, [&, i] { fn(at(i), at(i + 1)); }));
+    fn(at(parts - 1), count);
+    for (auto& job : jobs) job.get();
+}
+
 template <class F> void FlatGroundLook::overlap(Piece& p, F&& fn) {
     const int scale = image_.width / of_->width();
     const int left = (p.x + p.drawnX) * scale, top = (p.y + p.drawnY) * scale, wide = p.w * scale;
     auto* texels = (uint32_t*)rgba_.data();
-    for (int r = std::max(-top, 0); r < std::min(p.h * scale, image_.height - top); ++r)
-        for (int c = std::max(-left, 0); c < std::min(wide, image_.width - left); ++c) {
-            const size_t i = (size_t)r * (size_t)wide + (size_t)c;
-            if (p.colors[i] >> 24) fn(texels[(size_t)(top + r) * (size_t)image_.width + (size_t)(left + c)], i);
+    // (copying is all it does: more than a few threads only wait for the memory)
+    inParts((int)p.runs.size(), (int64_t)p.w * p.h * scale * scale, 4, [&](int from, int to) {
+        for (int i = from; i < to; ++i) {
+            const Piece::Run& run = p.runs[(size_t)i];
+            const int first = std::max(run.first, -left), end = std::min(run.end, image_.width - left), row = top + run.row;
+            if (row < 0 || row >= image_.height || first >= end) continue;
+            fn(texels + (size_t)row * (size_t)image_.width + (size_t)(left + first), (size_t)run.row * (size_t)wide + (size_t)first, (size_t)(end - first));
         }
+    });
+}
+
+// A new HD map can cover millions of texels. Each column samples the immutable collision grid and writes only its own
+// output pixels. Small edits such as impact craters stay on the calling thread.
+void FlatGroundLook::composeWide(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {
+    const int scale = image_.width / ground.width();
+    inParts(x1 - x0, (int64_t)(x1 - x0) * (y1 - y0) * scale * scale, 12, [&](int from, int to) { compose(ground, sprites, x0 + from, y0, x0 + to, y1); });
 }
 
 // A piece is painted where it came loose, in a copy of the ground that has it back, and its pixels are kept: it takes its
@@ -1188,38 +1209,49 @@ void FlatGroundLook::takePieces(const PixelGround& ground, const ScreenSprites& 
         p.x = std::max(m.x, 0), p.y = std::max(m.y - kLookReach, 0);
         p.w = std::min(m.x + m.width, ground.width()) - p.x, p.h = std::min(m.y + m.height, ground.height()) - p.y;
         if (p.w <= 0 || p.h <= 0) continue;
-        compose(*whole, sprites, p.x, p.y, p.x + p.w, p.y + p.h);
+        composeWide(*whole, sprites, p.x, p.y, p.x + p.w, p.y + p.h);
         p.colors.assign((size_t)p.w * (size_t)p.h * (size_t)(scale * scale), 0);
         const auto* texels = (const uint32_t*)rgba_.data();
         const std::vector<uint32_t>& atlas = sprites.pixels();
         const size_t stride = sprites.height() > 0 ? atlas.size() / (size_t)sprites.height() : 0;
-        for (int r = 0; r < p.h; ++r)
-            for (int c = 0; c < p.w; ++c) {
-                // (what grows on it stands in the air above it)
-                const bool rock = m.at(p.x + c, p.y + r);
-                bool grown = false;
-                for (int d = 1; !rock && !grown && d <= kLookReach; ++d) grown = m.at(p.x + c, p.y + r + d);
-                if (!rock && (!grown || whole->solid(p.x + c, p.y + r))) continue;
-                for (int dy = 0; dy < scale; ++dy)
-                    for (int dx = 0; dx < scale; ++dx) {
-                        const int x = (p.x + c) * scale + dx, y = (p.y + r) * scale + dy;
-                        uint32_t color = texels[(size_t)y * (size_t)image_.width + (size_t)x];
-                        const uint32_t alpha = color >> 24;
-                        if (alpha < kGrownAlpha) continue;
-                        if (mapped_ && image_.fillW > 0 && image_.fillH > 0) {
-                            // The picture of the material lies fixed in the plane (flat.frag): what moves carries it in its pixels
-                            const auto wrap = [](int v, int n) { return (v % n + n) % n; };
-                            const uint32_t fill = atlas[(size_t)(image_.fillY + wrap(y + image_.originRow, image_.fillH)) * stride +
-                                                        (size_t)(image_.fillX + wrap(x + image_.originCol, image_.fillW))];
-                            const float bare = (float)(alpha - kGrownAlpha) / (255 - kGrownAlpha);
-                            uint32_t mixed = kGrownAlpha << 24;
-                            for (int shift = 0; shift < 24; shift += 8)
-                                mixed |= (uint32_t)std::lround(std::lerp((float)(color >> shift & 255), (float)(fill >> shift & 255), bare)) << shift;
-                            color = mixed;
+        inParts(p.h, (int64_t)p.colors.size(), 12, [&](int from, int to) {
+            for (int r = from; r < to; ++r)
+                for (int c = 0; c < p.w; ++c) {
+                    // (what grows on it stands in the air above it)
+                    const bool rock = m.at(p.x + c, p.y + r);
+                    bool grown = false;
+                    for (int d = 1; !rock && !grown && d <= kLookReach; ++d) grown = m.at(p.x + c, p.y + r + d);
+                    if (!rock && (!grown || whole->solid(p.x + c, p.y + r))) continue;
+                    for (int dy = 0; dy < scale; ++dy)
+                        for (int dx = 0; dx < scale; ++dx) {
+                            const int x = (p.x + c) * scale + dx, y = (p.y + r) * scale + dy;
+                            uint32_t color = texels[(size_t)y * (size_t)image_.width + (size_t)x];
+                            const uint32_t alpha = color >> 24;
+                            if (alpha < kGrownAlpha) continue;
+                            if (mapped_ && image_.fillW > 0 && image_.fillH > 0) {
+                                // The picture of the material lies fixed in the plane (flat.frag): what moves carries it in its pixels
+                                const auto wrap = [](int v, int n) { return (v % n + n) % n; };
+                                const uint32_t fill = atlas[(size_t)(image_.fillY + wrap(y + image_.originRow, image_.fillH)) * stride +
+                                                            (size_t)(image_.fillX + wrap(x + image_.originCol, image_.fillW))];
+                                const float bare = (float)(alpha - kGrownAlpha) / (255 - kGrownAlpha);
+                                uint32_t mixed = kGrownAlpha << 24;
+                                for (int shift = 0; shift < 24; shift += 8)
+                                    mixed |= (uint32_t)std::lround(std::lerp((float)(color >> shift & 255), (float)(fill >> shift & 255), bare)) << shift;
+                                color = mixed;
+                            }
+                            p.colors[((size_t)(r * scale + dy) * (size_t)p.w * (size_t)scale) + (size_t)(c * scale + dx)] = color;
                         }
-                        p.colors[((size_t)(r * scale + dy) * (size_t)p.w * (size_t)scale) + (size_t)(c * scale + dx)] = color;
-                    }
+                }
+        });
+        for (int r = 0; r < p.h * scale; ++r) {
+            const uint32_t* row = p.colors.data() + (size_t)r * (size_t)(p.w * scale);
+            for (int c = 0; c < p.w * scale;) {
+                while (c < p.w * scale && !(row[c] >> 24)) ++c;
+                const int first = c;
+                while (c < p.w * scale && row[c] >> 24) ++c;
+                if (c > first) p.runs.push_back({r, first, c});
             }
+        }
         p.under.resize(p.colors.size());
         pieces_.push_back(std::move(p));
     }
@@ -1268,12 +1300,12 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     if (moved || dirty)
         for (size_t i = pieces_.size(); i-- > 0;)
             if (Piece& p = pieces_[i]; p.drawn) {
-                overlap(p, [&](uint32_t& texel, size_t k) { texel = p.under[k]; });
+                overlap(p, [&](uint32_t* texel, size_t k, size_t n) { std::copy_n(p.under.data() + k, n, texel); });
                 touched(p), p.drawn = false;
             }
     const auto lay = [&] {
         for (Piece& p : pieces_) {
-            overlap(p, [&](uint32_t& texel, size_t k) { p.under[k] = texel, texel = p.colors[k]; });
+            overlap(p, [&](uint32_t* texel, size_t k, size_t n) { std::copy_n(texel, n, p.under.data() + k), std::copy_n(p.colors.data() + k, n, texel); });
             touched(p), p.drawn = true;
         }
     };
@@ -1344,20 +1376,7 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     joinOverlapping(areas);
     if (!areas.empty()) {
         for (const auto& [x0, y0, x1, y1] : areas) {
-            // A new HD map can cover millions of texels. Each column samples
-            // the immutable collision grid and writes only its own output pixels.
-            // Small edits such as impact craters stay on the calling thread.
-            const int texels = (x1 - x0) * (y1 - y0) * scale * scale;
-            const int bands = texels < 1024 * 1024 ? 1 : std::clamp((int)std::thread::hardware_concurrency() - 2, 1, 12);
-            std::vector<std::future<void>> jobs;
-            for (int i = 0; i < bands; ++i) {
-                const int a = x0 + (x1 - x0) * i / bands;
-                const int b = x0 + (x1 - x0) * (i + 1) / bands;
-                auto draw = [&, a, b, y0 = y0, y1 = y1] { compose(ground, sprites, a, y0, b, y1); };
-                if (i + 1 == bands) draw();
-                else jobs.push_back(std::async(draw));
-            }
-            for (auto& job : jobs) job.get();
+            composeWide(ground, sprites, x0, y0, x1, y1);
             scorch(ground, {x0, y0, x1, y1});
             firstRow = std::min(firstRow, y0), endRow = std::max(endRow, y1);
         }
@@ -1788,8 +1807,10 @@ void FlatView::ground(const PixelGround& g, const FlatGroundImage& image, bool s
     for (int r = r0; r < r1; ++r)
         for (int c = c0; c < c1; ++c) {
             const int x = c * step - col0, y = r * step - row0;
-            const bool loose = std::ranges::any_of(g.pieces(), [&](const GroundPiece& p) { return p.mask->at(x - (p.right >> 8), y - (p.down >> 8)); });
-            if (loose || g.solid(x, y) || (step == 2 && (g.solid(x + 1, y) || g.solid(x, y + 1) || g.solid(x + 1, y + 1))))
+            const auto loose = [&] {
+                return std::ranges::any_of(g.pieces(), [&](const GroundPiece& p) { return p.mask->at(x - (p.right >> 8), y - (p.down >> 8)); });
+            };
+            if (g.solid(x, y) || (step == 2 && (g.solid(x + 1, y) || g.solid(x, y + 1) || g.solid(x + 1, y + 1))) || loose())
                 layer_->mask(c, r, false);
         }
 }

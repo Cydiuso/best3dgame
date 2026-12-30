@@ -84,6 +84,12 @@ private:
         GroundStamp          stamp;
         std::vector<uint8_t> own;
     };
-    std::map<uint32_t, GroundMask> torn_; // per layer: the rock that was torn away around it when it came loose
+    struct Torn {
+        GroundMask around; // the rock that was torn away around the layer when it came loose
+        GroundMask left;   // since it is ground again: its pixels that came loose once more (they have not been torn away)
+    };
+    std::map<uint32_t, Torn>       torn_;    // per layer
+    std::vector<GroundLayer>       settled_; // those of the ground when plan was called last
+    std::vector<uint32_t>          seen_;    // the pieces then
     std::vector<Cover>             covers_;
 };

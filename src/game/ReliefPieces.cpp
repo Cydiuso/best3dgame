@@ -148,6 +148,61 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
     const int reach = reachOf(ground.pixelSize());
     std::vector<uint32_t> there;
 
+    // What came loose since last time was not torn out of the layer it was in
+    for (const GroundPiece& p : ground.pieces()) {
+        if (std::ranges::find(seen_, p.number) != seen_.end()) continue;
+        for (const GroundLayer& l : settled_) {
+            const auto torn = torn_.find(l.number);
+            if (torn == torn_.end()) continue;
+            GroundMask& left = torn->second.left;
+            if (left.empty()) left = GroundMask(l.mask->x, l.mask->y, l.mask->width, l.mask->height);
+            fill(left, [&](int c, int r) { return left.word(c, r) | (l.mask->word(c, r) & p.mask->word(c + l.dx, r + l.dy)); });
+        }
+    }
+    // Of layer i of the ground: its pixels that lie on top, and those of them that are gone
+    auto topOf = [&](const std::vector<GroundLayer>& layers, size_t i) {
+        const GroundLayer& l = layers[i];
+        GroundMask mine = *l.mask;
+        fill(mine, [&](int c, int r) {
+            uint64_t w = l.mask->word(c, r);
+            for (size_t k = i + 1; k < layers.size() && w; ++k) w &= ~layers[k].word(c + l.dx, r + l.dy);
+            return w;
+        });
+        return mine;
+    };
+    auto dugOf = [&](const GroundLayer& l, const GroundMask& mine) {
+        GroundMask dug = mine;
+        const auto torn = torn_.find(l.number);
+        fill(dug, [&](int c, int r) {
+            const uint64_t w = mine.word(c, r) & ~rows.word(c + l.dx, r + l.dy);
+            return torn == torn_.end() ? w : w & ~torn->second.left.word(c, r);
+        });
+        return dug;
+    };
+    // What was torn away around a layer that has just come loose. One that breaks out of a layer takes the face it had there
+    auto tornOf = [&](const GroundLayer& l) {
+        const GroundMask& m = *l.mask;
+        GroundMask torn = grown(m, reach);
+        int first = m.x;
+        while (first < m.x + m.width && !m.at(first, m.y)) ++first; // (its box is the smallest: there is one)
+        for (size_t i = settled_.size(); i-- > 0;) {
+            const GroundLayer& from = settled_[i];
+            if (from.dx != l.dx || from.dy != l.dy || !from.mask->at(first, m.y)) continue;
+            const GroundMask dug = dugOf(from, topOf(settled_, i));
+            const auto known = torn_.find(from.number);
+            fill(torn, [&](int c, int r) { return dug.word(c, r) | (known == torn_.end() ? 0 : known->second.around.word(c, r)); });
+            return torn.trimmed();
+        }
+        if (whole)
+            fill(torn, [&](int c, int r) {
+                uint64_t w = wholeWord(*whole, ground.width(), ground.height(), c + l.dx, r + l.dy) & ~rows.word(c + l.dx, r + l.dy);
+                for (const GroundPiece& o : ground.pieces())
+                    if (w) w &= ~o.mask->word(c + l.dx, r + l.dy);
+                return w;
+            });
+        return torn.trimmed();
+    };
+
     // The tiles a layer has rock in, and what each of them sees
     auto tiles = [&](const GroundLayer& l, uint32_t piece, std::shared_ptr<const LooseTile::Masks> masks) {
         const GroundMask& m = masks->rock;
@@ -172,7 +227,6 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
     std::vector<Cover> kept;
     for (const GroundPiece& p : ground.pieces()) {
         // Its pictures: what of them is a model was found out when they were ground
-        std::vector<const Cover*> own;
         kept.reserve(kept.size() + p.prints.size() + covers_.size() + 1);
         for (size_t i = 0; pictures && i < p.prints.size(); ++i) {
             const GroundStamp& s = p.prints[i].stamp;
@@ -198,18 +252,10 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
             masks->rock = *l.mask;
             for (const Cover& c : kept)
                 if (c.piece == p.number) uncover(masks->rock, c.stamp, c.own, -l.dx, -l.dy);
-            if (!torn_.contains(l.number)) {
-                GroundMask torn = grown(*l.mask, reach);
-                if (whole && p.right == 0 && p.down == 0)
-                    fill(torn, [&](int c, int r) {
-                        uint64_t w = wholeWord(*whole, ground.width(), ground.height(), c + l.dx, r + l.dy) & ~rows.word(c + l.dx, r + l.dy);
-                        for (const GroundPiece& o : ground.pieces())
-                            if (w) w &= ~o.mask->word(c + l.dx, r + l.dy);
-                        return w;
-                    });
-                torn_[l.number] = torn.trimmed();
-            }
-            masks->torn = torn_[l.number];
+            if (!torn_.contains(l.number)) torn_[l.number].around = tornOf(l);
+            Torn& torn = torn_[l.number];
+            torn.left = {};
+            masks->torn = torn.around;
             tiles(l, p.number, std::move(masks));
         }
         if (p.layers.empty()) continue;
@@ -227,22 +273,17 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
         const GroundLayer& l = ground.layers()[i];
         there.push_back(l.number);
         auto masks = std::make_shared<LooseTile::Masks>();
+        torn_.try_emplace(l.number);
         // What is left of it and lies on top
-        GroundMask mine = *l.mask, dug = *l.mask;
-        fill(mine, [&](int c, int r) {
-            uint64_t w = l.mask->word(c, r);
-            for (size_t k = i + 1; k < ground.layers().size() && w; ++k) w &= ~ground.layers()[k].word(c + l.dx, r + l.dy);
-            return w;
-        });
-        fill(dug, [&](int c, int r) { return mine.word(c, r) & ~rows.word(c + l.dx, r + l.dy); });
+        GroundMask mine = topOf(ground.layers(), i), dug = dugOf(l, mine);
         fill(mine, [&](int c, int r) { return mine.word(c, r) & rows.word(c + l.dx, r + l.dy); });
         masks->solid = masks->rock = mine;
         for (const GroundRelief::Cover& c : covers) uncover(masks->rock, c.stamp, c.own, -l.dx, -l.dy);
-        const auto torn = torn_.find(l.number);
-        if (torn == torn_.end() || torn->second.empty()) masks->torn = std::move(dug);
+        const GroundMask& around = torn_[l.number].around;
+        if (around.empty()) masks->torn = std::move(dug);
         else {
             masks->torn = grown(*l.mask, reach);
-            fill(masks->torn, [&](int c, int r) { return torn->second.word(c, r) | dug.word(c, r); });
+            fill(masks->torn, [&](int c, int r) { return around.word(c, r) | dug.word(c, r); });
         }
         tiles(l, 0, std::move(masks));
     }
@@ -251,6 +292,9 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
     for (Cover& c : covers_)
         if (std::ranges::none_of(ground.pieces(), [&](const GroundPiece& p) { return p.number == c.piece; }) && kept.size() < 256) kept.push_back(std::move(c));
     covers_ = std::move(kept);
+    settled_.assign(ground.layers().begin(), ground.layers().end());
+    seen_.clear();
+    for (const GroundPiece& p : ground.pieces()) seen_.push_back(p.number);
     return out;
 }
 
