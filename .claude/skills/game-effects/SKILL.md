@@ -12,7 +12,7 @@ tune, not laws. Add new ones the same way, not from memory.
 ## Method
 
 1. **Say in one sentence what happens and what the player must read** ("the ball leaves here and arrives there").
-   The effect serves that sentence; what does not, goes (2, 3).
+   The effect serves that sentence; what does not, goes (1, 2).
 2. **Film what there is**, with the same steps you will use afterwards, at noon, at night and in a dark place.
 3. **Write the timeline before code**: acts with start and end in seconds, and for each the shape, the colour, the
    light, the sound and what the surroundings do. The rules of the game keep their own time: the picture's tail may be
@@ -28,7 +28,7 @@ tune, not laws. Add new ones the same way, not from memory.
 | Burst | 50-120 ms to its peak, 2-3 pictures of white | the brightest, most saturated, largest moment, within the first quarter of the effect's life (1). Nothing is seen to vanish: the flash covers the cut |
 | Travel / body | as short as readable, 100-250 ms | a head with the highest value and sharpest edge, a tail that thins (1) |
 | Follow-through | 200-500 ms | rings run out, shards fly and slow down, the arriving thing overshoots and settles |
-| Decay | 0.5-1.5 s, faint | embers, motes, light that cools and dies. Low contrast and opacity, gone before it hides anything (1, 4) |
+| Decay | 0.5-1.5 s, faint | embers, motes, light that cools and dies. Low contrast and opacity, gone before it hides anything (1, 3) |
 
 - **Never linear.** Out-ease what flies out (`1 - (1 - q) ^ 3`), in-ease what is drawn in (`q * q`), let light fall
   exponentially (`math.exp(-t * 6)`) with a slower, weaker second light under it (1).
@@ -37,8 +37,8 @@ tune, not laws. Add new ones the same way, not from memory.
 ## Value, colour, shape
 
 - **Ramp:** warm white core, a light tint, the saturated hue, a darker neighbouring hue at the rim (e.g. white, mint,
-  teal, blue violet). Pure white only for the instant of the flash; body in middle values (2, 3). One hue leads, the
-  second is small (2).
+  teal, blue violet). Pure white only for the instant of the flash; body in middle values (1). One hue leads, the
+  second is small (1, 2).
 - **No additive blending in screen runes:** `screen.image` draws with ordinary alpha, overlapping glows do not add up
   to white (5 describes what additive would do). So **bake the ramp into the picture** (white core, coloured rim) rather
   than tinting a white blob, and check against the brightest sky: there only the rim and the dark around carry it.
@@ -46,7 +46,7 @@ tune, not laws. Add new ones the same way, not from memory.
   of a screen rune lie over all 3D models, so a dark disc muddies the thing the effect is about.
 - **Shapes tell the motion:** streaks point where they go, spiral arms for gathering, rings for a shock, shards and a
   four-point glint for the burst, soft dots for what is left. Mix hard and soft edges; a handful of clear shapes beat a
-  cloud of equal dots (2, 3). Plain boxes and evenly thick circles look like a debug view.
+  cloud of equal dots (1, 2). Plain boxes and evenly thick circles look like a debug view.
 - **Vary** size, speed, delay and life per particle from a hash of its number, not from `math.random` (the same
   picture every frame, and on every computer): `v = math.sin(k * 12.9898 + n * 78.233) * 43758.5453; v - math.floor(v)`.
 
@@ -129,7 +129,7 @@ Is the last quarter faint? Would it still read at half the size?
 
 ## Mistakes
 
-- Everything appears at once and fades linearly. No anticipation: a teleport without a build-up just ends (4).
+- Everything appears at once and fades linearly. No anticipation: a teleport without a build-up ends abruptly (4).
 - Evenly thick rings and symmetric rows of dots; a pale column of boxes as "light".
 - Glow and no light on the world.
 - Light tuned only at night (invisible at noon) or only at noon (white-out at night).
@@ -141,10 +141,11 @@ Is the last quarter faint? Would it still read at half the size?
 
 ## Sources
 
-1. 10 design tips from the League of Legends VFX style guide - https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips
+1. 10 design tips from the League of Legends VFX style guide (Riot's guide of 2017, which could not be read itself) -
+   https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips
 2. Artistic principles of game VFX - https://www.vfxapprentice.com/blog/five-artistic-principles-gaming-vfx
-3. Riot Games, VFX style guide (announcement; value, colour, shape, primary and secondary) - https://nexus.leagueoflegends.com/en-us/2017/10/dev-leagues-vfx-style-guide/
-4. VFX staples: shape, color and motion (anticipation, climax, dissipation) - https://80.lv/articles/vfx-staples-shape-color-and-motion/ ;
-   a critique of a teleport without build-up - https://realtimevfx.com/t/2d-teleportation-unity/4170
-5. Additive against alpha blending on bright backgrounds - https://realtimevfx.com/t/additive-alpha-blend-in-unity-shaderforge/2151
-6. Sound of a teleport: timing and layers (vendor guides, treat as hints) - https://morphic.com/resources/sounds/teleport-sound-effects
+3. VFX staples: shape, color and motion (anticipation, climax, dissipation) - https://80.lv/articles/vfx-staples-shape-color-and-motion/
+4. A critique of a teleport without build-up - https://realtimevfx.com/t/2d-teleportation-unity/4170
+5. Additive against alpha blending, a saturated layer below - https://realtimevfx.com/t/additive-alpha-blend-in-unity-shaderforge/2151
+6. Sound of a teleport, its peaks on the frames of vanishing and arriving (a vendor's page, a hint) -
+   https://morphic.com/resources/sounds/teleport-sound-effects
