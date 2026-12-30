@@ -326,7 +326,8 @@ std::vector<NodeDef> buildCatalog() {
              "script must run in the match itself: its variables are the same for everyone who calls it."),
         action("flow.start_timer", "Start timer", "Flow", LogicFn::StartTimer,
                {{"name", "Name", T::Text}, {"seconds", "Seconds", T::Number, 10}, {"repeat", "Repeat", T::Bool}}, {},
-               "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again)."),
+               "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again, at most 60 times a "
+               "second)."),
         action("flow.stop_timer", "Stop timer", "Flow", LogicFn::StopTimer, {{"name", "Name", T::Text}}, {},
                "The timer no longer runs out."),
 

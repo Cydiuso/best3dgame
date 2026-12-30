@@ -500,7 +500,9 @@ void Server::updateLogicTimers(double now) {
         }
         fireLogic(LogicEvent::Timer, {(double)t.name});
         logicQueue_.back().only = t.owner;
-        if (t.interval > 0) t.at = now + t.interval, ++i;
+        // (counted from when it was due, so that it keeps its pace although the ticks do not hit it exactly; after a long
+        // stall it does not make up for everything)
+        if (t.interval > 0) t.at = std::max(t.at + t.interval, now - 0.25), ++i;
         else timers_.erase(timers_.begin() + (std::ptrdiff_t)i);
     }
 }
@@ -562,7 +564,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         const int name = (int)in[0];
         const int owner = logicRunning_ >= 0 && logicScopes_[(size_t)logicRunning_].object >= 0 ? logicRunning_ : -1;
         std::erase_if(timers_, [&](const LogicTimer& t) { return t.name == name && t.owner == owner; });
-        const float seconds = (float)std::max(in[1], 0.1); // never more often than ten times per second
+        const float seconds = (float)std::max(in[1], (double)kTickDt); // never more often than the server ticks
         if (timers_.size() < 256) timers_.push_back({name, now + seconds, in[2] != 0 ? seconds : 0.0f, owner});
         break;
     }
