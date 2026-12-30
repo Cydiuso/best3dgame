@@ -1199,6 +1199,47 @@ flow 2 "out" 3
 }
 
 // Models placed in the scene of a ground in depth, the turned eye and what a blast tears out
+// The largest ground, as a game shows it: what a piece that comes loose, falls and lands costs the pictures meanwhile (the
+// building itself happens on other threads)
+void loosePieceOfLargeGround() {
+    PixelGround ground;
+    std::istringstream size("0 0 4096 2304 2 16"); // 256 x 144 m
+    ground.readLine("ground", size);
+    ground.fillMaterial = 1;
+    const float high = (float)ground.height() * ground.pixelSize();
+    for (int c = 100; c < 4000; ++c)
+        for (int r = 700; r < 2304; ++r)
+            if (r > 2000 || c < 400 || c > 3400) ground.setMaterial(c, r, 1);
+    for (int c = 400; c < 1500; ++c)
+        for (int r = 700; r < 1100; ++r) ground.setMaterial(c, r, 1); // 1700 m2 that will fall
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    relief.update(ground, {}, none, true);
+    double most = 0;
+    const auto settle = [&] {
+        for (int i = 0; i < 200; ++i) {
+            const auto began = std::chrono::steady_clock::now();
+            relief.update(ground, {}, none, false);
+            const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            most = std::max(most, took);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+    };
+    for (int r = 700; r <= 1110; r += 40) ground.carve(400 * ground.pixelSize() + ground.left, ground.top() - (float)r * ground.pixelSize(), 2);
+    settle();
+    const double crater = std::exchange(most, 0.0);
+    const PixelGround::Loosened off = ground.loosen(1, 1, {});
+    check(off.pieces == 1, "a large piece");
+    settle();
+    const double loose = std::exchange(most, 0.0);
+    check(!relief.loose().empty(), "shown");
+    while (!ground.movePiece(1, 0, -high).blocked) {}
+    ground.endPiece(1, true);
+    settle();
+    std::printf("Ground in depth, 4096 x 2304 pixels: the longest picture of a crater %.2f ms, of a piece that comes loose %.2f ms, becomes ground %.2f ms\n",
+                crater, loose, most);
+}
+
 // Pictures printed on a piece go with it, as the models that stand for them
 void loosePicturesInDepth() {
     PixelGround ground;
@@ -1236,6 +1277,48 @@ void loosePicturesInDepth() {
     const PixelGround::Loosened off = ground.loosen(1, 1, {});
     check(off.pieces == 1 && ground.pieces()[0].prints.size() == 1, "the picture goes with the island");
     check(models(relief.update(ground, look, thing, true), {}).empty() && models({}, relief.loose()) == before, "and so does its model");
+    {   // Through the nodes: shown where it is by now, swayed about its centre of mass, and screen.ground_piece says where
+        ground.movePiece(1, 0, -1);
+        PieceMotion motion;
+        const std::vector<uint8_t> pixel{15, 30, 60, 255};
+        const FlatGroundImage image{&pixel, 1, 1, 8};
+        ScreenGraph::Frame frame;
+        frame.terrain = &ground, frame.pieces = &motion;
+        frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return image; };
+        frame.groundBefore = [&]() -> const FlatGroundImage& { return image; };
+        frame.groundBody = [&](const GroundRelief::Look&) -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return relief.update(ground, look, thing, true); };
+        frame.groundLoose = [&]() -> const std::vector<ReliefLoose>& { return relief.loose(); };
+        ScreenGraph screen;
+        ScreenStyle style;
+        style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground 0 0
+value 2 "width" 16
+value 2 "height" 16
+node 3 screen.ground_relief 0 0
+node 4 screen.sway_ground_piece 0 0
+value 4 "piece" 1
+value 4 "angle" 30
+value 4 "up" 0.5
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+        screen.load(style);
+        Overlay overlay;
+        motion.follow(ground, 10, 1 / 60.0f);
+        screen.draw(frame, overlay);
+        const auto shown = overlay.flats()[0].relief;
+        check(shown && shown->instances.size() == relief.loose().size() && shown->loose.empty(), "the bodies of the piece as parts of the scene");
+        const PixelGround::PieceBox box = ground.pieceBox(ground.pieces()[0]);
+        for (const ReliefInstance& i : shown->instances) {
+            check(i.ground && i.rock, "drawn as the rock they are");
+            // (its middle, a metre higher where it came loose; and what was a metre above the middle is now right of it)
+            const auto to = [&](float x, float y) { return Vec3{i.place[0][0] * x + i.place[0][1] * y + i.place[0][3], i.place[1][0] * x + i.place[1][1] * y + i.place[1][3], 0}; };
+            const Vec3 middle = to(box.x, box.y + 1), above = to(box.x, box.y + 2);
+            check(std::abs(middle.x - box.x) < 1e-3f && std::abs(middle.y - box.y - 0.5f) < 1e-3f, "about its centre of mass");
+            check(std::abs(above.x - box.x - 0.5f) < 1e-3f && std::abs(above.y - box.y - 0.5f - 0.8660f) < 1e-3f, "clockwise");
+        }
+    }
     while (!ground.movePiece(1, 0, -0.5f).blocked) {}
     check(ground.endPiece(1, true) && ground.prints().size() == 1, "down on the ground");
     const auto after = models(relief.update(ground, look, thing, true), relief.loose());
@@ -2386,6 +2469,7 @@ int main() {
     bodyInDepth();
     loosePiecesInDepth();
     loosePicturesInDepth();
+    loosePieceOfLargeGround();
     modelsInDepth();
     sceneInDepth();
     firesAndLight();

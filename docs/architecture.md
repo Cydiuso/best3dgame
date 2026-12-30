@@ -1247,6 +1247,19 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
                shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
                shots know the mask only.
+               Loose pieces of the ground (world/GroundPieces.h) are bodies of their own beside it (GroundRelief::loose, planned
+               by game/ReliefPieces): the tiles of a layer are built where its pixels were in the map, because boulders, colors
+               and plants follow from the place, and only drawn elsewhere (ReliefInstance::ground, material of the place it came
+               from). So the rock looks the same before, on the way and as ground again; what became ground elsewhere stays such
+               a layer (PixelGround::layers) and is no part of the tiles of the ground, which therefore are not built anew where it
+               lands. Tiles with the same content are the same mesh (SameTiles). The ground without a piece, the piece, its
+               printed models and the plants of both change in one picture: all that differs is awaited, the old picture stays
+               until then. PieceMotion shows the pieces on the line between two places the rules moved them to, as far behind as
+               these are apart (the rules may move them 10 or 60 times a second), holds a new one until its body is there and lets
+               one that has just become ground arrive; `screen.ground_piece` answers for the shown place and
+               `screen.sway_ground_piece` tilts and shakes one in the picture. In the painted ground (FlatGroundLook) the
+               colors a piece had as it came loose lie over the image wherever it is, in whole pixels; with a material laid over
+               the plane by the shader ("Material", Scale) they are taken at the scale 1.
                `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
                draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are
                fine and thousands belong into the body. relief.frag is compiled a second time with MODELS for them (lacquer,

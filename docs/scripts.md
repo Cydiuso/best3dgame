@@ -138,7 +138,9 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   Nothing solid lets a piece through, neither the ground nor another piece; players and shots do not notice it by themselves:
   `match.piece_contact(n, x, y, radius)` and `match.piece_probe(n, x, y, depth)` tell the rules. The pieces are part of the match
   (saved, kept by `match.keep_moment`, gone after `match.reset_ground`), and every player sees them without a word of the screen;
-  `screen.ground_piece(n)` says where. Looking for loose ground takes a few milliseconds on the largest ground, so ask after something
+  `screen.ground_piece(n)` says where. They glide between two places the rules moved them to, about one move behind the rules, so ten
+  moves a second are enough. `screen.sway_ground_piece(n, angle, right, up)` in every picture tilts one or lets it tremble (only in
+  depth); end that before it becomes ground again. Looking for loose ground takes a few milliseconds on the largest ground, so ask after something
   was dug and not in every tick.
 - `match.reset_ground()` empties it again: the ground is as the map has it. `match.reset_ground(144)` also makes it 144 m high (from
   its lower edge, above the map is air to build in), until it is reset with another height; without one it is as high as the map.
