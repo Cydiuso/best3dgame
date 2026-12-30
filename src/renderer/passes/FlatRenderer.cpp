@@ -698,6 +698,20 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         }
     }
     shown.quads = quadBuffers_[(size_t)t].upload(ctx, frameSlot, std::as_bytes(std::span(quads_)));
+    // The painted ground has let its image go (the ground in depth is what is seen): so do its copies here
+    if (std::ranges::any_of(layers, [](const FlatLayer& l) { return l.relief && l.ground.rgba && l.ground.rgba->empty(); }) &&
+        std::ranges::any_of(grounds_[t], [](const GroundImage& g) { return g.image != VK_NULL_HANDLE; })) {
+        VkDevice device = ctx.device();
+        VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight may still read them (once per match)
+        for (int i = 0; i < kMaxLayers; ++i) {
+            GroundImage& g = grounds_[t][i];
+            vkDestroyImageView(device, g.view, nullptr);
+            vkDestroyImage(device, g.image, nullptr);
+            vkFreeMemory(device, g.memory, nullptr);
+            g = {};
+            groundStaging_[(size_t)(t * kMaxLayers + i)].destroy(device);
+        }
+    }
 
     // The waves of the first water of this target (its other passes show the same moment)
     double seaTime = std::max(seas_[t].time, 0.0);
@@ -828,7 +842,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo bufferInfo{.buffer = data, .offset = 0, .range = VK_WHOLE_SIZE};
         // Its ground of pixels (or the see-through one: the binding is never empty; a ground in depth stands in its place)
-        const bool painted = layer.ground.rgba && !layer.relief;
+        const bool painted = layer.ground.rgba && !layer.ground.rgba->empty() && !layer.relief;
         if (painted) updateGround(ctx, cmd, grounds_[t][i], layer.ground, groundStaging_[(size_t)(t * kMaxLayers + i)], frameSlot);
         const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = painted ? grounds_[t][i].view : noGround_.view,
                                                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

@@ -62,6 +62,9 @@ public:
     void destroy(VkDevice device);
     // Another map or game follows, or none: what is kept of the ground shown last is not shown again
     void release();
+    // ... and its memory is given back too: the meshes, the pictures of the models and what was drawn into (for a program
+    // that goes on without such a game, the editor after playing). The GPU must have nothing to do
+    void trim(VkDevice device);
     // Format of the screen (another one: the pipeline that lays the picture over it is made anew)
     void setTarget(VkDevice device, const TargetFormat& target, bool srgb);
     // Returns whether draw() has a picture to show

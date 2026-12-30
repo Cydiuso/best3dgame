@@ -54,6 +54,11 @@ std::vector<HelpSection> helpSections() {
     addParts(assets.lines, tr(kHintAssetCards));
     addParts(assets.lines, tr(kHintAssetTree));
     sections.push_back(std::move(assets));
+    HelpSection ground{tr("Ground of pixels"), {}};
+    for (const char* text : {trKey("B brush, L line, P shape, F fill"), trKey("S smooth, R roughen, M select, C clean up"),
+                             trKey("[ ] or Ctrl+wheel: size, X: add or erase"), trKey("Shift while painting: the other way")})
+        ground.lines.push_back(tr(text));
+    sections.push_back(std::move(ground));
     HelpSection runes{tr("Runes"), {}};
     addParts(runes.lines, tr(kHintLogicCanvas));
     runes.lines.push_back(tr("Del deletes, Ctrl+D duplicates"));

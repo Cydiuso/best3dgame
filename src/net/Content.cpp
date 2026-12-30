@@ -60,6 +60,22 @@ std::vector<uint8_t> packContent(const ContentPack& pack) {
     return out;
 }
 
+std::span<const uint8_t> contentFile(std::span<const uint8_t> bytes, std::string_view name) {
+    size_t pos = sizeof(kMagic) - 1;
+    if (bytes.size() < pos || std::memcmp(bytes.data(), kMagic, pos) != 0) return {};
+    std::span<const uint8_t> skipped;
+    for (int i = 0; i < 3; ++i) // (templates, map, heights)
+        if (!takePart(bytes, pos, skipped)) return {};
+    uint32_t count = 0;
+    if (!takeU32(bytes, pos, count)) return {};
+    for (uint32_t i = 0; i < count; ++i) {
+        std::span<const uint8_t> file, content;
+        if (!takePart(bytes, pos, file) || !takePart(bytes, pos, content)) return {};
+        if (name == std::string_view((const char*)file.data(), file.size())) return content;
+    }
+    return {};
+}
+
 bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
     size_t pos = sizeof(kMagic) - 1;
     if (bytes.size() < pos || std::memcmp(bytes.data(), kMagic, pos) != 0) return false;

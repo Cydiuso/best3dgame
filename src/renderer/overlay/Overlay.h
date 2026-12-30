@@ -42,6 +42,12 @@ public:
         uiFont().resetIfFull();
     }
 
+    // Also lets go of what the layers of earlier frames still hold (a ground in depth keeps its whole body alive)
+    void release() {
+        clear();
+        flats_ = {};
+    }
+
     void rect(float x, float y, float w, float h, uint32_t rgba);
     // Radius and inset stroke in pixels. Zero stroke fills the shape. A partial
     // circle sweeps clockwise from the top, with share in [0,1].

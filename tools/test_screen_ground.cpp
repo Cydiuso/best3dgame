@@ -223,10 +223,10 @@ void pictures() {
     atlas.build(pack);
     FlatGroundLook look;
     look.update(ground, atlas);
-    check(look.colorAt(80, 48) == 0x00ff00ff, "brush frame replaces the terrain fill");
+    check(look.colorAt(ground, atlas, 80, 48) == 0x00ff00ff, "brush frame replaces the terrain fill");
     check(ground.carve(5, 5, .25f) > 0 && !ground.solidAt(5, 5), "blast damages picture");
     look.update(ground, atlas);
-    check(look.colorAt(80, 48) != 0x00ff00ff && look.colorAt(80, 80) == 0x00ff00ff, "only surviving ink remains");
+    check(look.colorAt(ground, atlas, 80, 48) != 0x00ff00ff && look.colorAt(ground, atlas, 80, 80) == 0x00ff00ff, "only surviving ink remains");
     namespace fs = std::filesystem;
     const auto path = fs::temp_directory_path() / ("b3d-print-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(fs::create_directory(path), "temporary print save");
@@ -509,7 +509,7 @@ void otherHeights() {
         const auto back = decodeServerMessage(packet);
         check(back && std::get<GroundMsg>(*back).revisions == msg.revisions && std::get<GroundMsg>(*back).height == 2304 &&
               std::get<GroundMsg>(*back).state == 65535 && std::get<GroundMsg>(*back).first == 160, "a page of revisions");
-        check(large > 255 || packet.size() < kGroundRevisionsPerMsg + 20, "small numbers are short");
+        check(large > 255 || packet.size() < kGroundRevisionsPerMsg + 24, "small numbers are short");
     }
 }
 
@@ -588,6 +588,57 @@ void rigidBody() {
     }
 }
 
+// A round body: rolls down a slope and over an edge, stays where the slope is gentle, comes off a ramp, meets a wall
+void rollingBall() {
+    PixelGround g;
+    std::istringstream definition("0 0 1280 480 1 16"); // 80 x 30 m
+    g.readLine("ground", definition);
+    auto fill = [&](auto height) { // the ground is so high (m) at x
+        for (int c = 0; c < g.width(); ++c) {
+            const float y = height((c + .5f) / 16);
+            for (int r = 0; r < g.height(); ++r) g.setMaterial(c, r, (g.height() - r - .5f) / 16 < y);
+        }
+    };
+    using Ball = GroundPhysics::Ball;
+    auto run = [&](Ball ball, int steps, GroundPhysics::BallSettings s = {.9, .1, 24, .3, .08}) {
+        GroundPhysics::BallResult out{ball};
+        double turned = 0, strike = 0;
+        int n = 0;
+        for (; n < steps && !out.resting; ++n) {
+            out = GroundPhysics::roll(g, out.ball, s);
+            turned += out.turned, strike = std::max(strike, out.strike);
+        }
+        out.turned = turned, out.strike = strike;
+        return std::pair{out, n};
+    };
+    fill([](float) { return 5.f; });
+    auto [flat, ticks] = run({10, 5.9, 8, 0}, 200);
+    // (8 m/s against 0.08 x 24 m/s2: it rolls 64 / 3.84 = 16.7 m)
+    check(flat.resting && std::abs(flat.ball.x - 26.7) < .5 && std::abs(flat.ball.y - 5.9) < .02, "rolls out on flat ground");
+    check(std::abs(flat.turned - (flat.ball.x - 10) / .9 * 57.3) < 15, "turns as far as it rolls");
+    auto [dropped, fell] = run({10, 12, 0, 0}, 200);
+    check(dropped.resting && std::abs(dropped.ball.x - 10) < .01 && dropped.strike > 14 && fell < 60, "falls, hops and lies still");
+    fill([](float x) { return std::max(2.f, 20 - x * .5f); });
+    auto [down, downTicks] = run({4, 19.2, 0, 0}, 300);
+    check(down.ball.x > 45, "rolls down a slope and out below it");
+    auto [held, heldTicks] = run({4, 19.2, 0, 0}, 300, {.9, .1, 24, .3, .5});
+    check(held.resting && held.ball.x < 6 && heldTicks < 60, "deep ground holds it on the same slope");
+    fill([](float x) { return x < 40 ? 10 - std::pow((x - 20) / 20, 2.f) * 6 : 4; });
+    auto [hill, hillTicks] = run({26, 10.3, 0, 0}, 300);
+    check(hill.ball.x > 40, "from the side of a round hill it rolls down");
+    fill([](float x) { return x < 20 ? 4 : x < 26 ? 4 + (x - 20) * .6f : 4; });
+    Ball ramp{8, 4.9, 22, 0};
+    double highest = 0;
+    for (int i = 0; i < 25; ++i) ramp = GroundPhysics::roll(g, ramp, {.9, .1, 24, .3, .08}).ball, highest = std::max(highest, ramp.y);
+    check(highest > 9, "jumps off a ramp");
+    fill([](float x) { return x > 40 && x < 40.3f ? 20 : 4; });
+    auto [wall, wallTicks] = run({30, 6, 47, 0}, 200);
+    check(wall.ball.x < 39.2 && wall.strike > 40, "bounces off a thin wall, also at full speed");
+    fill([](float x) { return 4 + std::abs(x - 30) * 2; });
+    auto [notch, notchTicks] = run({27, 14, 0, 0}, 300);
+    check(notch.resting && std::abs(notch.ball.x - 30) < .3, "comes to rest in a notch");
+}
+
 void groundImage() {
     PixelGround ground;
     ground.resize(16, 16);
@@ -604,11 +655,11 @@ void groundImage() {
     ground.uncarveAll();
     check(alpha(8, 8) == 255, "restored image");
     ground.materials.push_back({});
-    const auto original = look.colorAt(8, 8);
+    const auto original = look.colorAt(ground, sprites, 8, 8);
     look.update(ground, sprites, 2);
-    check(look.colorAt(8, 8) != original && ground.material(8, 8) == 1, "visual override keeps physics");
+    check(look.colorAt(ground, sprites, 8, 8) != original && ground.material(8, 8) == 1, "visual override keeps physics");
     look.update(ground, sprites, 5);
-    check(look.colorAt(8, 8) == original, "unknown override falls back");
+    check(look.colorAt(ground, sprites, 8, 8) == original, "unknown override falls back");
     ground.detail = 2;
     const auto& image = look.update(ground, sprites);
     check(image.width == 32 && image.height == 32 && image.rgba->size() == 32 * 32 * 4, "double material resolution");
@@ -630,6 +681,81 @@ void groundImage() {
     std::istringstream legacy("0 0 16 16");
     copy.readLine("ground", legacy);
     check(copy.detail == 1, "original scene format");
+}
+
+// A loose piece in the painted ground: its colours lie over the image wherever it is, and nothing of them stays behind
+void loosePieceInImage() {
+    for (const int detail : {1, 2}) {
+        PixelGround ground;
+        ground.detail = detail;
+        ground.resize(128, 128);
+        ground.fillMaterial = 1;
+        ground.materials.push_back({});
+        for (int c = 0; c < 128; ++c)
+            for (int r = 112; r < 128; ++r) ground.setMaterial(c, r, 1);
+        for (int c = 20; c < 90; ++c)
+            for (int r = 20; r < 50; ++r) ground.setMaterial(c, r, 1);
+        ScreenSprites sprites;
+        FlatGroundLook look;
+        const std::vector<uint8_t> before = *look.update(ground, sprites).rgba;
+        check(ground.loosen(0.5f, 0.5f, {}).pieces == 1, "loose");
+        const auto& now = *look.update(ground, sprites).rgba;
+        const size_t line = 128 * 4 * (detail == 2 ? 2 : 1), rows = 50 * (detail == 2 ? 2 : 1); // (below it was the wall of a cave)
+        check(std::equal(now.begin(), now.begin() + (std::ptrdiff_t)(line * rows), before.begin()), "nothing is seen of it until it moves");
+        const int scale = detail == 2 ? 2 : 1;
+        const auto at = [&](int c, int r) { const uint8_t* p = look.last().rgba->data() + ((size_t)(r * scale) * 128 * scale + c * scale) * 4; return std::array<int, 4>{p[0], p[1], p[2], p[3]}; };
+        const auto edge = at(30, 20);
+        ground.movePiece(1, 0, -10 * ground.pixelSize());
+        const FlatGroundImage& moved = look.update(ground, sprites);
+        check(at(30, 30) == edge && at(30, 25)[3] == 48 && at(30, 55)[3] == 255 && at(30, 62)[3] < 160, "it has moved, and left a hole");
+        check(moved.previousVersion != 0 && moved.firstRow <= 20 * scale && moved.endRow >= 60 * scale, "only those rows are new");
+        const uint64_t version = moved.version;
+        check(look.update(ground, sprites).version == version, "it rests, and so does the image");
+        ground.carve(ground.left + 100 * ground.pixelSize(), ground.top() - 114 * ground.pixelSize(), 3 * ground.pixelSize());
+        look.update(ground, sprites);
+        check(at(100, 114)[3] == 48 && at(30, 30) == edge, "a crater meanwhile");
+        while (!ground.movePiece(1, 0, -0.25f).blocked) {}
+        ground.endPiece(1, true);
+        FlatGroundLook anew;
+        look.update(ground, sprites), anew.update(ground, sprites);
+        for (size_t i = 0; i < before.size(); i += 4) {
+            const uint8_t *is = look.last().rgba->data() + i, *should = anew.last().rgba->data() + i;
+            check((is[3] == 255) == (should[3] == 255) && (is[3] < 255 || std::equal(is, is + 4, should)), "ground again: as if painted now");
+        }
+    }
+}
+
+// A third of a large painted ground falls: what a picture costs the thread that draws
+void largePieceInImage() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(2304, 1024);
+    ground.fillMaterial = 1;
+    ground.materials.push_back({});
+    for (int c = 0; c < 2304; ++c)
+        for (int r = 960; r < 1024; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 100; c < 2200; ++c)
+        for (int r = 100; r < 475; ++r) ground.setMaterial(c, r, 1);
+    ScreenSprites sprites;
+    FlatGroundLook look;
+    const auto ms = [&] {
+        const auto began = std::chrono::steady_clock::now();
+        look.update(ground, sprites);
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    };
+    const double first = ms();
+    ground.loosen(0.5f, 0.5f, {});
+    const double loose = ms();
+    double most = 0, all = 0;
+    for (int i = 0; i < 60; ++i) {
+        ground.movePiece(1, 0, -3 * ground.pixelSize());
+        const double one = ms();
+        most = std::max(most, one), all += one;
+    }
+    ground.endPiece(1, true);
+    const double lies = ms();
+    std::printf("Painted ground of 2304 x 1024 pixels: made %.1f ms, a third of it comes loose %.1f ms, falls %.2f ms a picture (longest %.2f), ground again %.1f ms\n",
+                first, loose, all / 60, most, lies);
 }
 
 void fullAndPartialUpdates() {
@@ -666,14 +792,14 @@ void mappedGround() {
     const auto mapped = look.update(ground, atlas, 1, true);
     check(mapped.fillW == 2 && mapped.fillH == 1 && mapped.originCol == -24 && mapped.originRow == -96,
           "mapped tile retains its plane origin");
-    check(look.colorAt(20, 32) == 0x00ff00ff && look.colorAt(20, 67) == 0x00ff00ff && look.colorAt(20, 68) != 0x00ff00ff,
+    check(look.colorAt(ground, atlas, 20, 32) == 0x00ff00ff && look.colorAt(ground, atlas, 20, 67) == 0x00ff00ff && look.colorAt(ground, atlas, 20, 68) != 0x00ff00ff,
           "surface extends thirty-six cells into the fill");
     check(look.update(ground, atlas, 1, true).version == mapped.version, "reuse the ground between light changes");
     ground.carve(1, 5, 0.75f);
     const auto& change = look.update(ground, atlas, 1, true);
     check(change.previousVersion == mapped.version && *change.rgba == *fresh.update(ground, atlas, 1, true).rgba,
           "local crater with overlapping surface matches complete redraw");
-    check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(20, 32) != 0x00ff00ff, "restore legacy fill");
+    check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(ground, atlas, 20, 32) != 0x00ff00ff, "restore legacy fill");
     check(look.update(ground, atlas, 2, true).fillW == 0, "missing material uses original image");
 
     ground.fillMaterial = 1;
@@ -682,13 +808,13 @@ void mappedGround() {
     ground.readLine("brushrow", row);
     check(ground.print(0, 8, 2, 4, 1, false) > 0, "picture planted on the ledge");
     look.update(ground, atlas, 1, true);
-    const auto bare = look.colorAt(24, 31);
+    const auto bare = look.colorAt(ground, atlas, 24, 31);
     look.update(ground, atlas, 1, true, true);
-    check(bare == 0x884422ff && look.colorAt(24, 31) == 0x00cf00ff && look.colorAt(24, 30) == bare,
+    check(bare == 0x884422ff && look.colorAt(ground, atlas, 24, 31) == 0x00cf00ff && look.colorAt(ground, atlas, 24, 30) == bare,
           "surface crosses only the foot of the supported picture when enabled");
     ground.setMaterial(24, 32, 0);
     const auto& cut = look.update(ground, atlas, 1, true, true);
-    check(look.colorAt(24, 31) != 0x00cf00ff && *cut.rgba == *fresh.update(ground, atlas, 1, true, true).rgba,
+    check(look.colorAt(ground, atlas, 24, 31) != 0x00cf00ff && *cut.rgba == *fresh.update(ground, atlas, 1, true, true).rgba,
           "a cut below the picture removes the cover, also in partial updates");
 }
 
@@ -714,14 +840,20 @@ void scorchedGround() {
     const std::vector<GroundScorch> two{{6, 8, 2, 1}, {24, 8, 2, 1}};
     const auto burnt = look.update(ground, atlas, 1, true, false, two);
     const std::vector<uint8_t> after = *burnt.rgba;
-    auto green = [&](float x, float y) { return look.colorAt(ground.colOf(x), ground.rowOf(y)) >> 16 & 255; };
+    auto green = [&](float x, float y) { return look.colorAt(ground, atlas, ground.colOf(x), ground.rowOf(y)) >> 16 & 255; };
     check(green(6, 7.8f) < 90 && green(24, 7.8f) < 90 && green(15, 7.8f) == 255, "soot where it burned, nowhere else");
     int gone = 0;
-    for (float x = 5; x < 7; x += 0.125f) gone += look.colorAt(ground.colOf(x), ground.rowOf(8.3f)) == 0xFF; // (air)
+    for (float x = 5; x < 7; x += 0.125f) gone += look.colorAt(ground, atlas, ground.colOf(x), ground.rowOf(8.3f)) == 0xFF; // (air)
     check(gone > 8, "the grass over it has burned");
     check(after == *fresh.update(ground, atlas, 1, true, false, two).rgba, "partial like complete");
     check(burnt.previousVersion == clean.version && burnt.firstRow > 0 && burnt.endRow < burnt.height, "only those rows are new");
     check(look.update(ground, atlas, 1, true, false, two).version == burnt.version, "the same places cost nothing");
+    const auto grass = look.colorAt(ground, atlas, 8, 34), soot = look.colorAt(ground, atlas, ground.colOf(6), ground.rowOf(7.8f));
+    look.release();
+    check(burnt.rgba->empty() && look.colorAt(ground, atlas, 8, 34) == grass &&
+              look.colorAt(ground, atlas, ground.colOf(6), ground.rowOf(7.8f)) == soot,
+          "a ground that let go of its image still says its colours");
+    check(*look.update(ground, atlas, 1, true, false, two).rgba == after, "and is painted again as before when it is needed");
     ground.carve(6, 8, 1);
     look.update(ground, atlas, 1, true, false, two);
     check(*look.update(ground, atlas, 1, true, false, two).rgba == *FlatGroundLook().update(ground, atlas, 1, true, false, two).rgba,
@@ -1157,6 +1289,318 @@ flow 2 "out" 3
 }
 
 // Models placed in the scene of a ground in depth, the turned eye and what a blast tears out
+// The largest ground, as a game shows it: what a piece that comes loose, falls and lands costs the pictures meanwhile (the
+// building itself happens on other threads)
+void loosePieceOfLargeGround() {
+    PixelGround ground;
+    std::istringstream size("0 0 4096 2304 2 16"); // 256 x 144 m
+    ground.readLine("ground", size);
+    ground.fillMaterial = 1;
+    const float high = (float)ground.height() * ground.pixelSize();
+    for (int c = 100; c < 4000; ++c)
+        for (int r = 700; r < 2304; ++r)
+            if (r > 2000 || c < 400 || c > 3400) ground.setMaterial(c, r, 1);
+    for (int c = 400; c < 1500; ++c)
+        for (int r = 700; r < 1100; ++r) ground.setMaterial(c, r, 1); // 1700 m2 that will fall
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    relief.update(ground, {}, none, true);
+    double most = 0;
+    const auto settle = [&] {
+        for (int i = 0; i < 200; ++i) {
+            const auto began = std::chrono::steady_clock::now();
+            relief.update(ground, {}, none, false);
+            const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            most = std::max(most, took);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+    };
+    for (int r = 700; r <= 1110; r += 40) ground.carve(400 * ground.pixelSize() + ground.left, ground.top() - (float)r * ground.pixelSize(), 2);
+    settle();
+    const double crater = std::exchange(most, 0.0);
+    const PixelGround::Loosened off = ground.loosen(1, 1, {});
+    check(off.pieces == 1, "a large piece");
+    settle();
+    const double loose = std::exchange(most, 0.0);
+    check(!relief.loose().empty(), "shown");
+    while (!ground.movePiece(1, 0, -high).blocked) {}
+    ground.endPiece(1, true);
+    settle();
+    std::printf("Ground in depth, 4096 x 2304 pixels: the longest picture of a crater %.2f ms, of a piece that comes loose %.2f ms, becomes ground %.2f ms\n",
+                crater, loose, most);
+}
+
+// Rock that came down is shot through and a part of it comes loose once more: both parts keep the faces the shot gave them
+void looseTwiceInDepth() {
+    PixelGround ground;
+    ground.detail = 2; // 8 pixels are a metre
+    ground.resize(640, 384);
+    ground.fillMaterial = 1;
+    for (int c = 40; c < 300; ++c)
+        for (int r = 300; r < 384; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 40; c < 90; ++c)
+        for (int r = 60; r < 300; ++r) ground.setMaterial(c, r, 1);
+    for (int c = 90; c < 520; ++c)
+        for (int r = 60; r < 160; ++r) ground.setMaterial(c, r, 1);
+    const auto x = [&](int c) { return ground.left + (float)c * ground.pixelSize(); };
+    const auto y = [&](int r) { return ground.top() - (float)r * ground.pixelSize(); };
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    const auto vertices = [&] {
+        relief.update(ground, {}, none, true);
+        std::vector<std::array<float, 3>> at;
+        for (const ReliefLoose& l : relief.loose())
+            for (const ReliefVertex& v : l.mesh->vertices) at.push_back({v.position.x, v.position.y, v.position.z});
+        std::ranges::sort(at);
+        return at;
+    };
+    vertices();
+    for (int r = 60; r <= 160; r += 8) ground.dig(x(100), y(r), x(100), y(r), 1.5f);
+    vertices();
+    check(ground.loosen(1, 1, {}).pieces == 1, "a slab");
+    vertices();
+    while (!ground.movePiece(1, 0, -0.5f).blocked) {}
+    ground.endPiece(1, true);
+    check(ground.layers().size() == 1, "it lies there");
+    const int down = ground.layers()[0].dy;
+    vertices();
+    for (int r = 60; r <= 160; r += 8) ground.dig(x(360), y(r + down), x(360), y(r + down), 1.5f);
+    const auto cut = vertices();
+    check(ground.loosen(1, 1, {}).pieces == 1 && ground.layers().size() == 1, "a part of it comes loose");
+    const auto broken = vertices();
+    std::vector<std::array<float, 3>> same;
+    std::ranges::set_intersection(cut, broken, std::back_inserter(same));
+    std::printf("Loose twice: %zu and %zu points of the rock, %zu are the same\n", cut.size(), broken.size(), same.size());
+    check(same.size() > cut.size() * 96 / 100 && broken.size() < cut.size() * 103 / 100, "the rock looks as before");
+}
+
+// With one thread to build with (two cores), taken by a body nobody waits for any more
+void abandonedBodies() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(512, 256);
+    ground.fillMaterial = 1;
+    for (int c = 0; c < 512; ++c)
+        for (int r = 200; r < 256; ++r) ground.setMaterial(c, r, 1);
+    const auto none = [](const std::string&) { return ModelData{}; };
+    GroundRelief relief;
+    relief.threads = 2;
+    relief.update(ground, {}, none, true);
+    for (int i = 0; i < 40; ++i) { // (which body is being built when the piece goes: another one every time)
+        for (int c = 100; c < 400; ++c)
+            for (int r = 40; r < 120; ++r) ground.setMaterial(c, r, r < 41 + i ? 0 : 1); // (never the same shape: that would be known)
+        ground.loosen(1, 1, {});
+        for (int k = 0; k <= i; ++k) {
+            relief.update(ground, {}, none, false);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        ground.endPiece(1, false);
+        for (int c = 0; c < 512; ++c) ground.setMaterial(c, 200 + i, 0); // (and there is something to build)
+        relief.update(ground, {}, none, true);
+        check(relief.loose().empty(), "it is gone");
+    }
+}
+
+// Pictures printed on a piece go with it, as the models that stand for them
+void loosePicturesInDepth() {
+    PixelGround ground;
+    for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{{"ground", "0 0 256 256 2 16"},
+             {"groundfill", "1"}, {"material", "plain"}, {"groundbrush", "2 1 2 2 sample.pix"}, {"brushrow", "a"}, {"brushrow", "f"}}) {
+        std::istringstream data(value);
+        check(ground.readLine(key, data), "ground with a brush");
+    }
+    for (int c = 0; c < 256; ++c) ground.setMaterial(c, 250, 1);
+    ground.stamp(8, 9, 5, 2, true, 0, 1); // an island in the air
+    check(ground.print(8, 10.5f, 4, 4, 1, false) > 0, "a picture on it");
+    GroundRelief::Look look;
+    look.models = "Thing#.glb";
+    const auto thing = [](const std::string&) {
+        ModelData model;
+        model.vertices.resize(3);
+        model.vertices[0].position = {-0.4f, 0.2f, 0}, model.vertices[1].position = {0.4f, 0.2f, 0}, model.vertices[2].position = {0, 1, 0};
+        model.indices = {0, 1, 2};
+        model.parts.emplace_back().indexCount = 3;
+        return model;
+    };
+    const auto models = [](const std::vector<std::shared_ptr<const ReliefMesh>>& meshes, const std::vector<ReliefLoose>& loose) {
+        std::vector<float> at; // their corners, where they are shown
+        for (const auto& mesh : meshes)
+            for (const ReliefVertex& v : mesh->vertices)
+                if (v.extra[0] == ReliefVertex::Model) at.push_back(v.position.y);
+        for (const ReliefLoose& l : loose)
+            for (const ReliefVertex& v : l.mesh->vertices)
+                if (v.extra[0] == ReliefVertex::Model) at.push_back(v.position.y - l.down * 0.0625f);
+        return at;
+    };
+    GroundRelief relief;
+    const auto before = models(relief.update(ground, look, thing, true), {});
+    check(before.size() == 3, "its model");
+    const PixelGround::Loosened off = ground.loosen(1, 1, {});
+    check(off.pieces == 1 && ground.pieces()[0].prints.size() == 1, "the picture goes with the island");
+    check(models(relief.update(ground, look, thing, true), {}).empty() && models({}, relief.loose()) == before, "and so does its model");
+    {   // Through the nodes: shown where it is by now, swayed about its centre of mass, and screen.ground_piece says where
+        ground.movePiece(1, 0, -1);
+        PieceMotion motion;
+        const std::vector<uint8_t> pixel{15, 30, 60, 255};
+        const FlatGroundImage image{&pixel, 1, 1, 8};
+        ScreenGraph::Frame frame;
+        frame.terrain = &ground, frame.pieces = &motion;
+        frame.ground = [&](int, bool, bool, std::span<const GroundScorch>) -> const FlatGroundImage& { return image; };
+        frame.groundBefore = [&]() -> const FlatGroundImage& { return image; };
+        frame.groundBody = [&](const GroundRelief::Look&) -> const std::vector<std::shared_ptr<const ReliefMesh>>& { return relief.update(ground, look, thing, true); };
+        frame.groundLoose = [&]() -> const std::vector<ReliefLoose>& { return relief.loose(); };
+        ScreenGraph screen;
+        ScreenStyle style;
+        style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground 0 0
+value 2 "width" 16
+value 2 "height" 16
+node 3 screen.ground_relief 0 0
+node 4 screen.sway_ground_piece 0 0
+value 4 "piece" 1
+value 4 "angle" 30
+value 4 "up" 0.5
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+        screen.load(style);
+        Overlay overlay;
+        motion.follow(ground, 10, 1 / 60.0f);
+        screen.draw(frame, overlay);
+        const auto shown = overlay.flats()[0].relief;
+        check(shown && shown->instances.size() == relief.loose().size() && shown->loose.empty(), "the bodies of the piece as parts of the scene");
+        const PixelGround::PieceBox box = ground.pieceBox(ground.pieces()[0]);
+        for (const ReliefInstance& i : shown->instances) {
+            check(i.ground && i.rock, "drawn as the rock they are");
+            // (its middle, a metre higher where it came loose; and what was a metre above the middle is now right of it)
+            const auto to = [&](float x, float y) { return Vec3{i.place[0][0] * x + i.place[0][1] * y + i.place[0][3], i.place[1][0] * x + i.place[1][1] * y + i.place[1][3], 0}; };
+            const Vec3 middle = to(box.x, box.y + 1), above = to(box.x, box.y + 2);
+            check(std::abs(middle.x - box.x) < 1e-3f && std::abs(middle.y - box.y - 0.5f) < 1e-3f, "about its centre of mass");
+            check(std::abs(above.x - box.x - 0.5f) < 1e-3f && std::abs(above.y - box.y - 0.5f - 0.8660f) < 1e-3f, "clockwise");
+        }
+    }
+    while (!ground.movePiece(1, 0, -0.5f).blocked) {}
+    check(ground.endPiece(1, true) && ground.prints().size() == 1, "down on the ground");
+    const auto after = models(relief.update(ground, look, thing, true), relief.loose());
+    check(after.size() == 3 && std::abs(before[0] - after[0] - (float)ground.layers()[0].dy * ground.pixelSize()) < 1e-3f, "its model stands there");
+}
+
+// A piece that comes loose, falls and becomes ground again: the ground without it and its own body change in the same
+// picture, its rock keeps its look, and nothing of the ground is built anew where it lands
+void loosePiecesInDepth() {
+    PixelGround ground;
+    ground.detail = 2; // 8 pixels are a metre
+    ground.resize(1280, 512);
+    ground.fillMaterial = 1;
+    for (int c = 80; c < 1200; ++c)
+        for (int r = 400; r < 480; ++r) ground.setMaterial(c, r, 1);  // the foot: y 4 to 14 m
+    for (int c = 80; c < 200; ++c)
+        for (int r = 100; r < 400; ++r) ground.setMaterial(c, r, 1);  // a pillar on it
+    for (int c = 200; c < 900; ++c)
+        for (int r = 100; r < 300; ++r) ground.setMaterial(c, r, 1);  // a slab of 87 x 25 m that hangs on the pillar
+    const auto none = [](const std::string&) { return ModelData{}; };
+    const GroundRelief::Look look;
+    using Meshes = std::vector<std::shared_ptr<const ReliefMesh>>;
+    const auto vertices = [](const Meshes& meshes, const std::vector<ReliefLoose>& loose, float left, float right, float low, float high) {
+        // The rock in the plane there, as sorted places
+        std::vector<std::array<float, 3>> at;
+        const auto add = [&](const ReliefMesh& m) {
+            for (const ReliefVertex& v : m.vertices)
+                if (v.position.x > left && v.position.x < right && v.position.y > low && v.position.y < high) at.push_back({v.position.x, v.position.y, v.position.z});
+        };
+        for (const auto& m : meshes) add(*m);
+        for (const ReliefLoose& l : loose) add(*l.mesh);
+        std::ranges::sort(at);
+        return at;
+    };
+    GroundRelief relief, live;
+    const Meshes before = relief.update(ground, look, none, true);
+    check(relief.loose().empty(), "nothing is loose");
+    live.update(ground, look, none, true);
+    ground.carve(26, 39, 14.5f); // through the slab at the pillar
+    const PixelGround::Anchor foot{40, 6, 2};
+    relief.update(ground, look, none, true);
+    const Meshes cut = live.update(ground, look, none, true);
+    const PixelGround uncut = ground;
+    const auto out = ground.loosen(1, 1, {&foot, 1});
+    check(out.pieces == 1 && ground.pieces().size() == 1, "the slab comes loose");
+    const GroundPiece& piece = ground.pieces()[0];
+    const Meshes hole = relief.update(ground, look, none, true);
+    const std::vector<ReliefLoose> loose = relief.loose();
+    check(!loose.empty(), "it has a body");
+    size_t shared = 0;
+    for (const ReliefLoose& l : loose) {
+        check(l.layer == piece.layers[0].number && l.right == 0 && l.down == 0, "which moves with it");
+        shared += std::ranges::find(cut, l.mesh) != cut.end() || std::ranges::any_of(before, [&](const auto& m) { return m->vertices.size() == l.mesh->vertices.size(); });
+    }
+    check(shared > 0, "tiles in its middle are those of the ground");
+    check(vertices(hole, {}, 45, 110, 30, 50).empty(), "the ground has none of it left");
+    check(vertices(hole, loose, 45, 110, 34, 50) == vertices(cut, {}, 45, 110, 34, 50), "and nothing of it looks another way");
+
+    // In the game, where nobody waits: old or new, never something between
+    int pictures = 0;
+    for (; pictures < 5000; ++pictures) {
+        const Meshes& now = live.update(ground, look, none, false);
+        if (!live.loose().empty()) {
+            check(live.loose().size() == loose.size() && now.size() == hole.size(), "all of it at once");
+            break;
+        }
+        check(now == cut, "until then the ground as it was");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    check(pictures < 5000, "in the end it is there");
+
+    // On its way: shown smoothly between the messages, behind them
+    PieceMotion motion;
+    const uint32_t layer = piece.layers[0].number;
+    motion.follow(ground, 100, 1 / 60.0f);
+    check(motion.draw(layer).down == 0 && motion.arrived(layer), "where it was");
+    float last = 0, real = 0;
+    uint32_t tick = 200;
+    for (const uint32_t pace : {6u, 2u}) { // the rules move it 10 or 30 times a second, always with 3 m/s
+        float longest = 0, shortest = 1e9f;
+        const uint32_t begins = tick;
+        for (; tick < begins + 96; ++tick) {
+            if (tick % pace == 0) ground.movePiece(1, 0, -0.05f * (float)pace);
+            motion.follow(ground, tick - tick % pace, 1 / 60.0f);
+            const float now = motion.draw(layer).down;
+            check(now >= last - 1e-3f, "never back");
+            if (tick > begins + 66) longest = std::max(longest, now - last), shortest = std::min(shortest, now - last);
+            last = now;
+        }
+        check(shortest > 0.4f * 0.7f && longest < 0.4f * 1.35f, "at an even speed");
+        real = (float)ground.pieces()[0].down / GroundPiece::kUnits;
+        check(last < real && last > real - 0.4f * 13, "a little behind");
+    }
+    check(std::abs(motion.offset(ground, ground.pieces()[0]).y - (real - last) / 8) < 1e-3f, "how far");
+
+    // It becomes ground again: its body stays as it is, and so does all the rest
+    while (!ground.movePiece(1, 0, -0.25f).blocked) {}
+    check(ground.endPiece(1, true) && ground.pieces().empty() && ground.layers().size() == 1, "it lies on the foot");
+    const Meshes landed = relief.update(ground, look, none, true);
+    check(landed == hole, "nothing of the ground is built anew");
+    check(relief.loose().size() == loose.size(), "the same body");
+    for (size_t i = 0; i < loose.size(); ++i) check(relief.loose()[i].mesh == loose[i].mesh, "to the last tile");
+    for (int i = 0; !motion.arrived(layer) && i < 60; ++i) motion.follow(ground, tick, 1 / 60.0f);
+    check(motion.arrived(layer) && std::abs(motion.at(layer).down - (float)ground.layers()[0].dy) < 0.05f, "it arrives where it lies");
+    // A crater in it is open, and the rest of it stays
+    const GroundLayer& l = ground.layers()[0];
+    const float x = 70, y = 45 - (float)l.dy / 8;
+    ground.carve(x, y, 3);
+    relief.update(ground, look, none, true);
+    size_t kept = 0;
+    for (const ReliefLoose& now : relief.loose()) {
+        kept += std::ranges::any_of(loose, [&](const ReliefLoose& b) { return b.mesh == now.mesh; });
+        for (const ReliefVertex& v : now.mesh->vertices)
+            if (v.extra[0] == ReliefVertex::Rock && std::abs(v.position.z) < 0.2f) check(std::hypot(v.position.x - x, v.position.y - 45) > 2.6f, "the crater is open");
+    }
+    check(kept > 0 && kept < relief.loose().size(), "far from it nothing changes");
+    // Another match: all of it as at first
+    ground.uncarveAll();
+    check(vertices(relief.update(ground, look, none, true), relief.loose(), 0, 200, 0, 100) == vertices(before, {}, 0, 200, 0, 100) && relief.loose().empty(), "the map as it was");
+}
+
 void modelsInDepth() {
     ModelData data;
     data.vertices.resize(6);
@@ -1319,7 +1763,7 @@ flow 9 "out" 7
     built = false;
     check(!draw(0) && painted == 2 && !draw(0) && painted == 3, "without it the painted one is up to date in the same picture");
     built = true;
-    check(draw(0) && painted == 4 && draw(0) && painted == 4, "and rests again");
+    check(draw(0) && painted == 3 && draw(0) && painted == 3, "and rests again at once, no picture composed for the body's return");
 
     ReliefDebris pieces;
     ReliefPicture scene;
@@ -2175,14 +2619,22 @@ int main() {
     keptGround();
     otherHeights();
     rigidBody();
+    rollingBall();
     groundImage();
     detailedPrint();
     pictures();
     fullAndPartialUpdates();
+    loosePieceInImage();
+    largePieceInImage();
     mappedGround();
     runes();
     scorchedGround();
     bodyInDepth();
+    loosePiecesInDepth();
+    loosePicturesInDepth();
+    looseTwiceInDepth();
+    abandonedBodies();
+    loosePieceOfLargeGround();
     modelsInDepth();
     sceneInDepth();
     firesAndLight();

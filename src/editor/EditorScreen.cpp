@@ -401,11 +401,11 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             imagesKey += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
             pack.files.push_back({name, std::move(bytes)});
         }
-        if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
+        if (imagesKey != screenImagesKey_ || screenSprites_.empty()) {
             screenImagesKey_ = imagesKey;
             screenSprites_.build(pack, true, {}, renderer_.imageLimit()); // (with the built-in looks of a map in 2D: EditorFlat.cpp)
             flatSpritesFresh_ = false;        // (that one has the images of the project folder)
-            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+            renderer_.uploadScreenSprites(screenSprites_.atlas(), screenSprites_.height());
         }
         screenPreview_.load(style, &screenSprites_);
         screenPreview_.setRecording(true); // (which node drew what: for picking)
@@ -804,6 +804,11 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
         std::string error;
         if (node && rune->graph.parseLine({"value", std::to_string(node->id), w[1], w[2]}, error)) projectChanged();
         else logInfo("Editor: screen-value: {}", node ? error : "nothing picked");
+    } else if (w[0] == "game-server" && w.size() > 1) { // a line for the server of the game played inside the editor
+        std::string line = w[1];
+        for (size_t i = 2; i < w.size(); ++i) line += " " + w[i];
+        if (game_) game_->serverLine(line);
+        else logInfo("Editor: game-server: no game is played inside the editor");
     } else if (w[0] == "game-key" && w.size() > 1) { // a key for the game played inside the editor (its menu: esc)
         static constexpr std::pair<const char*, int> kKeys[] = {{"esc", VK_ESCAPE}, {"enter", VK_RETURN}, {"up", VK_UP},
                                                                 {"down", VK_DOWN},  {"left", VK_LEFT},    {"right", VK_RIGHT}};

@@ -131,7 +131,7 @@ float Editor::drawTypeImage(const std::string& file, float x, float y, float w, 
             for (const std::string& name : names)
                 if (std::vector<uint8_t> bytes = projectImage(project_, name); !bytes.empty()) pack.files.push_back({name, std::move(bytes)});
             screenSprites_.build(pack, true, {}, renderer_.imageLimit());
-            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+            renderer_.uploadScreenSprites(screenSprites_.atlas(), screenSprites_.height());
             typeImagesKey_ = key;
             flatSpritesFresh_ = false; // (the other pages build theirs when they are shown again)
             screenImagesKey_.clear();

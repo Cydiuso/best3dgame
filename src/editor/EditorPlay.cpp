@@ -94,6 +94,10 @@ void Editor::stopPlayInEditor() {
     window_->input().setOrigin(0, 0);
     game_->end();
     game_.reset();
+    // What the match drew with stays around otherwise: its atlas, its ground in depth, their copies in our overlays
+    gameFrame_ = {};
+    mainOverlay_.release();
+    renderer_.releaseGamePictures();
     renderer_.setPixelSize(1);
     flatSpritesFresh_ = false; // (the game had its own images in the atlas)
     typeImagesKey_.clear();

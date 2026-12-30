@@ -906,7 +906,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   grid ID X Y Z PITCH              (model cell counts and cell size in metres)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
 //   picture ID FILE...                (a map in 2D: an image of the project it is drawn as, SceneEntity::picture)
-std::string Scene::text() const {
+std::string Scene::text(bool groundPixels) const {
     std::ostringstream out;
     out << "scene 1\n";
     out << "name " << name << "\n";
@@ -937,7 +937,7 @@ std::string Scene::text() const {
     if (!air.isDefault())
         out << std::format("air {} {} {} {:06X} {:06X} {} {}\n", air.haze, air.top, air.bottom, air.tint, air.voidColor,
                            air.sky, air.sun);
-    ground.write(out);
+    ground.write(out, groundPixels);
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -1362,6 +1362,14 @@ SceneThing sceneThing(const Scene& scene, const Terrain& terrain, std::string_vi
         return thing;
     }
     return {};
+}
+
+void askGroundPiece(const PixelGround& ground, const double* in, double* out) {
+    std::fill_n(out, 8, 0.0);
+    const GroundPiece* piece = in[0] >= 1 && in[0] <= PixelGround::kMaxPieces ? ground.piece((int)in[0]) : nullptr;
+    if (!piece) return;
+    const PixelGround::PieceBox b = ground.pieceBox(*piece);
+    out[0] = 1, out[1] = b.x, out[2] = b.y, out[3] = b.left, out[4] = b.right, out[5] = b.bottom, out[6] = b.top, out[7] = b.area;
 }
 
 void askScene(LogicFn fn, const Scene* scene, const Terrain& terrain, std::string_view what, const double* in, double* out) {

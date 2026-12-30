@@ -524,8 +524,31 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
 // another height (PixelGround::setHeight; all that follows counts in that one), per picture "print X Y WIDTH HEIGHT FRAME" and "ink RUN ..."
 // after it (PixelGround::inkRuns), then per chunk with a hole or a crack "chunk INDEX REVISION ROW ..." - its 64 rows of
 // carved pixels as hexadecimal numbers (bit c: column c of the chunk; ROW*N: N rows that are the same) - and, if it has
-// cracked pixels, "cracks INDEX ROW ..." after it
+// cracked pixels, "cracks INDEX ROW ..." after it.
+// Its loose pieces (world/GroundPieces.h): "piece NUMBER RIGHT DOWN" (how far it has moved), after it its layers "rock DX DY MASK"
+// (GroundMask::pack as hexadecimal numbers), "crack MASK", its pictures "pieceprint X Y WIDTH HEIGHT FRAME ORDER" and "pieceink RUN ...";
+// "look DX DY MASK": a layer of a piece that is ground again
 namespace {
+void addMask(std::string& out, const GroundMask& mask) {
+    std::vector<uint8_t> bytes;
+    mask.pack(bytes);
+    out += ' ';
+    for (const uint8_t b : bytes) out += "0123456789abcdef"[b >> 4], out += "0123456789abcdef"[b & 15];
+    out += '\n';
+}
+
+std::shared_ptr<const GroundMask> readMask(std::istream& in) { // null: that is none
+    std::string word;
+    if (!(in >> word) || word.size() % 2) return nullptr;
+    std::vector<uint8_t> bytes(word.size() / 2);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        const auto [end, wrong] = std::from_chars(word.data() + 2 * i, word.data() + 2 * i + 2, bytes[i], 16);
+        if (wrong != std::errc{} || end != word.data() + 2 * i + 2) return nullptr;
+    }
+    GroundMask mask;
+    return GroundMask::unpack(bytes, mask) ? std::make_shared<const GroundMask>(std::move(mask)) : nullptr;
+}
+
 bool readRows(std::istream& in, std::vector<uint64_t>& rows) {
     size_t at = 0;
     for (std::string word; at < rows.size() && in >> word;) {
@@ -558,6 +581,8 @@ int readGround(std::istream& in, PixelGround& ground) {
     bool refine = false;
     std::vector<GroundStamp> prints;
     std::vector<std::vector<uint32_t>> inks; // (of each print)
+    std::vector<GroundPiece> pieces;
+    std::vector<GroundLayer> layers;
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string key;
@@ -593,6 +618,27 @@ int readGround(std::istream& in, PixelGround& ground) {
                 p.height *= scale;
                 if (ground.validPrint(p)) prints.push_back(p), inks.emplace_back();
             }
+        } else if (key == "piece" && target == &ground) {
+            GroundPiece p{.number = PixelGround::newPieceNumber()};
+            if (ls >> p.slot >> p.right >> p.down && std::abs(p.right) < 1 << 24 && std::abs(p.down) < 1 << 24) pieces.push_back(std::move(p));
+        } else if ((key == "rock" && !pieces.empty()) || (key == "look" && target == &ground)) {
+            GroundLayer l{.number = PixelGround::newPieceNumber()};
+            if (ls >> l.dx >> l.dy && std::abs(l.dx) <= 1 << 16 && std::abs(l.dy) <= 1 << 16 && (l.mask = readMask(ls)))
+                (key == "rock" ? pieces.back().layers : layers).push_back(std::move(l));
+        } else if (key == "crack" && !pieces.empty()) {
+            pieces.back().cracks = readMask(ls);
+        } else if (key == "pieceprint" && !pieces.empty() && pieces.back().prints.size() < kGroundStamps) {
+            GroundPiece::Print print;
+            unsigned           frame = 0;
+            GroundStamp&       s = print.stamp;
+            if (ls >> s.x >> s.y >> s.width >> s.height >> frame >> print.order && frame <= 255 && print.order >= 0) {
+                s.frame = (uint8_t)frame;
+                if (ground.validPrint(s)) pieces.back().prints.push_back(std::move(print));
+            }
+        } else if (key == "pieceink" && !pieces.empty() && !pieces.back().prints.empty()) {
+            std::vector<uint32_t> runs;
+            for (uint32_t run; ls >> run;) runs.push_back(run);
+            pieces.back().prints.back().ink = ground.inkFrom(pieces.back().prints.back().stamp, runs);
         } else if (key == "ink" && target == &ground && !inks.empty()) {
             for (uint32_t run; ls >> run;) inks.back().push_back(run);
         } else if (key == "chunk" && target) {
@@ -657,6 +703,7 @@ int readGround(std::istream& in, PixelGround& ground) {
     if (target) {
         ground.setPrints(prints);
         for (size_t i = 0; i < inks.size(); ++i) ground.setInkRuns(i, inks[i]);
+        if (!pieces.empty() || !layers.empty()) ground.setPieces(std::move(pieces), std::move(layers), ground.pieceState() + 1);
     }
     return set;
 }
@@ -685,6 +732,21 @@ std::string groundText(const PixelGround& ground) {
         addRows(out, cracks);
         out += "\n";
     }
+    for (const GroundPiece& p : ground.pieces()) {
+        out += std::format("piece {} {} {}\n", p.slot, p.right, p.down);
+        for (const GroundLayer& l : p.layers) out += std::format("rock {} {}", l.dx, l.dy), addMask(out, *l.mask);
+        if (p.cracks) out += "crack", addMask(out, *p.cracks);
+        for (const GroundPiece::Print& print : p.prints) {
+            const GroundStamp& s = print.stamp;
+            out += std::format("pieceprint {} {} {} {} {} {}\n", s.x, s.y, s.width, s.height, s.frame, print.order);
+            if (const std::vector<uint32_t> runs = ground.inkRuns(s, print.ink); !runs.empty()) {
+                out += "pieceink";
+                for (uint32_t run : runs) out += std::format(" {}", run);
+                out += "\n";
+            }
+        }
+    }
+    for (const GroundLayer& l : ground.layers()) out += std::format("look {} {}", l.dx, l.dy), addMask(out, *l.mask);
     return out;
 }
 

@@ -41,6 +41,7 @@ public:
 
     void init(const VulkanContext& ctx);
     void releaseGroundInDepth() { relief_.release(); } // (ReliefRenderer::release)
+    void trimGroundInDepth(VkDevice device) { relief_.trim(device); }
     void destroy(VkDevice device);
     // The pipeline depends on the target and is recreated when it changes
     void createPipelines(VkDevice device, const TargetFormat& target);

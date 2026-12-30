@@ -42,17 +42,21 @@ struct SoundBank::Set {
         list.resize((size_t)def.variants);
         std::error_code ec;
         for (int v = 0; v < def.variants; ++v) {
-            std::vector<float>& out = list[(size_t)v].samples;
+            SoundBuffer&        buffer = list[(size_t)v];
+            std::vector<float>  out;
             if (files) {
                 const std::string name = def.variants > 1 ? std::format("{}_{}.wav", def.file, v + 1)
                                                           : std::format("{}.wav", def.file);
                 const std::filesystem::path file = dir / name;
                 if (std::filesystem::exists(file, ec)) {
-                    if (loadWavMono(file, AudioDevice::kSampleRate, out)) continue;
+                    if (loadWavMono(file, AudioDevice::kSampleRate, out)) {
+                        buffer.set(out);
+                        continue;
+                    }
                     logInfo("Sound: {} not readable (PCM/float WAV expected)", name);
                 }
             }
-            out = synthesizeSound(sound, v);
+            buffer.set(synthesizeSound(sound, v));
         }
         state[(size_t)sound].store(Ready, std::memory_order_release);
     }
@@ -74,7 +78,7 @@ struct SoundBank::Set {
             }
             logInfo("Sound: {} made in {:.0f} ms ({:.1f} MB)",
                     todo.size() == 1 ? std::string(soundDef(todo[0]).file) : std::format("{} sounds", todo.size()),
-                    clock.tick() * 1000.0f, (double)(samples * sizeof(float)) / (1024.0 * 1024.0));
+                    clock.tick() * 1000.0f, (double)(samples * sizeof(int16_t)) / (1024.0 * 1024.0));
         }));
     }
 };

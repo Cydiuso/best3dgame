@@ -364,6 +364,7 @@ enum class LogicFn : uint16_t {
     ResetGround,              // height (m, 0 = as high as the map): restore the scene ground without restarting the match
     GroundSize,               // -> left, bottom, width, height (m) of the ground of pixels as it is now
     StepGroundBody,           // feet, velocity, dimensions and settings -> new feet, velocity and resting flag
+    StepGroundBall,           // middle, velocity, radius and settings -> new middle, velocity, touching, strike, turned, resting
     ScreenSendButton,         // name, number -> the same single action channel as a clicked button
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels
     InputLetter,              // position -> character code in the submitted text
@@ -421,6 +422,15 @@ enum class LogicFn : uint16_t {
     ForgetGround,             // place
     HasGround,                // place -> kept
     RemovePicture,            // point -> removed, frame: the picture printed there
+    // Loose pieces of the ground of pixels (world/GroundPieces.h)
+    AnchorPoint,              // x, y, radius -> points so far
+    LoosenGround,             // depth, area -> pieces, pixels
+    GroundPiece,              // piece -> found, x, y, left, right, bottom, top, area
+    MoveGroundPiece,          // piece, dx, dy -> moved x, moved y, blocked
+    PieceContact,             // piece, x, y, radius -> touching, direction, depth
+    PieceProbe,               // piece, x, y, depth -> found, top, bottom
+    SetGroundPiece,           // piece, keep: ground again where it is, or gone
+    ScreenSwayPiece,          // piece, angle, right, up: how it is shown in this picture
     ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     Count,
 };

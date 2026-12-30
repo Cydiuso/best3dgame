@@ -61,6 +61,15 @@ struct ReliefInstance {
     float      glow = 0;                // light of its own, as a share of its color
     TextureRef image;                   // Image: the picture, its colors multiplied by their alpha (linear)
     bool       rock = false;            // a piece of the rock: its material stays that of the place it came from
+    bool       ground = false;          // part of the ground itself (ReliefPicture::loose), not of what flies about
+};
+
+// A piece of the body that may move with a loose piece of the ground (world/GroundPieces.h): built where its pixels were in
+// the map, shown where the layer they belong to has gone since
+struct ReliefLoose {
+    std::shared_ptr<const ReliefMesh> mesh;
+    uint32_t layer = 0;           // GroundLayer::number; 0: it is part of the ground
+    float    right = 0, down = 0; // pixels it lies beside that layer
 };
 
 // The random values between which the noise of the rock runs, repeating after kReliefNoise steps in every direction: four
@@ -82,6 +91,7 @@ inline const std::vector<uint32_t>& reliefNoise() {
 
 struct ReliefPicture {
     std::vector<std::shared_ptr<const ReliefMesh>> meshes;
+    std::vector<ReliefLoose> loose; // as meshes; become instances when what grows on them is known (game/ScreenGraph)
     std::vector<std::shared_ptr<const ReliefMesh>> coming; // not drawn yet: only brought to the GPU ahead of time
     // The rock (linear light): high up, near the water, in the grooves, wet; what grows over it
     Vec3  rock, rockLow, groove, wet, cover, coverDry;

@@ -31,6 +31,7 @@
 #include "rules/NpcAi.h"
 #include "rules/PlayerMovement.h"
 #include "world/LogPhysics.h"
+#include "net/GroundSync.h"
 #include "world/GroundPhysics.h"
 #include "world/World.h"
 #include "math/Random.h"
@@ -108,6 +109,8 @@ private:
         // Computer player of a match (setBots): no connection and no save state either, but a player like the humans
         // for the rules – it has values, is in volumes, picks things up, triggers the actions of its character
         bool        bot = false;
+        uint32_t    pieceAnswersAt = 0;    // the tick in which it got so many answers about loose pieces of the ground
+        size_t      pieceAnswers = 0;
         bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
         NpcBrain    brain;              // bot on foot that goes for the players it may hurt (rules/NpcAi.h)
@@ -690,6 +693,9 @@ private:
     void        handleSideSwing(Client& client, double now); // side view: a blow ahead
     // The ground of pixels (ServerMatch.cpp): dig a circle away (m; the chunks go to all at the end of the tick and
     // are saved); returns how many pixels went
+    PixelGround::Loosened loosenGround(float depth, float area); // uses up groundAnchors_
+    PixelGround::Moved    moveGroundPiece(double piece, double dx, double dy);
+    bool        endGroundPiece(double piece, bool keep);
     int         carveGround(float x, float y, float radius); // a round hole; pixels that went
     int         digGround(float x0, float y0, float x1, float y1, float radius); // along a line (PixelGround::dig)
     void        writeReport(const std::filesystem::path& folder, double now); // console: report FOLDER
@@ -768,9 +774,12 @@ private:
     GroundPhysics            groundPhysics_;     // Jolt scratch space for bodies stepped by the rules
     std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
     std::vector<GroundStamp> sentPrints_;
+    GroundPieceSender        pieceSender_;       // its loose pieces, to the players
+    uint32_t                 groundCheckAt_ = 0; // tick: the revisions go to all once more after a change (0: not)
     uint16_t                 groundState_ = 0;    // counts how often it began anew with another height (GroundMsg::state)
     uint16_t                 sentGroundState_ = 0;
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
+    std::vector<PixelGround::Anchor> groundAnchors_; // what holds the ground at the next match.loosen_ground
     std::vector<PixelGround::OutlinePoint> groundOutline_; // what the rules draw at the moment (match.outline_point)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map

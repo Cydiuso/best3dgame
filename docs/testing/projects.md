@@ -84,7 +84,8 @@ $B/best3dgame --world /tmp/w --match --project Probe --debug-match 1 --frames 60
 The server names the project, its building blocks and the size of the program when loading, on errors in a graph every
 error (that rune does not run, the rest of the project does; every player who joins reads it in the chat) and when
 ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
-problems, settings, variables, effort) and `variable NAME VALUE`.
+problems, settings, variables, effort) and `variable NAME VALUE` (without VALUE it says what the variable is now, also where
+`logic` is too long for one answer).
 
 Settings of a world (what whoever creates one chooses for its matches – the engine brings none, a project defines
 them: page "Project" of the editor, section "Settings of a world"; project.txt `setting NAME STANDARD "TEXT = NUMBER,

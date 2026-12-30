@@ -255,7 +255,10 @@ set(COMMON_SOURCES
   src/world/Felling.cpp
   src/world/Felling.h
   src/world/Grass.cpp
+  src/world/PixelEdit.cpp   # drawing that map (brush, shapes, filling, smoothing) and its undo
+  src/world/PixelEdit.h
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
+  src/world/GroundPieces.cpp # ... its loose pieces: what hangs on nothing falls as a whole
   src/world/PixelGround.h
   src/world/GroundPhysics.cpp
   src/world/GroundPhysics.h
@@ -279,6 +282,7 @@ set(COMMON_SOURCES
 
   src/net/Protocol.cpp
   src/net/Discovery.cpp
+  src/net/GroundSync.cpp # loose pieces of a ground of pixels between server and players
   src/net/Content.cpp
   src/net/Protocol.h
   src/net/Socket.cpp
@@ -352,7 +356,8 @@ endforeach()
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
     options quit rune script scene template translation character camera screen chevron-right eye eye-off lock search prefab model
     crosshair check
-    group volume tree light spawn rock wall road star crystal house cone stop sound image)
+    group volume tree light spawn rock wall road star crystal house cone stop sound image
+    ground-brush ground-line ground-shape ground-fill ground-smooth ground-rough ground-select ground-clean)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
   set(src ${CMAKE_SOURCE_DIR}/assets/icons/${name}.svg)
@@ -580,6 +585,7 @@ set(SOURCES
   src/game/GroundDebris.cpp
   src/game/GroundRelief.cpp
   src/game/ReliefModels.cpp
+  src/game/ReliefPieces.cpp
   src/game/ReliefRock.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp
@@ -663,6 +669,9 @@ apply_project_options(test_character_actions)
 target_link_libraries(test_character_actions PRIVATE b3d_client)
 
 # Rune queries, carving and placement of map layers in a screen without a graphics device.
+add_executable(test_ground_pieces EXCLUDE_FROM_ALL tools/test_ground_pieces.cpp)
+apply_project_options(test_ground_pieces)
+target_link_libraries(test_ground_pieces PRIVATE b3d_client)
 add_executable(test_screen_ground EXCLUDE_FROM_ALL tools/test_screen_ground.cpp)
 apply_project_options(test_screen_ground)
 target_link_libraries(test_screen_ground PRIVATE b3d_client)
@@ -686,6 +695,11 @@ target_link_libraries(test_logic PRIVATE b3d_common)
 add_executable(test_script EXCLUDE_FROM_ALL tools/test_script.cpp)
 apply_project_options(test_script)
 target_link_libraries(test_script PRIVATE b3d_common)
+
+# The tools that draw the ground of pixels and what undo keeps of them (world/PixelEdit)
+add_executable(test_pixel_edit EXCLUDE_FROM_ALL tools/test_pixel_edit.cpp)
+apply_project_options(test_pixel_edit)
+target_link_libraries(test_pixel_edit PRIVATE b3d_common)
 
 # Where projects lie: the projects folder and those added from elsewhere
 add_executable(test_projects EXCLUDE_FROM_ALL tools/test_projects.cpp)
@@ -766,7 +780,7 @@ apply_project_options(test_templates)
 target_link_libraries(test_templates PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
-add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp
+add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp src/editor/EditorGround.cpp
                src/editor/EditorChrome.cpp src/editor/ui/EditorLayout.h src/editor/ui/EditorTheme.cpp src/editor/ui/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp

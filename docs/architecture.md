@@ -55,7 +55,9 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
-               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A project's own
+               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A SoundBuffer holds
+               16-bit numbers and a step size, turned into float while mixing (a 16-bit file at 48 kHz comes through
+               exactly; minutes of speech and music are half the memory of float). A project's own
                sounds live in its "sounds" folder. Server::buildContent sends WAVs up to 2 MB each and 8 MB total,
                or checks the local copies without those limits for "content installed". GameAudio::useProjectSounds
                decodes them. "Play sound" and the API command "sound" find them first by name. A screen rune can
@@ -236,6 +238,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                at most 1/120 s. Supply the foot centre, velocity (up to 48 m/s per axis), half width (0.05–2 m),
                height (0.1–4 m), downward gravity (0–64 m/s²), restitution and friction. The rune keeps the returned
                position and velocity between calls and can save them. Bodies interact only with the ground.
+               `match.step_ground_ball` (GroundPhysics::roll) does the same for a ball: its middle, radius (0.05-2 m),
+               restitution and rolling resistance as a share of its weight. It rolls down slopes and off edges, up ramps,
+               and lies still where the slope is gentler than about 1.4 times that share. It follows the smooth direction of
+               PixelGround::contact, not boxes, so the stairs of the pixels do not stop it. It returns how hard it struck the
+               ground and how far it turned.
                On a 2D map a Screen camera delegates
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
@@ -253,6 +260,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Its first 12 collision rows grow above a ledge, up to 36 more blend into the surface below.
                The lip follows the local mean height across 13 columns and fades on steep walls.
                FlatGroundLook keeps coverage, stamped pictures and cracked cells in the dirty-row image.
+               Where a ground in depth is what a picture shows, the image is let go (release(); FlatRenderer frees its
+               texture and staging buffer with it): 192 MB on a 144 m map. It is composed anew - about 40 ms - the
+               first time a picture has to show the painted ground after all (a rune that draws no body then), and
+               from then on it stays. colorAt composes the 64 x 64 pixels around the asked one meanwhile; what was just
+               dug is only noted in a match with a character that strikes the ground (attackDig).
                Its alpha values 160..255 blend from painted colour to atlas fill. The default scale of zero
                keeps the original pixel rendering. In mapped mode a screen can add a local light each frame.
                Set `light_x`, `light_y` and `light_radius` in world metres, `light_strength` from 0 to 8 and
@@ -350,6 +362,21 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                (PixelGround::outline): it swings through its points or has corners there, so cliffs overhang, horns
                end in a tip and caves have a roof - what ellipses cannot say. The points wait on the server until the
                line is filled or cut. `match.clear_crumbs` takes away what cutting left hanging in the air.
+               `match.loosen_ground` (PixelGround::loosen, world/GroundPieces.h) takes what hangs on nothing out of the ground as
+               loose pieces (GroundPiece): a bit mask of its pixels, and how far it has moved in 256ths of a pixel, so that
+               server, save and players have exactly the same place. It looks at all of the ground, 64 pixels at a time
+               (PixelGround::Rows). A piece consists of layers (GroundLayer): pixels of the map and how far they have
+               moved since. Boulders and pictures of materials follow the place in the map, so rock looks the same wherever it
+               falls; when it is ground again its layers stay in the ground (`layers()`, at most 64) and only say how it looks
+               there. A piece takes the printed pictures in it along. Put back unmoved the ground is as before, bit for bit.
+               To the players a piece goes as GroundPiecesMsg (net/GroundSync.h): packed blocks in parts - a table of all
+               pieces and layers per state, and a mask per number, runs that differ from the row above, about 3 bytes a row -
+               and the places 30 times a second while something moves (they are not in the table: a state has one table, whenever its parts are sent). Every GroundMsg says which state of the pieces it belongs
+               to: a player that does not have it yet keeps the message until then (at most 1 s), and once the pieces are there
+               takes their pixels out of its ground (or puts them back) without waiting for the chunks. So the hole and the
+               piece are always seen together, on a line that loses packets as well; what is missing is asked for after 60 ms
+               (GroundRequestMsg::parts; at most 32 messages per player and tick answer it). In a chunk rows like the one above do not travel, and a quarter of a second after a
+               change the revisions go out once more.
                `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
                Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit
                describes four consecutive pixels, most significant bit first, padded with zeros on the right.
@@ -1159,7 +1186,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                texels (256 to 384 MiB), capped by the device limit. Images above 3840 pixels per side are halved
                until they fit (2048 on devices limited to less than 8192). If the images together need more rows, the
                largest are halved one after the other. Only small ones that still find no room are left out. Separate storage keeps the
-               editor's thumbnails intact during play. ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
+               editor's thumbnails intact during play. The processor's copy of this atlas is only needed until the
+               renderer has it: the game lets go of it a few seconds after the upload (ScreenSprites::releaseAtlas).
+               What it reads meanwhile stays - a bit per pixel of what is opaque (the shadow mask), the bottom row of
+               every picture, and the pictures the painted ground is composed of (keep) -, anything else is read again
+               from where it came (reloadFrom: the project's files, or the content block of the server, which
+               NetClient shares), and atlas() packs all of it anew when the renderer needs it once more (leaving a
+               match for a title with other pictures: well under a second). The editor gives no reloadFrom and keeps it. ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
                (number of its name among screenButtonNames – the same list on client and server, from the graph in the
                content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;
@@ -1232,6 +1265,19 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                what lies in the plane keeps its place on the screen, so everything drawn in 2D fits. Colors and
                shape are pins, best taken from a template of a type of the project. It is purely visual, contacts and
                shots know the mask only.
+               Loose pieces of the ground (world/GroundPieces.h) are bodies of their own beside it (GroundRelief::loose, planned
+               by game/ReliefPieces): the tiles of a layer are built where its pixels were in the map, because boulders, colors
+               and plants follow from the place, and only drawn elsewhere (ReliefInstance::ground, material of the place it came
+               from). So the rock looks the same before, on the way and as ground again; what became ground elsewhere stays such
+               a layer (PixelGround::layers) and is no part of the tiles of the ground, which therefore are not built anew where it
+               lands. Tiles with the same content are the same mesh (SameTiles). The ground without a piece, the piece, its
+               printed models and the plants of both change in one picture: all that differs is awaited, the old picture stays
+               until then. PieceMotion shows the pieces on the line between two places the rules moved them to, as far behind as
+               these are apart (the rules may move them 10 or 60 times a second), holds a new one until its body is there and lets
+               one that has just become ground arrive; `screen.ground_piece` answers for the shown place and
+               `screen.sway_ground_piece` tilts and shakes one in the picture. In the painted ground (FlatGroundLook) the
+               colors a piece had as it came loose lie over the image wherever it is, in whole pixels; with a material laid over
+               the plane by the shader ("Material", Scale) they are taken at the scale 1.
                `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
                draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are
                fine and thousands belong into the body. relief.frag is compiled a second time with MODELS for them (lacquer,
@@ -1284,8 +1330,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)
                and 0.4 s to build the first time on 24 threads, a painted ground 0.1 ms.
-               Under the body the painted image rests (Frame::groundBefore: composing a new map takes 50 ms); it is
-               brought up to date in the same picture when the body is missing. The pieces lie in a few large buffers
+               Once a screen has shown the body the painted image rests (Frame::groundBefore: composing a new map takes
+               50 ms), also over pictures without a body (a shop, a scene of its own); it is brought up to date at the
+               end of the same picture when the ground is seen without one. The pieces lie in a few large buffers
                (vulkan/Buffer.h BufferArena): allocating or freeing device memory can take tens of milliseconds, so no crater
                does either. What no picture shows any more gives its room back there; leaving for the title frees nothing
                and waits for nothing - the memory, the pictures of the models and the images drawn into stay.
@@ -1586,12 +1633,16 @@ src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as t
                volume pick of a rune and the script step "place" work as in 3D; placeAsset puts a block into the cell
                under the mouse and other objects onto the block below; dragging moves the selection (blocks by cells,
                others by 0.25 m; Esc puts it back: grabs_). The view bar names "Map in 2D" (no gizmo) and has the
-               tool "Paint ground" (tool_ Sculpt): the ground of pixels (world/PixelGround) - the left button paints
-               the chosen material in a circle (PixelGround::paint, along the way of the mouse in steps of half the
-               radius), Shift or the material "Air" erases; the inspector adds one where the view is (addFlatGround),
-               moves and sizes it (reframe keeps what overlaps), names the pictures of its materials (fill and what
-               grows on top) and removes it. Undo covers it as text of the scene (its rows of runs of materials); the
-               copies of the scene the history keeps share the pixels until one changes them (PixelGround::cells_).
+               tool "Paint ground" (tool_ Sculpt, EditorGround.cpp): the ground of pixels (world/PixelGround) with its
+               own row of tools in the inspector - brush, line, shape (corners or curve, rough edge), fill, smooth,
+               roughen, select (move, copy, mirror, delete, clipboard) and clean up -, a preview of what each will change
+               and a cursor with its size; the inspector also adds a ground where the view is (addFlatGround), moves
+               and sizes it (reframe keeps what overlaps), names the pictures of its materials (fill and what grows on
+               top) and removes it. What a tool does to the pixels stands in world/PixelEdit (b3d_common, no editor in
+               it): every tool makes a Patch - a material per pixel of a box, or "keep" - that can be shown first and
+               that apply() writes, noting one change for all of it (the look composes only that box). Undo keeps of the
+               ground only what changed (pixeledit::note: the box, in runs); the scenes of its steps hold no pixels
+               (PixelGround::dropMapPixels), and the text it compares leaves out the rows (Scene::text(false)).
                New scene: "Terrain: Map in 2D" (Scene::flatMap: a floor of grass blocks and a start).
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
@@ -1844,6 +1895,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                sees no input (swallowFrame after the game's frame). The game draws its HUD into
                its own overlay from 0, 0 (viewWidth/viewHeight instead of the client size), the editor appends it moved
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
+               Ending also gives back what the match drew with (Renderer::releaseGamePictures: the atlas of its pictures,
+               the ground in depth; Overlay::release: the layers that still held its body) - hundreds of MB.
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
                the session), then the editor loads its scene, models and graphics levels into the renderer again.
                Where it starts is the project's (Project::playStart, project.txt `play map|title [PAGE]|save NAME`):

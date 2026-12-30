@@ -14,6 +14,7 @@
 #include "game/GroundDebris.h"
 #include "game/GroundRelief.h"
 #include "game/ReliefModels.h"
+#include "game/ReliefPieces.h"
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "logic/ScreenLayout.h"
@@ -89,7 +90,10 @@ public:
         // this one (u, v); normals = false without one
         bool  normals = false;
         float normalDu = 0, normalDv = 0;
+        int   index = 0; // its place among the sprites (for the pixels kept of it)
     };
+    // The file bytes of an image by its name, to read it again (empty: not there)
+    using Files = std::function<std::vector<uint8_t>(const std::string& name)>;
     // Packs every image file among these (others, e.g. models, are skipped); broken files and what no
     // longer fits are left out (the log names them). flatLooks: also the built-in looks of a map in 2D
     // (game/FlatView.h, "look:NAME"). skip: images among them that are not for the screen (those only a material of
@@ -99,21 +103,39 @@ public:
     void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
                int imageLimit = 12288, const ScreenSprites* known = nullptr);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
-    // The atlas as RGBA bytes, height() rows of width() pixels (empty before build())
-    const std::vector<uint32_t>& pixels() const {
-        static const std::vector<uint32_t> none;
-        return pixels_ ? *pixels_ : none;
-    }
-    uint64_t key() const { return key_; } // of the images in it: the same for the same atlas, 0 before build()
-    int width() const { return width_; }
-    int height() const { return height_; }
-    size_t count() const { return sprites_.size(); }
+
+    // The pixels of the atlas are only needed until the renderer has them: 345 MB of a game with large pictures. With
+    // somewhere to read the images again, releaseAtlas() lets go of them; atlas() unpacks and packs them anew when the
+    // renderer needs them once more. What the processor reads of single pictures meanwhile stays: see below. Without
+    // reloadFrom (the editor) everything is kept. The first call names it (an atlas shared with `known` keeps its own)
+    void reloadFrom(Files files) const;
+    // RGBA bytes, height() rows of width() pixels (empty before build()). Only from the main thread
+    const std::vector<uint32_t>& atlas() const;
+    void releaseAtlas() const;
+    // Images whose pixels stay when the atlas is let go: the processor composes the painted ground of them
+    void keep(std::span<const std::string> names) const;
+    // The pixels of a sprite, rows `stride` apart: kept ones, those of the atlas, or read from its file now (and then
+    // kept). Callable from several threads. They stay until releaseAtlas
+    struct Texels {
+        const uint32_t* data = nullptr;
+        int             stride = 0;
+    };
+    Texels texels(const Sprite& sprite) const;
+    // ... and as a copy that nothing keeps (width x height)
+    std::vector<uint32_t> copyOf(const Sprite& sprite) const;
+    // Is this pixel of the atlas at least half opaque? (of every picture, also without the atlas)
+    bool opaque(int x, int y) const;
+    // The lowest row of pixels of a sprite (width of them)
+    std::span<const uint32_t> bottomRow(const Sprite& sprite) const;
+    uint64_t key() const;  // of the images in it: the same for the same atlas, 0 before build()
+    int width() const;
+    int height() const;
+    size_t count() const;
+    bool empty() const { return !state_; } // before build()
 
 private:
-    std::vector<std::pair<std::string, Sprite>>  sprites_;
-    std::shared_ptr<const std::vector<uint32_t>> pixels_; // (shared with the atlas it was `known` from)
-    uint64_t                                     key_ = 0;
-    int                                          width_ = 0, height_ = 0;
+    struct State;                  // (ScreenGraph.cpp)
+    std::shared_ptr<State> state_; // shared with the atlas it was `known` from
 };
 
 // The graph of the screen rune of the project (rules/PlayStyle.h ScreenStyle::graph), executed on the client: for every
@@ -355,9 +377,13 @@ public:
         // That image as it was composed last (may be left out): enough while a ground in depth hides it - composing a new
         // map takes 50 ms and more
         std::function<const FlatGroundImage&()> groundBefore;
+        // The picture showed the ground in depth: the painted one may let go of its image
+        std::function<void()> releaseGround;
         // The body of the ground in depth, as far as it is built
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&(const GroundRelief::Look&)> groundBody;
         std::function<const std::vector<std::shared_ptr<const ReliefMesh>>&()> groundComing; // (GroundRelief::coming)
+        std::function<const std::vector<ReliefLoose>&()> groundLoose; // what of the body moves (GroundRelief::loose)
+        PieceMotion* pieces = nullptr; // where loose pieces of the ground are shown (game/ReliefPieces.h)
         std::function<bool()> groundReplacing; // another ground takes the place of the shown one (GroundRelief::replacing)
         // The ground is on its way, or another one takes its place; how far that is (Game::followGround)
         bool  groundLoading = false;
@@ -621,6 +647,9 @@ private:
     GroundDebris               debris_;
     ReliefDebris               reliefDebris_;
     ReliefStrewer              strewer_;
+    struct Sway { int piece = 0; float angle = 0, right = 0, up = 0; }; // radians, m
+    std::vector<Sway>          sways_; // of this picture
+    void strewOver(const Frame& f); // what grows on the body, then its loose parts where they are now
     bool                       strewn_ = false; // the plants of this picture stand already (what is thrown takes them along)
     SceneBodies                sceneBodies_;
     float                      plants_ = 1; // (setPlants)
@@ -628,7 +657,7 @@ private:
     uint32_t                   mayShow_ = 0; // bit = Part
     bool                       fitsWindow_ = false;
     float air_[4] = {0, 0, 0, 0}; // sRGB over the horizon of the water drawn last (the last number 1: given)
-    bool                           bodyShown_ = false; // the picture before showed a ground in depth
+    bool                           bodyUsed_ = false; // a picture of this screen has shown a ground in depth
     struct Painting { int material; bool mapped, coverBases; };
     std::optional<Painting>        unpainted_; // the painted ground of this picture, left as it was under the one in depth
     std::shared_ptr<ReliefPicture> scene_; // of the ground in depth of this picture, once it is shown

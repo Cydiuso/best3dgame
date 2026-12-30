@@ -83,10 +83,12 @@ void Editor::toggleSound(const std::string& name) {
     int engine = -1;
     if (const std::vector<uint8_t> bytes = projectFile(project_, name + ".wav"); !bytes.empty()) {
         own = std::make_shared<SoundBuffer>();
-        if (!decodeWavMono(bytes, AudioDevice::kSampleRate, own->samples) || own->samples.empty()) {
+        std::vector<float> values;
+        if (!decodeWavMono(bytes, AudioDevice::kSampleRate, values) || values.empty()) {
             say(trf("\"{}\" is no WAV file the engine reads (PCM 16, 24 or 32 bit, or float)", name + ".wav"), 6);
             return;
         }
+        own->set(values);
     } else {
         for (int i = 0; i < (int)Sound::Count; ++i)
             if (name == soundDef((Sound)i).file) engine = i;

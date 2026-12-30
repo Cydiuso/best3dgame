@@ -120,6 +120,28 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 - Land with a curved edge: `match.outline_point(x, y, corner)` for every point of a closed line, then
   `match.fill_outline(true, roughness, seed)` fills it (`false` cuts it out). The line swings through its points; one with `corner` = true
   stays pointed. `match.stamp_ground` does an ellipse, `match.clear_crumbs(area)` takes away small loose pieces.
+- Rock that collapses: `match.anchor_point(x, y, radius)` for every place that holds the ground (up to 256; without any only its foot
+  does), then `local pieces, pixels = match.loosen_ground(depth, area)`. What hangs together neither with the lowest `depth` metres
+  nor with such a place comes out of the ground: smaller than `area` m² it is gone, larger it is a loose piece with a number from 1
+  to 24. The rules move the pieces, in every tick a little, and say when one is ground again (or gone):
+
+  ```lua
+  for n = 1, 24 do
+      if match.ground_piece(n) then           -- found, x, y, left, right, bottom, top, area
+          speed[n] += 20 / 60
+          local _, _, blocked = match.move_ground_piece(n, 0, -speed[n] / 60)
+          if blocked then speed[n] = 0; match.set_ground_piece(n, true) end
+      end
+  end
+  ```
+
+  Nothing solid lets a piece through, neither the ground nor another piece; players and shots do not notice it by themselves:
+  `match.piece_contact(n, x, y, radius)` and `match.piece_probe(n, x, y, depth)` tell the rules. The pieces are part of the match
+  (saved, kept by `match.keep_moment`, gone after `match.reset_ground`), and every player sees them without a word of the screen;
+  `screen.ground_piece(n)` says where. They glide between two places the rules moved them to, about one move behind the rules, so ten
+  moves a second are enough. `screen.sway_ground_piece(n, angle, right, up)` in every picture tilts one or lets it tremble (only in
+  depth); end that before it becomes ground again. Looking for loose ground takes a few milliseconds on the largest ground, so ask after something
+  was dug and not in every tick.
 - `match.reset_ground()` empties it again: the ground is as the map has it. `match.reset_ground(144)` also makes it 144 m high (from
   its lower edge, above the map is air to build in), until it is reset with another height; without one it is as high as the map.
   Ask for the height a match needs and no more: it costs memory, network and time when a player joins. `local left, bottom,

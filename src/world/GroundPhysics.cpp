@@ -56,6 +56,61 @@ JPH::RefConst<JPH::Shape> terrain(const PixelGround& g, float x, float y, float 
 }
 } // namespace
 
+// The contact of a circle with the pixels already is a smooth direction (PixelGround::contact), so a ball needs no solver of
+// contacts between boxes: over the stairs of a pixel slope a box would stumble, this one rolls.
+GroundPhysics::BallResult GroundPhysics::roll(const PixelGround& ground, Ball b, BallSettings s) {
+    for (double n : {b.x, b.y, b.vx, b.vy, s.radius, s.seconds, s.gravity, s.bounce, s.rolling})
+        if (!std::isfinite(n)) return {{0, 0, 0, 0}};
+    if (s.seconds <= 0 || std::abs(b.x) > 100000 || std::abs(b.y) > 100000) return {b};
+    constexpr double kFastest = 48, kHops = 1.2; // m/s; slower than kHops into the ground it stays on it
+    const double r = std::clamp(s.radius, .05, 2.), time = std::min(s.seconds, .1), g = std::clamp(s.gravity, 0., 64.);
+    const double bounce = std::clamp(s.bounce, 0., 1.), rolling = std::clamp(s.rolling, 0., 1.);
+    b.vx = std::clamp(b.vx, -kFastest, kFastest), b.vy = std::clamp(b.vy, -kFastest, kFastest);
+    // (never farther in one part than a third of its radius: it cannot pass a thin wall)
+    const double fastest = std::hypot(b.vx, b.vy) + g * time;
+    const int parts = std::clamp((int)std::ceil(std::max(time * 120, fastest * time / (r / 3))), 1, 400);
+    const double dt = time / parts;
+    BallResult out;
+    for (int i = 0; i < parts; ++i) {
+        b.vy -= g * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        out.touching = out.resting = false;
+        for (int k = 0; k < 3; ++k) { // (out of one wall may be into another)
+            // (a hair more than its rim: lying on the ground it touches it)
+            const auto hit = ground.contact((float)b.x, (float)b.y, (float)(r + .004));
+            if (!hit.touching) break;
+            const double a = hit.direction * .017453292519943295, nx = -std::cos(a), ny = -std::sin(a);
+            const double deep = hit.depth - .004;
+            if (deep > 0) b.x += nx * deep, b.y += ny * deep;
+            double into = b.vx * nx + b.vy * ny, along = b.vx * ny - b.vy * nx; // along: to the right on flat ground
+            if (k == 0) {
+                // Part of the pull down the slope goes into the turning of the ball; the ground brakes it
+                along += g * nx * dt * -2 / 7;
+                const double drag = rolling * g * std::max(0., ny) * dt;
+                const double pull = g * std::abs(nx) * 5 / 7;
+                along = std::abs(along) <= drag ? 0 : along - std::copysign(drag, along);
+                out.resting = ny > .5 && std::abs(along) < .12 && into > -kHops && pull <= rolling * g * ny + 1e-9;
+            }
+            if (into < 0) {
+                out.strike = std::max(out.strike, -into);
+                into = -into > kHops ? -into * bounce : 0;
+            }
+            b.vx = nx * into + ny * along;
+            b.vy = ny * into - nx * along;
+            if (k == 0) out.turned += along * dt / r * 57.29577951308232;
+            out.touching = true;
+            if (deep <= 0) break;
+        }
+        if (out.resting) {
+            b.vx = b.vy = 0;
+            break;
+        }
+    }
+    out.ball = b;
+    return out;
+}
+
 // Reuse Jolt's working memory on this server. Each call creates an isolated pair of
 // bodies, so the order the rules iterate through objects cannot affect their paths.
 struct GroundPhysics::Impl {

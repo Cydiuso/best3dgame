@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -62,7 +63,9 @@ public:
     uint8_t            playerId() const { return playerId_; }
     int                pingMs() const { return (int)(pingMs_ + 0.5f); }
     // Content of the world (packed, see unpackContent) – valid from the welcome on; empty if the world has none
-    std::span<const uint8_t> content() const { return content_; }
+    std::span<const uint8_t> content() const { return *content_; }
+    // ... for who reads from it later: a new download takes a block of its own
+    std::shared_ptr<const std::vector<uint8_t>> sharedContent() const { return content_; }
     double                   contentSeconds() const { return contentSeconds_; } // this is how long loading took
     // Share of the downloaded content 0..1, < 0 = nothing is being downloaded
     float loadProgress() const {
@@ -96,7 +99,7 @@ private:
     // Content download
     bool                 loading_ = false;
     WelcomeMsg           pendingWelcome_;  // waits until the content is here
-    std::vector<uint8_t> content_;
+    std::shared_ptr<std::vector<uint8_t>> content_ = std::make_shared<std::vector<uint8_t>>();
     std::vector<uint8_t> chunkHave_;       // per chunk: 1 = arrived
     std::vector<double>  chunkAskedAt_;    // per chunk: when last requested
     size_t               chunksReceived_ = 0, firstMissing_ = 0;

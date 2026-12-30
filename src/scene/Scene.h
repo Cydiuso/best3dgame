@@ -420,7 +420,8 @@ public:
     bool save(const std::filesystem::path& dir, std::string& error) const;
     static std::optional<Scene> load(const std::filesystem::path& dir, std::string& error);
     // The same without files (transfer to the clients): content of scene.txt and the heights as in heights.bin
-    std::string              text() const;
+    // groundPixels false: without the pixels of the ground (the editor's undo keeps those apart, world/PixelEdit.h)
+    std::string              text(bool groundPixels = true) const;
     std::span<const uint8_t> heightBytes() const; // empty in seed mode
     static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
     // The text for who only reads the 2D side of the scene (net/Content.h kSceneFile): it says the map has no terrain, so that
@@ -466,6 +467,8 @@ SceneThing sceneThing(const Scene& scene, const class Terrain& terrain, std::str
 // scene null: there is none of that name
 enum class LogicFn : uint16_t;
 void askScene(LogicFn fn, const Scene* scene, const class Terrain& terrain, std::string_view what, const double* in, double* out);
+// The node "Loose piece of the ground" for the rules and the screen: in[0] its number -> found, middle, box, area
+void askGroundPiece(const PixelGround& ground, const double* in, double* out);
 // Folder for a scene with this name (characters that disturb in file names are replaced): in the project if one is
 // named, otherwise the shared folder
 std::filesystem::path sceneDirFor(std::string_view name, std::string_view project = {});

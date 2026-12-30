@@ -15,6 +15,16 @@ float softClip(float x) {
 
 } // namespace
 
+void SoundBuffer::set(std::span<const float> values) {
+    float peak = 0;
+    for (const float v : values) peak = std::max(peak, std::fabs(v));
+    scale = peak > 1.0f ? peak / 32767.0f : 1.0f / 32768;
+    const float steps = 1.0f / scale;
+    samples.resize(values.size());
+    for (size_t i = 0; i < values.size(); ++i)
+        samples[i] = (int16_t)std::clamp(std::lround(values[i] * steps), -32768L, 32767L);
+}
+
 Mixer::Mixer() {
     pending_.reserve(256);
     taken_.reserve(256);
@@ -167,8 +177,9 @@ void Mixer::render(float* out, int frames) {
             v.gainR = targetR;
             v.fresh = false;
         }
-        const std::vector<float>& s = v.sound->samples;
-        const double length = (double)s.size();
+        const SoundBuffer& s = *v.sound;
+        const size_t size = s.samples.size();
+        const double length = (double)size;
         for (int i = 0; i < frames; ++i) {
             if (v.cursor >= length) {
                 if (!v.params.loop) {
@@ -187,8 +198,9 @@ void Mixer::render(float* out, int frames) {
             const size_t k = (size_t)v.cursor;
             const float  frac = (float)(v.cursor - (double)k);
             // Interpolate across the wrap. A loop of N samples must last exactly N frames at normal pitch.
-            const float next = k + 1 < s.size() ? s[k + 1] : (v.params.loop ? s.front() : 0.0f);
-            const float sample = s[k] + (next - s[k]) * frac;
+            const float here = s.at(k);
+            const float next = k + 1 < size ? s.at(k + 1) : (v.params.loop ? s.at(0) : 0.0f);
+            const float sample = here + (next - here) * frac;
             v.lowpassState += (sample - v.lowpassState) * lowpass;
             v.gainL += (targetL - v.gainL) * kSmoothing;
             v.gainR += (targetR - v.gainR) * kSmoothing;

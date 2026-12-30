@@ -160,6 +160,7 @@ void Server::loadMatch() {
     moments_ = {};
     groundsInMemory_ = {};
     groundKept_ = {};
+    groundAnchors_.clear();
     ++groundState_; // (whatever a player still has of it is of another match)
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
@@ -1100,6 +1101,25 @@ int Server::carveGround(float x, float y, float radius) {
     return digGround(x, y, x, y, std::min(radius, std::max(8.0f, span)));
 }
 
+PixelGround::Loosened Server::loosenGround(float depth, float area) {
+    const PixelGround::Loosened out = ground_.loosen(depth, area, groundAnchors_, &groundChanged_);
+    groundAnchors_.clear();
+    if (out.pieces > 0 || out.pixels > 0) groundSave_ = true;
+    return out;
+}
+
+PixelGround::Moved Server::moveGroundPiece(double piece, double dx, double dy) {
+    if (!(piece >= 1 && piece <= PixelGround::kMaxPieces)) return {};
+    const PixelGround::Moved moved = ground_.movePiece((int)piece, (float)dx, (float)dy);
+    if (moved.x != 0 || moved.y != 0) groundSave_ = true;
+    return moved;
+}
+
+bool Server::endGroundPiece(double piece, bool keep) {
+    if (!(piece >= 1 && piece <= PixelGround::kMaxPieces) || !ground_.endPiece((int)piece, keep, &groundChanged_)) return false;
+    return groundSave_ = true;
+}
+
 int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
     const PixelGround::Dug dug = ground_.dig(x0, y0, x1, y1, radius, &groundChanged_);
     if (dug.gone > 0 || dug.cracked > 0) groundSave_ = true;
@@ -1111,11 +1131,15 @@ int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
 // or joined later asks for what it lacks (GroundRequestMsg) - about 0.6 KB per s and player for a map of 1024 chunks
 void Server::sendGround() {
     if (ground_.empty()) return;
+    for (const GroundPiecesMsg& m : pieceSender_.update(ground_, groundState_, tick_)) sendToAll(m); // (first: the chunks wait for them)
     if (!groundChanged_.empty()) {
         sendGroundChunks(groundChanged_, nullptr);
         groundChanged_.clear();
+        if (!groundCheckAt_) groundCheckAt_ = tick_ + kTickRate / 4; // (a lost chunk is not missing for long)
     }
-    if (tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints() || sentGroundState_ != groundState_) {
+    const bool check = groundCheckAt_ && (int32_t)(tick_ - groundCheckAt_) >= 0;
+    if (check) groundCheckAt_ = 0;
+    if (check || tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints() || sentGroundState_ != groundState_) {
         sentPrints_ = ground_.prints();
         sentGroundState_ = groundState_;
         sendGroundRevisions(nullptr);
@@ -1124,6 +1148,7 @@ void Server::sendGround() {
 
 void Server::sendGroundRevisions(const Client* to) {
     GroundMsg msg;
+    GroundPieceSender::note(ground_, msg);
     msg.prints = ground_.prints();
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
@@ -1140,6 +1165,7 @@ void Server::sendGroundRevisions(const Client* to) {
 
 void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
     GroundMsg msg;
+    GroundPieceSender::note(ground_, msg);
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
     msg.state = groundState_;

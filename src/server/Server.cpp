@@ -260,9 +260,20 @@ void Server::receivePackets(double now) {
         } else if (auto* request = std::get_if<ContentRequestMsg>(&*message)) {
             sendContent(*client, *request);
         } else if (auto* ground = std::get_if<GroundRequestMsg>(&*message)) {
-            const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            std::ranges::sort(chunks);
+            chunks.erase(std::ranges::unique(chunks).begin(), chunks.end());
+            if (ground_.empty()) continue;
+            if (!ground->parts.empty()) {
+                if (client->pieceAnswersAt != tick_) client->pieceAnswersAt = tick_, client->pieceAnswers = 0;
+                for (const GroundPiecesMsg& m : pieceSender_.answer(ground_, groundState_, tick_, ground->parts,
+                                                                    GroundPieceSender::kMostAnswers - client->pieceAnswers)) {
+                    send(*client, m);
+                    ++client->pieceAnswers;
+                }
+            }
             if (!chunks.empty()) sendGroundChunks(chunks, client);
-            else if (!ground_.empty()) sendGroundRevisions(client);
+            if (chunks.empty() && ground->parts.empty()) sendGroundRevisions(client);
         } else if (auto* known = std::get_if<TemplatesKnownMsg>(&*message)) {
             client->templatesKnown = std::max(client->templatesKnown, std::min(known->revision, templateRevision_));
             client->templatesSentAt = -100; // (there may be more than fits into one packet)
@@ -1396,6 +1407,7 @@ void Server::sendFelling(double now) {
 }
 
 void Server::tick(double now) {
+    SlowPart part("server: a tick"); // (a rule that works too long holds up all players)
     ++tick_;
     for (Client& c : clients_)
         if (c.active) applyStyle(c);

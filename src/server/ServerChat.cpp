@@ -623,6 +623,48 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (s.ground_.empty()) return fail("The map has no ground of pixels.");
              return ok(std::format("\"frame\":{}", s.removePicture(x, y)));
          }},
+        {"loosen_ground", "DEPTH AREA [X Y RADIUS ...]",
+         "A map with a ground of pixels: what hangs together neither with solid ground in the lowest DEPTH metres nor with the "
+         "circles X Y RADIUS comes loose; smaller than AREA (m2) it is gone, larger it is a loose piece (\"Loosen the ground\")",
+         [](Server& s, std::string& args, double) {
+             float depth = 0, area = 0;
+             if (!number(args, depth) || !number(args, area)) return fail("Specify DEPTH AREA.");
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             s.groundAnchors_.clear();
+             for (PixelGround::Anchor a; s.groundAnchors_.size() < PixelGround::kAnchors && number(args, a.x) && number(args, a.y) && number(args, a.radius);)
+                 s.groundAnchors_.push_back(a);
+             const auto loose = s.loosenGround(depth, area);
+             return ok(std::format("\"pieces\":{},\"pixels\":{}", loose.pieces, loose.pixels));
+         }},
+        {"ground_pieces", "", "A map with a ground of pixels: its loose pieces - number, centre of mass, box (m) and area (m2)",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (const GroundPiece& p : s.ground_.pieces()) {
+                 const PixelGround::PieceBox b = s.ground_.pieceBox(p);
+                 list += std::format("{}{{\"piece\":{},\"x\":{:.3f},\"y\":{:.3f},\"left\":{:.3f},\"right\":{:.3f},\"bottom\":{:.3f},\"top\":{:.3f},\"area\":{:.2f}}}",
+                                     list.empty() ? "" : ",", p.slot, b.x, b.y, b.left, b.right, b.bottom, b.top, b.area);
+             }
+             return ok(std::format("\"pieces\":[{}]", list));
+         }},
+        {"move_ground_piece", "PIECE DX DY",
+         "Move a loose piece of the ground of pixels so far (m, DY up) as nothing solid is in the way (\"Move a loose piece\")",
+         [](Server& s, std::string& args, double) {
+             int piece = 0;
+             float dx = 0, dy = 0;
+             if (!number(args, piece) || !number(args, dx) || !number(args, dy)) return fail("Specify PIECE DX DY.");
+             if (!s.ground_.piece(piece)) return fail("There is no such loose piece.");
+             const auto moved = s.moveGroundPiece(piece, dx, dy);
+             return ok(std::format("\"moved_x\":{:.4f},\"moved_y\":{:.4f},\"blocked\":{}", moved.x, moved.y, moved.blocked));
+         }},
+        {"end_ground_piece", "PIECE keep|gone",
+         "A loose piece of the ground of pixels becomes ground again where it is now, or is gone (\"End a loose piece\")",
+         [](Server& s, std::string& args, double) {
+             int piece = 0;
+             if (!number(args, piece)) return fail("Specify PIECE and keep or gone.");
+             const std::string what = nextWord(args);
+             if (what != "keep" && what != "gone") return fail("Specify PIECE and keep or gone.");
+             return s.endGroundPiece(piece, what == "keep") ? ok() : fail("There is no such loose piece.");
+         }},
         {"ground_contact", "X Y [RADIUS]",
          "A map with a ground of pixels: where a circle (m; radius 1 if not given, up to 2) lies in solid ground - "
          "whether it touches, the direction from its middle to that ground (degrees: 0 = right, 90 = up) and how deep "
@@ -1245,14 +1287,18 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"settings\":[{}]", list));
          }},
-        {"variable", "NAME VALUE",
-         "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic)",
+        {"variable", "NAME [VALUE]",
+         "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic). "
+         "Without VALUE: what it is now",
          [](Server& s, std::string& args, double) {
+             for (const LogicVm& vm : s.logics_)
+                 if (const auto [variable, entry] = vm.program().value(args); variable)
+                     return ok(std::format("\"value\":{}", vm.value(*variable, entry)));
              // The name may contain spaces: the last word is the value
              const size_t split = args.find_last_of(' ');
              double value = 0;
              if (split == std::string::npos || !parse(std::string_view(args).substr(split + 1), value))
-                 return fail("Expected: NAME VALUE (VALUE is a number; truth: 0 or 1).");
+                 return fail("Expected: NAME of a variable, or NAME VALUE (VALUE is a number; truth: 0 or 1).");
              std::string name = args.substr(0, split);
              while (!name.empty() && name.back() == ' ') name.pop_back();
              bool found = false;

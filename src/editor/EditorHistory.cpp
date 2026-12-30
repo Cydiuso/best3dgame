@@ -25,12 +25,19 @@ void Editor::resetHistory() {
     historySceneText_.clear();
     historyProjectText_.clear();
     historyHeights_.clear();
+    historyPixels_ = {};
+    historyChanges_ = 0;
+    ground_.points.clear(); // (what was begun on another scene)
+    ground_.before = {};
+    ground_.down = ground_.lineStarted = false;
     historyPending_ = false;
     terrainTouched_ = false;
     historyDocuments_ = documents_;
     if (scene_) {
-        historyNow_.scene = std::make_shared<const Scene>(*scene_);
-        historySceneText_ = scene_->text();
+        snapshotScene();
+        historySceneText_ = scene_->text(false);
+        historyPixels_.keep(scene_->ground);
+        historyChanges_ = scene_->ground.changes();
         if (scene_->grid) historyHeights_ = scene_->grid->heights;
     }
     historyNow_.project = std::make_shared<const Project>(project_);
@@ -44,6 +51,12 @@ std::string Editor::projectStateText() const {
         for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
             text += std::format("{}\t{}\t{}\n", language.code, language.texts[i].first, language.texts[i].second);
     return text;
+}
+
+void Editor::snapshotScene() {
+    auto copy = std::make_shared<Scene>(*scene_);
+    copy->ground.dropMapPixels(); // (a large ground is megabytes: the steps keep what changed of it, runs of pixels)
+    historyNow_.scene = std::move(copy);
 }
 
 void Editor::noteInput() {
@@ -76,10 +89,14 @@ void Editor::updateHistory(bool force) {
     HistoryStep step{.state = historyNow_};
     bool changed = false;
     if (scene_) {
-        std::string text = scene_->text();
-        if (text != historySceneText_) {
+        std::string text = scene_->text(false);
+        if (scene_->ground.changes() != historyChanges_) {
+            historyChanges_ = scene_->ground.changes();
+            step.ground = pixeledit::note(historyPixels_, scene_->ground);
+        }
+        if (text != historySceneText_ || !step.ground.empty()) {
             historySceneText_ = std::move(text);
-            historyNow_.scene = std::make_shared<const Scene>(*scene_);
+            snapshotScene();
             step.what = "scene";
             changed = true;
         }
@@ -132,7 +149,7 @@ void Editor::undo() {
     }
     HistoryStep step = std::move(undo_.back());
     undo_.pop_back();
-    redo_.push_back({.state = historyNow_, .terrain = step.terrain, .what = step.what});
+    redo_.push_back({.state = historyNow_, .terrain = step.terrain, .ground = step.ground, .what = step.what});
     restoreHistory(step, false);
     say(trn("Undone ({} more step)", "Undone ({} more steps)", (long long)undo_.size()), 2);
 }
@@ -145,7 +162,7 @@ void Editor::redo() {
     }
     HistoryStep step = std::move(redo_.back());
     redo_.pop_back();
-    undo_.push_back({.state = historyNow_, .terrain = step.terrain, .what = step.what});
+    undo_.push_back({.state = historyNow_, .terrain = step.terrain, .ground = step.ground, .what = step.what});
     restoreHistory(step, true);
     say(tr("Redone"), 2);
 }
@@ -174,8 +191,21 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     }
     if (sceneDiffers) {
         const std::shared_ptr<HeightGrid> grid = scene_->grid; // the heights stay: they have their own patches
+        pixeledit::replay(historyPixels_, step.ground, forward);
+        const PixelGround before = scene_->ground; // (shares its pixels)
         *scene_ = *step.state.scene;
         scene_->grid = grid;
+        PixelGround& ground = scene_->ground;
+        if (!ground.takeMapPixels(before)) {
+            ground.setMapPixels(historyPixels_.pixels); // (another size)
+        } else if (const pixeledit::Undo& u = step.ground; !u.empty()) { // only the box that changed
+            const std::span<uint8_t> pixels = ground.mapPixelsToWrite();
+            const size_t width = (size_t)historyPixels_.w;
+            for (int r = u.y; r < u.y + u.h; ++r)
+                std::memcpy(pixels.data() + (size_t)r * width + u.x, historyPixels_.pixels.data() + (size_t)r * width + u.x, (size_t)u.w);
+            ground.noteEdit(u.x, u.y, u.x + u.w, u.y + u.h);
+        }
+        historyChanges_ = scene_->ground.changes();
         changed_ = true;
         clearPart();
         pruneSelection();
@@ -200,7 +230,7 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
         uploadTrees();
     }
     historyNow_ = step.state;
-    historySceneText_ = scene_ ? scene_->text() : std::string();
+    historySceneText_ = scene_ ? scene_->text(false) : std::string();
     historyProjectText_ = projectStateText();
     historyPending_ = false;
     terrainTouched_ = false;

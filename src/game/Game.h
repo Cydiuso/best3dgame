@@ -207,6 +207,8 @@ public:
     void changeTemplates(std::span<const TemplateChange> changes, const std::shared_ptr<const TemplateTable>& now);
     // Whether the running game has loaded this image or model file of the project: a template can only name one of them
     bool hasFile(const std::string& name) const;
+    // A line for the server this game runs itself, as with --server (test scripts)
+    void serverLine(std::string line);
 
 private:
     // Own window and renderer (the program) or those of the editor; declared first: everything below may use them
@@ -278,7 +280,8 @@ private:
     void loadProjectModels(const struct ContentPack& pack, const Scene* map);
     // A project every player has: its map and files from the own copy (into pack.files and map), each compared with
     // what the server has. Returns what is wrong, for the player (translated); empty = all there and the same
-    static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
+    static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map,
+                                           std::shared_ptr<const struct Project>& own); // (own: that copy)
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     PlayerRigs playerRigs_;
     std::map<std::string, int> modelNumbers_; // the loaded model files of the match and their ModelId
@@ -735,6 +738,8 @@ private:
     ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
     uint64_t                  spritesInRenderer_ = 0; // ScreenSprites::key of the atlas the renderer holds, 0 = not known
     void uploadSprites(const ScreenSprites& sprites); // ... into the renderer, unless it holds these already
+    static constexpr float    kKeepSpritesSeconds = 4;
+    float                     releaseSpritesAt_ = 0; // time_ at which the processor's atlases go (0 = not waiting)
     std::string               titleProject_;
     std::shared_ptr<const RaceCatalog> titleRaces_; // its races: the title may offer them before a world (wish race_)
     bool                      title_ = false, titleWorld_ = true;
@@ -832,6 +837,11 @@ private:
     double                 reportNoteUntil_ = 0;  // uiTime_
     std::vector<Ui::WidgetInfo> drawnLabels_, lastDrawnLabels_; // test runs: texts and buttons of the screen runes
     void                   onGround(const GroundMsg& msg);
+    bool anyoneDigs() const;
+    void                   useGround(const GroundMsg& msg); // once its loose pieces are here
+    void                   onGroundPieces(const GroundPiecesMsg& msg);
+    void                   syncGroundPieces(); // what waited for them, what is missing of them; every frame
+    GroundPieceReceiver    groundPieces_;
     void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
     bool                   groundReady() const; // it is here, all of it
     std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came
@@ -901,6 +911,7 @@ private:
     std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of gridBoxes_)
     // The ground of pixels of a map in 2D as the server has it (what was carved comes with GroundMsg)
     PixelGround              ground_;
+    PieceMotion              pieceMotion_;  // where its loose pieces are shown (game/ReliefPieces.h)
     GroundRelief             groundRelief_; // its body in depth, when the screen of the project shows it so
     ModelData groundModel(const std::string& file) const; // a model of the project that stands in for a printed picture
     FlatGroundLook           groundLook_; // its colours (game/FlatView.h)
@@ -1191,8 +1202,8 @@ private:
     // the welcome and what the server sends meanwhile wait until then (Game.cpp)
     struct MatchContent;
     struct Joining;
-    static std::unique_ptr<MatchContent> unpackMatch(std::vector<uint8_t> content, int imageLimit, uint32_t number,
-                                                     ScreenSprites known);
+    static std::unique_ptr<MatchContent> unpackMatch(std::shared_ptr<const std::vector<uint8_t>> content, int imageLimit,
+                                                     uint32_t number, ScreenSprites known);
     void                                 abandonJoining();
     std::shared_ptr<Joining>             joining_;
     std::vector<std::shared_ptr<Joining>> abandoned_; // left while unpacking: their threads still run

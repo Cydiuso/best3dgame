@@ -7,6 +7,7 @@
 #include "ui/Ui.h"
 
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -122,7 +123,7 @@ flow 5 "out" 6
 void playback() {
     Mixer mixer;
     auto clip = std::make_shared<SoundBuffer>();
-    clip->samples = {0.5f, 0, -0.5f};
+    clip->set(std::vector<float>{0.5f, 0, -0.5f});
     std::weak_ptr<const SoundBuffer> owner = clip;
     const auto id = mixer.play(clip, {.loop = true});
     clip.reset();
@@ -137,11 +138,28 @@ void playback() {
     mixer.render(out.data(), 4096);
     check(owner.expired() && out.back() == 0, "fade releases the clip");
 
-    SoundBuffer single{{.3f}};
+    SoundBuffer single;
+    single.set(std::vector<float>{.3f});
     mixer.play(&single, {.pitch = 2.5f, .loop = true});
     mixer.render(out.data(), 5);
     check(out[0] > 0 && out[0] == out[8], "single sample wraps even at high pitch");
 }
+// Sounds are kept as 16-bit steps: a 16-bit file comes through exactly, everything else (resampled, float, beyond full
+// scale) within half a step
+void sixteenBit() {
+    std::vector<float> file, other, loud;
+    for (int i = -32768; i < 32768; i += 7) file.push_back((float)i / 32768.0f);
+    for (int i = 0; i < 5000; ++i) other.push_back(std::sin((float)i * 0.731f) * 0.999f);
+    for (const float v : other) loud.push_back(v * 2.5f);
+    for (const std::vector<float>* values : {&file, &other, &loud}) {
+        SoundBuffer sound;
+        sound.set(*values);
+        float worst = 0;
+        for (size_t i = 0; i < values->size(); ++i) worst = std::max(worst, std::fabs(sound.at(i) - (*values)[i]));
+        check(values == &file ? worst == 0 : worst <= sound.scale * 0.501f, "a sound keeps its values");
+    }
+}
+
 // A WAV file that says it has a sample rate no sound has would make gigabytes of a few bytes: refused
 void implausibleRates() {
     auto wav = [](uint32_t rate) {
@@ -164,6 +182,7 @@ void implausibleRates() {
 
 int main() {
     implausibleRates();
+    sixteenBit();
     selection();
     language();
     playback();

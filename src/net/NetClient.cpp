@@ -56,7 +56,7 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     lastReceived_ = now;
     hasPing_ = false;
     loading_ = false;
-    content_.clear();
+    content_ = std::make_shared<std::vector<uint8_t>>();
     send(connectMsg_);
     return true;
 }
@@ -106,22 +106,22 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
             if (welcome->contentSize > 0) { // first load the content (map, templates), then continue
                 loading_ = true;
                 pendingWelcome_ = std::move(*welcome);
-                content_.assign(pendingWelcome_.contentSize, 0);
-                const size_t chunks = (content_.size() + kContentChunk - 1) / kContentChunk;
+                content_ = std::make_shared<std::vector<uint8_t>>(pendingWelcome_.contentSize, uint8_t{0});
+                const size_t chunks = (content_->size() + kContentChunk - 1) / kContentChunk;
                 chunkHave_.assign(chunks, 0);
                 chunkAskedAt_.assign(chunks, -1.0e9);
                 chunksReceived_ = firstMissing_ = 0;
                 contentStarted_ = now;
                 continue;
             }
-            content_.clear();
+            content_ = std::make_shared<std::vector<uint8_t>>();
             status_ = Status::Connected;
         } else if (auto* part = std::get_if<ContentMsg>(&*message)) {
             const size_t offset = (size_t)part->index * kContentChunk;
             if (!loading_ || part->index >= chunkHave_.size() || chunkHave_[part->index]) continue;
             // every chunk is full except the last one
-            if (part->bytes.size() != std::min<size_t>(kContentChunk, content_.size() - offset)) continue;
-            std::copy(part->bytes.begin(), part->bytes.end(), content_.begin() + (ptrdiff_t)offset);
+            if (part->bytes.size() != std::min<size_t>(kContentChunk, content_->size() - offset)) continue;
+            std::copy(part->bytes.begin(), part->bytes.end(), content_->begin() + (ptrdiff_t)offset);
             chunkHave_[part->index] = 1;
             ++chunksReceived_;
             continue;
@@ -146,7 +146,7 @@ void NetClient::update(double now, std::vector<ServerMessage>& messages) {
 
     if (loading_) {
         if (chunksReceived_ == chunkHave_.size()) {
-            if (contentHash(content_) != pendingWelcome_.contentHash) {
+            if (contentHash(*content_) != pendingWelcome_.contentHash) {
                 fail(trKey("The content of the server arrived damaged."));
                 return;
             }
