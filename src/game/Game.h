@@ -280,7 +280,8 @@ private:
     void loadProjectModels(const struct ContentPack& pack, const Scene* map);
     // A project every player has: its map and files from the own copy (into pack.files and map), each compared with
     // what the server has. Returns what is wrong, for the player (translated); empty = all there and the same
-    static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
+    static std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map,
+                                           std::shared_ptr<const struct Project>& own); // (own: that copy)
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     PlayerRigs playerRigs_;
     std::map<std::string, int> modelNumbers_; // the loaded model files of the match and their ModelId

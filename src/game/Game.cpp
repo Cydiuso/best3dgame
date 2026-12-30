@@ -1461,9 +1461,11 @@ void Game::loadGround(std::span<const AssetTemplate> templates, std::string_view
     renderer_.setGround(landLook_.look);
 }
 
-std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map) {
+std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map,
+                                      std::shared_ptr<const Project>& own) {
     std::string note;
-    const Project project = Project::forName(pack.project, note);
+    own = std::make_shared<const Project>(Project::forName(pack.project, note));
+    const Project& project = *own;
     if (!project.problem.empty()) {
         if (fileExists(projectDirFor(pack.project) / "project.txt")) { // (e.g. a package of it is missing)
             logInfo("Content of the server: the own copy of the project \"{}\" is not complete: {}", pack.project, project.problem);
@@ -2855,8 +2857,9 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::shared_ptr<const std:
     std::optional<Scene>& map = made->map;
     std::string& problem = made->problem;
     if (!content.empty() && !unpackContent(content, pack)) problem = trKey("unknown format");
+    std::shared_ptr<const Project> own; // ... the copy of the project here, of an installed one
     if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
-        made->wrong = takeInstalledContent(pack, map);
+        made->wrong = takeInstalledContent(pack, map, own);
         if (!made->wrong.empty()) return made;
     } else if (problem.empty() && !pack.scene.empty()) {
         map = Scene::parse(pack.scene, pack.heights, problem);
@@ -2891,9 +2894,7 @@ std::unique_ptr<Game::MatchContent> Game::unpackMatch(std::shared_ptr<const std:
         made->sprites.emplace().build(pack, flat, ofMaterials, imageLimit, &known);
         // (pictures are read again from where they came: the own copy of the project, or the block of the server)
         if (pack.installed()) {
-            std::string note;
-            const auto project = std::make_shared<const Project>(Project::forName(pack.project, note));
-            made->sprites->reloadFrom([project](const std::string& file) { return projectImage(*project, file); });
+            made->sprites->reloadFrom([own](const std::string& file) { return projectImage(*own, file); });
         } else {
             made->sprites->reloadFrom([block](const std::string& file) {
                 const std::span<const uint8_t> bytes = contentFile(*block, file);
