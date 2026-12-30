@@ -45,12 +45,6 @@ Patch stroke(const PixelGround& ground, float x0, float y0, float x1, float y1, 
 Patch shape(const PixelGround& ground, std::span<const PixelGround::OutlinePoint> points, int material, float roughness,
             uint32_t seed);
 
-// Filling: the pixels that hang together with col, row (sharing a side) and are solid or air as that one is
-enum class Fill { Done, Outside, Open, TooLarge }; // Open: air that reaches the edge of the ground is no hollow
-inline constexpr int kFillLimit = 4'000'000;       // pixels of a hollow (more: most likely not meant)
-// material goes into all of them (0 erases a piece; a material fills a hollow or repaints a piece)
-Fill flood(const PixelGround& ground, int col, int row, int material, Patch& out, int limit = kFillLimit);
-
 // One pass of smoothing within radius of the line: steps and spikes go, small notches close. What hangs together stays
 // so (no pixel is taken whose removal would part its neighbours), and at light strength a part two pixels thick keeps
 // its thickness. strength 0..2
@@ -74,6 +68,13 @@ struct Mask {
 Mask solidIn(const PixelGround& ground, int c0, int r0, int c1, int r1); // the solid pixels of a rectangle (inclusive)
 Mask piece(const PixelGround& ground, int col, int row);                 // the piece this pixel belongs to (empty: air)
 Mask united(const Mask& a, const Mask& b);
+
+// Filling: the pixels that hang together with col, row (sharing a side) and are solid or air as that one is
+enum class Fill { Done, Outside, Open, TooLarge }; // Open: air that reaches the edge of the ground is no hollow
+inline constexpr int kFillLimit = 4'000'000;       // pixels of a hollow (more: most likely not meant)
+// material goes into all of them (0 erases a piece; a material fills a hollow or repaints a piece). reached: when nothing
+// is filled, the air that was looked at - from none of its pixels anything is, as long as the ground stays as it is
+Fill flood(const PixelGround& ground, int col, int row, int material, Patch& out, int limit = kFillLimit, Mask* reached = nullptr);
 
 // Pixels lifted out of a ground: 0 = not part of it
 struct Piece {

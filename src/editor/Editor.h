@@ -158,6 +158,11 @@ private:
         std::string      previewKey;
         int              crumbs = 0;   // pieces in the preview of "clean up"
         pixeledit::Fill  filled = pixeledit::Fill::Done; // of the preview of filling
+        // Air that cannot be filled, as the last preview found it (at this PixelGround::changes()): over it nothing is
+        // looked for again while the mouse moves
+        pixeledit::Mask  refused;
+        pixeledit::Fill  refusal = pixeledit::Fill::Done;
+        uint64_t         refusedOf = 0;
     };
     GroundEdit ground_;
     bool       groundActive() const { return tool_ == Tool::Sculpt && flatScene() && !scene_->ground.empty(); }

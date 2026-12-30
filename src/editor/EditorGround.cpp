@@ -429,7 +429,14 @@ void Editor::drawGround(const FlatView& view) {
             case GroundTool::Shape:
                 if (ground_.points.size() >= 2) ground_.preview = groundShape(&at);
                 break;
-            case GroundTool::Fill: ground_.filled = pixeledit::flood(g, col, row, paint, ground_.preview); break;
+            case GroundTool::Fill:
+                if (ground_.refusedOf == g.changes() && ground_.refused.at(col, row)) {
+                    ground_.filled = ground_.refusal;
+                    break;
+                }
+                ground_.filled = pixeledit::flood(g, col, row, paint, ground_.preview, pixeledit::kFillLimit, &ground_.refused);
+                ground_.refusal = ground_.filled, ground_.refusedOf = g.changes();
+                break;
             default: break;
             }
         }

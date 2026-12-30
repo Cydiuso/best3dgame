@@ -809,11 +809,6 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
         for (size_t i = 2; i < w.size(); ++i) line += " " + w[i];
         if (game_) game_->serverLine(line);
         else logInfo("Editor: game-server: no game is played inside the editor");
-    } else if (w[0] == "game-server" && w.size() > 1) { // a line for the server of the game played inside the editor
-        std::string line = w[1];
-        for (size_t i = 2; i < w.size(); ++i) line += " " + w[i];
-        if (game_) game_->serverLine(line);
-        else logInfo("Editor: game-server: no game is played inside the editor");
     } else if (w[0] == "game-key" && w.size() > 1) { // a key for the game played inside the editor (its menu: esc)
         static constexpr std::pair<const char*, int> kKeys[] = {{"esc", VK_ESCAPE}, {"enter", VK_RETURN}, {"up", VK_UP},
                                                                 {"down", VK_DOWN},  {"left", VK_LEFT},    {"right", VK_RIGHT}};

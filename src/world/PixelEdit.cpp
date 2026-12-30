@@ -3,7 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <new>
 
 #include "math/Noise.h"
 
@@ -187,7 +190,10 @@ bool region(const PixelGround& g, int col, int row, int limit, Region& out) {
     const int w = g.width(), h = g.mapHeight();
     const std::span<const uint8_t> pixels = g.mapPixels();
     const bool solid = pixels[(size_t)row * (size_t)w + (size_t)col] != 0;
-    std::vector<uint8_t> seen((size_t)w * (size_t)h, 0);
+    // (zeroed only where it is used: in open air a few rows are looked at, of a map of 9 million pixels)
+    const std::unique_ptr<uint8_t, decltype(&std::free)> none((uint8_t*)std::calloc((size_t)w * (size_t)h, 1), &std::free);
+    uint8_t* const seen = none.get();
+    if (!seen) throw std::bad_alloc();
     auto fits = [&](int c, int r) {
         const size_t i = (size_t)r * (size_t)w + (size_t)c;
         return !seen[i] && (pixels[i] != 0) == solid;
@@ -202,13 +208,14 @@ bool region(const PixelGround& g, int col, int row, int limit, Region& out) {
         int first = c, last = c;
         while (first > 0 && fits(first - 1, r)) --first;
         while (last + 1 < w && fits(last + 1, r)) ++last;
-        std::fill_n(seen.begin() + (std::ptrdiff_t)((size_t)r * (size_t)w + (size_t)first), last - first + 1, (uint8_t)1);
+        std::fill_n(seen + (size_t)r * (size_t)w + (size_t)first, last - first + 1, (uint8_t)1);
         out.runs.push_back({r, first, last});
         out.pixels += last - first + 1;
         out.atEdge |= first == 0 || last == w - 1 || r == 0 || r == h - 1;
         out.c0 = std::min(out.c0, first), out.c1 = std::max(out.c1, last);
         out.r0 = std::min(out.r0, r), out.r1 = std::max(out.r1, r);
         if (out.pixels > limit) return false;
+        if (!solid && out.atEdge) return true; // (open air: the rest of it does not matter)
         for (const int next : {r - 1, r + 1}) {
             if (next < 0 || next >= h) continue;
             bool was = false; // (one seed per run of the next row)
@@ -221,15 +228,28 @@ bool region(const PixelGround& g, int col, int row, int limit, Region& out) {
     }
     return true;
 }
+// The pixels that were looked at
+Mask maskOf(const Region& found) {
+    Mask m{found.c0, found.r0, found.c1 - found.c0 + 1, found.r1 - found.r0 + 1, {}};
+    m.in.assign((size_t)m.w * (size_t)m.h, 0);
+    for (const Region::Run& run : found.runs)
+        std::fill_n(m.in.begin() + (std::ptrdiff_t)((size_t)(run.row - m.y0) * (size_t)m.w + (size_t)(run.first - m.x0)),
+                    run.last - run.first + 1, (uint8_t)1);
+    return m;
+}
 } // namespace
 
-Fill flood(const PixelGround& ground, int col, int row, int material, Patch& out, int limit) {
+Fill flood(const PixelGround& ground, int col, int row, int material, Patch& out, int limit, Mask* reached) {
     out = {};
+    if (reached) *reached = {};
     if (ground.empty() || col < 0 || row < 0 || col >= ground.width() || row >= ground.mapHeight()) return Fill::Outside;
     Region found;
     const bool solid = cellAt(ground, col, row) != 0;
-    if (!region(ground, col, row, solid ? INT32_MAX : limit, found)) return Fill::TooLarge;
-    if (!solid && found.atEdge) return Fill::Open;
+    const bool all = region(ground, col, row, solid ? INT32_MAX : limit, found);
+    if (!all || (!solid && found.atEdge)) {
+        if (reached) *reached = maskOf(found);
+        return !all && !found.atEdge ? Fill::TooLarge : Fill::Open;
+    }
     out = blank(ground, found.c0, found.r0, found.c1, found.r1);
     const auto value = (uint8_t)std::clamp(material, 0, PixelGround::kMaxMaterials);
     for (const Region::Run& run : found.runs)
@@ -329,16 +349,10 @@ Mask solidIn(const PixelGround& ground, int c0, int r0, int c1, int r1) {
 }
 
 Mask piece(const PixelGround& ground, int col, int row) {
-    Mask m;
-    if (ground.empty() || !cellAt(ground, col, row)) return m;
+    if (ground.empty() || !cellAt(ground, col, row)) return {};
     Region found;
     region(ground, col, row, INT32_MAX, found);
-    m = {found.c0, found.r0, found.c1 - found.c0 + 1, found.r1 - found.r0 + 1, {}};
-    m.in.assign((size_t)m.w * (size_t)m.h, 0);
-    for (const Region::Run& run : found.runs)
-        std::fill_n(m.in.begin() + (std::ptrdiff_t)((size_t)(run.row - m.y0) * (size_t)m.w + (size_t)(run.first - m.x0)),
-                    run.last - run.first + 1, (uint8_t)1);
-    return m;
+    return maskOf(found);
 }
 
 Mask united(const Mask& a, const Mask& b) {

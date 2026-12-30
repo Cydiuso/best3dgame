@@ -81,8 +81,14 @@ void testFlood() {
     require(flood(g, 25, 25, 0, p) == Fill::Done && count(g, p).removed == 41 * 31, "a whole piece is found and erased");
     require(flood(g, 0, 0, 1, p) == Fill::Open && p.empty(), "open air is not filled");
     require(flood(g, -1, 0, 1, p) == Fill::Outside, "outside");
+    Mask air;
+    require(flood(g, 5, 5, 1, p, kFillLimit, &air) == Fill::Open && air.at(5, 5) && !air.at(25, 25), "the air that was looked at");
+    for (int r = air.y0; r < air.y0 + air.h; ++r)
+        for (int c = air.x0; c < air.x0 + air.w; ++c)
+            if (air.at(c, r)) require(flood(g, c, r, 1, p) == Fill::Open, "open from all of it");
     fill(g, 20, 20, 30, 30, 0);
-    require(flood(g, 25, 25, 1, p, 50) == Fill::TooLarge, "the limit of a hollow");
+    require(flood(g, 25, 25, 1, p, 50, &air) == Fill::TooLarge && air.at(25, 25), "the limit of a hollow");
+    require(flood(g, 25, 25, 1, p, kFillLimit, &air) == Fill::Done && air.empty(), "filled: nothing is refused");
     // A diagonal gap does not leak: pixels join at their sides
     PixelGround h = ground(20, 20);
     fill(h, 5, 5, 14, 14);
@@ -231,7 +237,9 @@ void testTimes() {
     timed("select the whole land", [&] { piece(g, 2000, 2000); });
     timed("fill the whole land", [&] { Patch p; flood(g, 2000, 2000, 2, p); apply(g, p); });
     timed("crumbs", [&] { crumbs(g, 64); });
-    timed("open air (refused)", [&] { Patch p; flood(g, 5, 5, 1, p); });
+    timed("open air (refused)", [&] { Patch p; Mask air; flood(g, 5, 5, 1, p, kFillLimit, &air); });
+    fill(g, 40, 1240, 4055, 2263, 0);
+    timed("a cave too large", [&] { Patch p; Mask air; require(flood(g, 2000, 2000, 1, p, kFillLimit, &air) == Fill::TooLarge && air.at(2000, 2000), "too large"); });
 }
 } // namespace
 
