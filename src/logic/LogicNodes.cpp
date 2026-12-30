@@ -1523,7 +1523,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
                 {"saturation", "Saturation", T::Number, 1},
                 {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1},
-                {"shore", "Shore of the plants", T::Number, -10000}},
+                {"shore", "Shore of the plants", T::Number, -10000}, {"built", "Built from picture", T::Number}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
@@ -1537,9 +1537,10 @@ std::vector<NodeDef> buildCatalog() {
                "Blades and Leaves are the number per square metre of what grows on top (0 = none). Models is the file of a "
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
-               "images. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
+               "images. Rock over a printed picture was there first and shows in its place; pictures with a number from Built from "
+               "picture on (0 = none) are built during a match and stay their model, whatever comes to lie on them. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
                "The shape of the body is Depth, Bulge, Stone width, Roughness, Slant of the stones, Overhang, Blades, Blade height "
-               "and color, Leaves and their color, Models and Model height: another value there builds all of it anew in the "
+               "and color, Leaves and their color, Models, Model height and Built from picture: another value there builds all of it anew in the "
                "background (the old one stays until then, at most twice a second). The other values change at once."),
         action("screen.depth_scene", "Begin a scene in depth", "Screen", LogicFn::ScreenDepthScene,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number, 10},

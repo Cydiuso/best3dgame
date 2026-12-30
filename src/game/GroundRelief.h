@@ -43,6 +43,8 @@ public:
         uint32_t bladeColor = 0x6FA82E, leafColor = 0x4E8A2C; // sRGB
         std::string models;            // file of the model of a printed picture, "#" stands for its number; empty: none
         float modelHeight = 0;         // m, height of the cell the models were made for (0: as large as they are)
+        int   built = 0;               // pictures from this number on are built during a match: whatever comes to lie on
+                                       // one, it stays its model (0: none)
         bool operator==(const Look&) const = default;
     };
     using ModelSource = std::function<ModelData(const std::string& file)>;

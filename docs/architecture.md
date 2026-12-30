@@ -1249,7 +1249,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Joining after the cut skips the local burst because the intact mask is unavailable.
                `screen.ground_relief` right after `screen.ground` shows that ground as a solid body instead of its
                painting. game/GroundRelief builds it on other threads from the mask of the rules in tiles of 8 x 8 m, with
-               a model of the project in place of each printed picture, cut where the picture is carved. A crater
+               a model of the project in place of each printed picture, cut where the picture is carved. (Rock above a
+               picture was there first and shows in its place, findRock; not over what is built during a match, Look::built.) A crater
                builds only the tiles around it, the old ones stay until then; a mostly new ground or another look builds
                all of it in the background (a new look at most twice a second) and swaps it as a whole, with what grows on
                it. Another map (more than a third of the ground came or went, or another size) is not shown half: what the rules

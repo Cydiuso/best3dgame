@@ -1247,6 +1247,38 @@ void bodyInDepth() {
     hill.carve(2.5f, 6.5f, 0.7f);
     check(rockIn(2.2f, 3.2f, 2.8f, 4.8f) > 10, "and stays so under a crater");
 
+    // Rock that comes to lie on a picture shows in its place. What is built during a match stays what it is
+    for (const int from : {0, 1}) {
+        PixelGround post;
+        for (const auto& [key, value] : std::vector<std::pair<std::string, std::string>>{{"ground", "0 0 128 128 2 16"},
+                 {"groundfill", "1"}, {"material", "plain"}, {"groundbrush", "2 1 2 2 sample.pix"}, {"brushrow", "f"}, {"brushrow", "f"}}) {
+            std::istringstream data(value);
+            check(post.readLine(key, data), "ground with a brush");
+        }
+        check(post.print(4, 1, 3, 3, 1, false) > 0, "something is built");
+        GroundRelief::Look kept = named;
+        kept.built = from;
+        GroundRelief body;
+        auto rock = [&] {
+            size_t n = 0;
+            for (const auto& mesh : body.update(post, kept, [](const std::string&) {
+                     ModelData model;
+                     model.vertices.resize(3);
+                     model.indices = {0, 1, 2};
+                     model.parts.emplace_back();
+                     model.parts.back().indexCount = 3;
+                     return model;
+                 }, true))
+                for (const ReliefVertex& v : mesh->vertices)
+                    n += v.extra[0] == ReliefVertex::Rock && v.position.z > 0 && v.position.x > 3 && v.position.x < 5 && v.position.y > 2.2f && v.position.y < 3.4f;
+            return n;
+        };
+        check(rock() == 0, "it is no rock");
+        for (int c = 24; c < 104; ++c)
+            for (int r = 48; r < 64; ++r) post.setMaterial(c, r, 1); // y 4 to 5 m, right on top of it
+        check(from ? rock() == 0 : rock() > 10, "with rock on it only what is built stays");
+    }
+
     // The node: only on the ground drawn before it, colors as numbers
     const std::vector<uint8_t> pixel{15, 30, 60, 255};
     FlatGroundImage image{&pixel, 1, 1, 8};

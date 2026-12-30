@@ -332,7 +332,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
     } else if (!(look == look_) && (wait || (!pending_ && began - lookTaken_ >= kLookGap))) {
         // Another look (a script may change it in every picture): the old body stays until the new one is done, and
         // that one is finished before the next is begun
-        if (look.models != look_.models || look.modelHeight != look_.modelHeight) {
+        if (look.models != look_.models || look.modelHeight != look_.modelHeight || look.built != look_.built) {
             for (Tile& t : prints_) leave(t);
             prints_.clear(), stamps_.clear(), models_.clear();
             covers_ = std::make_shared<const Covers>();
@@ -438,7 +438,9 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 const uint64_t     state = stateOf(there, p.x, p.y, p.x + std::abs((int)p.width), p.y + p.height);
                 if ((*covers_)[i].seen == state) continue;
                 if (!next) next = std::make_shared<Covers>(*covers_); // (the builders may still read the old one)
-                (*next)[i].version += findRock(ground, *next, (*next)[i]);
+                // (rock over a tree was there before the tree; over what is built it may have come down later, and it
+                // must not turn a post into rock)
+                if (!(look_.built > 0 && p.frame >= look_.built)) (*next)[i].version += findRock(ground, *next, (*next)[i]);
                 (*next)[i].seen = state;
             }
             if (next) covers_ = std::move(next);
