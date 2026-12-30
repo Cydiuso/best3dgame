@@ -223,10 +223,10 @@ void pictures() {
     atlas.build(pack);
     FlatGroundLook look;
     look.update(ground, atlas);
-    check(look.colorAt(80, 48) == 0x00ff00ff, "brush frame replaces the terrain fill");
+    check(look.colorAt(ground, atlas, 80, 48) == 0x00ff00ff, "brush frame replaces the terrain fill");
     check(ground.carve(5, 5, .25f) > 0 && !ground.solidAt(5, 5), "blast damages picture");
     look.update(ground, atlas);
-    check(look.colorAt(80, 48) != 0x00ff00ff && look.colorAt(80, 80) == 0x00ff00ff, "only surviving ink remains");
+    check(look.colorAt(ground, atlas, 80, 48) != 0x00ff00ff && look.colorAt(ground, atlas, 80, 80) == 0x00ff00ff, "only surviving ink remains");
     namespace fs = std::filesystem;
     const auto path = fs::temp_directory_path() / ("b3d-print-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(fs::create_directory(path), "temporary print save");
@@ -655,11 +655,11 @@ void groundImage() {
     ground.uncarveAll();
     check(alpha(8, 8) == 255, "restored image");
     ground.materials.push_back({});
-    const auto original = look.colorAt(8, 8);
+    const auto original = look.colorAt(ground, sprites, 8, 8);
     look.update(ground, sprites, 2);
-    check(look.colorAt(8, 8) != original && ground.material(8, 8) == 1, "visual override keeps physics");
+    check(look.colorAt(ground, sprites, 8, 8) != original && ground.material(8, 8) == 1, "visual override keeps physics");
     look.update(ground, sprites, 5);
-    check(look.colorAt(8, 8) == original, "unknown override falls back");
+    check(look.colorAt(ground, sprites, 8, 8) == original, "unknown override falls back");
     ground.detail = 2;
     const auto& image = look.update(ground, sprites);
     check(image.width == 32 && image.height == 32 && image.rgba->size() == 32 * 32 * 4, "double material resolution");
@@ -792,14 +792,14 @@ void mappedGround() {
     const auto mapped = look.update(ground, atlas, 1, true);
     check(mapped.fillW == 2 && mapped.fillH == 1 && mapped.originCol == -24 && mapped.originRow == -96,
           "mapped tile retains its plane origin");
-    check(look.colorAt(20, 32) == 0x00ff00ff && look.colorAt(20, 67) == 0x00ff00ff && look.colorAt(20, 68) != 0x00ff00ff,
+    check(look.colorAt(ground, atlas, 20, 32) == 0x00ff00ff && look.colorAt(ground, atlas, 20, 67) == 0x00ff00ff && look.colorAt(ground, atlas, 20, 68) != 0x00ff00ff,
           "surface extends thirty-six cells into the fill");
     check(look.update(ground, atlas, 1, true).version == mapped.version, "reuse the ground between light changes");
     ground.carve(1, 5, 0.75f);
     const auto& change = look.update(ground, atlas, 1, true);
     check(change.previousVersion == mapped.version && *change.rgba == *fresh.update(ground, atlas, 1, true).rgba,
           "local crater with overlapping surface matches complete redraw");
-    check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(20, 32) != 0x00ff00ff, "restore legacy fill");
+    check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(ground, atlas, 20, 32) != 0x00ff00ff, "restore legacy fill");
     check(look.update(ground, atlas, 2, true).fillW == 0, "missing material uses original image");
 
     ground.fillMaterial = 1;
@@ -808,13 +808,13 @@ void mappedGround() {
     ground.readLine("brushrow", row);
     check(ground.print(0, 8, 2, 4, 1, false) > 0, "picture planted on the ledge");
     look.update(ground, atlas, 1, true);
-    const auto bare = look.colorAt(24, 31);
+    const auto bare = look.colorAt(ground, atlas, 24, 31);
     look.update(ground, atlas, 1, true, true);
-    check(bare == 0x884422ff && look.colorAt(24, 31) == 0x00cf00ff && look.colorAt(24, 30) == bare,
+    check(bare == 0x884422ff && look.colorAt(ground, atlas, 24, 31) == 0x00cf00ff && look.colorAt(ground, atlas, 24, 30) == bare,
           "surface crosses only the foot of the supported picture when enabled");
     ground.setMaterial(24, 32, 0);
     const auto& cut = look.update(ground, atlas, 1, true, true);
-    check(look.colorAt(24, 31) != 0x00cf00ff && *cut.rgba == *fresh.update(ground, atlas, 1, true, true).rgba,
+    check(look.colorAt(ground, atlas, 24, 31) != 0x00cf00ff && *cut.rgba == *fresh.update(ground, atlas, 1, true, true).rgba,
           "a cut below the picture removes the cover, also in partial updates");
 }
 
@@ -840,14 +840,20 @@ void scorchedGround() {
     const std::vector<GroundScorch> two{{6, 8, 2, 1}, {24, 8, 2, 1}};
     const auto burnt = look.update(ground, atlas, 1, true, false, two);
     const std::vector<uint8_t> after = *burnt.rgba;
-    auto green = [&](float x, float y) { return look.colorAt(ground.colOf(x), ground.rowOf(y)) >> 16 & 255; };
+    auto green = [&](float x, float y) { return look.colorAt(ground, atlas, ground.colOf(x), ground.rowOf(y)) >> 16 & 255; };
     check(green(6, 7.8f) < 90 && green(24, 7.8f) < 90 && green(15, 7.8f) == 255, "soot where it burned, nowhere else");
     int gone = 0;
-    for (float x = 5; x < 7; x += 0.125f) gone += look.colorAt(ground.colOf(x), ground.rowOf(8.3f)) == 0xFF; // (air)
+    for (float x = 5; x < 7; x += 0.125f) gone += look.colorAt(ground, atlas, ground.colOf(x), ground.rowOf(8.3f)) == 0xFF; // (air)
     check(gone > 8, "the grass over it has burned");
     check(after == *fresh.update(ground, atlas, 1, true, false, two).rgba, "partial like complete");
     check(burnt.previousVersion == clean.version && burnt.firstRow > 0 && burnt.endRow < burnt.height, "only those rows are new");
     check(look.update(ground, atlas, 1, true, false, two).version == burnt.version, "the same places cost nothing");
+    const auto grass = look.colorAt(ground, atlas, 8, 34), soot = look.colorAt(ground, atlas, ground.colOf(6), ground.rowOf(7.8f));
+    look.release();
+    check(burnt.rgba->empty() && look.colorAt(ground, atlas, 8, 34) == grass &&
+              look.colorAt(ground, atlas, ground.colOf(6), ground.rowOf(7.8f)) == soot,
+          "a ground that let go of its image still says its colours");
+    check(*look.update(ground, atlas, 1, true, false, two).rgba == after, "and is painted again as before when it is needed");
     ground.carve(6, 8, 1);
     look.update(ground, atlas, 1, true, false, two);
     check(*look.update(ground, atlas, 1, true, false, two).rgba == *FlatGroundLook().update(ground, atlas, 1, true, false, two).rgba,
