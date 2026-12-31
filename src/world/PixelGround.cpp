@@ -487,7 +487,7 @@ int PixelGround::Brush::sample(const GroundStamp& stamp, int x, int y) const {
 
 bool PixelGround::validPrint(const GroundStamp& p) const {
     return p.frame && p.frame <= brush_->cols * brush_->rows && p.width && p.height &&
-           p.x + std::abs((int)p.width) <= width_ && p.y + p.height <= height_;
+           p.x < width_ && p.y < height_ && p.x + std::abs((int)p.width) > 0 && p.y + p.height > 0;
 }
 
 void PixelGround::setPrints(std::span<const GroundStamp> prints) {
@@ -504,26 +504,26 @@ void PixelGround::setPrints(std::span<const GroundStamp> prints) {
     inks_.resize((size_t)(was - prints_.begin())); // (of the others nothing is known)
     inks_.resize(prints.size());
     prints_.assign(prints.begin(), prints.end());
-    touch(a.x0, a.y0, a.x1, a.y1);
+    touch(std::max(a.x0, 0), std::max(a.y0, 0), std::min(a.x1, width_), std::min(a.y1, height_));
 }
 
 int PixelGround::print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed) {
     if (prints_.size() >= kGroundStamps) dropGone(0, 0, width_ - 1, height_ - 1);
     if (prints_.size() >= kGroundStamps || !fillMaterial || frame < 1 || frame > brush_->cols * brush_->rows ||
-        !(x >= left && x <= right() && y >= bottom && y < top() && width > 0 && width <= width_ * pixelSize() &&
-          height > 0 && height <= height_ * pixelSize())) return 0;
+        !(width > 0 && width <= width_ * pixelSize() && height > 0 && height <= height_ * pixelSize() &&
+          x > left - width && x < right() + width && y > bottom - height && y < top())) return 0;
     const int w = (int)std::lround(width * density_), h = (int)std::lround(height * density_);
     const int x0 = (int)std::lround((x - left) * density_ - w * .5f);
     const int y0 = (int)std::lround((top() - y) * density_) - h;
-    if (x0 < 0 || y0 < 0 || !w || !h || x0 + w > width_ || y0 + h > height_) return 0;
-    const GroundStamp p{(uint16_t)x0, (uint16_t)y0, (int16_t)(mirror ? -w : w), (uint16_t)h, (uint8_t)frame};
+    if (!w || !h || x0 >= width_ || y0 >= height_ || x0 + w <= 0 || y0 + h <= 0) return 0;
+    const GroundStamp p{(int16_t)x0, (int16_t)y0, (int16_t)(mirror ? -w : w), (uint16_t)h, (uint8_t)frame};
     int count = 0;
     std::vector<uint64_t> ink(((size_t)w * (size_t)h + 63) / 64);
     for (int j = 0; j < h; ++j)
         for (int i = 0; i < w; ++i) {
             if (!brush_->mask[(size_t)brush_->sample(p, i, j)]) continue;
             const int c = x0 + i, r = y0 + j;
-            if (solid(c, r)) continue;
+            if (c < 0 || r < 0 || c >= width_ || r >= height_ || solid(c, r)) continue; // (what reaches over the edge is cut off)
             const uint64_t bit = uint64_t{1} << (c % kChunk);
             carvedRow(c, r) ^= bit;
             crackedRow(c, r) &= ~bit;
@@ -670,6 +670,7 @@ uint64_t PixelGround::mapNumber() const {
 }
 
 void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed) {
+    c0 = std::max(c0, 0), r0 = std::max(r0, 0), c1 = std::min(c1, width_ - 1), r1 = std::min(r1, height_ - 1);
     // (every chunk the shape touches gets a new revision, also where nothing changed: cheap, and simple to follow)
     for (int cy = r0 / kChunk; cy <= r1 / kChunk; ++cy)
         for (int cx = c0 / kChunk; cx <= c1 / kChunk; ++cx) {

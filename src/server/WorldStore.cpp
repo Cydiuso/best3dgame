@@ -610,10 +610,10 @@ int readGround(std::istream& in, PixelGround& ground) {
             unsigned frame;
             if (ls >> p.x >> p.y >> p.width >> p.height >> frame && frame <= 255) {
                 p.frame = (uint8_t)frame;
-                if (p.x + std::abs((int)p.width) > target->width() || p.y + p.height > target->height()) continue;
+                if (p.x >= target->width() || p.y >= target->height()) continue;
                 const int scale = refine ? 2 : 1;
                 p.x *= scale;
-                p.y = (uint16_t)(ground.height() - (target->height() - p.y) * scale);
+                p.y = (int16_t)(ground.height() - (target->height() - p.y) * scale);
                 p.width *= scale;
                 p.height *= scale;
                 if (ground.validPrint(p)) prints.push_back(p), inks.emplace_back();

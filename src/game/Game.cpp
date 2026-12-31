@@ -4574,7 +4574,8 @@ void Game::loadSettings() {
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = line.substr(5);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
-        else if (line.starts_with("vibration=")) vibration_ = line.substr(10) != "0";
+        else if (line.starts_with("vibration=")) vibration_ = line.substr(10) != "0" ? 100 : 0; // (on or off, before there were levels)
+        else if (line.starts_with("vibrationlevel=")) vibration_ = std::clamp(std::atoi(line.c_str() + 15) / 10 * 10, 0, 100);
         else if (line.starts_with("mousesens="))
             mouseSensitivity_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseSensitivity, kMaxMouseSensitivity);
         else if (line.starts_with("mousevert="))
@@ -4615,7 +4616,7 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << race_
-        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nvibration=" << (vibration_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
+        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nvibrationlevel=" << vibration_ << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
         << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\nmusicvolume=" << musicVolume_
@@ -4694,6 +4695,7 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::UiScale: return {(uiScalePercent_ - kMinUiScale) / 10, (kMaxUiScale - kMinUiScale) / 10 + 1};
     case Option::Volume: return {volume_ / 10, 11};
     case Option::MusicVolume: return {musicVolume_ / 10, 11};
+    case Option::Vibration: return {vibration_ / 10, 11};
     }
     return {};
 }
@@ -4708,9 +4710,10 @@ std::optional<float> Game::parseMouseValue(std::string_view text) {
     return value;
 }
 
-void Game::toggleVibration() {
-    vibration_ = !vibration_;
-    if (vibration_) window_.input().vibrate(0.5f, 0.5f, 0.2f); // (felt at once)
+void Game::cycleVibration(int step) {
+    vibration_ = std::clamp((vibration_ / 10 + step) * 10, 0, 100);
+    const float share = (float)vibration_ / 100;
+    if (vibration_) window_.input().vibrate(0.8f * share, 0.8f * share, 0.25f); // (felt at once)
     saveSettings();
 }
 

@@ -33,7 +33,7 @@ std::vector<uint8_t> tableOf(const PixelGround& pixels) {
         putNumber(out, (uint32_t)p.prints.size());
         for (const GroundPiece::Print& print : p.prints) {
             const GroundStamp& s = print.stamp;
-            putNumber(out, s.x), putNumber(out, s.y), putSigned(out, s.width), putNumber(out, s.height), putNumber(out, s.frame);
+            putSigned(out, s.x), putSigned(out, s.y), putSigned(out, s.width), putNumber(out, s.height), putNumber(out, s.frame);
         }
         std::vector<uint8_t> cracks;
         if (p.cracks) p.cracks->pack(cracks);
@@ -205,7 +205,7 @@ std::optional<GroundPieceReceiver::Table> GroundPieceReceiver::Table::read(std::
         if (!in.ok || prints > (uint32_t)kGroundStamps) return std::nullopt;
         for (uint32_t k = 0; k < prints; ++k) {
             GroundStamp s;
-            s.x = (uint16_t)in.number(), s.y = (uint16_t)in.number(), s.width = (int16_t)in.signedNumber();
+            s.x = (int16_t)in.signedNumber(), s.y = (int16_t)in.signedNumber(), s.width = (int16_t)in.signedNumber();
             s.height = (uint16_t)in.number(), s.frame = (uint8_t)in.number();
             p.piece.prints.push_back({s, {}, 0});
         }

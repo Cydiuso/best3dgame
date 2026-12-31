@@ -58,7 +58,8 @@ public:
     const std::vector<GroundStamp>& prints() const { return prints_; }
     bool validPrint(const GroundStamp& print) const;
     void setPrints(std::span<const GroundStamp> prints);
-    // (when there are as many as fit, those that were dug away completely make room)
+    // A picture may reach over the edge of the ground: what lies outside is cut off. (When there are as many as fit, those that
+    // were dug away completely make room)
     int print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed = nullptr);
     // Takes the topmost picture seen at this point (m) out again: the pixels it brought are air as before, except those a
     // later picture covers too, which would have brought them itself. What was dug out of it stays dug, what was filled over

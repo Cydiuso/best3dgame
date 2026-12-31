@@ -1128,7 +1128,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Input::spendPadPress). Nodes "Action is held" for camera and screen runes
                (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client. A screen rune
                reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the
-               gamepad vibrate with screen.vibrate (setting "vibration", Options > Controls) and asks with
+               gamepad vibrate with screen.vibrate (setting "vibration", 0 to 100 %, Options > Controls) and asks with
                screen.action_key which key or button an action has right now, to draw its picture (kind 0 none, 1 key,
                2 mouse, 3 Xbox, 4 PlayStation, and the number of the button).
                Player keeps a character action pressed between simulation steps for one command, even

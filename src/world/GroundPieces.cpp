@@ -616,8 +616,9 @@ bool PixelGround::endPiece(int slot, bool keep, std::vector<int>* changed) {
     for (const GroundPiece::Print& print : p.prints) {
         GroundStamp s = print.stamp;
         const int   x = s.x + dx, y = s.y + dy;
-        if (x < 0 || y < 0 || x + std::abs((int)s.width) > width_ || y + s.height > height_) continue; // (then it is plain rock)
-        s.x = (uint16_t)x, s.y = (uint16_t)y;
+        if (std::abs(x) > INT16_MAX || std::abs(y) > INT16_MAX) continue;
+        s.x = (int16_t)x, s.y = (int16_t)y;
+        if (!validPrint(s)) continue; // (nothing of it lies in the ground)
         if (const auto there = std::ranges::find(prints_, s); there != prints_.end()) { // (a part of it stayed)
             auto& ink = inks_[(size_t)(there - prints_.begin())];
             for (size_t i = 0; i < ink.size() && i < print.ink.size(); ++i) ink[i] |= print.ink[i];

@@ -209,8 +209,27 @@ void pictures() {
         row >> key;
         ground.readLine(key, row);
     }
-    check(!ground.print(1, 2, 4, 4, 1, false) && !ground.print(4, 2, 4, 4, 3, false) &&
+    check(!ground.print(-2, 2, 4, 4, 1, false) && !ground.print(4, 2, 4, 4, 3, false) &&
           !ground.print(4, 2, NAN, 4, 1, false), "invalid placements have no effect");
+    {
+        // Over the edge: what lies outside is cut off, the rest is ground like any other and can be taken out again
+        PixelGround over = ground;
+        const float right = over.right(), top = over.top();
+        std::vector<int> touched;
+        const int left = over.print(0, 2, 4, 4, 1, false, &touched), corner = over.print(right, top - 2, 4, 4, 1, true, &touched);
+        check(left > 0 && corner > 0 && left < 4096 && corner < 4096 && over.prints().size() == 2 && over.prints()[0].x == -32 &&
+              std::ranges::all_of(touched, [&](int c) { return c >= 0 && c < over.chunkCount(); }), "pictures over the edge");
+        PixelGround copy = ground;
+        copy.setPrints(over.prints());
+        check(copy.prints() == over.prints(), "they are taken over");
+        GroundMsg sent;
+        sent.revisions = {1}, sent.prints = over.prints();
+        const auto back = decodeServerMessage(encode(ServerMessage{sent}));
+        check(back && std::get<GroundMsg>(*back).prints == over.prints(), "and sent");
+        for (float y = 2.1f; y < 6 && over.prints().size() == 2; y += .1f)
+            for (float x = .1f; x < 2 && over.prints().size() == 2; x += .1f) over.removePrint(x, y);
+        check(over.prints().size() == 1, "one is taken out again");
+    }
     std::vector<int> changed;
     check(ground.print(4, 2, 4, 4, 2, true, &changed) == 3072 && changed.size() == 4 &&
           !ground.solidAt(3, 5) && ground.solidAt(5, 5) && ground.solidAt(3, 3), "mirrored mask across chunks");

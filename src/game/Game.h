@@ -547,7 +547,7 @@ public:
     };
 private:
     enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Shading, Display, BackgroundFps, UiScale,
-                        Volume, MusicVolume };
+                        Volume, MusicVolume, Vibration };
     Steps optionSteps(Option option) const;
     std::vector<int>        msaaSteps() const;   // 1, 2, 4 (as far as the GPU can)
     // Levels of the shadows (ShadowLevel in Game.cpp): off, shadow maps low, shadow maps, ray tracing (if the GPU can
@@ -600,7 +600,7 @@ private:
     void        logUiWidgets() const;
     std::string lightShaftsValue() const;
     void toggleScreenShake();
-    void toggleVibration();
+    void cycleVibration(int step = 1); // strength of the gamepad vibration in steps of ten 0..100 %
     void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
     void cycleMusicVolume(int step);
 
@@ -1156,7 +1156,7 @@ private:
     CombatEffects       combatFx_;               // blood and damage numbers
     float               shake_ = 0;              // shake 0..1, decays
     bool                screenShake_ = true;     // setting (some people cannot stand it)
-    bool                vibration_ = true;       // setting: the gamepad vibrates (node "Vibrate")
+    int                 vibration_ = 100;        // setting: how strongly the gamepad vibrates (node "Vibrate"), percent, 0 = not at all
     // Settings: how fast the mouse turns the view - a sensitivity as in shooters (1 = the standard speed, the same on
     // both axes) and a factor on it for the vertical axis; the input fields of the options type them exactly
     float               mouseSensitivity_ = 1.0f, mouseVertical_ = 1.0f;

@@ -264,7 +264,7 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
             if (solid->solid.empty()) solid->solid = *p.mask;
             const GroundStamp& s = p.prints[i].stamp;
             uint64_t h = 1469598103934665603ull;
-            for (const uint64_t v : {(uint64_t)s.x << 32 | s.y, (uint64_t)(uint16_t)s.width << 32 | s.height, (uint64_t)s.frame}) h = mixed(h, v);
+            for (const uint64_t v : {(uint64_t)(uint16_t)s.x << 32 | (uint16_t)s.y, (uint64_t)(uint16_t)s.width << 32 | s.height, (uint64_t)s.frame}) h = mixed(h, v);
             out.push_back({.layer = p.layers[0].number, .right = -p.layers[0].dx, .down = -p.layers[0].dy, .print = (int)i, .piece = p.number,
                            .stamp = s, .masks = solid, .wanted = h | 1});
         }

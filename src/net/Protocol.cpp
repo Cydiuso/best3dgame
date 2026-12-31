@@ -772,7 +772,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8((uint8_t)count);
                     for (size_t i = 0; i < count; ++i) {
                         const auto& p = m.prints[i];
-                        w.u16(p.x), w.u16(p.y), w.u16((uint16_t)p.width), w.u16(p.height), w.u8(p.frame);
+                        w.u16((uint16_t)p.x), w.u16((uint16_t)p.y), w.u16((uint16_t)p.width), w.u16(p.height), w.u8(p.frame);
                     }
                 }
                 // (the chunks as long as they fit - the server fills a message only so far, this is the guard)
@@ -1211,7 +1211,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             const int count = r.u8();
             if (count > kGroundStamps) return std::nullopt;
             for (int i = 0; i < count; ++i)
-                m.prints.push_back({r.u16(), r.u16(), (int16_t)r.u16(), r.u16(), r.u8()});
+                m.prints.push_back({(int16_t)r.u16(), (int16_t)r.u16(), (int16_t)r.u16(), r.u16(), r.u8()});
         }
         const int chunks = r.u8();
         m.chunks.resize((size_t)chunks);

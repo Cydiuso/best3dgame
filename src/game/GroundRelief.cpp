@@ -389,7 +389,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                     add(held[(size_t)(r * ground.chunkCols() + c)]);
             for (const Cover& p : *covers_)
                 if (p.stamp.x <= c1 && p.stamp.x + std::abs((int)p.stamp.width) >= c0 && p.stamp.y <= r1 && p.stamp.y + p.stamp.height >= r0) {
-                    add((uint64_t)p.stamp.x << 48 | (uint64_t)p.stamp.y << 32 | (uint64_t)(uint16_t)p.stamp.width << 16 | p.stamp.frame);
+                    add((uint64_t)(uint16_t)p.stamp.x << 48 | (uint64_t)(uint16_t)p.stamp.y << 32 | (uint64_t)(uint16_t)p.stamp.width << 16 | p.stamp.frame);
                     add(p.version);
                 }
             return h | 1;
