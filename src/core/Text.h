@@ -106,6 +106,8 @@ void setProjectTexts(std::vector<ProjectText> texts);
 // What the project says instead of this text, in the current language (nullptr: nothing of its own). tr() asks this
 // itself; for texts that do not go through it (those of a screen rune)
 const std::string* projectWords(std::string_view english);
+// English text without its context ("Open##adjective" -> "Open"): what a language without a translation shows
+std::string_view withoutContext(std::string_view english);
 // Counts up when other words apply: whoever keeps translated texts makes them anew
 uint32_t projectTextsRevision();
 // A match played inside the editor: only the picture of the game speaks the words of the project, not the editor

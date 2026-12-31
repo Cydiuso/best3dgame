@@ -139,12 +139,6 @@ void scan(State& s) {
     }
 }
 
-// English text without its context ("Open##adjective" -> "Open")
-std::string_view withoutContext(std::string_view english) {
-    const size_t at = english.find("##");
-    return at == std::string_view::npos ? english : english.substr(0, at);
-}
-
 // Pattern with "{}" (in order) and "{N}" filled in from values; "{{" and "}}" are braces. Unknown stays as it is.
 std::string fill(std::string_view pattern, const std::vector<std::string>& values) {
     std::string out;
@@ -241,6 +235,11 @@ const std::string& languageText(State& s, std::string_view english) {
 }
 
 } // namespace
+
+std::string_view withoutContext(std::string_view english) {
+    const size_t at = english.find("##");
+    return at == std::string_view::npos ? english : english.substr(0, at);
+}
 
 const std::string* projectWords(std::string_view english) {
     const State& s = state();

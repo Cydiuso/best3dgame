@@ -631,13 +631,14 @@ void ScreenGraph::findValueNames(std::span<const std::string> texts) {
 std::string ScreenGraph::projectText(const std::string& english) const {
     for (const auto& t : translations_)
         if (t.language == currentLanguage() && t.english == english) return t.text;
-    return english;
+    return std::string(withoutContext(english));
 }
 
 void ScreenGraph::translate(std::span<const std::string> texts) {
     shownLanguage_ = currentLanguage();
     shownWords_ = projectTextsRevision();
-    shown_.assign(texts.begin(), texts.end());
+    shown_.clear();
+    for (const std::string& text : texts) shown_.emplace_back(withoutContext(text));
     for (const ScreenStyle::Translation& t : translations_) {
         if (t.language != shownLanguage_) continue;
         for (size_t i = 0; i < texts.size(); ++i)

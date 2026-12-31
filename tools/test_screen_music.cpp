@@ -118,6 +118,7 @@ flow 5 "out" 6
     setLanguage("en");
     screen.draw({}, overlay);
     check(screen.music().sound.empty() && screen.projectText("Mode") == "Mode", "Switch language without reloading");
+    check(screen.projectText("Mode##page") == "Mode", "Without a translation the context of a text is not shown");
 }
 
 void playback() {
