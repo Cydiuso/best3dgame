@@ -424,9 +424,13 @@ void Editor::drawMainBar() {
     // (the name of the project and the way to the other projects: menu in the title bar)
 
     // Right: play, left of it save (a dot marks unsaved changes); the tabs take the room before them (EditorTabs.cpp)
-    // ... "Play" with an arrow beside it: how it starts the game (and so what F5 does)
+    // ... "Play", beside it how it starts the game (and so what F5 does): where and with what. A click there changes it
     const std::string playLabel = game_ ? tr("Stop (Shift+F5)") : tr("Play (F5)"), saveLabel = tr("Save");
-    const float arrowW = std::round(iconSize() + 8 * S), joint = std::max(1.0f, std::round(S));
+    const float joint = std::max(1.0f, std::round(S)), chevronW = std::round(iconSize() + 8 * S);
+    const std::string mode = std::format("{}  ·  {}", tr(playModeName(playMode_)), playStartName());
+    // (in a narrow window the tabs need the room more)
+    const std::string shownMode = fitText(mode, std::min(260 * S, W * 0.2f), S);
+    const float arrowW = std::round(8 * S + Overlay::textWidth(shownMode, S) + chevronW);
     float rx = W - 4 * S - arrowW - joint - width(playLabel);
     drawTabs(x, rx - width(saveLabel) - 12 * S);
     if (ui_->button(playLabel, rx, y, width(playLabel), h, true)) {
@@ -435,10 +439,11 @@ void Editor::drawMainBar() {
     }
     const float ax = rx + width(playLabel) + joint;
     if (ui_->button("", ax, y, arrowW, h, true)) playMenu();
-    iconCentered(Icon::ChevronDown, ax + arrowW * 0.5f, y + h * 0.5f, th().ui.onAccent);
+    overlay_->text(ax + 8 * S, y + (h - Overlay::lineHeight(S)) * 0.5f, shownMode, th().ui.onAccent, S, false);
+    iconCentered(Icon::ChevronDown, ax + arrowW - chevronW * 0.5f, y + h * 0.5f, th().ui.onAccent);
     if (window_->input().mouseX() >= ax && window_->input().mouseX() < ax + arrowW && window_->input().mouseY() >= y &&
         window_->input().mouseY() < y + h)
-        hint_ = trf("How the game starts: {}", tr(playModeName(playMode_)));
+        hint_ = trf("How the game starts: {}", mode);
     rx -= width(saveLabel) + 4 * S;
     if (ui_->button(saveLabel, rx, y, width(saveLabel), h)) saveAll();
     if (projectDirty_ || (scene_ && changed_)) {
@@ -485,6 +490,15 @@ const char* Editor::playModeName(PlayMode mode) {
     return kNames[(int)mode];
 }
 
+// What the game begins with, as play() decides it: a level or scene that is open, else what the project says
+std::string Editor::playStartName() const {
+    using Start = Project::PlayStart;
+    if (workspace_ == Workspace::Scene && scene_ && !scenesOpen_ &&
+        (sceneIsPlan() || (!sceneIsMap() && project_.playStart == Start::Map)))
+        return scene_->name;
+    return tr(playStartNames[(int)project_.playStart]);
+}
+
 const char* Editor::playModeKey(PlayMode mode) {
     static const char* const kKeys[(int)PlayMode::Count] = {"editor", "window", "fullscreen", "two-players"};
     return kKeys[(int)mode];
@@ -499,6 +513,17 @@ void Editor::playMenu() {
                              saveSettings();
                              play();
                          }});
+    items.push_back({.separator = true});
+    items.push_back({.label = tr("Play starts")});
+    using Start = Project::PlayStart;
+    for (const Start start : {Start::Map, Start::Title, Start::Save}) {
+        if (start == Start::Save && project_.playSave.empty()) continue; // (which one is chosen on the project's page)
+        items.push_back({.label = tr(playStartNames[(int)start]), .key = start == project_.playStart ? "F5" : "", .run = [this, start] {
+                             if (project_.playStart == start) return;
+                             project_.playStart = start;
+                             projectChanged();
+                         }});
+    }
     if (playing()) {
         items.push_back({.separator = true});
         items.push_back({.label = tr("End the game"), .run = [this] {

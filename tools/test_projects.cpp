@@ -63,6 +63,7 @@ void templateTypes(const fs::path& dir) {
     for (TemplateProperty& p : project->templates.back().properties) p.value = 7;
 
     weapon.properties.push_back(number("recoil", 4));
+    weapon.properties.back().share = "Crates"; // (a weight among all of this list)
     require(project->setType("weapon", weapon, error), "one more field");
     require(project->templates.back().value("radius") == 7 && project->templates.back().value("recoil") == 4,
             "a template keeps its values and gets the new field");
@@ -72,7 +73,8 @@ void templateTypes(const fs::path& dir) {
     const std::optional<Project> again = Project::load(dir, error);
     require(again && again->types.size() == 1 && again->templates.size() == project->templates.size(), "types and templates are there again");
     const PropertyDef& field = again->types[0]->properties[1];
-    require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help", "with all of a field");
+    require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help" && field.share == "Crates",
+            "with all of a field");
     require(again->templates.back().type == again->types[0] && again->templates.back().value("radius") == 7, "the template knows its type");
 
     // A screen rune that shows a name of a template gets its translation along
@@ -773,9 +775,9 @@ void savedLines(const fs::path& root, bool returns) {
                                "mode \"Kept\"\nfeatures\n# One phase is enough\nphase \"Battle\" attack\narea 100\nrune \"Rules\"\n\n"
                                "# Folders of the asset browser\ntemplate-folder \"Net\" \"Gear\"\ntemplate-folder \"Ball\" \"Weapons\"\n", returns);
     files.write("templates.txt", "# Weapons: the order counts\ntype \"weapon\" \"Weapon\"\n# How rare it is\n"
-                                 "field \"rarity\" choice 0 0 0 \"\" \"Rarity\" \"\"\noption \"common\" \"Common\"\noption \"rare\" \"Rare\"\noption \"epic\" \"Epic\"\n"
+                                 "field \"rarity\" choice 0 0 0 \"\" \"Rarity\" \"\"\noption \"common\" \"Common\"\noption \"rare\" \"Rare\" #6DB2FF\noption \"epic\" \"Epic\"\n"
                                  "field \"radius\" number 7 4 24 \"m\" \"Radius\" \"\"\nfield \"hint\" text 0 0 0 \"\" \"Hint\" \"\"\n"
-                                 "field \"glow\" color 0 0 16777215 \"\" \"Glow\" \"\"\nfield \"price\" number 0 0 500 \"\" \"Price\" \"\"\n\n"
+                                 "field \"glow\" color 0 0 16777215 \"\" \"Glow\" \"\"\nfield \"price\" number 0 0 500 \"\" \"Price\" \"\"\nshare \"Shop\"\n\n"
                                  "template \"Ball\" weapon\n# cheap on purpose\nproperty \"price\" 0\nproperty radius 7.20\nproperty \"rarity\" 1\n"
                                  "property \"hint\" \"Rolls\"\nproperty \"glow\" \"#ff8800\"\n\n"
                                  "# Catches what flies\ntemplate \"Net\" weapon\nproperty \"price\" 3\n\n"

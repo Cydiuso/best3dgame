@@ -35,7 +35,7 @@ struct LineRule {
     int              level = 0;
     bool             opens = false;
 };
-constexpr LineRule kTemplateLines[] = {{"type", {1}, 0, true},     {"field", {1}, 1, true}, {"option", {1}, 2},
+constexpr LineRule kTemplateLines[] = {{"type", {1}, 0, true},     {"field", {1}, 1, true}, {"option", {1}, 2}, {"share", {}, 2},
                                        {"template", {1}, 0, true}, {"replaces", {}, 1},     {"property", {1}, 1}};
 constexpr LineRule kProjectLines[] = {{"phase", {1}}, {"setting", {1}}, {"key", {1}},          {"text", {1}}, {"rune", {1}},
                                       {"use", {1}},   {"asset", {1}},   {"scene-folder", {1}}, {"rule", {1}}, {"template-folder", {1}}};

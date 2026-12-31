@@ -151,7 +151,14 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
             }
             if (w[0] == "option" && w.size() >= 3 && !open.empty() && types.empty() && !open.back().properties.empty() &&
                 (open.back().properties.back().kind == PropertyKind::Choice || open.back().properties.back().kind == PropertyKind::Template)) {
-                open.back().properties.back().options.push_back({w[1], w[2]});
+                PropertyOption option{w[1], w[2]};
+                if (double color = 0; w.size() > 3 && parseNumberText(w[3], color)) option.color = (uint32_t)color;
+                open.back().properties.back().options.push_back(std::move(option));
+                return true;
+            }
+            if (w[0] == "share" && w.size() >= 2 && !open.empty() && types.empty() && !open.back().properties.empty() &&
+                open.back().properties.back().kind == PropertyKind::Number) {
+                open.back().properties.back().share = w[1];
                 return true;
             }
             if (w[0] == "template" && w.size() >= 3) {
@@ -2683,7 +2690,9 @@ static std::string templateLines(const Project& p, bool all) {
                                 def.kind == PropertyKind::Color ? colorText(def.value) : numberText(def.value),
                                 numberText(def.min), numberText(def.max), quoteText(def.unit), quoteText(def.name), quoteText(def.help));
             for (const PropertyOption& option : def.options)
-                text += std::format("option {} {}\n", quoteText(option.key), quoteText(option.name));
+                text += std::format("option {} {}{}\n", quoteText(option.key), quoteText(option.name),
+                                    option.color ? " " + colorText(*option.color) : std::string());
+            if (def.kind == PropertyKind::Number && !def.share.empty()) text += std::format("share {}\n", quoteText(def.share));
         }
     }
     for (const AssetTemplate& t : p.templates) {

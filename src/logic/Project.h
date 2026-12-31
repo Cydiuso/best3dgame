@@ -79,6 +79,7 @@ std::string  figureColorsText(const FigureColors& colors);
 struct PropertyOption {
     std::string key;  // in the file
     std::string name; // displayed
+    std::optional<uint32_t> color = {}; // 0xRRGGBB: the editor marks the option with it (how rare, which element)
 };
 struct PropertyDef {
     std::string  key;      // in the file, e.g. "health"
@@ -92,6 +93,8 @@ struct PropertyDef {
     std::vector<PropertyOption> options; // PropertyKind::Choice, Template and Text (see there)
     std::string  section = {}; // heading the editor shows above it: a group of values begins here
     std::string  when = {};    // "KEY=OPTION|OPTION": only means something (and is only shown) with these options of a choice
+    std::string  share = {};   // Number: a weight. It counts against all fields that name the same list (of any type), the editor
+                               // shows what part of their sum it is and lists them together (EditorTypes.cpp drawShares)
     std::string  standard = {}; // the text a new template begins with (propertyHasText)
 };
 struct BaseTypeDef {
@@ -108,7 +111,8 @@ struct BaseTypeDef {
 //   type KEY NAME [placed]                          (placed: its things can be put on maps)
 //   field KEY KIND STANDARD MIN MAX UNIT NAME HELP   (kind: number, color, flag, text, image, choice, sound,
 //                                                    model, template, scene)
-//   option KEY NAME                                  (of the choice in front of it)
+//   option KEY NAME [#RRGGBB]                        (of the choice in front of it; its color in the editor)
+//   share LIST                                       (of the number in front of it: a weight, see PropertyDef::share)
 using TemplateType = std::shared_ptr<const BaseTypeDef>; // (its templates share it; a change puts a new one in place)
 const char* propertyKindKey(PropertyKind kind);  // in the file
 const char* propertyKindName(PropertyKind kind); // displayed

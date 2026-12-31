@@ -1209,6 +1209,19 @@ private:
     bool  drawTypeTable(const TemplateType& type, float x, float y, float w, float h);
     bool  drawTypeFields(const TemplateType& type, float x, float y, float w, float h);
     // One value of a template in a field without a label (an entry of the table); own row of the form: its color
+    // All templates with a weight (PropertyDef::share) of this name below each other, one list per name of the sum they share:
+    // to say how often each one comes. sharesShown_: the name of that field (as in the file), empty = the form of a template
+    std::vector<std::string> shareFields() const;
+    double shareSum(const std::string& list) const;
+    std::string shareText(double value, const std::string& list) const; // "12.5 %"
+    void  drawShares(float x, float y, float w, float h);
+    std::string                   sharesShown_;
+    int                           shareSort_ = 0;   // 0 by type, 1 by the marked choice, 2 by weight
+    std::map<std::string, double> shareWeights_;    // as they were when they were sorted: no row moves while one is typed
+    std::set<std::string>         shareKept_;       // had a weight since the view was opened: 0 does not hide them at once
+    std::set<std::string>         shareZeroShown_;  // lists whose templates with 0 are shown
+    float                         shareScroll_ = 0;
+    void  openShares(const std::string& field);
     void  drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, float y, float w, float h);
     float drawTypeImage(const std::string& file, float x, float y, float w, float h); // returns the height it took
     bool  addType(const std::string& name);
@@ -1822,6 +1835,8 @@ private:
     // and two players (each a window). The editor rests while a game it started has the focus (Editor::run)
     enum class PlayMode { Editor, Window, Fullscreen, TwoPlayers, Count };
     static const char* playModeName(PlayMode mode); // displayed (English)
+    static constexpr const char* playStartNames[] = {trKey("The map"), trKey("The title"), trKey("A save")}; // Project::PlayStart
+    std::string playStartName() const;              // displayed: what "Play" begins with as things are now
     static const char* playModeKey(PlayMode mode);  // in the settings, script step play-mode
     void playMenu();                                 // the list at the arrow
     std::vector<std::string> playArguments() const; // what the mode adds to the command line of the game

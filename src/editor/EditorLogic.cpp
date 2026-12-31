@@ -1847,6 +1847,20 @@ void Editor::drawTemplatesWorkspace() {
             unitsW - size_[TemplatesList] - 290);
     const float listW = std::round(size_[TemplatesList] * S), valuesEnd = listW + std::round(size_[TemplatesValues] * S);
     const float y0 = top + std::round(kHeaderH * S); // below the title strips
+    if (const std::vector<std::string> fields = shareFields(); std::ranges::find(fields, sharesShown_) == fields.end()) sharesShown_.clear();
+    if (!sharesShown_.empty()) { // the weights of all templates instead of the form of one
+        previewW_ = previewH_ = 0;
+        previewSurfaces_.clear();
+        int gameX = (int)W, gameY = 0, gameW = 0, gameH = 0;
+        if (playsBesideTemplates()) playedCorner(gameX, gameY, gameW, gameH);
+        overlay_->rect(0, y0, (float)gameX, H - y0, th().panel);
+        overlay_->rect((float)gameX, (float)(gameY + gameH), W - (float)gameX, H - (float)(gameY + gameH), th().panel);
+        panelHeader(listW, top, W - listW, trf("Overview: {}", typeText(sharesShown_)));
+        overlay_->rect(listW - line, top, line, H - top, th().border);
+        if (drawTemplateList(0, top, listW - line, H - top)) return;
+        drawShares(listW + 20 * S, y0 + 14 * S, std::min((float)gameX - listW - 40 * S, 1040 * S), H - y0 - 24 * S);
+        return;
+    }
     const float x = listW + 20 * S, fieldW = valuesEnd - x - 56 * S;
     const float lookX = valuesEnd + 20 * S, lookW = W - lookX - 20 * S;
     const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
@@ -1958,7 +1972,8 @@ void Editor::drawTemplatesWorkspace() {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
-        if (def && def->unit[0]) overlay_->text(rx + rw + 8 * S, ry + 4 * S, def->unit, th().textDim, S * 0.9f);
+        if (def && !def->share.empty()) overlay_->text(rx + rw + 8 * S, ry + 4 * S, shareText(p.value, def->share), th().textDim, S * 0.9f);
+        else if (def && def->unit[0]) overlay_->text(rx + rw + 8 * S, ry + 4 * S, def->unit, th().textDim, S * 0.9f);
         if (def && in.mouseX() >= rx && in.mouseX() < rx + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH) {
             hint = def;
             hintX = rx;

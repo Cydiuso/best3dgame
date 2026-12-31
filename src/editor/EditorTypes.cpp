@@ -1,6 +1,7 @@
 // Editor: types of templates a project makes itself (logic/Project.h TemplateType) - a weapon, a vehicle, a level. The
 // form of one template is that of every template (EditorLogic.cpp drawTemplatesWorkspace); here is what stands beside
-// it: the table of all templates of the type, to balance them against each other, and the fields the type has.
+// it: the table of all templates of the type, to balance them against each other, and the fields the type has. Weights that
+// count against each other (PropertyDef::share) have a view of their own, across all types: drawShares.
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -26,10 +27,10 @@ std::string keyOfName(std::string_view name) {
     return !key.empty() && key[0] >= '0' && key[0] <= '9' ? "n" + key : key;
 }
 
-// The options of a choice as one line, "Ball, Coconut": their names, the keys follow from them
+// The options of a choice as one line, "Ball, Coconut #6DB2FF": their names and colors, the keys follow from the names
 std::string optionsText(const PropertyDef& def) {
     std::string text;
-    for (const PropertyOption& option : def.options) text += (text.empty() ? "" : ", ") + option.name;
+    for (const PropertyOption& option : def.options) text += (text.empty() ? "" : ", ") + option.name + (option.color ? " " + colorText(*option.color) : "");
     return text;
 }
 std::vector<PropertyOption> parseOptions(std::string_view text, const std::vector<PropertyOption>& before) {
@@ -40,13 +41,20 @@ std::vector<PropertyOption> parseOptions(std::string_view text, const std::vecto
         name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
         name.erase(name.find_last_not_of(' ') + 1);
         pos = end + 1;
+        std::optional<uint32_t> color;
+        if (double value = 0; name.size() > 8 && name[name.size() - 8] == ' ' && name[name.size() - 7] == '#' &&
+                              parseNumberText(std::string_view(name).substr(name.size() - 7), value)) {
+            color = (uint32_t)value;
+            name.erase(name.size() - 8);
+            name.erase(name.find_last_not_of(' ') + 1);
+        }
         if (name.empty()) continue;
         const auto old = std::ranges::find_if(before, [&](const PropertyOption& o) { return o.name == name; });
         std::string key = old != before.end() ? old->key : keyOfName(name);
         if (key.empty()) key = std::format("option{}", options.size() + 1);
         const std::string plain = key; // ("A+" and "A-" are two options)
         for (int n = 2; std::ranges::any_of(options, [&](const PropertyOption& o) { return o.key == key; }); ++n) key = std::format("{}_{}", plain, n);
-        options.push_back({key, name});
+        options.push_back({key, name, color});
     }
     return options;
 }
@@ -196,6 +204,13 @@ bool Editor::drawTemplateList(float x, float y, float w, float h) {
     y = panelHeader(x, y, w, std::format("{} ({})", tr("Templates"), count)) + 3 * S;
     listSearch(templateSearch_, x + 5 * S, y, w - 10 * S);
     y += 23 * S;
+    // Above the groups: the views of the weights, one per field of that name
+    for (const std::string& field : shareFields()) {
+        if (ui_->button(fitText(trf("Overview: {}", typeText(field)), w - 2 * pad - 12 * S, S, FontStyle::Bold), x + pad, y, w - 2 * pad, rowH,
+                        field == sharesShown_))
+            openShares(field);
+        y += rowH + gap;
+    }
     const float buttonY = bottom - rowH - gap, listH = buttonY - gap - y;
     struct Row {
         const Group* group;
@@ -389,6 +404,7 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
         const size_t at = (size_t)std::clamp((int)p->value, 0, (int)def.options.size() - 1);
         if (ui_->button(fitText(typeText(def.options[at].name), w - 10 * S, S), x, y, w, h))
             p->value = (double)((at + 1) % def.options.size()), projectChanged();
+        if (const auto& color = def.options[at].color) overlay_->rect(x, y, 4 * S, h, (*color << 8) | 0xFF);
     } else if (def.kind == PropertyKind::Color) {
         const float line = std::max(1.0f, S);
         overlay_->rect(x, y, w, h, th().border);
@@ -485,7 +501,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
     y += rowH + gap;
     // The fields: a click chooses one, below stands what it is
     typeField_ = std::clamp(typeField_, 0, std::max(0, (int)next.properties.size() - 1));
-    const float listH = std::max(3 * rowH, bottom - y - 9 * (rowH + gap));
+    const float listH = std::max(3 * rowH, bottom - y - 10 * (rowH + gap));
     scrollArea(typeScroll_, (float)next.properties.size() * rowH, x, y, w, listH);
     float ry = y - typeScroll_;
     for (int i = 0; i < (int)next.properties.size(); ++i, ry += rowH) {
@@ -525,6 +541,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
                 if (chosen == propertyKindKey(kind)) def.kind = kind;
             if (def.kind == PropertyKind::Number) def.max = 100;
             def.options.clear();
+            def.share.clear();
             changed = true;
         }
         y += rowH + gap;
@@ -535,6 +552,13 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
             y += rowH + gap;
             if (numberField(tr("Standard"), start, x, y, half, rowH, 60, type->key + def.key)) def.value = start, changed = true;
             text(tr("Unit"), def.unit, 12, x + half + gap, half);
+            y += rowH + gap;
+            text(tr("Weight in"), def.share, 40, x, w);
+            if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH)
+                tip("type-share", tr("Weight in"),
+                    {{tr("For a number that says how often something comes, compared with others: the name of the list they are drawn "
+                         "from, \"Crates\". The fields of all types with the same list count together. The editor shows the share of "
+                         "each and lists all of them on one page (\"Overview\" above the templates). Empty: a plain number.")}});
             y += rowH + gap;
         } else if (def.kind == PropertyKind::Choice) { // (typed into a text of its own: a comma alone is no option yet)
             // Taken over once the field is left: an option missing for a moment would cost its templates their value
@@ -588,8 +612,252 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
     return true;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Weights: how often a thing comes, compared with the others of its list
+// ---------------------------------------------------------------------------------------------------------------------
+// The names of the fields that are weights, each once
+std::vector<std::string> Editor::shareFields() const {
+    std::vector<std::string> names;
+    for (const TemplateType& type : project_.types)
+        if (type->package.empty())
+            for (const PropertyDef& def : type->properties)
+                if (!def.share.empty() && std::ranges::find(names, def.name) == names.end()) names.push_back(def.name);
+    return names;
+}
+
+double Editor::shareSum(const std::string& list) const {
+    double sum = 0;
+    for (const AssetTemplate& t : project_.templates)
+        if (t.type)
+            for (const PropertyDef& def : t.type->properties)
+                if (def.share == list && fieldShown(t, def)) sum += std::max(0.0, t.value(def.key, def.value));
+    return sum;
+}
+
+std::string Editor::shareText(double value, const std::string& list) const {
+    const double sum = shareSum(list), share = sum > 0 ? 100 * std::max(0.0, value) / sum : 0;
+    return share > 0 && share < 0.095 ? std::format("{:.2f} %", share) : std::format("{:.1f} %", share);
+}
+
+void Editor::openShares(const std::string& field) {
+    sharesShown_ = field;
+    shareScroll_ = 0;
+    shareSort_ = 0;
+    shareKept_.clear();
+    shareZeroShown_.clear();
+    ui_->focus(-1);
+}
+
+void Editor::drawShares(float x, float y, float w, float h) {
+    const float  S = s(), rowH = kRowH * S, step = rowH + 4 * S, bottom = y + h, textY = (rowH - Overlay::lineHeight(S)) * 0.5f;
+    const Input& in = window_->input();
+    struct Entry {
+        size_t             index;
+        const PropertyDef* def;
+        const PropertyOption* mark; // of the first choice whose options have colors: how rare it is
+        int                order;   // ... its place among them
+        double             value;
+        std::string        name;
+    };
+    struct List {
+        std::string        name;
+        std::vector<Entry> entries;
+        double             sum = 0;
+        int                types = 0, zeros = 0;
+        std::string        markName;
+    };
+    std::vector<List> lists;
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        return text;
+    };
+    const std::string wanted = lower(templateSearch_);
+    for (const TemplateType& type : project_.types) { // (those of packages too: they count, but only their package changes them)
+        for (const PropertyDef& def : type->properties) {
+            if (def.share.empty() || def.name != sharesShown_) continue;
+            auto at = std::ranges::find(lists, def.share, &List::name);
+            if (at == lists.end()) at = lists.insert(lists.end(), List{.name = def.share, .sum = shareSum(def.share)});
+            ++at->types;
+            const auto marked = std::ranges::find_if(type->properties, [](const PropertyDef& d) {
+                return d.kind == PropertyKind::Choice && std::ranges::any_of(d.options, [](const PropertyOption& o) { return o.color.has_value(); });
+            });
+            if (marked != type->properties.end()) at->markName = typeText(marked->name);
+            for (size_t i = 0; i < project_.templates.size(); ++i) {
+                const AssetTemplate& t = project_.templates[i];
+                if (t.type != type || !fieldShown(t, def)) continue;
+                Entry entry{.index = i, .def = &def, .mark = nullptr, .order = 0, .value = t.value(def.key, def.value), .name = typeText(t.name)};
+                if (marked != type->properties.end()) {
+                    entry.order = std::clamp((int)t.value(marked->key, marked->value), 0, (int)marked->options.size() - 1);
+                    entry.mark = &marked->options[(size_t)entry.order];
+                }
+                if (entry.value > 0) shareKept_.insert(t.name + "/" + def.key);
+                if (!wanted.empty() && lower(entry.name).find(wanted) == std::string::npos && lower(t.name).find(wanted) == std::string::npos) continue;
+                at->entries.push_back(std::move(entry));
+            }
+        }
+    }
+    for (List& list : lists) {
+        if (shareSort_ == 1) std::ranges::stable_sort(list.entries, {}, &Entry::order);
+        if (shareSort_ == 2)
+            std::ranges::stable_sort(list.entries, std::greater{}, [&](const Entry& entry) {
+                const auto was = shareWeights_.find(project_.templates[entry.index].name + "/" + entry.def->key);
+                return was == shareWeights_.end() ? entry.value : was->second;
+            });
+        // Those that never come stand behind the others, folded
+        const auto never = [&](const Entry& entry) { return !shareKept_.contains(project_.templates[entry.index].name + "/" + entry.def->key); };
+        std::ranges::stable_partition(list.entries, [&](const Entry& entry) { return !never(entry); });
+        list.zeros = (int)std::ranges::count_if(list.entries, never);
+    }
+
+    y += wrappedText(*overlay_, x, y, w, tr("Twice the number comes twice as often, 0 never. The share is that of the list a thing stands in."),
+                     th().textDim, S) + 8 * S;
+    // Columns: picture and name | what it is (if there is room) | the marked choice | - number + | share, with a bar if there is room
+    const float right = x + w - 14 * S, shareW = 62 * S, buttonW = 22 * S, fieldW = 58 * S, weightW = fieldW + 2 * (buttonW + 3 * S);
+    const float barW = w > 700 * S ? 150 * S : w > 560 * S ? 60 * S : 0;
+    const float shareX = right - barW - shareW, weightX = shareX - weightW - 14 * S, markW = 112 * S, markX = weightX - markW;
+    const float nameW = std::min(markX - x - 8 * S, 230 * S), infoX = x + nameW + 8 * S, infoW = markX - infoX - 10 * S;
+    const auto  title = [&](const std::string& text, float tx, float tw, int sort) {
+        const bool hot = in.mouseX() >= tx && in.mouseX() < tx + tw && in.mouseY() >= y && in.mouseY() < y + rowH;
+        overlay_->text(tx, y + textY, fitText(text, tw - 4 * S, S, FontStyle::Bold), hot || shareSort_ == sort ? th().text : th().textDim, S, true, FontStyle::Bold);
+        if (hot) hint_ = tr("Sort by this column");
+        if (!hot || !in.wasMouseClicked()) return;
+        shareSort_ = sort;
+        shareWeights_.clear();
+        for (const AssetTemplate& t : project_.templates) // (also those the search hides just now)
+            if (t.type)
+                for (const PropertyDef& def : t.type->properties)
+                    if (!def.share.empty()) shareWeights_[t.name + "/" + def.key] = t.value(def.key, def.value);
+        ui_->focus(-1);
+    };
+    title(tr("Name"), x + rowH + 6 * S, nameW - rowH, 0);
+    if (const auto marked = std::ranges::find_if(lists, [](const List& l) { return !l.markName.empty(); }); marked != lists.end())
+        title(marked->markName, markX, markW, 1);
+    title(typeText(sharesShown_), weightX, weightW + 14 * S, 2);
+    title(tr("Share"), shareX, shareW, 2);
+    y += rowH + 2 * S;
+    overlay_->rect(x, y, right - x, std::max(1.0f, std::round(S)), th().border);
+    y += 5 * S;
+
+    struct Row {
+        const List*  list;
+        const Entry* entry = nullptr; // none: the title of the list, or (fold) the strip in front of those with 0
+        bool         fold = false;
+    };
+    std::vector<Row> rows;
+    for (const List& list : lists) {
+        if (list.entries.empty()) continue;
+        rows.push_back({&list});
+        const size_t used = list.entries.size() - (size_t)list.zeros;
+        for (size_t i = 0; i < used; ++i) rows.push_back({&list, &list.entries[i]});
+        if (list.zeros > 0) rows.push_back({&list, nullptr, true});
+        if (list.zeros > 0 && (shareZeroShown_.contains(list.name) || !wanted.empty()))
+            for (size_t i = used; i < list.entries.size(); ++i) rows.push_back({&list, &list.entries[i]});
+    }
+    if (rows.empty()) overlay_->text(x, y, tr("Nothing fits"), th().textDim, S);
+    const float listH = bottom - y;
+    scrollArea(shareScroll_, (float)rows.size() * step, x, y, w, listH);
+    // (fields are told apart by their order on the page: what is typed must not go on in the row that moved there)
+    static float shownScroll = 0;
+    static size_t shownRows = 0;
+    static std::string shownSearch;
+    if (shownScroll != shareScroll_ || shownRows != rows.size()) {
+        shownScroll = shareScroll_, shownRows = rows.size();
+        if (shownSearch == templateSearch_) ui_->focus(-1); // (else the search is being typed: it keeps the keyboard)
+        editLabel_.clear();
+    }
+    shownSearch = templateSearch_;
+    const bool free = !dividerBusy() && !scrollDrag_;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const float ry = y + (float)i * step - shareScroll_;
+        if (ry < y - 1 || ry + rowH > y + listH + 1) continue; // (whole rows: nothing is cut here)
+        const auto over = [&](float ox, float ow) {
+            return free && in.mouseX() >= ox && in.mouseX() < ox + ow && in.mouseY() >= ry && in.mouseY() < ry + rowH;
+        };
+        const List& list = *rows[i].list;
+        if (!rows[i].entry && !rows[i].fold) {
+            overlay_->rect(x, ry, right - x, rowH, th().header);
+            overlay_->text(x + 6 * S, ry + textY, fitText(typeText(list.name), right - x - 12 * S, S, FontStyle::Bold), th().text, S, true, FontStyle::Bold);
+            continue;
+        }
+        if (rows[i].fold) {
+            const bool open = shareZeroShown_.contains(list.name), hot = over(x, right - x);
+            if (hot) overlay_->rect(x, ry, right - x, rowH, th().hover);
+            iconCentered(open ? Icon::ChevronDown : Icon::ChevronRight, x + rowH * 0.5f, ry + rowH * 0.5f, th().textDim);
+            overlay_->text(x + rowH + 6 * S, ry + textY, trf("Never: {}", list.zeros), th().textDim, S);
+            if (hot && in.wasMouseClicked()) {
+                if (!shareZeroShown_.erase(list.name)) shareZeroShown_.insert(list.name);
+                ui_->focus(-1);
+            }
+            continue;
+        }
+        const Entry&   entry = *rows[i].entry;
+        AssetTemplate& t = project_.templates[entry.index];
+        const PropertyDef& def = *entry.def;
+        const bool     hot = over(x, markX - x);
+        if (hot) overlay_->rect(x, ry, right - x, rowH, th().hover);
+        for (const PropertyDef& d : t.type->properties) // its picture
+            if (const std::string image = d.kind == PropertyKind::Image ? t.text(d.key) : std::string(); !image.empty()) {
+                drawImageThumb(image, x, ry, rowH, rowH);
+                break;
+            }
+        const uint32_t ink = entry.value > 0 ? th().text : th().textDim;
+        overlay_->text(x + rowH + 6 * S, ry + textY, fitText(entry.name, nameW - rowH - 6 * S, S), ink, S);
+        if (infoW > 60 * S) { // its type and what its other choices say: "Upgrade for a tag · Attack · Damage per hit"
+            std::vector<std::string> parts; // (each once: a tag may be called like the type)
+            if (list.types > 1) parts.push_back(typeText(t.type->name));
+            for (const PropertyDef& d : t.type->properties) {
+                if (!fieldShown(t, d)) continue;
+                std::string part;
+                if (d.kind == PropertyKind::Template) part = typeText(t.text(d.key));
+                else if (d.kind == PropertyKind::Choice && !d.options.empty())
+                    if (const PropertyOption& o = d.options[(size_t)std::clamp((int)t.value(d.key, d.value), 0, (int)d.options.size() - 1)]; &o != entry.mark)
+                        part = typeText(o.name);
+                if (!part.empty() && std::ranges::find(parts, part) == parts.end()) parts.push_back(std::move(part));
+            }
+            std::string info;
+            for (const std::string& part : parts) info += (info.empty() ? "" : "  ·  ") + part;
+            overlay_->text(infoX, ry + textY, fitText(info, infoW, S * 0.9f), th().textDim, S * 0.9f);
+        }
+        if (entry.mark) {
+            const float dot = std::round(10 * S);
+            if (entry.mark->color) overlay_->rect(markX, ry + (rowH - dot) * 0.5f, dot, dot, (*entry.mark->color << 8) | 0xFF);
+            overlay_->text(markX + dot + 6 * S, ry + textY, fitText(typeText(entry.mark->name), markW - dot - 10 * S, S), ink, S);
+        }
+        if (hot) {
+            hint_ = trf("Open the template \"{}\"", t.name);
+            if (in.wasMouseClicked()) {
+                openTab(Workspace::Templates, std::string(t.name));
+                return;
+            }
+        }
+        // The number, with a step down and up: by 1, below 1 by a tenth
+        const std::string id = t.name + "/" + def.key;
+        const bool fixed = t.ofPackage();
+        float number = (float)entry.value;
+        bool  changed = !fixed && numberField({}, number, weightX + buttonW + 3 * S, ry, fieldW, rowH, 0.01f, "share " + id);
+        if (fixed) overlay_->text(weightX + buttonW + 9 * S, ry + textY, std::format("{:g}", entry.value), th().textDim, S);
+        else if (ui_->button("-", weightX, ry, buttonW, rowH)) number = entry.value > 1 ? std::max(1.0f, number - 1) : number - 0.1f, changed = true;
+        if (!fixed && ui_->button("+", weightX + weightW - buttonW, ry, buttonW, rowH)) number += entry.value >= 0.999 ? 1.0f : 0.1f, changed = true;
+        if (changed) {
+            t.set(def.key, std::clamp(std::round((double)number * 100) / 100, def.min, def.max));
+            projectChanged();
+        }
+        const float part = list.sum > 0 ? (float)(std::max(0.0, entry.value) / list.sum) : 0;
+        overlay_->text(shareX, ry + textY, shareText(entry.value, def.share), ink, S);
+        if (barW > 0) { // (as long as the most frequent one of its list fills it)
+            float most = 0;
+            for (const Entry& other : list.entries) most = std::max(most, (float)other.value);
+            const float full = most > 0 ? part * (float)list.sum / most : 0;
+            overlay_->rect(shareX + shareW, ry + rowH * 0.3f, barW, rowH * 0.4f, th().border);
+            overlay_->rect(shareX + shareW, ry + rowH * 0.3f, std::clamp(barW * full, 0.0f, barW), rowH * 0.4f,
+                           entry.mark && entry.mark->color ? (*entry.mark->color << 8) | 0xFF : th().accent);
+        }
+    }
+}
+
 // Script steps: new-type NAME (a new one with its first template), type-field KEY_OF_TYPE KEY KIND STANDARD MIN MAX UNIT NAME
-// [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-placed KEY_OF_TYPE 0|1, type-page table|fields, type-column N
+// [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-placed KEY_OF_TYPE 0|1, type-page table|fields, type-column N,
+// type-share KEY_OF_TYPE KEY LIST (the weight counts in this list, "-" = in none), shares [NAME] (the view of the weights), shares-sort 0|1|2, shares-scroll UNITS
 bool Editor::runTypeScript(const std::vector<std::string>& w) {
     if (w[0] == "new-type" && w.size() > 1) {
         addType(w[1]);
@@ -618,6 +886,25 @@ bool Editor::runTypeScript(const std::vector<std::string>& w) {
         }
     } else if (w[0] == "type-page" && w.size() > 1) {
         typeFieldsShown_ = w[1] == "fields";
+    } else if (w[0] == "type-share" && w.size() > 3) {
+        if (const TemplateType type = project_.findType(w[1])) {
+            BaseTypeDef next = *type;
+            for (PropertyDef& def : next.properties)
+                if (def.key == w[2]) def.share = w[3] == "-" ? std::string() : w[3];
+            std::string problem;
+            if (!project_.setType(type->key, std::move(next), problem)) logInfo("Editor script: {}", problem);
+            projectChanged();
+        }
+    } else if (w[0] == "shares") {
+        const std::vector<std::string> fields = shareFields();
+        if (fields.empty()) return logInfo("Editor script: no field is a weight"), true;
+        if (workspace_ != Workspace::Templates && !project_.templates.empty()) openTab(Workspace::Templates, project_.templates[0].name);
+        openShares(w.size() > 1 ? w[1] : fields[0]);
+    } else if (w[0] == "shares-sort" && w.size() > 1) {
+        shareSort_ = std::atoi(w[1].c_str());
+        shareWeights_.clear();
+    } else if (w[0] == "shares-scroll" && w.size() > 1) {
+        shareScroll_ = (float)std::atof(w[1].c_str()) * s();
     } else if (w[0] == "type-column" && w.size() > 1) {
         typeColumn_ = std::atoi(w[1].c_str());
     } else {

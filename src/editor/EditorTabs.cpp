@@ -60,6 +60,7 @@ void Editor::keepOpenRuneViews(std::map<std::string, RuneView>& into) const {
 void Editor::activateTab(size_t index) {
     const MainViewScope main(*this); // (called from a tab window: this is about the main window)
     if (index >= tabs_.size()) return;
+    if (tabs_[index].kind == Workspace::Templates) sharesShown_.clear(); // (its form is wanted, not the list of the weights)
     if (index == activeTab_ && workspace_ == tabs_[index].kind) {
         scenesOpen_ = false; // a click on the active scene tab closes the list of the scenes
         return;

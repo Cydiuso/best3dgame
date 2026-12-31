@@ -47,7 +47,9 @@ end says how many texts there are, are missing and are shown, which row has the 
 gather, plant, detail, race, figure ...; in a template tab: open its tab),
 `new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
-scene, template - with OF_TYPE only templates of that type), `type-placed TYPE 0|1` (its templates stand on maps: "Stands on maps"),
+scene, template - with OF_TYPE only templates of that type), `type-share TYPE KEY LIST|-` (the number is a weight in this list: "Weight in"),
+`shares ["NAME"]` (the overview of all weights whose field has this name, "In crates"; without NAME the first), `shares-sort 0|1|2`
+(name, choice, share), `shares-scroll UNITS`, `type-placed TYPE 0|1` (its templates stand on maps: "Stands on maps"),
 `script PATH [screen]` (opens a script, new if there is none; `screen`: one that draws the screen), `script-type "TEXT"` (`\\n` = new line), `script-line N`, `script-find
 TEXT`, `script-search TEXT` (the list at the right), `script-undo`, `script-save` (Ctrl+S), `script-log` (lines, rules, mistakes),
 the steps for names, lists and mistakes of a script stand in [editor.md](editor.md) "Scripts",
