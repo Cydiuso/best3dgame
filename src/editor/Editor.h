@@ -1835,8 +1835,6 @@ private:
     // and two players (each a window). The editor rests while a game it started has the focus (Editor::run)
     enum class PlayMode { Editor, Window, Fullscreen, TwoPlayers, Count };
     static const char* playModeName(PlayMode mode); // displayed (English)
-    static constexpr const char* playStartNames[] = {trKey("The map"), trKey("The title"), trKey("A save")}; // Project::PlayStart
-    std::string playStartName() const;              // displayed: what "Play" begins with as things are now
     static const char* playModeKey(PlayMode mode);  // in the settings, script step play-mode
     void playMenu();                                 // the list at the arrow
     std::vector<std::string> playArguments() const; // what the mode adds to the command line of the game

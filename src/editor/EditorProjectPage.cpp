@@ -186,7 +186,8 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     heading(tr("Trying it out"));
     // How "Play" of the editor starts the game: a match on the map, or as a player starts it
     using Start = Project::PlayStart;
-    if (const int step = ui_->choice(tr("Play starts"), tr(playStartNames[(int)project_.playStart]), x, y, w, rowH,
+    static const char* const kStarts[] = {trKey("The map"), trKey("The title"), trKey("A save")};
+    if (const int step = ui_->choice(tr("Play starts"), tr(kStarts[(int)project_.playStart]), x, y, w, rowH,
                                      (int)project_.playStart, 3)) {
         project_.playStart = (Start)std::clamp((int)project_.playStart + step, 0, 2);
         projectChanged();
