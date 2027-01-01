@@ -214,7 +214,8 @@ void several() {
     frame();
     in.wishPads(turn);
     frame();
-    check(in.padNumber() == 2 && in.padActive() && named("Cross") && second.light == 0x3366CC && first.light != 0x3366CC, "their turn");
+    check(in.padNumber() == 2 && in.padActive() && named("Cross"), "their turn");
+    check(second.light == 0x0C37FF && first.light != second.light, "the lamp: the color for LEDs, as bright as it can be");
     check(in.padAxis(input::kAxisLeftX) > 0.95f && !in.isCodeHeld(input::kPadB), "a stick goes on, a button held since before does nothing");
     second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.9f);
     frame();

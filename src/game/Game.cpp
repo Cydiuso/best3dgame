@@ -5149,11 +5149,14 @@ void Game::runUiScript(int frame) {
         std::string charging;
         std::istringstream(std::string(arg.substr(7))) >> percent >> charging;
         input.setPadBattery(percent, charging == "charging");
-    } else if (verb == "pad" && (arg.starts_with("plug ") || arg.starts_with("unplug "))) { // one of several gamepads is there, or gone
-        const bool there = arg.starts_with("plug ");
-        const int  number = std::atoi(std::string(arg.substr(there ? 5 : 7)).c_str());
+    } else if (verb == "pad" && (arg.starts_with("plug ") || arg.starts_with("unplug "))) {
+        // pad plug N [PERCENT [charging]] | unplug N: one of several gamepads is there, or gone
+        const bool  there = arg.starts_with("plug ");
+        int         number = 0, percent = -1;
+        std::string charging;
+        std::istringstream(std::string(arg.substr(there ? 5 : 7))) >> number >> percent >> charging;
         if (number < 1 || number > Input::kPadSlots) logInfo("UI script: there is no gamepad {}", number);
-        else input.setPadSlot(number, {.connected = there}), input.onPadTouched(number);
+        else input.setPadSlot(number, {.connected = there, .battery = percent, .charging = charging == "charging"}), input.onPadTouched(number);
     } else if (verb == "pad") { // pad xbox|playstation|nintendo|generic: whose names and pictures the buttons have
         static constexpr std::string_view kMakes[] = {"xbox", "playstation", "nintendo", "generic"}; // as input::PadBrand
         const auto make = std::ranges::find(kMakes, arg);

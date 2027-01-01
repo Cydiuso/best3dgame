@@ -50,6 +50,17 @@ constexpr int kAxisOf[] = { // by SDL_GamepadAxis
 };
 static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5);
 
+// What a lamp has to shine with to look like a color of the screen. Its LEDs are linear, so the same numbers look nearly white
+struct LampLight { Uint8 red, green, blue; };
+LampLight lampLight(int32_t color) {
+    const auto linear = [&](int shift) { return std::pow((float)(color >> shift & 0xFF) / 255.0f, 2.2f); };
+    const float red = linear(16), green = linear(8), blue = linear(0);
+    const float most = std::max({red, green, blue});
+    if (most <= 0.0f) return {0, 0, 0};
+    const auto level = [&](float part) { return (Uint8)std::lround(part / most * 255.0f); }; // (as bright as it can be)
+    return {level(red), level(green), level(blue)};
+}
+
 float axisValue(Sint16 value) { return std::clamp((float)value / 32767.0f, -1.0f, 1.0f); }
 
 input::PadBrand brandOf(SDL_Gamepad* pad) {
@@ -232,7 +243,8 @@ void Gamepads::obey(Input& input) {
         const int32_t color = wish.lights[i];
         if (!slots_[i].id || color < 0 || color == slots_[i].light) continue;
         slots_[i].light = color; // (also if it has no lamp: once is enough)
-        SDL_SetGamepadLED(SDL_GetGamepadFromID(slots_[i].id), (Uint8)(color >> 16), (Uint8)(color >> 8), (Uint8)color);
+        const LampLight light = lampLight(color);
+        SDL_SetGamepadLED(SDL_GetGamepadFromID(slots_[i].id), light.red, light.green, light.blue);
     }
     const bool one = input.padSlot(wish.only).connected;
     const bool begins = one && wish.only != only_;
