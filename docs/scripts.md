@@ -167,6 +167,9 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   random numbers. `match.show_moment(1)` brings it back, so the rules can play a scene once more and it ends as it did;
   `match.leave_moment()` returns to the present, which waits meanwhile and is also what gets saved. A variable without
   `saved` and a local stay as they are: what runs the replay belongs there, what decides a scene must be saved.
+- **Saving by hand**: `match.save_copy()` keeps the running world as it is now as a saved world of its own beside the one that goes
+  on by itself, and says whether it worked. In the list of the title `screen.save(place)` tells such a copy by its third value.
+  Going on with one plays a new world made from it, so the copy stays as it was saved. Only for a game at this computer.
 - **A ground a player has built**: `match.keep_ground(5)` keeps the ground of pixels as it is now - dug, filled, with its pictures -
   under a place from 1 to 64 for every later match of the project on this computer (that of the server), `match.show_ground(5)`
   puts it into a match again, `match.has_ground(5)` says whether there is one that fits the map, `match.forget_ground(5)` empties the

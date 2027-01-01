@@ -813,7 +813,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                server resolves them when the project loads (Server::resolveSettings -> settingValues_: the number
                saved with the world, else the standard), the node "Setting of the world" (pin of the kind
                PinType::Setting – a name, compiled to its index) reads them, the server API `setting` lists and
-               changes them (WorldStore::saveMatchSettings). The example "Verteidigung" has "Runden",
+               changes them (WorldStore::saveMatchSettings). A copy a player saved by hand (match.save_copy, server API
+               save_copy, Server::saveCopy) is a world with "copy=1" in world.txt: playing it makes a new one from it. The example "Verteidigung" has "Runden",
                "Schwierigkeit" and "Vorbereitung"; its rules scale the waves with them. Nothing in the engine reads
                a setting by its name.
                Rounds and the vote are no engine code: the example "Verteidigung" counts its rounds in variables of
@@ -1246,6 +1247,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
                through Game::padMenuKeys). The press that brings a gamepad back after mouse or keyboard counts already
                (wakeKeys: on the button the mouse pointed at last, else the default one). "Chosen by keys" tells the graph which button it is.
+               The choice stays on its button (ScreenGraph::keepChoice: place in the script and number) when another one
+               before it comes or goes.
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
                `screen.ground_contact` is the circle query of the rules on that local mask. "Draw image" can squash
