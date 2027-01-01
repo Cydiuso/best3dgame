@@ -74,6 +74,8 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     enter_ = input.wasKeyPressed(VK_RETURN);
     sideways_ = input.wasKeyPressed(VK_LEFT) ? -1 : input.wasKeyPressed(VK_RIGHT) ? 1 : 0;
 
+    held_ = false;
+    for (const int key : {VK_DOWN, VK_UP, VK_LEFT, VK_RIGHT, VK_TAB}) held_ = held_ || input.wasKeyRepeated(key);
     if (inert_) move_ = 0, enter_ = false, sideways_ = 0;
     if (move_ != 0) keyboardMode_ = true;
     const bool mouseMoved = !input.mouseResting() && (input.mouseX() != lastMouseX_ || input.mouseY() != lastMouseY_);
@@ -93,6 +95,7 @@ void Ui::end() {
         } else if (move_ != 0) {
             // (nothing further that way: on in the order, from the last one to the first)
             if (const int to = widgetBeside(places_, focus_, 0, move_); to >= 0) focus_ = to, move_ = 0;
+            else if (held_) move_ = 0;
         }
     }
     if (focus_ < 0 && move_ == 0) return; // nothing selected (editor: click into the scene) stays that way
@@ -103,6 +106,7 @@ void Ui::end() {
         return;
     }
     if (focus_ < first_) focus_ = move_ > 0 ? first_ - 1 : first_;
+    if (held_ && (focus_ + move_ < first_ || focus_ + move_ >= count_)) move_ = 0; // (the end of a long list, not round to its beginning)
     focus_ = first_ + ((focus_ - first_ + move_) % widgets + widgets) % widgets;
 }
 
@@ -344,7 +348,7 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     }
     record(label, checked ? "on" : "off", x, y, w, h);
 
-    const bool pushed = focused && sideways_ != 0 && !byPlace_;
+    const bool pushed = focused && sideways_ != 0 && !byPlace_ && !held_;
     if (pushed) sidewaysUsed_ = true;
     const bool toggled = clicked || (focus_ == index && enter_) || pushed;
     if (toggled) {

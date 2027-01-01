@@ -1156,7 +1156,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                character on the directional pad also follow the left stick when nothing used binds it (Bindings::checkStick),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys; a press used there is not held in the game behind the menu:
-               Input::spendPadPress). Nodes "Action is held" for camera and screen runes
+               Input::spendPadPress). A direction held goes on by itself and gets faster, like a held arrow key. Such a
+               repeat (Input::wasKeyRepeated, of keyboard and gamepad) never goes round from the end of a list to its
+               beginning and switches no checkbox. Nodes "Action is held" for camera and screen runes
                (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client (on the title
                of a project those of its first character: Game::screenFrame). A screen rune
                reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the

@@ -2607,6 +2607,7 @@ void Game::drawHud(const Camera& camera) {
             frame.arrowX = pressed(VK_RIGHT) - pressed(VK_LEFT);
             frame.arrowY = pressed(VK_DOWN) - pressed(VK_UP);
             frame.tab = pressed(VK_TAB) * (input.isKeyHeld(VK_SHIFT) ? -1 : 1);
+            for (const int key : {VK_RIGHT, VK_LEFT, VK_DOWN, VK_UP, VK_TAB}) frame.arrowHeld = frame.arrowHeld || input.wasKeyRepeated(key);
         }
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);

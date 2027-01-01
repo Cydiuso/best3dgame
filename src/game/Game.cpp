@@ -4638,10 +4638,15 @@ ActionBits Game::ownActionsHeld() const {
     return held;
 }
 
+// Seconds until a direction held in a menu makes its second step and between the next ones; after some it gets faster
+constexpr float kPadFirstStep = 0.36f, kPadNextStep = 0.1f, kPadFastStep = 0.055f;
+constexpr int   kPadSlowSteps = 8;
+
 // A gamepad in the menus: the widgets are operated with the keyboard already (arrows, Enter, Esc – ui/Ui), so its
 // buttons become those keys while no game is being played. Start is the menu everywhere, like Esc
 void Game::padMenuKeys() {
     Input& input = window_.input();
+    PadStep step = std::exchange(padStep_, {}); // (where no menu is, nothing goes on)
     if (bindRow_ >= 0) return; // the options wait for a button to bind
     if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
     if (input.isMouseCaptured()) { // playing: only what the HUD has a use for
@@ -4666,7 +4671,14 @@ void Game::padMenuKeys() {
         if (!input.wasCodePressed(button) || (input.isMouseCaptured() && decides)) continue;
         input.injectPress(key);
         if (decides) input.spendPadPress(button);
+        else step = {.button = button, .key = key, .wait = kPadFirstStep};
     }
+    if (step.button == 0 || !input.isCodeHeld(step.button)) return;
+    if (!input.wasCodePressed(step.button) && (step.wait -= frameSeconds_) <= 0) {
+        input.injectPress(step.key, true);
+        step.wait = ++step.steps < kPadSlowSteps ? kPadNextStep : kPadFastStep;
+    }
+    padStep_ = step;
 }
 
 std::vector<int> Game::msaaSteps() const {
@@ -5157,7 +5169,13 @@ void Game::runUiScript(int frame) {
         std::string charging;
         std::istringstream(std::string(arg.substr(there ? 5 : 7))) >> number >> percent >> charging;
         if (number < 1 || number > Input::kPadSlots) logInfo("UI script: there is no gamepad {}", number);
-        else input.setPadSlot(number, {.connected = there, .battery = percent, .charging = charging == "charging"}), input.onPadTouched(number);
+        else {
+            input.setPadSlot(number, {.connected = there, .battery = percent, .charging = charging == "charging"});
+            input.onPadTouched(number);
+            // (the one in use: the first that is there, as platform/Gamepads does it)
+            if (there && input.padNumber() == 0) input.setPadNumber(number);
+            if (!there && input.padNumber() == number) input.setPadNumber(0), input.onPadGone();
+        }
     } else if (verb == "pad") { // pad xbox|playstation|nintendo|generic: whose names and pictures the buttons have
         static constexpr std::string_view kMakes[] = {"xbox", "playstation", "nintendo", "generic"}; // as input::PadBrand
         const auto make = std::ranges::find(kMakes, arg);

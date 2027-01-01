@@ -221,6 +221,7 @@ public:
         bool editAll = false, editCopy = false, editCut = false; // (what is pasted counts as typed)
         // Arrow keys (-1/+1) and Tab pressed in this frame, for buttons chosen by keys (node "Buttons by keys")
         int  arrowX = 0, arrowY = 0, tab = 0;
+        bool arrowHeld = false; // ... and that is the repeat of one that is held: it stops where there is no button further on
         float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
         // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
         // "{port}" its UDP port, "{address}" where a client is connected to, "{internet}" and "{network}" the

@@ -454,6 +454,26 @@ flow 3 "done" 5
     }
     screen.requestConfirm();
     check(draw(100, 60) == 32, "twenty rows further with the arrow keys");
+    // Held: a step every third picture, faster than the list scrolls, through all rows to the button below and no further
+    frame.seconds = 1 / 60.0f;
+    frame.arrowHeld = true;
+    for (int i = 0; i < 60; ++i) {
+        frame.arrowY = 1;
+        draw(100, 60);
+        frame.arrowY = 0;
+        draw(100, 60), draw(100, 60);
+        if (i != 9) continue;
+        screen.requestConfirm();
+        check(draw(100, 60) == 42, "ten rows further while the arrow is held");
+    }
+    screen.requestConfirm();
+    check(draw(100, 60) == 1000, "a held arrow stops at the last button");
+    frame.arrowHeld = false, frame.arrowY = 1;
+    draw(100, 60);
+    frame.arrowY = 0;
+    for (int k = 0; k < 90; ++k) draw(100, 60);
+    screen.requestConfirm();
+    check(draw(100, 60) != 1000, "pressed once more it goes round");
 }
 
 // The loading screen gives up when others are joined with half of their content here

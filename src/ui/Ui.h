@@ -205,6 +205,7 @@ private:
     int           sideways_ = 0; // arrow key left/right in this frame (-1/+1)
     bool          sidewaysUsed_ = false; // a widget took it
     bool          tab_ = false;          // move_ comes from Tab
+    bool          held_ = false;         // move_ or sideways_ is the repeat of a held key: it stops where there is nothing further
     bool          byPlace_ = false;      // arrowsByPlace
     std::vector<WidgetPlace> places_;    // the widgets of this picture
     std::vector<WidgetInfo> widgets_, lastWidgets_;

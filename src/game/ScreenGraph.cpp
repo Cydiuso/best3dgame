@@ -959,7 +959,7 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
     const int count = (int)buttons_.size(), order = f.tab != 0 ? f.tab : f.arrowY;
     if (const int to = f.tab == 0 ? widgetBeside(buttons_, keyFocus_, f.arrowX, f.arrowX != 0 ? 0 : f.arrowY) : -1; to >= 0)
         keyFocus_ = to;
-    else if (f.tab != 0 || f.arrowX == 0) // nothing further that way: on in the order of drawing
+    else if (!f.arrowHeld && (f.tab != 0 || f.arrowX == 0)) // nothing further that way: on in the order of drawing
         keyFocus_ = ((keyFocus_ + order) % count + count) % count;
 }
 

@@ -36,6 +36,8 @@ public:
     // --- Menus ---
     // Key was pressed in this frame (including key repeat)
     bool wasKeyPressed(int virtualKey) const { return passes(virtualKey) && framePressed_[virtualKey & 0xFF]; }
+    // ... and that is the repeat of a key that is held, no press of its own (a list stops at its end then)
+    bool wasKeyRepeated(int virtualKey) const { return wasKeyPressed(virtualKey) && frameRepeated_[virtualKey & 0xFF]; }
     bool isKeyHeld(int virtualKey) const { return passes(virtualKey) && keys_[virtualKey & 0xFF]; } // also without capture
     // Any key was pressed in this frame (editor: something may have changed)
     bool anyKeyPressed() const {
@@ -197,7 +199,10 @@ public:
 
     // Like pressed or released keys, mouse motion (in mouse counts) and the left mouse button – from TouchControls
     // One press of a key in this frame, without holding it (gamepad in menus: the directional pad as arrow keys)
-    void injectPress(int virtualKey) { framePressed_[virtualKey & 0xFF] = true; }
+    void injectPress(int virtualKey, bool repeated = false) {
+        framePressed_[virtualKey & 0xFF] = true;
+        frameRepeated_[virtualKey & 0xFF] = repeated;
+    }
     void injectKey(int virtualKey, bool down) {
         const int k = virtualKey & 0xFF;
         if (down && !keys_[k]) framePressed_[k] = true;
@@ -242,6 +247,8 @@ public:
         pendingDx_ = pendingDy_ = 0;
         framePressed_ = pendingPressed_;
         pendingPressed_.fill(false);
+        frameRepeated_ = pendingRepeated_;
+        pendingRepeated_.fill(false);
         framePadPressed_ = pendingPadPressed_;
         pendingPadPressed_.fill(false);
         framePadTouched_ = pendingPadTouched_;
@@ -275,8 +282,10 @@ public:
     }
     void onKey(int virtualKey, bool down) {
         if (down && !keys_[virtualKey & 0xFF]) padActive_ = false; // (not the repeats of one that is held)
-        keys_[virtualKey & 0xFF] = down;
-        if (down) pendingPressed_[virtualKey & 0xFF] = true;
+        const int k = virtualKey & 0xFF;
+        if (down) pendingRepeated_[k] = keys_[k] && (!pendingPressed_[k] || pendingRepeated_[k]);
+        keys_[k] = down;
+        if (down) pendingPressed_[k] = true;
     }
     void onMouseMove(float dx, float dy) {
         if (!captured_ || pointer_) return;
@@ -430,6 +439,7 @@ private:
     std::vector<Vibration> vibrations_;
     std::array<bool, 256> keys_{};
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
+    std::array<bool, 256> pendingRepeated_{}, frameRepeated_{}; // the press is the repeat of a held key
     bool        captured_ = false;
     bool        pointer_ = false;
     bool        textMode_ = false;

@@ -957,6 +957,13 @@ private:
     Bindings               bindings_{window_.input()};
     ActionBits ownActionsHeld() const; // actions of the own character held right now (bit = index)
     void padMenuKeys();           // gamepad in menus: directional pad and stick as arrow keys, A = Enter, B = Esc
+    struct PadStep {              // the direction that is held in a menu: it goes on by itself, like a held arrow key
+        InputCode button = 0;     // 0 = none
+        int       key = 0;
+        float     wait = 0;       // seconds to its next step
+        int       steps = 0;      // made so far without a press
+    };
+    PadStep                padStep_;
     // Options "Controls": the section shown, the place waiting for a key (row of bindings_ and slot; -1 = none) and
     // the frame it began in (the click that began it does not count as the key)
     int                    bindSection_ = 0;
