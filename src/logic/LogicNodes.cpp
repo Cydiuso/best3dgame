@@ -418,14 +418,14 @@ std::vector<NodeDef> buildCatalog() {
                "Afterwards a new outline begins. Roughness lets the edge stray by up to 2 m. Set groundfill in the scene to "
                "build in empty space. Hard terrain stays intact."),
         action("match.skin_outline", "Skin of the ground by outline", "Match", LogicFn::SkinOutline,
-               {{"skin", "Skin", T::Number, 1}, {"seed", "Seed", T::Number}}, {{"pixels", "Pixels", T::Number}},
+               {{"skin", "Skin##ground", T::Number, 1}, {"seed", "Seed", T::Number}}, {{"pixels", "Pixels", T::Number}},
                "All solid ground inside the points of \"Point of an outline\" looks like this skin from now on: 1 to 7, 0 = the rock of "
                "the map again. What a skin looks like says the screen with \"Look of a skin of the ground\" - walls of hewn stone, floors "
                "of timber. Only the look: nothing becomes solid or goes. The later of two areas counts. It belongs to the place, "
                "whatever is dug there, which shows as torn open; only \"Shape ground by outline\" cuts cleanly. A loose piece keeps its look. "
                "Outline a floor as you filled it: its boards follow the edges of the area. Seed: one of two arrangements of the stones (even, odd)."),
         action("match.back_outline", "Wall behind the ground by outline", "Match", LogicFn::BackOutline,
-               {{"fill", "Fill", T::Bool, 1}, {"skin", "Skin", T::Number, 1}, {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
+               {{"fill", "Fill", T::Bool, 1}, {"skin", "Skin##ground", T::Number, 1}, {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
                {{"pixels", "Pixels", T::Number}},
                "Builds a wall behind the ground of pixels inside the points of \"Point of an outline\": the back of a room. It is not "
                "solid, everybody walks in front of it. Fill off cuts a hole into it: a window, an arch. Skin (0 to 7) is how it looks. "
@@ -1488,7 +1488,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"}}, {},
                "A light on the pixel ground, for this picture. Run it after Draw pixel ground (with a Fill scale) and "
                "before the foreground water, which mirrors it. Position and radius in metres of the map, strength 0 "
-               "to 8. Beyond 24 lights the nearest ones become one."),
+               "to 8. Beyond 24 lights the nearest ones become one. Between what is built (\"Skin of the ground by outline\") it "
+               "shines only as far as walls and floors let it."),
         action("screen.fire", "Draw fire", "Screen", LogicFn::ScreenFire,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 160}, {"anchor", "Anchor", T::Number, 5}, {"time", "Time", T::Number},
@@ -1532,7 +1533,7 @@ std::vector<NodeDef> buildCatalog() {
                "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
         action("screen.ground_skin", "Look of a skin of the ground", "Screen", LogicFn::ScreenGroundSkin,
-               {{"skin", "Skin", T::Number, 1}, {"pattern", "Pattern", T::Text, 0, "courses"}, {"block_width", "Block width", T::Number, 1.5},
+               {{"skin", "Skin##ground", T::Number, 1}, {"pattern", "Pattern", T::Text, 0, "courses"}, {"block_width", "Block width", T::Number, 1.5},
                 {"block_height", "Block height", T::Number, 0.7}, {"rock", "Stone color", T::Number, 0x9A8F7E},
                 {"rock_low", "Second stone color", T::Number, 0x7C7468}, {"groove", "Joint color", T::Number, 0x3E362F},
                 {"wet", "Wet color", T::Number, -1}, {"cover", "Cover color", T::Number, -1}, {"cover_dry", "Dry cover color", T::Number, -1},
@@ -1563,8 +1564,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"saturation", "Saturation", T::Number, 1},
                 {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1},
                 {"shore", "Shore of the plants", T::Number, -10000}, {"built", "Built from picture", T::Number},
-                {"back_distance", "Distance of the wall behind", T::Number, 2.6}, {"back_shade", "Darkness inside", T::Number, 0.6},
-                {"inside_light", "Light inside", T::Number, 0x2A2A38}},
+                {"back_distance", "Distance of the wall behind", T::Number, 2.6}, {"back_shade", "Darkness inside", T::Number, 0.7},
+                {"inside_light", "Light inside", T::Number, 0x6E5E50}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "

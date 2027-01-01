@@ -1212,7 +1212,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
             const Timber beam = skin.pattern == Pattern::Planks ? timberAt(m, p) : Timber{};
             if (!corners[(size_t)corner].seam) p = p + out * (0.10f * smoothstep(0.35f, 0.8f, moss) * smoothstep(0.1f, 0.5f, p.z));
             ReliefVertex v = vertexOf(p, normalize(n + (out - n) * (0.6f * smoothstep(0.35f, 0.8f, moss))), 0, 0, (ReliefVertex::Kind)kind, light,
-                                      rough ? (block ? block->angle : 0.18f) : (float)(Plan::nearestSkin(m, (int)std::floor((p.x - m.left) / m.pixel), (int)std::floor((m.top - p.y) / m.pixel)) >> 3),
+                                      rough ? (block ? block->angle : 0.18f) : ofBack(part) ? 1.0f : (float)(Plan::nearestSkin(m, (int)std::floor((p.x - m.left) / m.pixel), (int)std::floor((m.top - p.y) / m.pixel)) >> 3),
                                       block ? block->random : 0.5f);
             v.normal[3] = snorm(indoors);
             v.color[0] = unorm(cut > 0.01f && moss < 0.02f ? 0.5f - 0.5f * cut : 0.5f + 0.5f * moss);

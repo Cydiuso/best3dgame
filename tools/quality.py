@@ -16,7 +16,7 @@ import threading
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == 'nt'
 EXE = '.exe' if WINDOWS else ''
-TESTS = ('test_humanoid', 'test_model_motion', 'test_character_actions', 'test_screen_ground', 'test_ground_pieces',
+TESTS = ('test_humanoid', 'test_model_motion', 'test_character_actions', 'test_screen_ground', 'test_ground_pieces', 'test_ground_skins',
          'test_screen_music', 'test_pixel_edit', 'test_bullet_holes', 'test_discovery', 'test_online',
          'test_screen_buttons', 'test_logic', 'test_projects', 'test_script', 'test_templates',
          'test_export')
