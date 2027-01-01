@@ -156,7 +156,9 @@ void HudRenderer::init(const VulkanContext& ctx) {
     uploadWholeImage(ctx, images_, 1, &clear, sizeof(clear), false);
     createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, sprites_, spritesMemory_, spritesView_);
     uploadWholeImage(ctx, sprites_, 1, &clear, sizeof(clear), false);
-    imagesFull_ = false;
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, film_, filmMemory_, filmView_);
+    uploadWholeImage(ctx, film_, 1, &clear, sizeof(clear), false);
+    imagesFull_ = filmFull_ = false;
     spritesWidth_ = spritesHeight_ = 0;
 
     // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
@@ -172,23 +174,26 @@ void HudRenderer::init(const VulkanContext& ctx) {
     };
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &sampler_));
 
-    // Set 0, binding 0: the font atlas, binding 1: the image atlas, binding 2: the sprite atlas (see hud.frag)
-    const VkDescriptorSetLayoutBinding bindings[3] = {
+    // Set 0, binding 0: the font atlas, binding 1: the image atlas, binding 2: the sprite atlas,
+    // binding 3: the picture of a film (see hud.frag)
+    const VkDescriptorSetLayoutBinding bindings[4] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 3,
+        .bindingCount = 4,
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
     constexpr uint32_t kJoinedSets = kMaxTargets * DynamicBuffer::kMaxSlots;
-    const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * kJoinedSets}};
+    const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * kJoinedSets}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .maxSets = 1 + kJoinedSets,
@@ -203,13 +208,14 @@ void HudRenderer::init(const VulkanContext& ctx) {
         .pSetLayouts = &setLayout_,
     };
     VK_CHECK(vkAllocateDescriptorSets(device, &setAlloc, &set_));
-    const VkDescriptorImageInfo imageDesc[3] = {
+    const VkDescriptorImageInfo imageDesc[4] = {
         {.sampler = sampler_, .imageView = atlasView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {.sampler = sampler_, .imageView = imagesView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {.sampler = sampler_, .imageView = spritesView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {.sampler = sampler_, .imageView = filmView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
     };
-    VkWriteDescriptorSet writes[3];
-    for (uint32_t b = 0; b < 3; ++b)
+    VkWriteDescriptorSet writes[4];
+    for (uint32_t b = 0; b < 4; ++b)
         writes[b] = {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
             .dstSet = set_,
@@ -218,7 +224,7 @@ void HudRenderer::init(const VulkanContext& ctx) {
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .pImageInfo = &imageDesc[b],
         };
-    vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
 
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
 
@@ -431,6 +437,65 @@ void HudRenderer::recordImageRows(const VulkanContext& ctx, VkCommandBuffer cmd,
     queuedTop_ = queuedBottom_ = 0;
 }
 
+HudRenderer::FilmShare HudRenderer::queueFilm(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t width, uint32_t height) {
+    if (width < 1 || height < 1 || width > kFilmWidth || height > kFilmHeight || rgba.size() != (size_t)width * height) return {};
+    if (!filmFull_) { // the first film: its texture takes the place of the one texel
+        VkDevice device = ctx.device();
+        VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still have it in their set
+        vkDestroyImageView(device, filmView_, nullptr);
+        vkDestroyImage(device, film_, nullptr);
+        vkFreeMemory(device, filmMemory_, nullptr);
+        createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kFilmWidth, film_, filmMemory_, filmView_, kFilmHeight);
+        const std::vector<uint32_t> black((size_t)kFilmWidth * kFilmHeight, 0xFF000000u);
+        uploadWholeImage(ctx, film_, kFilmWidth, black.data(), black.size() * sizeof(uint32_t), false, kFilmHeight);
+        const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = filmView_, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkWriteDescriptorSet write{
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = set_,
+            .dstBinding = 3,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            .pImageInfo = &info,
+        };
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        filmFull_ = true;
+    }
+    queuedFilm_ = rgba, queuedFilmWidth_ = width;
+    // (half a texel less: filtering must not reach what an earlier, larger film left beside it)
+    return {((float)width - 0.5f) / (float)kFilmWidth, ((float)height - 0.5f) / (float)kFilmHeight};
+}
+
+void HudRenderer::recordFilm(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot) {
+    if (queuedFilm_.empty()) return;
+    const VkBuffer pixels = filmStaging_.upload(ctx, frameSlot, std::as_bytes(queuedFilm_));
+    VkImageMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, // (the pictures on their way still read it)
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .image = film_,
+        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+    };
+    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                                      .pImageMemoryBarriers = &barrier};
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    const VkBufferImageCopy region{
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageExtent = {queuedFilmWidth_, (uint32_t)(queuedFilm_.size() / queuedFilmWidth_), 1},
+    };
+    vkCmdCopyBufferToImage(cmd, pixels, film_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    queuedFilm_ = {};
+}
+
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
     if (height < 1 || rgba.empty() || rgba.size() % (size_t)height != 0) return;
     const uint32_t width = (uint32_t)(rgba.size() / (size_t)height);
@@ -497,6 +562,7 @@ void HudRenderer::destroy(VkDevice device) {
     for (DynamicBuffer& b : buffers_) b.destroy(device);
     fontStaging_.destroy(device);
     imageStaging_.destroy(device);
+    filmStaging_.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyPipelineLayout(device, joinedPipelineLayout_, nullptr);
@@ -511,6 +577,10 @@ void HudRenderer::destroy(VkDevice device) {
     imagesView_ = VK_NULL_HANDLE;
     images_ = VK_NULL_HANDLE;
     imagesMemory_ = VK_NULL_HANDLE;
+    vkDestroyImageView(device, filmView_, nullptr);
+    vkDestroyImage(device, film_, nullptr);
+    vkFreeMemory(device, filmMemory_, nullptr);
+    film_ = VK_NULL_HANDLE, filmView_ = VK_NULL_HANDLE, filmMemory_ = VK_NULL_HANDLE;
     vkDestroyImageView(device, spritesView_, nullptr);
     vkDestroyImage(device, sprites_, nullptr);
     vkFreeMemory(device, spritesMemory_, nullptr);

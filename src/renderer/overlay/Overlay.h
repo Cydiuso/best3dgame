@@ -67,6 +67,10 @@ public:
         const float base = pixelArt ? 6.0f : 4.0f; // sprite atlas with sharp or linear sampling (hud.frag)
         push({x, y, w, h, u0 + base, v0, u1 + base, v1, tint, angle, squash, squashAngle, fadeX, radius});
     }
+    // The picture of the film that is shown (Renderer::showFilmPicture): its share u, v of the texture from the top left
+    void film(float x, float y, float w, float h, float u, float v, uint32_t tint = 0xFFFFFFFF, float radius = 0) {
+        push({x, y, w, h, 8.0f, 0.0f, 8.0f + u, v, tint, 0, 0, 0, 0, radius});
+    }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // Vertical gradient from topRgba to bottomRgba, like gradientH
     void gradientV(float x, float y, float w, float h, uint32_t topRgba, uint32_t bottomRgba, int steps = 32);

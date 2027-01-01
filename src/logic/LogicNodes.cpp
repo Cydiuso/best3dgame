@@ -1734,6 +1734,15 @@ std::vector<NodeDef> buildCatalog() {
                "(-0.9 to 0.9). Crop start and width, top and height select fractions of the frame before mirroring. Horizontal "
                "fade softens both edges over this fraction of the displayed width (0 to 0.5). Corner radius (units) rounds "
                "the corners of an image without turn and squash, as those of a box."),
+        action("screen.film", "Draw film", "Screen", LogicFn::ScreenFilm,
+               {{"film", "Film", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
+                {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5}, {"time", "Time", T::Number},
+                {"opacity", "Opacity", T::Number, 1}, {"radius", "Corner radius", T::Number},
+                {"rate", "Pictures per second", T::Number, 12}},
+               {{"shown", "Shown", T::Bool}},
+               "A small film of the project (folder \"films\": NAME.mjpg, JPEG pictures one after the other, each up to 960 x "
+               "540) at this time in seconds, again and again. Name: without the ending. One film at a time. Shown is "
+               "false when there is none, also for a player who does not have the project themselves."),
         value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
               {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
               {{"frame", "Frame", T::Number}},
@@ -1873,6 +1882,21 @@ std::vector<NodeDef> buildCatalog() {
               "and the first entry. Only on the title screen - but place 0 is what this computer keeps for new worlds of the "
               "project, also during a match of a project every player has (\"content installed\"): e.g. the looks a guest "
               "brings along."),
+        action("screen.remember", "Remember", "Screen", LogicFn::ScreenRemember,
+               {{"name", "Name", T::Text}, {"entry", "Entry", T::Number, 1}, {"value", "Value", T::Number}}, {},
+               "Remembers a number on this computer, for this project, beyond the end of the match: what its player has "
+               "seen, reached and played. Every player has their own, also who joins a server; the rules never see it. "
+               "Name: up to 64 letters, without = and brackets; up to 512 names with up to 16384 entries each. 0 forgets "
+               "it. Only in a project the player has themselves (\"content installed\")."),
+        value("screen.remembered", "Remembered", "Screen", LogicFn::ScreenRemembered,
+              {{"name", "Name", T::Text}, {"entry", "Entry", T::Number, 1}}, {{"value", "Value", T::Number}},
+              "What \"Remember\" wrote on this computer, in this match, an earlier one or on the title screen (0 = "
+              "nothing). {remembered_letters NAME COUNT} in a text writes so many entries as letters, its number is the "
+              "first entry."),
+        value("screen.date", "Date", "Screen", LogicFn::ScreenDate, {},
+              {{"year", "Year", T::Number}, {"month", "Month", T::Number}, {"day", "Day", T::Number},
+               {"hour", "Hour", T::Number}, {"minute", "Minute", T::Number}},
+              "The date and the time of day at the player, from the clock of this computer."),
         action("screen.copy", "Copy a text", "Menu", LogicFn::ScreenCopy, {{"text", "Text", T::Text}}, {},
                "Puts the text into the clipboard, with its placeholders filled in - e.g. {code} or {internet} for friends."),
         action("screen.text_field", "Draw a text field", "Menu", LogicFn::ScreenTextField,

@@ -51,6 +51,7 @@
 #include "scene/Scene.h"
 #include "game/Launcher.h"
 #include "game/ModelViewer.h"
+#include "game/ScreenFiles.h"
 #include "ui/Ui.h"
 #include "world/World.h"
 #include "math/Random.h"
@@ -814,6 +815,10 @@ private:
     std::map<std::string, SavedValues> titleSaveValues_; // by the name of the world
     double keptValue(const std::string& project, std::string_view name, int entry);
     std::optional<std::unordered_map<std::string, double>> keptValues_; // what this computer keeps, read when first asked for
+    ScreenMemory                                           screenMemory_;
+    ScreenFilm                                             screenFilm_;
+    ScreenGraph::Frame::FilmPicture                        filmPicture_; // the one the renderer has
+    void fillFilesFrame(ScreenGraph::Frame& frame, const std::string& project); // both, for the screen of a project
     GameFinder                                             gameFinder_;      // games in the network, while the title asks
     std::vector<ScreenGraph::Frame::FoundGame>             titleGames_;
     bool                      standardLoaded_ = false;

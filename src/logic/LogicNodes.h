@@ -445,6 +445,10 @@ enum class LogicFn : uint16_t {
     ScreenUseGamepad,         // number: only this one counts until the next picture
     ScreenIgnoreGamepad,      // number: this one does not
     ScreenGamepadLight,       // number, color: its lamp
+    ScreenRemember,           // name, entry, value: for this project on this computer
+    ScreenRemembered,         // name, entry -> value
+    ScreenDate,               // -> year, month, day, hour, minute of this computer
+    ScreenFilm,               // film, x, y, width, height, anchor, time, opacity, radius, rate -> shown
     Count,
 };
 

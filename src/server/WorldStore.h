@@ -149,6 +149,11 @@ public:
     static KeptValues loadKept(const std::string& project);
     static bool       saveKept(const std::string& project, const KeptValues& values, std::string& error);
 
+    // What the screen rune of a project remembers on this computer (game/ScreenFiles.h ScreenMemory), host or guest: the
+    // same form, another file - the server never reads it
+    static KeptValues loadRemembered(const std::string& project);
+    static bool       saveRemembered(const std::string& project, const KeptValues& values, std::string& error);
+
     // A ground of pixels the rules keep for later matches of this project (node "Keep the ground"), place 1 ..: a file of
     // its own beside the kept values, for all worlds of this computer. It fits only the map it was kept on
     // (PixelGround::mapNumber) and ends with a checksum; load puts it into a ground that is that map with nothing dug.

@@ -285,6 +285,15 @@ public:
         // A saved variable of the rules in the saved world at a place (from 1), by its name and entry (from 1); 0 = none.
         // Place 0: what this computer keeps for new worlds of the project (WorldStore::loadKept), also during a match
         std::function<double(int place, std::string_view name, int entry)> saveValue;
+        // What the screen of the project remembers on this computer and its films (game/ScreenFiles.h; nodes "Remember",
+        // "Remembered", "Draw film"; {remembered_letters} of a text); none of them: not a project this player has
+        std::function<double(std::string_view name, int entry)>             remembered;
+        std::function<void(std::string_view name, int entry, double value)> remember;
+        struct FilmPicture {
+            int   width = 0, height = 0; // 0: there is no such film
+            float u = 0, v = 0;          // its share of the texture (Overlay::film)
+        };
+        std::function<FilmPicture(std::string_view film, double time, double rate)> film;
         // The games of the project found in the own network (title screen: nodes "Games in the network", "Game in the
         // network"; {game}, {game_problem} of a text): address - what joins it, info - what its rules tell, problem - why it
         // cannot be joined (another version; translated), empty = it can

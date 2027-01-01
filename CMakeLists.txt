@@ -616,6 +616,7 @@ set(SOURCES
   src/game/CameraGraph.cpp
   src/game/CameraGraph.h
   src/game/ScreenGraph.cpp
+  src/game/ScreenFiles.cpp
   src/game/GroundDebris.cpp
   src/game/GroundRelief.cpp
   src/game/ReliefModels.cpp

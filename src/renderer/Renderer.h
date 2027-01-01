@@ -256,6 +256,10 @@ public:
     void uploadUiImageRows(std::span<const uint32_t> rgba, int top, int rows) {
         hud_.queueImageRows(ctx_, rgba, (uint32_t)top, (uint32_t)rows);
     }
+    // The next picture of the film the overlay shows (Overlay::film): rgba must stay until this frame is drawn
+    HudRenderer::FilmShare showFilmPicture(std::span<const uint32_t> rgba, int width, int height) {
+        return hud_.queueFilm(ctx_, rgba, (uint32_t)width, (uint32_t)height);
+    }
     // The images a screen rune draws (Overlay::sprite; game/ScreenGraph.h ScreenSprites): the same size; waits for the GPU
     int imageLimit() const {
         VkPhysicalDeviceProperties gpu{};

@@ -865,6 +865,24 @@ std::vector<int> Game::keySections() {
     return sections; // (empty: a game without keys)
 }
 
+// What the project has on this computer beside its images: the numbers its screen remembers, its films
+void Game::fillFilesFrame(ScreenGraph::Frame& frame, const std::string& project) {
+    if (project.empty()) return; // (one the player does not have: no rune of a stranger reads or writes here)
+    frame.remembered = [this, project](std::string_view name, int entry) { return screenMemory_.read(project, name, entry); };
+    frame.remember = [this, project](std::string_view name, int entry, double value) { screenMemory_.write(project, name, entry, value); };
+    frame.film = [this, project](std::string_view film, double time, double rate) -> ScreenGraph::Frame::FilmPicture {
+        const std::string file = std::string(film) + ".mjpg";
+        if (!isFilmFileName(file)) return {};
+        const ScreenFilm::Picture picture = screenFilm_.at(projectFilePath(project, "films", file), time, rate);
+        if (picture.width <= 0) return {};
+        if (picture.fresh) {
+            const HudRenderer::FilmShare share = renderer_.showFilmPicture(screenFilm_.pixels(), picture.width, picture.height);
+            filmPicture_ = {picture.width, picture.height, share.u, share.v};
+        }
+        return filmPicture_;
+    };
+}
+
 // The keys for a rune that draws their page (nodes "Key bindings" ...): the section shown and its rows
 void Game::fillKeysFrame(ScreenGraph::Frame& frame) {
     fillFriendsFrame(frame); // (menus and title; the HUD: drawHud)
@@ -1310,6 +1328,7 @@ void Game::drawProjectMenu() {
     frame.time = uiTime_;
     frame.seconds = frameSeconds_;
     fillKeysFrame(frame);
+    fillFilesFrame(frame, playedProject_);
     ScreenGraph& menu = menuGraph();
     const int page = menu.menuPage();
     ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
@@ -1360,6 +1379,7 @@ void Game::drawTitleScreen() {
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
     frame.saveValue = [this](int place, std::string_view name, int entry) { return titleSaveValue(place, name, entry); };
+    fillFilesFrame(frame, titleProject_);
     titleGames_.clear();
     const auto show = [&](const GameAnnouncement& game, std::string address, bool hosted) {
         if (game.project == titleProject_)
@@ -2548,6 +2568,7 @@ void Game::drawHud(const Camera& camera) {
             frame.saveValue = [this](int place, std::string_view name, int entry) {
                 return place == 0 ? keptValue(playedProject_, name, entry) : 0.0;
             };
+        fillFilesFrame(frame, playedProject_);
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         const bool editing = screenGraph_.editing();

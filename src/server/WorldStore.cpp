@@ -860,6 +860,7 @@ std::string keptName(const std::string& project) {
     return name;
 }
 fs::path keptPath(const std::string& project) { return userDataDir() / "kept" / pathFromUtf8(keptName(project) + ".txt"); }
+fs::path rememberedPath(const std::string& project) { return userDataDir() / "kept" / pathFromUtf8(keptName(project)) / "screen.txt"; }
 fs::path keptGroundPath(const std::string& project, int place) { // (no other project has a folder of this name: no dots in it)
     return userDataDir() / "kept" / pathFromUtf8(keptName(project)) / std::format("ground{}.txt", place);
 }
@@ -872,18 +873,28 @@ WorldStore::KeptValues variablesOf(const KeyValues& file) {
 }
 } // namespace
 
-WorldStore::KeptValues WorldStore::loadKept(const std::string& project) {
+static WorldStore::KeptValues loadValues(const std::string& project, const fs::path& path) {
     KeyValues v;
-    if (project.empty() || !readKeyValues(keptPath(project), v)) return {};
+    if (project.empty() || !readKeyValues(path, v)) return {};
     return variablesOf(v);
 }
 
-bool WorldStore::saveKept(const std::string& project, const KeptValues& values, std::string& error) {
-    std::string text = "# What the rules of the project keep for new worlds (var.NAME or var.NAME[ENTRY]=number)\n";
+static bool saveValues(const fs::path& path, const char* about, const WorldStore::KeptValues& values, std::string& error) {
+    std::string text = std::format("# {} (var.NAME or var.NAME[ENTRY]=number)\n", about);
     for (const auto& [name, value] : values) text += std::format("var.{}={}\n", name, value);
     std::error_code ec;
-    fs::create_directories(keptPath(project).parent_path(), ec);
-    return writeFileAtomic(keptPath(project), text, error);
+    fs::create_directories(path.parent_path(), ec);
+    return writeFileAtomic(path, text, error);
+}
+
+WorldStore::KeptValues WorldStore::loadKept(const std::string& project) { return loadValues(project, keptPath(project)); }
+bool WorldStore::saveKept(const std::string& project, const KeptValues& values, std::string& error) {
+    return saveValues(keptPath(project), "What the rules of the project keep for new worlds", values, error);
+}
+
+WorldStore::KeptValues WorldStore::loadRemembered(const std::string& project) { return loadValues(project, rememberedPath(project)); }
+bool WorldStore::saveRemembered(const std::string& project, const KeptValues& values, std::string& error) {
+    return saveValues(rememberedPath(project), "What the screen of the project remembers on this computer", values, error);
 }
 
 // groundN.txt: "map NUMBER" (PixelGround::mapNumber), the lines of ground.txt, "end SUM" - the checksum of all before it

@@ -18,6 +18,7 @@
 #include "core/Log.h"
 #include "platform/Clock.h"
 #include "game/Bindings.h"
+#include "core/System.h"
 #include "core/Text.h"
 #include "logic/Project.h"
 #include "ui/ItemIcons.h"
@@ -315,15 +316,18 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
         } else if (what == "friend") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.friends.size() + 1) out += f.friends[(size_t)place - 1].name;
-        } else if (what.starts_with("save_letters ")) { // NAME COUNT of a saved world: its place, the first entry
-            const std::string_view rest = what.substr(13);
+        } else if (what.starts_with("save_letters ") || what.starts_with("remembered_letters ")) {
+            // NAME COUNT of a saved world: its place, the first entry; of what this computer remembers: the first entry
+            const bool             own = what.front() == 'r';
+            const std::string_view rest = what.substr(own ? 19 : 13);
             const size_t space = rest.rfind(' ');
             double count = 0;
-            if (space != std::string_view::npos && parseNumberText(rest.substr(space + 1), count) && f.saveValue &&
+            if (space != std::string_view::npos && parseNumberText(rest.substr(space + 1), count) && (own ? (bool)f.remembered : (bool)f.saveValue) &&
                 std::isfinite(numbers[0]) && std::isfinite(numbers[1])) {
+                const int first = (int)std::clamp(numbers[own ? 0 : 1], 0.0, 1e6);
                 std::string letters;
                 for (int i = 0; i < (int)std::clamp(count, 0.0, 64.0); ++i) {
-                    const double c = f.saveValue((int)numbers[0], rest.substr(0, space), (int)numbers[1] + i);
+                    const double c = own ? f.remembered(rest.substr(0, space), first + i) : f.saveValue((int)numbers[0], rest.substr(0, space), first + i);
                     if (!(c >= 32 && c <= 255) || !isFieldLetter((char32_t)c)) break;
                     letters.push_back((char)(unsigned char)c);
                 }
@@ -1222,6 +1226,21 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && frame_->saveValue && std::isfinite(in[0]) && std::isfinite(in[2]) && in[1] >= 0 && (size_t)in[1] < texts.size())
             out[0] = frame_->saveValue((int)std::clamp(in[0], 0.0, 1e6), texts[(size_t)in[1]], (int)std::clamp(in[2], 0.0, 1e6));
         return;
+    case LogicFn::ScreenRemembered: // name, entry
+        out[0] = 0;
+        if (frame_ && frame_->remembered && std::isfinite(in[1]) && in[0] >= 0 && (size_t)in[0] < texts.size())
+            out[0] = frame_->remembered(texts[(size_t)in[0]], (int)std::clamp(in[1], 0.0, 1e6));
+        return;
+    case LogicFn::ScreenRemember: // name, entry, value
+        if (frame_ && frame_->remember && std::isfinite(in[1]) && in[0] >= 0 && (size_t)in[0] < texts.size())
+            frame_->remember(texts[(size_t)in[0]], (int)std::clamp(in[1], 0.0, 1e6), in[2]);
+        return;
+    case LogicFn::ScreenDate: {
+        const LocalTime now = localTime();
+        const int       parts[] = {now.year, now.month, now.day, now.hour, now.minute};
+        for (int i = 0; i < 5; ++i) out[i] = parts[i];
+        return;
+    }
     case LogicFn::ScreenCopy: // text
         if (frame_ && in[0] >= 0 && (size_t)in[0] < texts.size()) {
             const double whole[2] = {1, kMaxFieldLetters}; // ("{letters NAME}": the whole line)
@@ -2314,6 +2333,24 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0,
                          squash, squashAngle, number(in[18], 0, .5), turn == 0 && squash == 0 ? number(in[21], 0, 4000) * f.scale : 0);
         note(left, top, w, h);
+        break;
+    }
+    case LogicFn::ScreenFilm: { // film, x, y, width, height, anchor, time, opacity, radius, rate -> shown
+        out[0] = 0;
+        if (!f.film || in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
+        const Frame::FilmPicture picture = f.film(texts[(size_t)in[0]], in[6], in[9]);
+        if (picture.width <= 0 || picture.height <= 0) break;
+        float w = number(in[3], 0.0, 4000.0), h = number(in[4], 0.0, 4000.0); // (0: as large as it is, or following the other)
+        const float aspect = (float)picture.width / (float)picture.height;
+        if (w <= 0 && h <= 0) w = (float)picture.width, h = (float)picture.height;
+        else if (w <= 0) w = h * aspect;
+        else if (h <= 0) h = w / aspect;
+        w *= f.scale, h *= f.scale;
+        float left, top;
+        place(f, in[5], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
+        overlay_->film(left, top, w, h, picture.u, picture.v, withAlpha(0xFFFFFFFF, number(in[7], 0.0, 1.0)), number(in[8], 0, 4000) * f.scale);
+        note(left, top, w, h);
+        out[0] = 1;
         break;
     }
     case LogicFn::ScreenCircle: { // x, y, size, anchor, color, opacity, stroke, share

@@ -64,6 +64,7 @@ bool belongsToGame(const fs::path& inProject) {
     if (top == "models") return isModelFileName(name);
     if (top == "images") return isImageFileName(name);
     if (top == "sounds") return isSoundFileName(name);
+    if (top == "films") return isFilmFileName(name);
     if (top == "lang") return ending == ".txt";
     if (top == "runes") return ending == ".rune" || ending == ".luau" || ending == ".prefab";
     return top == "scenes";
@@ -112,7 +113,7 @@ std::vector<ExportFile> projectFilesToExport(const Project& project, const fs::p
     std::error_code ec;
     for (const char* file : {"project.txt", "templates.txt", "mode.txt"}) // (mode.txt: a project of an older version)
         if (fs::is_regular_file(dir / file, ec)) add(file);
-    for (const char* folder : {"runes", "scenes", "models", "images", "sounds", "lang"})
+    for (const char* folder : {"runes", "scenes", "models", "images", "sounds", "films", "lang"})
         for (const fs::path& file : filesBelow(dir / folder, dir))
             if (belongsToGame(file)) add(file);
     return files;

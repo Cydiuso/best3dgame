@@ -236,6 +236,11 @@ end)
   (1 to 8, 0 = the one in use; a gamepad keeps its number). In every picture of a turn `screen.use_gamepad(n)` lets only that one
   count, `screen.ignore_gamepad(n)` leaves one out; without them all count. `screen.gamepad_light(n, "3366cc")` colors its lamp (the color as on the screen; only lamps that have colors). In a
   menu of the game everybody's count.
+- A memory of the player's own computer: `screen.remember("Seen", 3, 1)` writes a number that stays beyond the match, for host and
+  guest alike and also on the title, `screen.remembered("Seen", 3)` reads it (0: nothing); `{remembered_letters NAME COUNT}` writes
+  entries as letters. The rules never see it. `local year, month, day, hour, minute = screen.date()` is the clock of the computer.
+- Small films: `local shown = screen.film({ film = "Ball", width = 480, time = seconds })` shows `films/Ball.mjpg` of the project, JPEG
+  pictures one after the other (up to 960 x 540, 12 a second unless `rate` says otherwise), one film at a time. The server sends none.
 - An event of a screen has a tenth of a second at most. One drawing costs about a quarter of a microsecond, more with values by
   name (0.4) than in their order (0.15).
 

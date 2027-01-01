@@ -754,6 +754,9 @@ constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is n
 // Valid name of an image file a screen rune draws (folder "images" of the project): only a file name with the
 // extension .png, .jpg, .jpeg or .bmp
 bool isImageFileName(std::string_view name);
+// Valid name of a film a screen rune shows (folder "films", game/ScreenFiles.h ScreenFilm): with the extension .mjpg.
+// The server sends none: only who has the project sees them
+bool isFilmFileName(std::string_view name);
 constexpr size_t kMaxImageFileBytes = 2u << 20; // an image larger than this is not sent to the clients
 // A sound of the project (folder "sounds", a WAV file: PCM 16/24/32 bit or float, mono or stereo): its name is what
 // the node "Play sound" names (without ".wav"; a name of the engine's sounds - "hit", "jump" - replaces that one)

@@ -13,6 +13,9 @@ layout(set = 0, binding = 1) uniform sampler2D images;
 // Sprite atlas: the images of the screen rune of a project (RGBA, sRGB-encoded, Overlay::sprite)
 layout(set = 0, binding = 2) uniform sampler2D sprites;
 
+// The picture of a film a screen rune shows (RGB, sRGB-encoded, Overlay::film)
+layout(set = 0, binding = 3) uniform sampler2D film;
+
 layout(location = 0) in vec2 vUv;
 layout(location = 1) flat in vec4 vColor;
 layout(location = 2) flat in vec4 vBox;
@@ -23,7 +26,7 @@ layout(location = 5) in vec2 vLocal;
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    // Overlay offsets u by 2 for images, 4 for sprites and 6 for pixel art.
+    // Overlay offsets u by 2 for images, 4 for sprites, 6 for pixel art and 8 for a film.
     vec2 footprint = fwidth(vUv);
     vec4 col = vColor;
     float coverage;
@@ -40,6 +43,13 @@ void main() {
             d = max(d, vArc.x >= 0.0 ? max(-vUv.x, end) : min(-vUv.x, end));
         }
         coverage = clamp(0.5 - d, 0.0, 1.0);
+    } else if (vUv.x >= 7.5) {
+        col.rgb *= texture(film, vUv - vec2(8.0, 0.0)).rgb;
+        coverage = 1.0;
+        if (vBox.x < 0.0) { // rounded corners
+            vec2 q = abs(vLocal) + vBox.xy + vBox.z;
+            coverage = clamp(0.5 - (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - vBox.z), 0.0, 1.0);
+        }
     } else if (vUv.x >= 3.5) {
         bool sharp = vUv.x >= 5.5;
         vec2 uv = vUv - vec2(sharp ? 6.0 : 4.0, 0.0);

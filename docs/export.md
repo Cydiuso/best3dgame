@@ -40,7 +40,7 @@ A square picture of 256 pixels or more with clear edges makes the best icon.
 
 `game.pak` (`src/core/Files.h`) holds:
 
-- `game/`: project.txt, templates.txt, `runes`, `scenes`, `models` (.glb), `images`, `sounds` (.wav), `lang`
+- `game/`: project.txt, templates.txt, `runes`, `scenes`, `models` (.glb), `images`, `sounds` (.wav), `films` (.mjpg), `lang`
 - `packages/`: packages of the user the project uses; those of the engine are in the program
 - `textures/`: the standard pictures of the ground, only of the places the maps and landscapes of the project show without a
   picture of their own
@@ -56,7 +56,7 @@ not be checked. The pack keeps curious players from the files and nobody changes
 Everything else in the folder of the project stays out: tools, docs, sources, `.git`, drawings in other formats, notes. The
 examples of the engine stay out as well.
 
-What lies in `images`, `models` and `sounds` of the project all goes along, also what nothing names: a script may put a name
+What lies in `images`, `models`, `sounds` and `films` of the project all goes along, also what nothing names: a script may put a name
 together. `game without` keeps such a file out.
 
 **Exporting again** into the same folder replaces exactly the files `files.txt` lists. What others put there stays, such as

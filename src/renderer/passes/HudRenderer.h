@@ -41,6 +41,14 @@ public:
     // is recorded (recordImageRows), without waiting: rgba must stay as it is until then
     void queueImageRows(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t top, uint32_t rows);
     void recordImageRows(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot);
+    // The picture of a film (Overlay::film), RGBA bytes: it goes up as part of the next picture that is recorded, like
+    // the rows above. Returns its share of the texture (u, v), {0, 0} when it is too large
+    static constexpr uint32_t kFilmWidth = 960, kFilmHeight = 540;
+    struct FilmShare {
+        float u = 0, v = 0;
+    };
+    FilmShare queueFilm(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t width, uint32_t height);
+    void recordFilm(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot);
     // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
     // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
     // (height rows of rgba.size() / height pixels: the atlas is as large as the sprites need)
@@ -111,6 +119,10 @@ private:
     VkImage               sprites_ = VK_NULL_HANDLE; // sprite atlas (RGBA8), set 0 binding 2
     VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
     VkImageView           spritesView_ = VK_NULL_HANDLE;
+    VkImage               film_ = VK_NULL_HANDLE; // the picture of a film (RGBA8), set 0 binding 3
+    VkDeviceMemory        filmMemory_ = VK_NULL_HANDLE;
+    VkImageView           filmView_ = VK_NULL_HANDLE;
+    bool                  filmFull_ = false; // it has its full size (else one texel)
     bool                  imagesFull_ = false; // the image atlas has its full size (else one texel)
     VkImage               staged_ = VK_NULL_HANDLE; // the next sprite atlas while it is filled
     VkDeviceMemory        stagedMemory_ = VK_NULL_HANDLE;
@@ -140,6 +152,9 @@ private:
     VkDescriptorSet       joinedNow_[kMaxTargets] = {};
     DynamicBuffer         fontStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     DynamicBuffer         imageStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+    DynamicBuffer         filmStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
+    std::span<const uint32_t> queuedFilm_; // the picture that waits (empty: none) and its width
+    uint32_t              queuedFilmWidth_ = 0;
     std::span<const uint32_t> queuedImages_; // the whole atlas of queueImageRows, and which rows of it wait
     uint32_t              queuedTop_ = 0, queuedBottom_ = 0;
     DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},

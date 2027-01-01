@@ -3,15 +3,19 @@
 // of a title
 #include "core/Text.h"
 #include "game/Bindings.h"
+#include "game/ScreenFiles.h"
 #include "game/ScreenGraph.h"
 #include "net/Protocol.h"
 #include "platform/Window.h"
 #include "renderer/overlay/Overlay.h"
 #include "ui/Ui.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 
 namespace {
@@ -535,6 +539,101 @@ flow 1 "out" 2
     check(!screen.takeSubmission(), "once per picture");
 }
 
+// What the screen remembers on this computer, its films: what the nodes ask of the game, and what the game does with it
+void filesOfTheScreen() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.remember 200 0
+value 2 "name" "Seen"
+value 2 "entry" 3
+value 2 "value" 41
+node 3 screen.film 400 0
+value 3 "film" "Ball"
+value 3 "width" 480
+value 3 "time" 0.25
+node 4 screen.send_text 600 0
+value 4 "name" "Bring"
+value 4 "text" "{remembered_letters Name 2}"
+value 4 "number1" 2
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    ScreenGraph::Frame frame;
+    frame.width = 1280, frame.height = 720, frame.scale = 2;
+    double written = 0;
+    frame.remember = [&](std::string_view name, int entry, double value) { written = name == "Seen" && entry == 3 ? value : -1; };
+    frame.remembered = [](std::string_view name, int entry) { return name == "Name" && entry >= 2 && entry <= 3 ? 'a' + entry : 0.0; };
+    frame.film = [](std::string_view film, double time, double rate) {
+        return film == "Ball" && time == 0.25 && rate == 12 ? ScreenGraph::Frame::FilmPicture{480, 270, 0.5f, 0.5f} : ScreenGraph::Frame::FilmPicture{};
+    };
+    screen.draw(frame, overlay);
+    check(written == 41, "a number is remembered under its name and entry");
+    const auto sent = screen.takeSubmission();
+    check(sent.has_value() && sent->letters == "cd", "remembered letters from their first entry on");
+    const auto film = std::ranges::find_if(overlay.quads(), [](const OverlayQuad& q) { return q.u0 == 8.0f; });
+    check(film != overlay.quads().end() && film->w == 960 && film->h == 540 && film->u1 == 8.5f, "the film keeps its shape");
+
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "best3dgame_test_screen_files";
+    fs::remove_all(folder);
+#ifdef _WIN32
+    _wputenv_s(L"LOCALAPPDATA", folder.c_str());
+#else
+    setenv("XDG_DATA_HOME", folder.c_str(), 1);
+#endif
+    {
+        ScreenMemory one, two; // two games at once at this computer
+        one.write("Test", "Seen", 1, 5);
+        one.write("Test", "bad[name]", 1, 5);
+        one.write("Test", "Seen", ScreenMemory::kMaxEntries + 1, 5);
+        check(one.read("Test", "Seen", 1) == 5 && one.read("Test", "bad[name]", 1) == 0, "known at once; no name that breaks the file");
+        check(two.read("Test", "Seen", 1) == 0, "not in the file yet");
+        one.flush();
+        two.write("Test", "Seen", 2, 1.5);
+        two.flush();
+        check(two.read("Test", "Seen", 1) == 5, "what the other one wrote is taken over");
+        one.write("Other", "Seen", 1, 1); // (another project: its own file)
+        one.write("Test", "Seen", 1, 0);
+        check(one.read("Test", "Seen", 2) == 1.5, "both changes are in the file");
+    }
+    ScreenMemory later;
+    check(later.read("Test", "Seen", 1) == 0 && later.read("Test", "Seen", 2) == 1.5 && later.read("Other", "Seen", 1) == 1,
+          "written when the game ends, 0 is forgotten");
+
+    // Two pictures of 8 x 8 pixels: a dark and a light one (they differ in the third byte from the end)
+    std::vector<uint8_t> dark = {
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01,
+        0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x1B, 0x12, 0x14, 0x17, 0x14, 0x11, 0x1B, 0x17, 0x16, 0x17, 0x1E,
+        0x1C, 0x1B, 0x20, 0x28, 0x42, 0x2B, 0x28, 0x25, 0x25, 0x28, 0x51, 0x3A, 0x3D, 0x30, 0x42, 0x60, 0x55, 0x65,
+        0x64, 0x5F, 0x55, 0x5D, 0x5B, 0x6A, 0x78, 0x99, 0x81, 0x6A, 0x71, 0x90, 0x73, 0x5B, 0x5D, 0x85, 0xB5, 0x86,
+        0x90, 0x9E, 0xA3, 0xAB, 0xAD, 0xAB, 0x67, 0x80, 0xBC, 0xC9, 0xBA, 0xA6, 0xC7, 0x99, 0xA8, 0xAB, 0xA4, 0xFF,
+        0xC0, 0x00, 0x0B, 0x08, 0x00, 0x08, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0xFF, 0xC4,
+        0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x15, 0xFF, 0xD9,
+    };
+    std::vector<uint8_t> bytes = dark;
+    dark[dark.size() - 3] = 0x55;
+    bytes.insert(bytes.end(), dark.begin(), dark.end());
+    std::ofstream(folder / "Two.mjpg", std::ios::binary).write((const char*)bytes.data(), (std::streamsize)bytes.size());
+    ScreenFilm two;
+    ScreenFilm::Picture picture = two.at(folder / "Two.mjpg", 0, 10);
+    check(picture.fresh && picture.width == 8 && picture.height == 8 && two.pixels().size() == 64, "the first picture");
+    const uint32_t first = two.pixels()[0];
+    check(!two.at(folder / "Two.mjpg", 0.05, 10).fresh, "the same one for a tenth of a second");
+    check(two.at(folder / "Two.mjpg", 0.1, 10).fresh && two.pixels()[0] != first, "then the next");
+    check(two.at(folder / "Two.mjpg", 0.2, 10).fresh && two.pixels()[0] == first, "and from the start again");
+    check(two.at(folder / "None.mjpg", 0, 10).width == 0, "no such film");
+    fs::remove_all(folder);
+}
+
 // A page that waits for the ground (node "Ground is loading"): what the game says of it, 1 while nothing loads
 void groundOnItsWay() {
     ScreenStyle style;
@@ -682,5 +781,6 @@ int main() {
     loading();
     neededSettings();
     sending();
+    filesOfTheScreen();
     std::puts("Buttons, values and loading screen of a screen rune OK");
 }

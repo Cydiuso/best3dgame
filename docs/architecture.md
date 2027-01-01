@@ -1448,6 +1448,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                screen.save_value and {save_letters ...} with place 0 read what this computer keeps for new worlds of
                the project (Game::keptValue), during a match only if the player has the project themselves
                (playedProject_): with both a guest brings the looks they set up at home.
+               game/ScreenFiles is the client's own side of such a project: ScreenMemory (screen.remember/remembered, text
+               {remembered_letters}: kept/PROJECT/screen.txt, written in the background; two games at one computer merge
+               their changes) and ScreenFilm (screen.film: films/NAME.mjpg, one picture at a time into a texture of its
+               own, HudRenderer::queueFilm). Neither is known to the server.
                In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
                network event without drawing a box. A graph can use these for a custom control, for example
                passing a slider position as its button number. The rules still validate that number.

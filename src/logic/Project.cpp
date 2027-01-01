@@ -91,7 +91,7 @@ const unsigned char kNatureTemplates[] = {
 #include "natur-templates.txt.inc"
 };
 constexpr std::string_view kFirstRune = "GameMode"; // path of the rules rune a new project begins with
-constexpr const char* kFileFolders[] = {"models", "images", "sounds"}; // the folders of a project with files its templates and runes name
+constexpr const char* kFileFolders[] = {"models", "images", "sounds", "films"}; // the folders of a project with files its templates and runes name
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 std::string utf8Of(const fs::path& p) {
@@ -3821,6 +3821,8 @@ bool isImageFileName(std::string_view name) {
     return lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".bmp") ||
            lower.ends_with(".pix"); // (a pixel picture: pixel art as text, renderer/image/ImageFile.h)
 }
+
+bool isFilmFileName(std::string_view name) { return plainFileName(name).ends_with(".mjpg"); }
 
 bool isSoundFileName(std::string_view name) { return plainFileName(name).ends_with(".wav"); }
 
