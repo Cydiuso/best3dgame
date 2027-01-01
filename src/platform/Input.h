@@ -113,6 +113,29 @@ public:
     bool  padCharging() const { return padCharging_; }
     void  setPadBattery(int percent, bool charging = false) { padBattery_ = percent, padCharging_ = charging && percent >= 0; }
 
+    // --- Several gamepads: each has a number (1 .. kPadSlots) that stays with it while it is there and when it comes back ---
+    static constexpr int kPadSlots = 8;
+    struct PadSlot {
+        bool connected = false;
+        int  battery = -1; // percent, as padBattery
+        bool charging = false;
+    };
+    PadSlot padSlot(int number) const { return number >= 1 && number <= kPadSlots ? padSlots_[(size_t)number - 1] : PadSlot{}; }
+    void    setPadSlot(int number, const PadSlot& state) { padSlots_[(size_t)number - 1] = state; }
+    int     padNumber() const { return padNumber_; } // of the one in use, 0 = none
+    void    setPadNumber(int number) { padNumber_ = number; }
+    // A button of it was pressed or a stick pushed in this frame, also of one that does not count now (PadWishes)
+    bool    wasPadTouched(int number) const { return number >= 1 && number <= kPadSlots && (framePadTouched_ >> (number - 1) & 1); }
+    void    onPadTouched(int number) { pendingPadTouched_ |= 1u << (number - 1); }
+    // Whose turn it is at a computer several people share: asked for anew in every frame, without a wish all of them count
+    struct PadWishes {
+        int      only = 0;    // just this one counts and is taken to be in use (all, while it is not connected)
+        uint32_t ignored = 0; // bit number - 1: this one does not count
+        std::array<int32_t, kPadSlots> lights{-1, -1, -1, -1, -1, -1, -1, -1}; // 0xRRGGBB for its lamp, -1 = as it is
+    };
+    const PadWishes& padWishes() const { return padWishes_; }
+    void             wishPads(const PadWishes& wishes) { padWishes_ = wishes; }
+
     // Lets the gamepad vibrate while it is what the player uses. strong: the heavy motor (a deep rumble), weak: the
     // light one (a fine buzz), 0..1. Effects at the same time do not add up: each motor follows the strongest
     static constexpr float kLongestVibration = 5; // s
@@ -221,6 +244,8 @@ public:
         pendingPressed_.fill(false);
         framePadPressed_ = pendingPadPressed_;
         pendingPadPressed_.fill(false);
+        framePadTouched_ = pendingPadTouched_;
+        pendingPadTouched_ = 0;
         frameStickPressed_ = pendingStickPressed_;
         pendingStickPressed_.fill(false);
         frameClicked_ = pendingClicked_;
@@ -376,13 +401,14 @@ public:
         rightDown_ = false;
     }
 
-private:
-    void usePad() {
+    void usePad() { // it is what the player uses from now on
         padActive_ = mouseResting_ = true;
         padMouseX_ = mouseX_;
         padMouseY_ = mouseY_;
         padMouseDx_ = padMouseDy_ = 0;
     }
+
+private:
     // A stick or trigger in a hand is never quite still: each clear change says that the gamepad is in use. To take over
     // from keyboard and mouse it has to be a little more, but no push to the end
     void noteAxis(int axis) {
@@ -437,4 +463,8 @@ private:
     int         padPictures_ = 0;
     int         padBattery_ = -1;
     bool        padCharging_ = false;
+    std::array<PadSlot, kPadSlots> padSlots_{};
+    int         padNumber_ = 0;
+    uint32_t    pendingPadTouched_ = 0, framePadTouched_ = 0; // bit number - 1
+    PadWishes   padWishes_;
 };

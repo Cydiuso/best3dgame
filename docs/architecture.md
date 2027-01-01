@@ -35,12 +35,16 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                not know guessedPadLayout assumes the commonest arrangement, and a gamecontrollerdb.txt beside the program or
                in the folder of the settings describes more. Buttons count by their place (kPadA = the lower one). One gamepad
                counts at a time: another one takes over when it is used after the first was left alone for 0.3 s (a tool that
-               doubles a gamepad must not double its presses). padBrand() says what is printed on the buttons (Xbox, PlayStation,
+               doubles a gamepad must not double its presses).
+               Each has a number from 1 to 8 (Input::padSlot) that it keeps when it goes and comes back (by its serial
+               number, else the lowest free one). A screen rune may say in every picture which one counts or which are left out,
+               and color their lamps (Input::wishPads, nodes screen.gamepad_number, use_gamepad, ignore_gamepad, gamepad_light);
+               under a menu of the game all count. padBrand() says what is printed on the buttons (Xbox, PlayStation,
                Nintendo, Generic = nobody knows, named and drawn by their place; inputCodeLabel - the words for logs and the
                editor), the setting "button_pictures" (Input::choosePadPictures) overrules it. Test runs with --hidden listen to
                no gamepad. tools/test_gamepads.cpp pretends the devices (virtual joysticks of SDL).
                Its battery: Input::padBattery (percent, -1 = not known) and padCharging, asked every 5 s (PlayStation in steps of
-               ten, others in few levels); shown in the heading of the options and told to screen runes (screen.gamepad_battery).
+               ten, others in few levels); shown in the heading of the options (lightning = charging, input::kBoltSign) and told to screen runes (screen.gamepad_battery).
                In a text of the interface a key is a picture: keyPicture(code, brand) is one character of the private
                area of Unicode (U+E000 + code, + 0x200 times PadBrand), which FontAtlas draws as a glyph of the size of
                the text around it (renderer/overlay/KeyPictures: symbols of all makes, shoulder buttons, sticks and

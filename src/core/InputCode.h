@@ -46,6 +46,7 @@ enum Pad : InputCode {
     kPadRightStickRight,
     kPadEnd,
 };
+inline constexpr InputCode kBoltSign = 0x1FE; // no key: the lightning of "is charging", only as a picture (keyPicture)
 inline constexpr int kPadCodes = kPadEnd - kPadFirst;
 // The axes of a gamepad as numbers: sticks -1..1 (right and down positive, as the devices report them), triggers 0..1
 enum PadAxis : uint8_t { kAxisLeftX, kAxisLeftY, kAxisRightX, kAxisRightY, kAxisLeftTrigger, kAxisRightTrigger, kAxisCount };

@@ -192,7 +192,7 @@ cmake --build "$B" --target test_logic && "$B/test_logic"
 # Buttons of a screen rune chosen by keys, a click on something that has just appeared, and values that are gone after an update with all of them,
 # and the loading screen of a title
 cmake --build "$B" --target test_screen_buttons && "$B/test_screen_buttons"
-# Gamepads of all makes, pretended by SDL: names, which one counts, vibration, unknown ones
+# Gamepads of all makes, pretended by SDL: names, which one counts, several with their numbers, vibration, unknown ones
 cmake --build "$B" --target test_gamepads && "$B/test_gamepads"   # --list: the real ones on this computer
 # Worlds (single player and hosting): test runs always with XDG_DATA_HOME into a test folder, otherwise test worlds end
 # up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.
@@ -279,7 +279,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   end|delete|backspace|f2|f3|f8` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
   in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc; `key esc` in a
   match opens its menu, also without `--menu`), `key-down K` and `key-up K` (holds a key in between: walking, flying; an action of a character needs this, a `key` is too short for it; `key-down mouse-right` with `move-at` drags a camera), `stick left|right X Y` (a stick of the gamepad from -1 to 1, right and down positive,
-  until the next such step), `pad xbox|playstation|nintendo|generic` (a gamepad of this make is in use from now on: whose names and pictures
+  until the next such step), `pad plug N` and `pad unplug N` (one of several gamepads is there, or gone), `pad xbox|playstation|nintendo|generic` (a gamepad of this make is in use from now on: whose names and pictures
   the buttons have in hints), `pad battery PERCENT [charging]` (what its battery tells from now on, -1 = nothing), `focus away|back` (another window comes to the front of the game, and goes again), `pointer`
   (logs whether the cursor of the system is shown over the picture and whether the menu is open), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`

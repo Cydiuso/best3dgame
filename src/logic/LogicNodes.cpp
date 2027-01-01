@@ -1329,6 +1329,12 @@ std::vector<NodeDef> buildCatalog() {
               "How full the battery of the player's gamepad is, 0 to 100: to show it in a menu or to warn in time. -1 while "
               "it is not known - no gamepad, one on a cable without a battery, or it has not told yet. The steps are coarse: "
               "ten percent for gamepads of the PlayStation, four levels for those of the Xbox."),
+        value("screen.gamepad_number", "Gamepad by number", "Screen", LogicFn::ScreenGamepadNumber, {{"number", "Number", T::Number}},
+              {{"connected", "Connected", T::Bool}, {"which", "Which one", T::Number}, {"touched", "Touched", T::Bool},
+               {"percent", "Percent", T::Number, -1}, {"charging", "Charging", T::Bool}},
+              "One of several gamepads at this computer: the first is 1, the next 2, up to 8. It keeps its number, also when it "
+              "goes and comes back. Number 0 asks for the one in use (Which one: its number, 0 = none). Touched: one of its "
+              "buttons was pressed in this picture or a stick pushed, also while it does not count (Only this gamepad)."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
@@ -1433,6 +1439,17 @@ std::vector<NodeDef> buildCatalog() {
                "rumble), Weak the light one (a fine buzz), 0 to 1 each; up to 5 seconds. Effects at the same time do "
                "not add up, the strongest is felt. Nothing happens for a player at the keyboard or with the vibration "
                "switched off in the options."),
+        action("screen.use_gamepad", "Only this gamepad", "Screen", LogicFn::ScreenUseGamepad, {{"number", "Number", T::Number, 1}}, {},
+               "Several people play in turns at this computer, each with a gamepad: only the one with this number counts while the node "
+               "runs in every picture, and it is taken to be in use. While it is not connected all of them count. Keyboard and mouse "
+               "always do, and Start opens the menu from every gamepad. Nothing of it reaches the server: who may act there is a rule."),
+        action("screen.ignore_gamepad", "Ignore a gamepad", "Screen", LogicFn::ScreenIgnoreGamepad, {{"number", "Number", T::Number, 2}}, {},
+               "This gamepad does nothing while the node runs in every picture, the others count: it belongs to somebody who waits for "
+               "their turn."),
+        action("screen.gamepad_light", "Light of a gamepad", "Screen", LogicFn::ScreenGamepadLight,
+               {{"number", "Number", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"}}, {},
+               "The lamp of this gamepad gets a color, e.g. that of the team (gamepads of the PlayStation have one). It keeps the color "
+               "until it is told another one."),
         action("screen.loop", "Sound in the background", "Screen", LogicFn::ScreenLoop,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}, {"speed", "Speed", T::Number, 1}}, {},
                "Loop a WAV of the project (its name without .wav) beside the music: wind, surf, a fire. Run it in every frame as long as "

@@ -185,6 +185,23 @@ KeyBitmap mouse(InputCode code, float h) {
     return plate.finish();
 }
 
+// Lightning: two wedges that meet at the height of the middle, the tips above and below
+KeyBitmap bolt(float h) {
+    static constexpr float kCorners[][2] = {{0.14f, -0.5f}, {-0.3f, 0.07f}, {-0.03f, 0.07f}, {-0.14f, 0.5f}, {0.3f, -0.07f}, {0.03f, -0.07f}};
+    Plate plate(h * 0.62f, h);
+    plate.paint(1, [&](float x, float y) {
+        float nearest = h;
+        bool  inside = false;
+        for (size_t i = 0, before = std::size(kCorners) - 1; i < std::size(kCorners); before = i++) {
+            const float ax = kCorners[before][0] * h, ay = kCorners[before][1] * h, bx = kCorners[i][0] * h, by = kCorners[i][1] * h;
+            nearest = std::min(nearest, segment(x, y, ax, ay, bx, by, 0));
+            if ((ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)) inside = !inside;
+        }
+        return inside ? -nearest : nearest;
+    });
+    return plate.finish();
+}
+
 // The cap of a key: its upper face with the letters, and a little of the side that faces the player
 KeyBitmap keyCap(InputCode code, float h, const KeyLetters& letters) {
     const int arrow = code == 0x26 ? 0 : code == 0x27 ? 1 : code == 0x28 ? 2 : code == 0x25 ? 3 : -1; // VK_UP ...
@@ -207,6 +224,7 @@ KeyBitmap drawKeyPicture(KeyPicture key, int lineHeight, const KeyLetters& lette
     // Two pixels more or less at once: it stays centered on the line
     const float h = (float)(lineHeight + 2 * (int)std::lround((float)lineHeight * 0.06f));
     const InputCode c = key.code;
+    if (c == input::kBoltSign) return bolt(h);
     if (c >= input::kPadUp && c <= input::kPadRight) {
         static constexpr int kWay[] = {0, 2, 3, 1}; // up, down, left, right
         return directionalPad(kWay[c - input::kPadUp], h);

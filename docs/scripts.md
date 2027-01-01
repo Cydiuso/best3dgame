@@ -232,6 +232,10 @@ end)
 - `screen.gamepad()` says first whether the player uses a gamepad, `screen.pointer_position()` last (`mouse`) whether the mouse
   is in use. From the first use of a gamepad until the mouse is really moved the game hides the cursor of the system.
 - `local percent, charging = screen.gamepad_battery()`: the battery of the gamepad, -1 while it is not known. Coarse steps: warn at 15, not at 10.
+- Several people at one computer, each with a gamepad: `local connected, which, touched, percent, charging = screen.gamepad_number(n)`
+  (1 to 8, 0 = the one in use; a gamepad keeps its number). In every picture of a turn `screen.use_gamepad(n)` lets only that one
+  count, `screen.ignore_gamepad(n)` leaves one out; without them all count. `screen.gamepad_light(n, "3366cc")` colors its lamp. In a
+  menu of the game everybody's count.
 - An event of a screen has a tenth of a second at most. One drawing costs about a quarter of a microsecond, more with values by
   name (0.4) than in their order (0.15).
 

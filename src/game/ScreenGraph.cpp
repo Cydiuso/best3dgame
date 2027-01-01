@@ -661,6 +661,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     effects_.clear(), vibrations_.clear();
+    padWishes_ = {};
     acceptsEnter_ = acceptsEscape_ = false;
     // A press that began on the field (a shot being charged) does not turn the pointer into a hand on its way
     pressedElsewhere_ = frame.primaryDown && (frame.clicked ? !pointsAtButton_ : pressedElsewhere_);
@@ -1678,6 +1679,23 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenGamepadBattery:
         out[0] = f.padBattery;
         out[1] = f.padCharging;
+        break;
+    case LogicFn::ScreenGamepadNumber: { // number (0 = the one in use) -> connected, number, touched, percent, charging
+        const int at = in[0] == 0 ? f.padNumber : (int)number(in[0], 0, Input::kPadSlots + 1);
+        const bool valid = at >= 1 && at <= Input::kPadSlots;
+        const Input::PadSlot pad = valid ? f.pads[(size_t)at - 1] : Input::PadSlot{};
+        out[0] = pad.connected, out[1] = valid ? at : 0, out[2] = valid && (f.padsTouched >> (at - 1) & 1);
+        out[3] = pad.battery, out[4] = pad.charging;
+        break;
+    }
+    case LogicFn::ScreenUseGamepad:
+        padWishes_.only = (int)number(in[0], 0, Input::kPadSlots);
+        break;
+    case LogicFn::ScreenIgnoreGamepad:
+        if (in[0] >= 1 && in[0] <= Input::kPadSlots) padWishes_.ignored |= 1u << ((int)in[0] - 1);
+        break;
+    case LogicFn::ScreenGamepadLight: // number, color
+        if (in[0] >= 1 && in[0] <= Input::kPadSlots) padWishes_.lights[(size_t)in[0] - 1] = (int32_t)(color(in[1]) & 0xFFFFFF);
         break;
     case LogicFn::ScreenPointerPosition: { // (in an area: from its corner)
         const bool available = screen_->pointerAvailable();

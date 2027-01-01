@@ -441,6 +441,10 @@ enum class LogicFn : uint16_t {
     ScreenSwayPiece,          // piece, angle, right, up: how it is shown in this picture
     ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
     ScreenGamepadBattery,     // -> percent (-1 = not known), charging
+    ScreenGamepadNumber,      // number (0 = in use) -> connected, number, touched, percent, charging
+    ScreenUseGamepad,         // number: only this one counts until the next picture
+    ScreenIgnoreGamepad,      // number: this one does not
+    ScreenGamepadLight,       // number, color: its lamp
     Count,
 };
 

@@ -24,6 +24,7 @@ struct Pretended {
     SDL_JoystickID id = 0;
     SDL_Joystick*  stick = nullptr;
     int            strong = -1, weak = -1; // what its motors were told last
+    int            light = -1, player = -1; // ... and its lamps: 0xRRGGBB, the number it shows (from 0)
     Pretended(const char* name, Uint16 vendor, Uint16 product, SDL_JoystickType type = SDL_JOYSTICK_TYPE_GAMEPAD, Uint16 buttons = SDL_GAMEPAD_BUTTON_COUNT,
               Uint16 axes = SDL_GAMEPAD_AXIS_COUNT, Uint16 hats = 0) {
         SDL_VirtualJoystickDesc about;
@@ -37,6 +38,11 @@ struct Pretended {
             static_cast<Pretended*>(self)->strong = low, static_cast<Pretended*>(self)->weak = high;
             return true;
         };
+        about.SetLED = [](void* self, Uint8 red, Uint8 green, Uint8 blue) {
+            static_cast<Pretended*>(self)->light = red << 16 | green << 8 | blue;
+            return true;
+        };
+        about.SetPlayerIndex = [](void* self, int player) { static_cast<Pretended*>(self)->player = player; };
         id = SDL_AttachVirtualJoystick(&about);
         check(id != 0, "a pretended device");
         stick = SDL_OpenJoystick(id);
@@ -188,6 +194,91 @@ void unknown() {
     wheel.unplug();
     frame();
 }
+// Several people at one computer, each with a gamepad: numbers, whose turn it is, and the lamps
+void several() {
+    Pretended first("Xbox Wireless Controller", 0x045E, 0x0B13), second("DualSense Wireless Controller", 0x054C, 0x0CE6);
+    frame();
+    check(in.padSlot(1).connected && in.padSlot(2).connected && !in.padSlot(3).connected && in.padNumber() == 1, "two numbers");
+    check(first.player == 0 && second.player == 1, "their lamps show them");
+    first.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    frame();
+    check(in.wasPadTouched(1) && !in.wasPadTouched(2), "who pressed");
+    first.press(SDL_GAMEPAD_BUTTON_SOUTH, false);
+    frame();
+    // The turn of the second: theirs counts, and what its stick does already
+    Input::PadWishes turn{.only = 2};
+    turn.lights[1] = 0x3366CC;
+    second.push(SDL_GAMEPAD_AXIS_LEFTX, 1);
+    second.press(SDL_GAMEPAD_BUTTON_EAST);
+    second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1);
+    frame();
+    in.wishPads(turn);
+    frame();
+    check(in.padNumber() == 2 && in.padActive() && named("Cross") && second.light == 0x3366CC && first.light != 0x3366CC, "their turn");
+    check(in.padAxis(input::kAxisLeftX) > 0.95f && !in.isCodeHeld(input::kPadB), "a stick goes on, a button held since before does nothing");
+    second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.9f);
+    frame();
+    check(!in.isCodeHeld(input::kPadRT) && !in.wasPadPressed(input::kPadRT), "nor does a trigger that trembles");
+    second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -1); // (at rest)
+    frame();
+    second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1);
+    frame();
+    check(in.wasPadPressed(input::kPadRT), "pressed anew it does");
+    second.push(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -1); // (at rest)
+    frame();
+    wait(350);
+    first.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    first.push(SDL_GAMEPAD_AXIS_LEFTX, -1);
+    frame();
+    check(in.padNumber() == 2 && !in.isCodeHeld(input::kPadA) && !in.wasPadPressed(input::kPadA) && in.padAxis(input::kAxisLeftX) > 0.95f && in.wasPadTouched(1),
+          "the other one does nothing");
+    first.press(SDL_GAMEPAD_BUTTON_START);
+    frame();
+    check(in.wasPadPressed(input::kPadStart) && in.padNumber() == 2, "but it opens the menu");
+    first.press(SDL_GAMEPAD_BUTTON_START, false);
+    first.press(SDL_GAMEPAD_BUTTON_SOUTH, false);
+    first.push(SDL_GAMEPAD_AXIS_LEFTX, 0);
+    frame();
+    // The turn of the first: it had its gamepad in hand
+    in.wishPads({.ignored = 1u << 1});
+    frame();
+    check(in.padNumber() == 1 && in.padActive() && named("Pad A") && in.padAxis(input::kAxisLeftX) == 0, "back to the first");
+    // ... with the keyboard now: that stays so after a turn of the second
+    in.onKey('A', true), in.onKey('A', false);
+    in.wishPads({.only = 2});
+    frame();
+    check(in.padActive(), "the second again");
+    in.wishPads({.ignored = 1u << 1});
+    frame();
+    check(in.padNumber() == 1 && !in.padActive(), "the first plays with the keyboard");
+    // The last one used, but the mouse since: with the turn it is in use again
+    in.wishPads({.only = 1});
+    frame();
+    check(in.padNumber() == 1 && in.padActive(), "in use with the turn");
+    // Gone in their turn: all count. Without one that counts there is none
+    in.wishPads({.only = 2});
+    frame();
+    second.unplug();
+    frame();
+    check(!in.padSlot(2).connected && in.padNumber() == 1, "the one that is left may help out");
+    Pretended again("DualSense Wireless Controller", 0x054C, 0x0CE6);
+    frame();
+    check(in.padSlot(2).connected && in.padNumber() == 2, "back: its number and its turn");
+    in.wishPads({.ignored = 3});
+    frame();
+    check(in.padNumber() == 0 && !in.padActive(), "nobody's turn");
+    in.wishPads({});
+    again.press(SDL_GAMEPAD_BUTTON_SOUTH);
+    frame();
+    check(in.padNumber() == 2 && in.wasPadPressed(input::kPadA), "all count again");
+    // The first leaves, the second stays the second
+    first.unplug();
+    frame();
+    check(!in.padSlot(1).connected && in.padNumber() == 2, "numbers do not move up");
+    again.unplug();
+    frame();
+}
+
 } // namespace
 
 // --list: the real ones, for three seconds (what this computer makes of a gamepad somebody reports as not working)
@@ -211,6 +302,7 @@ int main(int count, char** words) {
     makes();
     hum();
     two();
+    several();
     unknown();
     pads.stop();
     std::puts("ok");

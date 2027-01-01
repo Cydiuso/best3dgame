@@ -208,6 +208,9 @@ public:
         input::PadBrand padBrand = input::PadBrand::Xbox;
         int     padBattery = -1; // percent, -1 = not known (Input::padBattery)
         bool    padCharging = false;
+        int     padNumber = 0; // which of several gamepads it is, 0 = none (Input::padNumber)
+        std::array<Input::PadSlot, Input::kPadSlots> pads{}; // all of them by their numbers
+        uint32_t padsTouched = 0; // bit number - 1: used in this frame
         // The clip that speaks (GameAudio::speech): its name, whether it still does, how loud at this moment, its length (s)
         std::string_view speech;
         bool  speaking = false;
@@ -498,6 +501,8 @@ public:
     AudioCue speech() const { return speech_; }
     // What the last picture asked of the gamepad (node "Vibrate")
     std::span<const Input::Vibration> vibrations() const { return vibrations_; }
+    // ... and which of several gamepads count until the next picture, their lamps (nodes "Only this gamepad", "Ignore a gamepad")
+    const Input::PadWishes& padWishes() const { return padWishes_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -636,6 +641,7 @@ private:
     AudioCue                   music_, speech_;
     std::vector<AudioCue>      effects_, loops_;
     std::vector<Input::Vibration> vibrations_;
+    Input::PadWishes padWishes_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
     int                        valuesUpdate_ = -1; // number of the update shown last

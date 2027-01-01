@@ -586,7 +586,14 @@ void Game::drawPadBattery(float right, float middle) {
     o.rect(x + w, middle - 3 * s, 3 * s, 6 * s, color);
     const float room = w - 4 * edge;
     o.rect(x + 2 * edge, y + 2 * edge, std::max(room * (float)percent / 100.0f, edge), h - 4 * edge, color);
-    const std::string text = input.padCharging() ? trf("charging, {} %", percent) : std::format("{} %", percent);
+    if (input.padCharging()) { // lightning over the battery, with a dark edge: it reads on the full and on the empty part
+        const std::string bolt = keyPicture(input::kBoltSign);
+        const float size = 0.95f * s, bx = x + w * 0.5f, by = middle - Overlay::lineHeight(size) * 0.5f, around = std::max(1.0f, 1.3f * s);
+        for (const auto& [dx, dy] : {std::pair(-1, 0), std::pair(1, 0), std::pair(0, -1), std::pair(0, 1), std::pair(-1, -1), std::pair(1, 1), std::pair(1, -1), std::pair(-1, 1)})
+            o.text(bx - Overlay::textWidth(bolt, size) * 0.5f + (float)dx * around, by + (float)dy * around, bolt, 0x14100CFF, size, false);
+        o.text(bx - Overlay::textWidth(bolt, size) * 0.5f, by, bolt, pageLook.text, size, false);
+    }
+    const std::string text = std::format("{} %", percent);
     o.text(x - 8 * s - Overlay::textWidth(text, s), middle - Overlay::lineHeight(s) * 0.5f, text, color, s);
 }
 
@@ -1706,6 +1713,11 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     frame.padUsed = window_.input().padActive(); // (while playing drawHud says it: not under a menu)
     frame.padBrand = window_.input().padBrand();
     frame.padBattery = window_.input().padBattery(), frame.padCharging = window_.input().padCharging();
+    frame.padNumber = window_.input().padNumber();
+    for (int i = 0; i < Input::kPadSlots; ++i) {
+        frame.pads[(size_t)i] = window_.input().padSlot(i + 1);
+        if (window_.input().wasPadTouched(i + 1)) frame.padsTouched |= 1u << i;
+    }
     frame.mouseUsed = !window_.input().mouseResting();
     followGround();
     frame.groundLoading = groundLoading_, frame.groundShare = groundShare_;
@@ -2582,6 +2594,7 @@ void Game::drawHud(const Camera& camera) {
                 if (!cue.sound.empty() && cue.loudness > 0) audio_.named(cue.sound, cue.loudness, nullptr, cue.speed, cue.side);
             if (const float share = (float)vibration_ / 100; share > 0)
                 for (const auto& v : screenGraph_.vibrations()) window_.input().vibrate(v.strong * share, v.weak * share, v.seconds);
+            if (pointer) window_.input().wishPads(screenGraph_.padWishes()); // (not under a menu: that is everybody's)
         } else {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);
