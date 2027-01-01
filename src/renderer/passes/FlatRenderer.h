@@ -87,7 +87,7 @@ public:
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 1152, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 1536, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

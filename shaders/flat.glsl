@@ -30,7 +30,7 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  cave;         // rgb (sRGB), strength of the glow of the water under a roof of rock
     vec4  look;         // x: diameter of the sun or moon (units), y: foam at the shore, z: curls of the clouds, w: stars
     vec4  seaLost[6];   // the slopes (variance) each level of the waves no longer shows: 8 levels of 3 tiles, one after another
-    Lamp  lamps[24];
+    Lamp  lamps[36];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
 } layer;
 

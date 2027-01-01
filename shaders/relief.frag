@@ -34,8 +34,10 @@ const bool kShade = ((kLevels >> 8) & 1) != 0;
 const int  kSamples = (kLevels >> 9) & 7;
 #ifdef MODELS
 const bool kSkins = false;
+const bool kWalled = true;  // (what stands in a room is lit by the lamps of that room alone, where there are walls)
 #else
 const bool kSkins = ((kLevels >> 12) & 1) != 0; // the rules have built something: a ground without that pays nothing for it
+const bool kWalled = kSkins;
 #endif
 
 #include "reliefrock.glsl"
@@ -182,11 +184,11 @@ void main() {
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
     for (int i = 0; i < int(relief.extent.z); ++i) {
         vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;
-        if (kSkins && relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
+        if (kWalled && relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
         float reach = length(to) / max(relief.lampPlace[i].z, 0.01);
         if (reach >= 1.0) continue;
         float fall = (1.0 - reach) * (1.0 - reach);
-        if (kSkins && relief.lampColor[i].w > 0.0) { // (walls and floors catch it: they shine themselves, what lies behind stays dark)
+        if (kWalled && relief.lampColor[i].w > 0.0) { // (walls and floors catch it: they shine themselves, what lies behind stays dark)
             float way = (atan(-to.y, -to.x) * 0.15915494 + 0.5) * 64.0;
             int   a = int(way) & 63, b = (a + 1) & 63;
             float end = mix(relief.lampReach[i * 16 + (a >> 2)][a & 3], relief.lampReach[i * 16 + (b >> 2)][b & 3], fract(way));
