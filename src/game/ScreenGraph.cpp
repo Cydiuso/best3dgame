@@ -1675,6 +1675,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.padUsed;
         for (int axis = 0; axis < input::kAxisCount; ++axis) out[1 + axis] = f.padAxes[(size_t)axis];
         break;
+    case LogicFn::ScreenGamepadBattery:
+        out[0] = f.padBattery;
+        out[1] = f.padCharging;
+        break;
     case LogicFn::ScreenPointerPosition: { // (in an area: from its corner)
         const bool available = screen_->pointerAvailable();
         const bool here = available && !f.typing && f.pointerX > -1e5f; // (not where a list has cut the area off)

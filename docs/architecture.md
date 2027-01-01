@@ -33,6 +33,9 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                Window::pollGamepad) and for DualSense and DualShock 4, which XInput does not know, their raw input reports
                by cable and Bluetooth (PlayStationPad.h: bytes -> buttons and axes, tested without a device). padBrand()
                says whose names a button has (Cross or A; inputCodeLabel - the words for logs and the editor).
+               Its battery: Input::padBattery (percent, -1 = not known) and padCharging, from the long reports of a Sony
+               controller (by Bluetooth it sends them only once asked: Window::askForLongReports, in a thread), XInput (four
+               levels, every 20 s) or SDL; shown in the heading of the options and told to screen runes (screen.gamepad_battery).
                In a text of the interface a key is a picture: keyPicture(code, brand) is one character of the private
                area of Unicode (U+E000 + code, + 0x200 for PlayStation), which FontAtlas draws as a glyph of the size of
                the text around it (renderer/overlay/KeyPictures: symbols of both makes, shoulder buttons, sticks and

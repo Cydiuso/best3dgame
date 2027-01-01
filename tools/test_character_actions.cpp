@@ -85,6 +85,19 @@ void playStationPad() {
               near(state.axes[input::kAxisLeftTrigger], 1), "DualShock 4 by cable");
     check(!read(Model::DualSense, std::span(full).first(6), state) && !read(Model::None, air, state), "Nothing else is taken");
 
+    // The battery: only the long reports tell it
+    const auto battery = [&](Model model, auto report, size_t at, uint8_t status, int percent, bool charging) {
+        report[at] = status;
+        return read(model, report, state) && state.battery == percent && state.charging == charging;
+    };
+    check(battery(Model::DualSense, full, 54, 0x01, 15, false) && battery(Model::DualSense, cable, 53, 0x17, 75, true) &&
+              battery(Model::DualSense, cable, 53, 0x2A, 100, false) && battery(Model::DualSense, full, 54, 0xB3, -1, false) &&
+              battery(Model::DualSense, air, 54, 0x05, -1, false), "Battery of the DualSense");
+    std::array<uint8_t, 78> fourAir{0x11, 0xC0, 0, 128, 128, 128, 128, 0x08};
+    check(battery(Model::DualShock4, fourAir, 32, 0x02, 25, false) && battery(Model::DualShock4, four, 30, 0x14, 45, true) &&
+              battery(Model::DualShock4, four, 30, 0x1B, 100, false) && battery(Model::DualShock4, four, 30, 0x1F, -1, false),
+          "Battery of the DualShock 4");
+
     // The reports that let it vibrate. The checksum against another implementation of CRC-32
     const MotorReport cableMotors = motors(Model::DualSense, true, 200, 90, 3);
     check(cableMotors.size == 48 && cableMotors.bytes[0] == 0x02 && cableMotors.bytes[1] == 0x03 && cableMotors.bytes[3] == 90 &&

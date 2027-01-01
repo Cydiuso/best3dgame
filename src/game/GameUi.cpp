@@ -571,6 +571,25 @@ void Game::drawCharacterPage(const MenuArea& a) {
     wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
 }
 
+// How full the battery of the gamepad is, at the end of the heading: right = its right edge, middle = its height. Nothing
+// while no gamepad is in use or it does not tell
+void Game::drawPadBattery(float right, float middle) {
+    const Input& input = window_.input();
+    const int percent = input.padBattery();
+    if (percent < 0 || !input.padActive()) return;
+    const float s = uiScale(), w = 26 * s, h = 13 * s, edge = std::max(1.0f, 1.5f * s), x = right - w - 3 * s, y = middle - h * 0.5f;
+    const bool low = percent <= 15 && !input.padCharging();
+    const uint32_t color = low ? UiColor::kError : pageLook.text;
+    Overlay& o = overlay_;
+    o.rect(x, y, w, edge, color), o.rect(x, y + h - edge, w, edge, color);
+    o.rect(x, y, edge, h, color), o.rect(x + w - edge, y, edge, h, color);
+    o.rect(x + w, middle - 3 * s, 3 * s, 6 * s, color);
+    const float room = w - 4 * edge;
+    o.rect(x + 2 * edge, y + 2 * edge, std::max(room * (float)percent / 100.0f, edge), h - 4 * edge, color);
+    const std::string text = input.padCharging() ? trf("charging, {} %", percent) : std::format("{} %", percent);
+    o.text(x - 8 * s - Overlay::textWidth(text, s), middle - Overlay::lineHeight(s) * 0.5f, text, color, s);
+}
+
 void Game::drawOptionsPage(const MenuArea& a) {
     const float s = uiScale(), m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s;
@@ -578,6 +597,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
     // A project that draws its options itself opens only the key bindings here (node "Open a page of the game")
     const bool onlyControls = optionsOnlyControls_ && screen_ == Screen::Playing;
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, onlyControls ? tr("Controls") : tr("Options"), s);
+    drawPadBattery(a.x + a.w - m, a.y + m - 4 * s + Overlay::lineHeight(2 * s) * 0.5f);
     if (onlyControls) {
         drawControlsOptions(x, cy, w, a.y + a.h - m);
         return;
@@ -1672,6 +1692,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .buildBack = screenBuildBack_};
     frame.padUsed = window_.input().padActive(); // (while playing drawHud says it: not under a menu)
     frame.padBrand = window_.input().padBrand();
+    frame.padBattery = window_.input().padBattery(), frame.padCharging = window_.input().padCharging();
     frame.mouseUsed = !window_.input().mouseResting();
     followGround();
     frame.groundLoading = groundLoading_, frame.groundShare = groundShare_;

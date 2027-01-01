@@ -440,6 +440,7 @@ enum class LogicFn : uint16_t {
     SetGroundPiece,           // piece, keep: ground again where it is, or gone
     ScreenSwayPiece,          // piece, angle, right, up: how it is shown in this picture
     ScreenGroundLoading,      // -> the ground is on its way or changed for another one, how far that is
+    ScreenGamepadBattery,     // -> percent (-1 = not known), charging
     Count,
 };
 

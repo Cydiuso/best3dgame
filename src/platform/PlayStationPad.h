@@ -27,7 +27,11 @@ constexpr Model modelOf(uint32_t vendor, uint32_t product) {
 struct State {
     std::array<bool, input::kPadCodes>   buttons{}; // by code - kPadFirst; without the triggers and the directions of the sticks
     std::array<float, input::kAxisCount> axes{};    // as Input::onPadAxis takes them
+    int  battery = -1;     // percent in steps of ten (5, 15 ... 95, 100), -1 = not told: the short report does not
+    bool charging = false; // on a cable and not full yet
 };
+
+inline void readBattery(Model model, std::span<const uint8_t> sticks, State& state);
 
 // One report as the system delivers it, the number of the report first. false: not one that tells the buttons
 inline bool read(Model model, std::span<const uint8_t> report, State& state) {
@@ -68,7 +72,27 @@ inline bool read(Model model, std::span<const uint8_t> report, State& state) {
     }
     state.axes[input::kAxisLeftTrigger] = (float)triggers[0] / 255.0f;
     state.axes[input::kAxisRightTrigger] = (float)triggers[1] / 255.0f;
+    if (report[0] != 0x01 || report.size() == kUsbSize) readBattery(model, report.subspan(at), state);
     return true;
+}
+
+// The battery in a long report (sticks: where its common part begins). Places and values as in the Linux driver
+// (hid-playstation.c): the lower four bits are tenths, above them what the power does
+inline void readBattery(Model model, std::span<const uint8_t> sticks, State& state) {
+    const size_t at = model == Model::DualSense ? 52 : 29;
+    if (sticks.size() <= at) return;
+    const int level = sticks[at] & 0x0F, power = sticks[at] >> 4;
+    const int percent = level < 10 ? level * 10 + 5 : 100;
+    if (model == Model::DualSense) { // 0 runs on it, 1 charges, 2 full; the others: a fault
+        if (power > 2) return;
+        state.battery = power == 2 ? 100 : percent;
+        state.charging = power == 1;
+    } else {
+        const bool cable = (power & 1) != 0; // (on a cable: below 10 charging, 10 and 11 full, above a fault)
+        if (cable && level > 11) return;
+        state.battery = percent;
+        state.charging = cable && level < 10;
+    }
 }
 
 // By cable a report has exactly this many bytes; every other size came through the air

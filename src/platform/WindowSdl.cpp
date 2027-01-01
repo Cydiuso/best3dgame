@@ -286,6 +286,18 @@ bool Window::processMessages() {
             SDL_free(pads);
         }
     }
+    // The battery of the gamepad used last (SDL knows it from the events of the device: asking costs nothing much)
+    if (now >= batteryNext_) {
+        batteryNext_ = now + 5000;
+        int  percent = -1;
+        bool charging = false;
+        if (SDL_Gamepad* pad = padLast_ ? SDL_GetGamepadFromID(padLast_) : nullptr) {
+            const SDL_PowerState power = SDL_GetGamepadPowerInfo(pad, &percent);
+            charging = power == SDL_POWERSTATE_CHARGING;
+            if (power != SDL_POWERSTATE_ON_BATTERY && power != SDL_POWERSTATE_CHARGED && !charging) percent = -1;
+        }
+        input_.setPadBattery(percent, charging);
+    }
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
@@ -600,14 +612,17 @@ void Window::handleEvent(const void* e) {
             const SDL_GamepadType type = SDL_GetGamepadType(pad);
             const bool sony = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
             input_.setPadBrand(sony ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
+            padLast_ = event.gdevice.which, batteryNext_ = 0;
         }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gdevice.which)) SDL_CloseGamepad(pad);
         input_.onPadGone();
+        if (padLast_ == event.gdevice.which) padLast_ = 0, batteryNext_ = 0;
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        if (padLast_ != event.gbutton.which) padLast_ = event.gbutton.which, batteryNext_ = 0;
         input_.onPadButton(toPadCode(event.gbutton.button), event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: {

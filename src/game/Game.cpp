@@ -5141,6 +5141,11 @@ void Game::runUiScript(int frame) {
         else if (code == input::kMouseRight) down ? input.onRightClick(input.mouseX(), input.mouseY()) : input.onRightRelease();
         else if (input::isPad(code)) input.onPadButton(code, down);
         else input.injectKey(code, down);
+    } else if (verb == "pad" && arg.starts_with("battery")) { // pad battery PERCENT [charging]
+        int percent = -1;
+        std::string charging;
+        std::istringstream(std::string(arg.substr(7))) >> percent >> charging;
+        input.setPadBattery(percent, charging == "charging");
     } else if (verb == "pad") { // pad xbox|playstation: whose names and pictures the buttons have
         input.setPadBrand(arg == "playstation" ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
     } else if (verb == "stick") { // stick left|right X Y (-1..1, right and down positive): pushed until the next one

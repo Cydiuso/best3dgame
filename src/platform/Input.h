@@ -103,6 +103,11 @@ public:
     bool  mouseResting() const { return mouseResting_; }
     input::PadBrand padBrand() const { return padBrand_; }
     void  setPadBrand(input::PadBrand brand) { padBrand_ = brand; }
+    // The battery of the gamepad: percent, -1 = not known (none there, on a cable without one, or it does not tell). How
+    // fine it is depends on the device: steps of ten for those of the PlayStation, four levels for those of the Xbox
+    int   padBattery() const { return padBattery_; }
+    bool  padCharging() const { return padCharging_; }
+    void  setPadBattery(int percent, bool charging = false) { padBattery_ = percent, padCharging_ = charging && percent >= 0; }
 
     // Lets the gamepad vibrate while it is what the player uses. strong: the heavy motor (a deep rumble), weak: the
     // light one (a fine buzz), 0..1. Effects at the same time do not add up: each motor follows the strongest
@@ -425,4 +430,6 @@ private:
     InputCode   stickWay_ = input::kNone;
     bool        padActive_ = false, mouseResting_ = false;
     input::PadBrand padBrand_ = input::PadBrand::Xbox;
+    int         padBattery_ = -1;
+    bool        padCharging_ = false;
 };

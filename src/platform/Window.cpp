@@ -9,7 +9,9 @@
 #include <hidsdi.h>   // the motors of a gamepad of the PlayStation
 
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <string>
 #include <thread>
 
 #include "core/Log.h"
@@ -363,6 +365,7 @@ void Window::pollGamepad() {
             if (code <= input::kPadRight && code != input::kPadLT && code != input::kPadRT) input_.onPadButton(code, sonyState_.buttons[(size_t)i]);
         }
         for (int axis = 0; axis < input::kAxisCount; ++axis) input_.onPadAxis(axis, sonyState_.axes[(size_t)axis]);
+        input_.setPadBattery(sonyState_.battery, sonyState_.charging);
     };
     if (padIndex_ < 0 && now < padNextSearch_) return useSony();
     XINPUT_STATE state{};
@@ -375,13 +378,23 @@ void Window::pollGamepad() {
         padIndex_ = -1;
         padNextSearch_ = now + 2000;
         if (sonyPad_) input_.setPadBrand(input::PadBrand::PlayStation);
+        else input_.setPadBattery(-1);
         return useSony();
     }
     if (padIndex_ != found) {
         logInfo("Gamepad: controller {}", found + 1);
         input_.setPadBrand(input::PadBrand::Xbox);
+        batteryNext_ = 0;
     }
     padIndex_ = found;
+    if (now >= batteryNext_) { // (four levels, and they change slowly)
+        batteryNext_ = now + 20'000;
+        static constexpr int kPercent[] = {5, 30, 65, 100}; // BATTERY_LEVEL_EMPTY, LOW, MEDIUM, FULL
+        XINPUT_BATTERY_INFORMATION battery{};
+        const bool told = XInputGetBatteryInformation((DWORD)found, BATTERY_DEVTYPE_GAMEPAD, &battery) == ERROR_SUCCESS &&
+                          (battery.BatteryType == BATTERY_TYPE_ALKALINE || battery.BatteryType == BATTERY_TYPE_NIMH);
+        input_.setPadBattery(told ? kPercent[std::min<int>(battery.BatteryLevel, 3)] : -1);
+    }
     static constexpr struct {
         WORD      mask;
         InputCode code;
@@ -527,10 +540,34 @@ void Window::readHid(HRAWINPUT handle) {
         sonyPad_ = raw.header.hDevice;
         sonyCable_ = playstation::byCable(raw.data.hid.dwSizeHid);
         if (padIndex_ < 0) input_.setPadBrand(input::PadBrand::PlayStation);
+        if (!sonyCable_ && raw.data.hid.bRawData[0] == 0x01) askForLongReports(raw.header.hDevice);
     }
     // Several reports may come at once: the last one tells how things stand
     const RAWHID& hid = raw.data.hid;
     playstation::read(sonyModel_, {hid.bRawData + (size_t)hid.dwSizeHid * (hid.dwCount - 1), hid.dwSizeHid}, sonyState_);
+}
+
+// By Bluetooth such a gamepad sends short reports until a program reads its calibration - what the calibration says does not
+// matter here. It keeps to the long ones until it is switched off (the first vibration has the same effect). The answer comes
+// through the air and takes some milliseconds: not in the frame
+void Window::askForLongReports(void* device) {
+    wchar_t path[512]{};
+    UINT    length = (UINT)std::size(path);
+    if (GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, path, &length) == (UINT)-1) return;
+    std::thread([name = std::wstring(path)] {
+        const HANDLE file = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return; // (another program keeps it for itself: no battery, the rest works)
+        PHIDP_PREPARSED_DATA about = nullptr;
+        HIDP_CAPS caps{};
+        if (HidD_GetPreparsedData(file, &about)) {
+            HidP_GetCaps(about, &caps);
+            HidD_FreePreparsedData(about);
+        }
+        std::array<uint8_t, 1024> calibration{0x05}; // the number of the report, the same for both models
+        if (caps.FeatureReportByteLength > 0 && caps.FeatureReportByteLength <= calibration.size())
+            HidD_GetFeature(file, calibration.data(), caps.FeatureReportByteLength);
+        CloseHandle(file);
+    }).detach();
 }
 
 void Window::clipCursorToClient() {
@@ -694,6 +731,7 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             sonyPad_ = nullptr;
             sonyModel_ = playstation::Model::None;
             input_.onPadGone();
+            input_.setPadBattery(-1);
         }
         return 0;
     case WM_LBUTTONDOWN:

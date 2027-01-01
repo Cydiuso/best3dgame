@@ -231,6 +231,7 @@ end)
   its rock and plants are being built; share goes from 0 to 1, for a bar. A crater does not count.
 - `screen.gamepad()` says first whether the player uses a gamepad, `screen.pointer_position()` last (`mouse`) whether the mouse
   is in use. From the first use of a gamepad until the mouse is really moved the game hides the cursor of the system.
+- `local percent, charging = screen.gamepad_battery()`: the battery of the gamepad, -1 while it is not known. Coarse steps: warn at 15, not at 10.
 - An event of a screen has a tenth of a second at most. One drawing costs about a quarter of a microsecond, more with values by
   name (0.4) than in their order (0.15).
 

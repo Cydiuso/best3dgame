@@ -206,6 +206,8 @@ public:
         bool    mouseUsed = true;
         std::array<float, input::kAxisCount> padAxes{};
         input::PadBrand padBrand = input::PadBrand::Xbox;
+        int     padBattery = -1; // percent, -1 = not known (Input::padBattery)
+        bool    padCharging = false;
         // The clip that speaks (GameAudio::speech): its name, whether it still does, how loud at this moment, its length (s)
         std::string_view speech;
         bool  speaking = false;

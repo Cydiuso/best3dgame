@@ -217,6 +217,7 @@ private:
     void    clipCursorToClient();
     void    pollGamepad();          // once per frame: XInput, else the state readHid() left
     void    readHid(HRAWINPUT input); // the raw bytes of a gamepad of the PlayStation
+    void    askForLongReports(void* device); // by Bluetooth: until then it does not tell its battery
     void    playVibration();        // once per frame: what Input::vibrate asked for goes to the motors
     bool    openMotors();           // of the gamepad of the PlayStation in use
     void    closeMotors();
@@ -225,6 +226,7 @@ private:
     playstation::State sonyState_;
     int     padIndex_ = -1;         // the controller in use (0..3), -1 = none found
     unsigned long long padNextSearch_ = 0; // ms (GetTickCount64): search again from then on
+    unsigned long long batteryNext_ = 0;   // ms: ask XInput for the battery again from then on
     bool    sonyCable_ = false;     // plugged in, not by Bluetooth
     unsigned long long vibrationAt_ = 0; // ms: playVibration() ran last
     int     xinputMotors_ = -1;     // the controller of XInput that vibrates, -1 = none does
@@ -253,6 +255,8 @@ private:
     void setExclusiveMode(uint32_t display); // SDL_DisplayID
 
     SDL_Window* window_ = nullptr;
+    uint64_t    batteryNext_ = 0;    // ms (SDL_GetTicks): ask for the battery again from then on
+    uint32_t    padLast_ = 0;        // SDL_JoystickID: the gamepad used last, 0 = none
     uint64_t    vibrationAt_ = 0;    // ms (SDL_GetTicks): the vibration was looked at last
     uint32_t    vibrationLevel_ = 0; // what the gamepads were told: strong << 16 | weak
     bool        textInputActive_ = false;

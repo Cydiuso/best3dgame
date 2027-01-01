@@ -1323,6 +1323,11 @@ std::vector<NodeDef> buildCatalog() {
               "gamepad, to aim or to move a pointer of your own. In use: the last thing the player touched was the "
               "gamepad and not the keyboard or the mouse. Its buttons are keys of the actions of the character "
               "(node Action is held), so the player can change them."),
+        value("screen.gamepad_battery", "Battery of the gamepad", "Screen", LogicFn::ScreenGamepadBattery, {},
+              {{"percent", "Percent", T::Number, -1}, {"charging", "Charging", T::Bool}},
+              "How full the battery of the player's gamepad is, 0 to 100: to show it in a menu or to warn in time. -1 while "
+              "it is not known - no gamepad, one on a cable without a battery, or it has not told yet. The steps are coarse: "
+              "ten percent for gamepads of the PlayStation, four levels for those of the Xbox."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},

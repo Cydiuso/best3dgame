@@ -453,6 +453,7 @@ private:
     void     drawMultiplayerPage(const MenuArea& area);
     void     drawCharacterPage(const MenuArea& area);
     void     drawOptionsPage(const MenuArea& area);
+    void     drawPadBattery(float right, float middle);
     bool     screenFitsWindow() const;
     bool     mouseTurnsView() const;
     void     openViewer();
