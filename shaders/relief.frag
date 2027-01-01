@@ -182,7 +182,15 @@ void main() {
     }
 #endif
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
-    for (int i = 0; i < int(relief.extent.z); ++i) {
+    ivec2 cell = ivec2(floor((vWorld.xy - relief.lampGrid.xy) * relief.lampGrid.zw));
+    uvec2 near = uvec2(0);
+    if (relief.extent.z > 0.0 && all(greaterThanEqual(cell, ivec2(0))) && cell.x < 32 && cell.y < 8) {
+        uvec4 two = relief.lampCells[(cell.y * 32 + cell.x) >> 1];
+        near = (cell.x & 1) == 0 ? two.xy : two.zw;
+    }
+    while ((near.x | near.y) != 0u) { // (only the lamps that reach this place: a castle has three dozen)
+        int i = near.x != 0u ? findLSB(near.x) : 32 + findLSB(near.y);
+        if (near.x != 0u) near.x &= near.x - 1u; else near.y &= near.y - 1u;
         vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;
         if (kWalled && relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
         float reach = length(to) / max(relief.lampPlace[i].z, 0.01);

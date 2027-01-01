@@ -703,7 +703,8 @@ vec4 ocean(out vec3 glow) {
             vec3 to = vec3(at.x / ppm, eye - at.y / ppm, shoreAway) - vec3(vUv.x * away / kSeaFocal, wave.x, away);
             if (to.y <= 0.0) continue;
             float far = length(to) * ppm * pixelsPerUnit / lamp.place.z; // in radii
-            float seen = (1.0 - exp(-0.35 * glitter(-look, to / length(to), slope, rough + 0.004))) * exp(-0.8 * far);
+            if (far > 5.0) continue; // (nothing of it is left: a castle has three dozen of them)
+            float seen = (1.0 - exp(-0.35 * glitter(-look, to / length(to), slope, rough + 0.004))) * (exp(-0.8 * far) - 0.0183);
             // (it takes the place of the colour of the water: added to blue, a flame would be pink)
             water = water * (1.0 - 0.6 * seen) + lamp.color.rgb * (1.5 * min(lamp.place.w, 2.5) * seen);
         }
