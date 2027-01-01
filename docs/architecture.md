@@ -601,7 +601,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                the list of the templates grouped by type with its menus). A number field may name the list its value is
                a weight in (PropertyDef::share, `share "Crates"`): the fields of all types with that list count together,
                and the editor lists them on one page with the share of each (drawShares). An option of a choice may have
-               a color (PropertyOption::color), shown in the table and there.
+               a color (PropertyOption::color), shown in the table and there, where it can be changed too.
                The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find and
                replace, the strip that names an error of a running match) around editor/ui/CodeEdit (lines, colors,
                keys, bracket pairs, undo of its own; Ui::editArea gives it the keyboard). EditorScriptNames.cpp:

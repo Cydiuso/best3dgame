@@ -1217,7 +1217,7 @@ private:
     void  drawShares(float x, float y, float w, float h);
     std::string                   sharesShown_;
     int                           shareSort_ = 0;   // 0 by type, 1 by the marked choice, 2 by weight
-    std::map<std::string, double> shareWeights_;    // as they were when they were sorted: no row moves while one is typed
+    std::map<std::string, double> shareWeights_;    // ... and the marked choices, as they were when they were sorted: no row moves while one is changed
     std::set<std::string>         shareKept_;       // had a weight since the view was opened: 0 does not hide them at once
     std::set<std::string>         shareZeroShown_;  // lists whose templates with 0 are shown
     float                         shareScroll_ = 0;
@@ -1468,6 +1468,7 @@ private:
         bool        action = false, enabled = true;
         bool        recent = false;   // (set by the list: a copy in "Recently used")
         bool        sound = false;    // its value is the name of a sound: a play button at the right
+        std::optional<uint32_t> color = {}; // 0xRRGGBB: a square of this color in front of the label
     };
     // true once when an entry was chosen: chosen = its value. id names the field (unique among those shown); shown is
     // the text in the field, current the value whose entry gets the check mark; empty: a note below the entries;

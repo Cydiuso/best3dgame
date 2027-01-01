@@ -654,7 +654,8 @@ void Editor::drawShares(float x, float y, float w, float h) {
     struct Entry {
         size_t             index;
         const PropertyDef* def;
-        const PropertyOption* mark; // of the first choice whose options have colors: how rare it is
+        const PropertyDef* markDef; // the first choice whose options have colors: how rare it is
+        const PropertyOption* mark; // ... and what it says
         int                order;   // ... its place among them
         double             value;
         std::string        name;
@@ -685,9 +686,10 @@ void Editor::drawShares(float x, float y, float w, float h) {
             for (size_t i = 0; i < project_.templates.size(); ++i) {
                 const AssetTemplate& t = project_.templates[i];
                 if (t.type != type || !fieldShown(t, def)) continue;
-                Entry entry{.index = i, .def = &def, .mark = nullptr, .order = 0, .value = t.value(def.key, def.value), .name = typeText(t.name)};
+                Entry entry{.index = i, .def = &def, .markDef = nullptr, .mark = nullptr, .order = 0, .value = t.value(def.key, def.value), .name = typeText(t.name)};
                 if (marked != type->properties.end()) {
                     entry.order = std::clamp((int)t.value(marked->key, marked->value), 0, (int)marked->options.size() - 1);
+                    entry.markDef = &*marked;
                     entry.mark = &marked->options[(size_t)entry.order];
                 }
                 if (entry.value > 0) shareKept_.insert(t.name + "/" + def.key);
@@ -697,12 +699,14 @@ void Editor::drawShares(float x, float y, float w, float h) {
         }
     }
     for (List& list : lists) {
-        if (shareSort_ == 1) std::ranges::stable_sort(list.entries, {}, &Entry::order);
+        const auto sorted = [&](const Entry& entry, const PropertyDef* field, double now) {
+            const auto was = field ? shareWeights_.find(project_.templates[entry.index].name + "/" + field->key) : shareWeights_.end();
+            return was == shareWeights_.end() ? now : was->second;
+        };
+        if (shareSort_ == 1)
+            std::ranges::stable_sort(list.entries, {}, [&](const Entry& entry) { return sorted(entry, entry.markDef, entry.order); });
         if (shareSort_ == 2)
-            std::ranges::stable_sort(list.entries, std::greater{}, [&](const Entry& entry) {
-                const auto was = shareWeights_.find(project_.templates[entry.index].name + "/" + entry.def->key);
-                return was == shareWeights_.end() ? entry.value : was->second;
-            });
+            std::ranges::stable_sort(list.entries, std::greater{}, [&](const Entry& entry) { return sorted(entry, entry.def, entry.value); });
         // Those that never come stand behind the others, folded
         const auto never = [&](const Entry& entry) { return !shareKept_.contains(project_.templates[entry.index].name + "/" + entry.def->key); };
         std::ranges::stable_partition(list.entries, [&](const Entry& entry) { return !never(entry); });
@@ -714,7 +718,7 @@ void Editor::drawShares(float x, float y, float w, float h) {
     // Columns: picture and name | what it is (if there is room) | the marked choice | - number + | share, with a bar if there is room
     const float right = x + w - 14 * S, shareW = 62 * S, buttonW = 22 * S, fieldW = 58 * S, weightW = fieldW + 2 * (buttonW + 3 * S);
     const float barW = w > 700 * S ? 150 * S : w > 560 * S ? 60 * S : 0;
-    const float shareX = right - barW - shareW, weightX = shareX - weightW - 14 * S, markW = 112 * S, markX = weightX - markW;
+    const float shareX = right - barW - shareW, weightX = shareX - weightW - 14 * S, markW = 142 * S, markX = weightX - markW;
     const float nameW = std::min(markX - x - 8 * S, 230 * S), infoX = x + nameW + 8 * S, infoW = markX - infoX - 10 * S;
     const auto  title = [&](const std::string& text, float tx, float tw, int sort) {
         const bool hot = in.mouseX() >= tx && in.mouseX() < tx + tw && in.mouseY() >= y && in.mouseY() < y + rowH;
@@ -726,7 +730,7 @@ void Editor::drawShares(float x, float y, float w, float h) {
         for (const AssetTemplate& t : project_.templates) // (also those the search hides just now)
             if (t.type)
                 for (const PropertyDef& def : t.type->properties)
-                    if (!def.share.empty()) shareWeights_[t.name + "/" + def.key] = t.value(def.key, def.value);
+                    if (!def.share.empty() || def.kind == PropertyKind::Choice) shareWeights_[t.name + "/" + def.key] = t.value(def.key, def.value);
         ui_->focus(-1);
     };
     title(tr("Name"), x + rowH + 6 * S, nameW - rowH, 0);
@@ -821,7 +825,21 @@ void Editor::drawShares(float x, float y, float w, float h) {
         if (entry.mark) {
             const float dot = std::round(10 * S);
             if (entry.mark->color) overlay_->rect(markX, ry + (rowH - dot) * 0.5f, dot, dot, (*entry.mark->color << 8) | 0xFF);
-            overlay_->text(markX + dot + 6 * S, ry + textY, fitText(typeText(entry.mark->name), markW - dot - 10 * S, S), ink, S);
+            const float textX = markX + dot + 6 * S, room = markW - dot - 18 * S;
+            if (t.ofPackage()) {
+                overlay_->text(textX + 8 * S, ry + textY, fitText(typeText(entry.mark->name), room - 8 * S, S), ink, S);
+            } else {
+                std::vector<DropItem> items;
+                for (const PropertyOption& o : entry.markDef->options)
+                    items.push_back({.value = o.key, .label = typeText(o.name), .color = o.color});
+                std::string chosen;
+                if (dropField("share " + t.name + "/" + entry.markDef->key, typeText(entry.mark->name), entry.mark->key, std::move(items),
+                              textX, ry, room, rowH, chosen)) {
+                    const auto at = std::ranges::find(entry.markDef->options, chosen, &PropertyOption::key);
+                    if (at != entry.markDef->options.end()) t.set(entry.markDef->key, (double)(at - entry.markDef->options.begin()));
+                    projectChanged();
+                }
+            }
         }
         if (hot) {
             hint_ = trf("Open the template \"{}\"", t.name);
@@ -857,7 +875,8 @@ void Editor::drawShares(float x, float y, float w, float h) {
 
 // Script steps: new-type NAME (a new one with its first template), type-field KEY_OF_TYPE KEY KIND STANDARD MIN MAX UNIT NAME
 // [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-placed KEY_OF_TYPE 0|1, type-page table|fields, type-column N,
-// type-share KEY_OF_TYPE KEY LIST (the weight counts in this list, "-" = in none), shares [NAME] (the view of the weights), shares-sort 0|1|2, shares-scroll UNITS
+// type-share KEY_OF_TYPE KEY LIST (the weight counts in this list, "-" = in none), shares [NAME] (the view of the weights), shares-sort 0|1|2, shares-scroll UNITS,
+// shares-list TEMPLATE KEY [OPTION] (opens the list of a choice there, or chooses this one)
 bool Editor::runTypeScript(const std::vector<std::string>& w) {
     if (w[0] == "new-type" && w.size() > 1) {
         addType(w[1]);
@@ -905,6 +924,10 @@ bool Editor::runTypeScript(const std::vector<std::string>& w) {
         shareWeights_.clear();
     } else if (w[0] == "shares-scroll" && w.size() > 1) {
         shareScroll_ = (float)std::atof(w[1].c_str()) * s();
+    } else if (w[0] == "shares-list" && w.size() > 2) {
+        const std::string id = "share " + w[1] + "/" + w[2];
+        if (w.size() > 3) dropChosenId_ = id, dropChosen_ = w[3];
+        else openDropList(id);
     } else if (w[0] == "type-column" && w.size() > 1) {
         typeColumn_ = std::atoi(w[1].c_str());
     } else {

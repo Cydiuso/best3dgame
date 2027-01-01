@@ -322,7 +322,9 @@ void Editor::drawDropList() {
         const float detailW = item.detail.empty() ? 0 : std::min(Overlay::textWidth(item.detail, S * 0.9f), w * 0.45f);
         const float playW = item.sound ? iconSize() + 10 * S : 0;
         const FontStyle style = current ? FontStyle::Bold : FontStyle::Regular;
-        overlay_->text(textX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - textX - detailW - playW - 14 * S, S, style),
+        const float dot = item.color ? std::round(10 * S) : 0, labelX = textX + (item.color ? dot + 6 * S : 0);
+        if (item.color) overlay_->rect(textX, top + (rowH - dot) * 0.5f, dot, dot, (*item.color << 8) | 0xFF);
+        overlay_->text(labelX, ty, fitText(item.label.empty() ? item.value : item.label, x + w - labelX - detailW - playW - 14 * S, S, style),
                        item.enabled ? th().text : th().textDim, S, false, style);
         if (detailW > 0)
             overlay_->text(x + w - 8 * S - playW - detailW, ty + S, fitText(item.detail, detailW, S * 0.9f), th().textDim, S * 0.9f, false);

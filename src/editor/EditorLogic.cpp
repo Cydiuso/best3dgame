@@ -1843,9 +1843,7 @@ void Editor::drawTemplatesWorkspace() {
     // Three areas side by side: list of the templates | values | look with the preview (if there is room). The edges
     // between them can be dragged. The renderer draws the preview – the UI area stays free there
     divider(TemplatesList, true, std::round(size_[TemplatesList] * S), top, H, 1, 170, unitsW - 620);
-    divider(TemplatesValues, true, std::round((size_[TemplatesList] + size_[TemplatesValues]) * S), top, H, 1, 300,
-            unitsW - size_[TemplatesList] - 290);
-    const float listW = std::round(size_[TemplatesList] * S), valuesEnd = listW + std::round(size_[TemplatesValues] * S);
+    const float listW = std::round(size_[TemplatesList] * S);
     const float y0 = top + std::round(kHeaderH * S); // below the title strips
     if (const std::vector<std::string> fields = shareFields(); std::ranges::find(fields, sharesShown_) == fields.end()) sharesShown_.clear();
     if (!sharesShown_.empty()) { // the weights of all templates instead of the form of one
@@ -1861,6 +1859,9 @@ void Editor::drawTemplatesWorkspace() {
         drawShares(listW + 20 * S, y0 + 14 * S, std::min((float)gameX - listW - 40 * S, 1040 * S), H - y0 - 24 * S);
         return;
     }
+    divider(TemplatesValues, true, std::round((size_[TemplatesList] + size_[TemplatesValues]) * S), top, H, 1, 300,
+            unitsW - size_[TemplatesList] - 290);
+    const float valuesEnd = listW + std::round(size_[TemplatesValues] * S);
     const float x = listW + 20 * S, fieldW = valuesEnd - x - 56 * S;
     const float lookX = valuesEnd + 20 * S, lookW = W - lookX - 20 * S;
     const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
