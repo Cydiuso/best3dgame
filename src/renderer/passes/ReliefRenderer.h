@@ -51,6 +51,7 @@ public:
     struct Pipelines {
         VkPipeline pipeline = VK_NULL_HANDLE, model = VK_NULL_HANDLE, seen = VK_NULL_HANDLE, shade = VK_NULL_HANDLE;
         VkPipeline bright = VK_NULL_HANDLE, gather = VK_NULL_HANDLE;
+        VkPipeline skinned = VK_NULL_HANDLE; // as pipeline, where the rules have built something
     };
     Pipelines build(VkDevice device, const PictureQuality& quality) const;
     static void destroy(VkDevice device, Pipelines& pipelines);
@@ -161,7 +162,7 @@ private:
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       sets_[kMaxTargets][DynamicBuffer::kMaxSlots] = {};
     VkPipelineLayout      layout_ = VK_NULL_HANDLE, copyLayout_ = VK_NULL_HANDLE;
-    VkPipeline            pipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE, modelPipeline_ = VK_NULL_HANDLE;
+    VkPipeline            pipeline_ = VK_NULL_HANDLE, skinnedPipeline_ = VK_NULL_HANDLE, shadowPipeline_ = VK_NULL_HANDLE, copyPipeline_ = VK_NULL_HANDLE, modelPipeline_ = VK_NULL_HANDLE;
     Target                targets_[kMaxTargets];
     std::vector<DynamicBuffer> blocks_; // one per target
     BufferArena           arena_; // holds meshes_

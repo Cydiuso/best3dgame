@@ -32,6 +32,11 @@ layout(constant_id = 2) const int kLevels = 0x821;
 const int  kDetail = kLevels & 15, kShadows = (kLevels >> 4) & 15;
 const bool kShade = ((kLevels >> 8) & 1) != 0;
 const int  kSamples = (kLevels >> 9) & 7;
+#ifdef MODELS
+const bool kSkins = false;
+#else
+const bool kSkins = ((kLevels >> 12) & 1) != 0; // the rules have built something: a ground without that pays nothing for it
+#endif
 
 #include "reliefrock.glsl"
 #ifndef MODELS
@@ -126,7 +131,7 @@ void main() {
 #else
     if (vKind == kRock) {
         albedo = rockAlbedo(vRest.xyz, vColor, vExtra, burnt, n, sky, wax);
-    } else if (vKind >= kSkin) {
+    } else if (kSkins && vKind >= kSkin) {
         albedo = skinAlbedo(vRest.xyz, vKind, vColor, vExtra, burnt, n, sky, wax);
     } else {
         if (vKind == kPlant && burnt > 0.25 + 0.5 * vExtra.z) discard;
@@ -144,7 +149,7 @@ void main() {
     float facing = dot(n, l);
     float lit = facing > -0.35 || through > 0.0 ? sunlight(vWorld, n) : 0.0;
 #ifndef MODELS
-    if (kShadows == 0) lit *= 1.0 - 0.75 * vRest.w; // (nothing throws a shadow into a room then, yet it is darker in there)
+    if (kSkins && kShadows == 0) lit *= 1.0 - 0.75 * vRest.w; // (nothing throws a shadow into a room then, yet it is darker in there)
 #endif
     // A little wrapped around, so round shapes stay soft
     float direct = max(facing + 0.18, 0.0) / 1.18;
@@ -160,27 +165,28 @@ void main() {
     }
 #ifndef MODELS
     // Indoors the light of the sky comes in through the windows only; what is left far from them has a color of its own
-    float indoors = vRest.w * relief.indoors.w;
-    around *= 1.0 - indoors;
-    light += relief.indoors.rgb * ((0.4 + 0.6 * relief.sunDirection.w) * vRest.w * (0.75 + 0.25 * n.y) * (0.35 + 0.65 * open));
+    if (kSkins) {
+        around *= 1.0 - vRest.w * relief.indoors.w;
+        light += relief.indoors.rgb * ((0.4 + 0.6 * relief.sunDirection.w) * vRest.w * (0.75 + 0.25 * n.y) * (0.35 + 0.65 * open));
+    }
 #endif
     light += around * (0.30 + 0.70 * sky);
 #ifndef MODELS
     if (vKind == kRock || vKind >= kSkin) { // painted light: warm where it falls, cool and deep where it does not
         float shade = 1.0 - clamp(direct * lit * 1.3, 0.0, 1.0), under = smoothstep(0.15, -0.75, n.y);
         vec3 warm = kDetail > 1 ? vec3(1.19, 1.07, 0.92) : vec3(1.10, 1.04, 0.95), cool = kDetail > 1 ? vec3(0.70, 0.79, 1.06) : vec3(0.76, 0.83, 1.06);
-        cool = mix(cool, vec3(0.96, 0.88, 0.80), 0.85 * vRest.w); // (not in a room)
+        if (kSkins) cool = mix(cool, vec3(0.96, 0.88, 0.80), 0.85 * vRest.w); // (not in a room)
         light *= mix(warm, cool, shade) * (1.0 - 0.28 * under);
     }
 #endif
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
     for (int i = 0; i < int(relief.extent.z); ++i) {
         vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;
-        if (relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
+        if (kSkins && relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
         float reach = length(to) / max(relief.lampPlace[i].z, 0.01);
         if (reach >= 1.0) continue;
         float fall = (1.0 - reach) * (1.0 - reach);
-        if (relief.lampColor[i].w > 0.0) { // (walls and floors catch it: they shine themselves, what lies behind stays dark)
+        if (kSkins && relief.lampColor[i].w > 0.0) { // (walls and floors catch it: they shine themselves, what lies behind stays dark)
             float way = (atan(-to.y, -to.x) * 0.15915494 + 0.5) * 64.0;
             int   a = int(way) & 63, b = (a + 1) & 63;
             float end = mix(relief.lampReach[i * 16 + (a >> 2)][a & 3], relief.lampReach[i * 16 + (b >> 2)][b & 3], fract(way));
@@ -212,11 +218,9 @@ void main() {
     color += relief.sunColor.rgb * graze * low * 0.16 * lit * smoothstep(-0.35, 0.35, facing) * sky;
     // The air: what lies far behind the plane is a little paler
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
-#ifdef MODELS
-    color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind);
-#else
-    color = mix(color, relief.haze.rgb, relief.haze.w * behind * behind * (1.0 - 0.9 * max(vRest.w, vKind >= kSkin && (vKind & 8) != 0 ? 0.7 : 0.0))); // (not in a room)
-#endif
+    float thick = relief.haze.w * behind * behind;
+    if (kSkins) thick *= 1.0 - 0.9 * max(vRest.w, vKind >= kSkin && (vKind & 8) != 0 ? 0.7 : 0.0); // (not in a room)
+    color = mix(color, relief.haze.rgb, thick);
     // ... and what stands far out, a ship or a rock in the sea, fades into the distance
     color = mix(color, relief.haze.rgb, 0.82 * (1.0 - exp(-max(-vWorld.z - relief.extent.x - 4.0, 0.0) / 90.0)));
 #ifdef MODELS

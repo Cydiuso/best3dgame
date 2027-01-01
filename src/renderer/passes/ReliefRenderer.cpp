@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <future>
 #include <iterator>
 #include <span>
 #include <string>
@@ -278,16 +279,21 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
     Pipelines made;
     const VkSampleCountFlagBits samples = samplesOf(quality);
     const int levels = quality.shadows << 4 | (quality.occlusion ? 1 << 8 : 0) | (int)samples << 9; // (kLevels of relief.frag)
-    made.pipeline = createGraphicsPipeline(device, {
-        .vertexSpirv = kVertSpv,
-        .fragmentSpirv = kFragSpv,
-        .layout = layout_,
-        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = samples},
-        .vertexInput = {kBindings, kAttributes},
-        .depthTest = true,
-        .depthWrite = true,
-        .shaderVariant = levels | quality.detail,
-    });
+    const auto ground = [&, this](int skins) {
+        return createGraphicsPipeline(device, {
+            .vertexSpirv = kVertSpv,
+            .fragmentSpirv = kFragSpv,
+            .layout = layout_,
+            .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = samples},
+            .vertexInput = {kBindings, kAttributes},
+            .depthTest = true,
+            .depthWrite = true,
+            .shaderVariant = levels | quality.detail | skins << 12,
+        });
+    };
+    // (both at once: each takes a tenth of a second and more)
+    auto skinned = std::async(std::launch::async, ground, 1);
+    made.pipeline = ground(0);
     made.model = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
         .fragmentSpirv = kModelFragSpv,
@@ -324,18 +330,19 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
         step.shaderVariant = quality.shafts > 1 ? 3 : 1;
         made.gather = createGraphicsPipeline(device, step);
     }
+    made.skinned = skinned.get();
     return made;
 }
 
 void ReliefRenderer::destroy(VkDevice device, Pipelines& p) {
-    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather}) vkDestroyPipeline(device, *one, nullptr);
+    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather, &p.skinned}) vkDestroyPipeline(device, *one, nullptr);
     p = {};
 }
 
 void ReliefRenderer::install(Pipelines& made) {
-    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_};
+    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_, skinnedPipeline_};
     pipeline_ = made.pipeline, modelPipeline_ = made.model, seenPipeline_ = made.seen, shadePipeline_ = made.shade;
-    brightPipeline_ = made.bright, gatherPipeline_ = made.gather;
+    brightPipeline_ = made.bright, gatherPipeline_ = made.gather, skinnedPipeline_ = made.skinned;
     made = old; // (for the caller to destroy)
     sampleCount_ = samplesOf(quality_);
     logInfo("Ground in depth: {} samples per pixel, shadows {}, surfaces {}{}{}{}", (int)sampleCount_,
@@ -467,7 +474,7 @@ void ReliefRenderer::destroy(VkDevice device) {
     destroyBuffer(device, noiseStaging_);
     noise_ = VK_NULL_HANDLE, noiseView_ = VK_NULL_HANDLE, noiseMemory_ = VK_NULL_HANDLE;
     noiseReady_ = false;
-    for (VkPipeline* p : {&pipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &glowPipeline_}) {
+    for (VkPipeline* p : {&pipeline_, &skinnedPipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &glowPipeline_}) {
         vkDestroyPipeline(device, *p, nullptr);
         *p = VK_NULL_HANDLE;
     }
@@ -992,7 +999,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     };
     vkCmdBeginRendering(cmd, &pass);
     area(screen);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, look.skinned ? skinnedPipeline_ : pipeline_);
     drawMeshes(false, false);
     if (!look.instances.empty()) {
         drawInstances(false, false, true);
