@@ -1669,8 +1669,16 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
         screenBuildProblem_ = buildProblem(spot);
         screenBuildBack_ = tearDownBack();
     }
+    // The title of a project has the actions of its character too: its pages use the same buttons as those of a match
+    const bool onTitle = screen_ != Screen::Playing && title_;
+    if (onTitle) describeCommands();
+    const std::vector<CharacterAction>& actions = (onTitle ? titleStyles_.character(0) : ownCharacter()).actions;
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
-    for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
+    ActionBits actionsHeld = 0;
+    for (size_t a = 0; a < actions.size(); ++a) {
+        actionKeys.push_back(bindings_.actionLabel(a));
+        if (a < kMaxCharacterActions && bindings_.actionHeld(a)) actionsHeld |= 1u << a;
+    }
     ScreenGraph::Frame frame{.picture = pictures_,
             .health = ownHealth_,
             .maxHealth = ownMaxHealth(),
@@ -1685,8 +1693,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .scale = uiScale(),
             .seconds = singlePlayerPaused() ? 0.0f : frameSeconds_,
             .time = time_,
-            .actions = ownCharacter().actions,
-            .actionsHeld = ownActionsHeld(),
+            .actions = actions,
+            .actionsHeld = actionsHeld,
             .actionKeys = actionKeys,
             .bindings = &bindings_,
             .speed = player_.state().horizontalSpeed(),

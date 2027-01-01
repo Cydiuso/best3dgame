@@ -1157,7 +1157,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys; a press used there is not held in the game behind the menu:
                Input::spendPadPress). Nodes "Action is held" for camera and screen runes
-               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client. A screen rune
+               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client (on the title
+               of a project those of its first character: Game::screenFrame). A screen rune
                reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the
                gamepad vibrate with screen.vibrate (setting "vibration", 0 to 100 %, Options > Controls) and asks with
                screen.action_key which key or button an action has right now, to draw its picture (kind 0 none, 1 key,
