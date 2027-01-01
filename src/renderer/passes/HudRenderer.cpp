@@ -460,14 +460,14 @@ HudRenderer::FilmShare HudRenderer::queueFilm(const VulkanContext& ctx, std::spa
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
         filmFull_ = true;
     }
-    queuedFilm_ = rgba, queuedFilmWidth_ = width;
+    queuedFilm_.assign(rgba.begin(), rgba.end()), queuedFilmWidth_ = width; // (a copy: its film may be gone before it is recorded)
     // (half a texel less: filtering must not reach what an earlier, larger film left beside it)
     return {((float)width - 0.5f) / (float)kFilmWidth, ((float)height - 0.5f) / (float)kFilmHeight};
 }
 
 void HudRenderer::recordFilm(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot) {
     if (queuedFilm_.empty()) return;
-    const VkBuffer pixels = filmStaging_.upload(ctx, frameSlot, std::as_bytes(queuedFilm_));
+    const VkBuffer pixels = filmStaging_.upload(ctx, frameSlot, std::as_bytes(std::span(queuedFilm_)));
     VkImageMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, // (the pictures on their way still read it)

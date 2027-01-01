@@ -76,18 +76,21 @@ void ScreenMemory::write(const std::string& project, std::string_view name, int 
 
 // What the file holds since the last writing, also of another game, with what has changed here since
 void ScreenMemory::takeWritten() {
-    const WorldStore::KeptValues written = writing_.get();
+    Written written = writing_.get();
+    changed_.merge(written.failed); // (what has changed since then is newer and stays)
     values_.clear();
     std::string_view name;
     int              entry = 0;
-    for (const auto& [key, value] : written)
+    for (const auto& [key, value] : written.values)
         if (splitKey(key, name, entry)) put(values_, name, entry, value);
     for (const auto& [place, value] : changed_) put(values_, place.first, place.second, value);
 }
 
 void ScreenMemory::save() {
-    writing_ = std::async(std::launch::async, [project = project_, changed = std::exchange(changed_, {})] {
-        WorldStore::KeptValues values = WorldStore::loadRemembered(project);
+    writing_ = std::async(std::launch::async, [project = project_, changed = std::exchange(changed_, {})]() mutable -> Written {
+        bool unreadable = false;
+        WorldStore::KeptValues values = WorldStore::loadRemembered(project, &unreadable);
+        if (unreadable) return {std::move(values), std::move(changed)}; // (another program holds it: writing would lose the rest)
         std::map<std::string, double> all(values.begin(), values.end());
         for (const auto& [place, value] : changed) {
             const std::string key = std::format("{}[{}]", place.first, place.second);
@@ -96,8 +99,9 @@ void ScreenMemory::save() {
         }
         values.assign(all.begin(), all.end());
         std::string error;
-        if (!WorldStore::saveRemembered(project, values, error)) logInfo("What the screen remembers could not be saved: {}", error);
-        return values;
+        if (WorldStore::saveRemembered(project, values, error)) return {std::move(values), {}};
+        logInfo("What the screen remembers could not be saved: {}", error);
+        return {std::move(values), std::move(changed)};
     });
 }
 

@@ -34,7 +34,11 @@ private:
     std::string                                 project_;
     Values                                      values_;
     std::map<std::pair<std::string, int>, double> changed_; // not in the file yet
-    std::future<WorldStore::KeptValues>         writing_; // gives back all that is in the file then
+    struct Written {
+        WorldStore::KeptValues      values; // all that is in the file then
+        decltype(changed_)          failed; // what could not be saved: it is tried again
+    };
+    std::future<Written> writing_;
     double                                      nextSave_ = 0;
 };
 

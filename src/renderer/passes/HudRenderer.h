@@ -153,7 +153,7 @@ private:
     DynamicBuffer         fontStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     DynamicBuffer         imageStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     DynamicBuffer         filmStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
-    std::span<const uint32_t> queuedFilm_; // the picture that waits (empty: none) and its width
+    std::vector<uint32_t> queuedFilm_; // the picture that waits (empty: none) and its width
     uint32_t              queuedFilmWidth_ = 0;
     std::span<const uint32_t> queuedImages_; // the whole atlas of queueImageRows, and which rows of it wait
     uint32_t              queuedTop_ = 0, queuedBottom_ = 0;

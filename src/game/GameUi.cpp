@@ -870,9 +870,10 @@ void Game::fillFilesFrame(ScreenGraph::Frame& frame, const std::string& project)
     if (project.empty()) return; // (one the player does not have: no rune of a stranger reads or writes here)
     frame.remembered = [this, project](std::string_view name, int entry) { return screenMemory_.read(project, name, entry); };
     frame.remember = [this, project](std::string_view name, int entry, double value) { screenMemory_.write(project, name, entry, value); };
-    frame.film = [this, project](std::string_view film, double time, double rate) -> ScreenGraph::Frame::FilmPicture {
+    frame.film = [this, project, first = std::string()](std::string_view film, double time, double rate) mutable -> ScreenGraph::Frame::FilmPicture {
         const std::string file = std::string(film) + ".mjpg";
-        if (!isFilmFileName(file)) return {};
+        if (first.empty()) first = file;
+        if (!isFilmFileName(file) || file != first) return {}; // (one film in a picture: there is one texture for it)
         const ScreenFilm::Picture picture = screenFilm_.at(projectFilePath(project, "films", file), time, rate);
         if (picture.width <= 0) return {};
         if (picture.fresh) {

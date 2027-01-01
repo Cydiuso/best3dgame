@@ -892,7 +892,12 @@ bool WorldStore::saveKept(const std::string& project, const KeptValues& values, 
     return saveValues(keptPath(project), "What the rules of the project keep for new worlds", values, error);
 }
 
-WorldStore::KeptValues WorldStore::loadRemembered(const std::string& project) { return loadValues(project, rememberedPath(project)); }
+WorldStore::KeptValues WorldStore::loadRemembered(const std::string& project, bool* unreadable) {
+    KeptValues      values = loadValues(project, rememberedPath(project));
+    std::error_code ec;
+    if (unreadable) *unreadable = values.empty() && fs::file_size(rememberedPath(project), ec) > 0 && !ec && !std::ifstream(rememberedPath(project));
+    return values;
+}
 bool WorldStore::saveRemembered(const std::string& project, const KeptValues& values, std::string& error) {
     return saveValues(rememberedPath(project), "What the screen of the project remembers on this computer", values, error);
 }

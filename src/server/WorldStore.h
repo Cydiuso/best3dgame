@@ -151,7 +151,7 @@ public:
 
     // What the screen rune of a project remembers on this computer (game/ScreenFiles.h ScreenMemory), host or guest: the
     // same form, another file - the server never reads it
-    static KeptValues loadRemembered(const std::string& project);
+    static KeptValues loadRemembered(const std::string& project, bool* unreadable = nullptr); // (true: there is a file, but it cannot be read now)
     static bool       saveRemembered(const std::string& project, const KeptValues& values, std::string& error);
 
     // A ground of pixels the rules keep for later matches of this project (node "Keep the ground"), place 1 ..: a file of
