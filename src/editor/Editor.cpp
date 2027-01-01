@@ -1920,6 +1920,11 @@ int Editor::run(const EditorOptions& options) {
             loadProject(firstProject());
             sceneList_ = listScenes(project_.name, project_.map);
             page_ = Page::Editor;
+            if (o.maxFrames <= 0) { // as it was left, as far as the options name nothing else (a test run begins the same every time)
+                const Session session = sessions_[project_.name];
+                if (o.openScene.empty() && o.newScene.empty()) openSessionScene(session);
+                showSession(session);
+            }
             if (!o.workspace.empty()) runTabScript({"workspace", o.workspace});
             // --project named explicitly: stay with it even if the scene belongs to another one
             if (!o.openScene.empty()) openScene(o.openScene, o.project.empty());
@@ -2051,6 +2056,7 @@ int Editor::run(const EditorOptions& options) {
             if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
             updateScripts(); // (likewise the strip that names an error of a script in the running match)
             updateAutosave();
+            updateSession();
             if (game_) updatePlayInEditor(); // playing in the editor: in the area of the scene (EditorPlay.cpp)
             Input& in = window_->input();
             if (!ui_->typing() && gizmoDrag_ == Handle::None) { // the same in every workspace

@@ -12,6 +12,9 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 The editor keeps the last view per project, scene and 2D/3D mode in the user's `editor/panels.txt`.
 Switching scenes or closing the project or editor remembers the view without saving scene edits.
+The same file keeps how each project was left (tabs, scene, folder of the asset browser). A test run does not read it for the
+project it begins with, but `open-project NAME` and back shows it; the step `session` logs how the project would be left now and
+checks that these lines read back the same.
 Explicitly saving a scene also supplies the starting view for users without a local one
 (`editor-view X Y Z YAW PITCH`, or `editor-view-2d` for the center and zoom of a flat map).
 An explicit `--cam` overrides the initial 3D view. Test runs leave the settings file untouched.

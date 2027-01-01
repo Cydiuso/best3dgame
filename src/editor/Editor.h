@@ -696,6 +696,31 @@ private:
     static bool tabClosable(const DocTab& tab) { return tab.kind != Workspace::Scene && tab.kind != Workspace::Project; }
     void moveTab(size_t from, size_t to);  // to another place in the bar (the project stays first)
     void resetTabs();                      // only the project and the scene, the scene active
+    // How a project was left: its tabs, the runes in windows of their own, the scene and the folder of the asset browser.
+    // Opened again it looks like that. Kept per project (by its name) with the settings, lines "session"
+    struct Session {
+        struct Tab {
+            Workspace   kind = Workspace::Scene;
+            std::string name;
+            bool operator==(const Tab&) const = default;
+        };
+        std::vector<Tab>         tabs;       // from left to right; none = the project has not been open yet
+        Tab                      active;
+        std::vector<std::string> windows;    // runes
+        std::string              scene, assetTab, assetFolder;
+        std::string              weights;    // the list of the weights stands in place of a template (sharesShown_)
+        bool operator==(const Session&) const = default;
+    };
+    std::map<std::string, Session> sessions_;
+    Session sessionSaved_;                 // of the open project, as it stands in the file
+    double  sessionAt_ = 0;                // not looked at again before this time
+    Session currentSession() const;
+    void    keepSession();                 // of the open project, which is about to be left
+    void    showSession(const Session& session); // tabs, windows and asset browser (the scene: openSessionScene)
+    void    openSessionScene(const Session& session); // ... or the map of the project
+    void    updateSession();               // every frame: now and then into the file, for an editor that ends badly
+    std::string sessionLines(const std::string& project, const Session& session) const;
+    void    readSessionLine(const std::string& value);
     void enterTab(size_t index);           // take over what the tab shows (activateTab without keeping the old view)
     void renameTabs(Workspace kind, const std::string& before, const std::string& after);
     void closeTabsOf(Workspace kind, const std::string& name);

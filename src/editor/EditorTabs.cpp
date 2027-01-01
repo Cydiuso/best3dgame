@@ -6,10 +6,14 @@
 // project can be dragged to another place (it moves as soon as the mouse passes the middle of a neighbor). The active
 // tab decides what the workspace shows; a rune tab keeps the section of its canvas while another one is active, and a
 // rune opened again shows the spot it was left at (runeViews_, kept with the settings).
+// A project opens with the tabs it was left with (Session).
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <format>
+#include <sstream>
 
+#include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
 #include "editor/ui/EditorLayout.h"
@@ -322,10 +326,118 @@ void Editor::drawTabs(float x, float right) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// How a project was left (Session)
+// ---------------------------------------------------------------------------------------------------------------------
+namespace {
+constexpr const char* kTabKinds[] = {"scene", "project", "rune", "template", "translations"}; // in the order of Workspace
+constexpr double kSessionSeconds = 5;
+} // namespace
+
+Editor::Session Editor::currentSession() const {
+    Session now;
+    for (const DocTab& tab : tabs_) now.tabs.push_back({tab.kind, tab.name});
+    if (activeTab_ < now.tabs.size()) now.active = now.tabs[activeTab_];
+    for (const auto& window : tabWindows_) now.windows.push_back(window->rune);
+    if (scene_) now.scene = scene_->name;
+    now.assetTab = assetTabKey(assetTab_);
+    now.assetFolder = assetFolder_;
+    if (now.active.kind == Workspace::Templates) now.weights = sharesShown_;
+    return now;
+}
+
+void Editor::keepSession() {
+    // (by the name it was loaded or saved with: one only typed is not yet its name)
+    if (page_ == Page::Editor && !savedName_.empty() && !project_.name.empty()) sessions_[savedName_] = currentSession();
+}
+
+void Editor::openSessionScene(const Session& session) {
+    const std::vector<std::string> scenes = listScenes(project_.name, project_.map);
+    const bool there = std::ranges::find(scenes, session.scene) != scenes.end();
+    if (const std::string& name = there ? session.scene : project_.map; !name.empty()) openScene(name, false);
+}
+
+void Editor::showSession(const Session& session) {
+    if (session.tabs.empty()) return;
+    // What is gone since (renamed or deleted outside the editor) is left out
+    const auto there = [this](const Session::Tab& tab) {
+        return tab.kind == Workspace::Logic ? project_.findRune(tab.name) != nullptr
+               : tab.kind == Workspace::Templates ? project_.templateIndex(tab.name) >= 0 : true;
+    };
+    const std::string message = status_;
+    const double      until = statusUntil_;
+    for (const std::string& rune : session.windows) {
+        if (!project_.findRune(rune)) continue;
+        openTab(Workspace::Logic, rune);
+        detachTab(activeTab_); // (into the bar if it gets no window)
+    }
+    status_ = message, statusUntil_ = until; // (nobody asked for these windows just now)
+    for (const Session::Tab& tab : session.tabs)
+        if (there(tab)) openTab(tab.kind, tab.name);
+    // In their order: each one to the end, from the first to the last. The project stays first
+    for (const Session::Tab& tab : session.tabs)
+        for (size_t i = 1; i < tabs_.size(); ++i)
+            if (tabs_[i].kind == tab.kind && tabs_[i].name == tab.name) {
+                moveTab(i, tabs_.size() - 1);
+                break;
+            }
+    openTab(there(session.active) ? session.active.kind : Workspace::Scene, there(session.active) ? session.active.name : std::string());
+    const std::vector<std::string> fields = shareFields();
+    if (workspace_ == Workspace::Templates && std::ranges::find(fields, session.weights) != fields.end()) openShares(session.weights);
+    for (int i = 0; i < (int)AssetTab::Count; ++i)
+        if (session.assetTab == assetTabKey((AssetTab)i)) assetTab_ = (AssetTab)i;
+    if (assetFolderThere(session.assetFolder)) assetFolder_ = session.assetFolder;
+}
+
+void Editor::updateSession() {
+    if (options_.maxFrames > 0 || opening() || time_ < sessionAt_) return; // (test runs write nothing on their own)
+    sessionAt_ = time_ + kSessionSeconds;
+    Session now = currentSession();
+    if (now == sessionSaved_) return;
+    sessionSaved_ = std::move(now);
+    saveSettings();
+}
+
+// "session PROJECT<tab>WHAT<tab>VALUE", one line for everything that is not as in a new project
+std::string Editor::sessionLines(const std::string& project, const Session& session) const {
+    std::string lines;
+    const auto line = [&](std::string_view what, const std::string& value) {
+        if (!value.empty()) lines += std::format("session {}\t{}\t{}\n", project, what, value);
+    };
+    for (const Session::Tab& tab : session.tabs)
+        line(tab == session.active ? "active-tab" : "tab", kTabKinds[(size_t)tab.kind] + (tab.name.empty() ? "" : " " + tab.name));
+    for (const std::string& rune : session.windows) line("window", rune);
+    line("scene", session.scene);
+    line("asset-tab", session.assetTab);
+    line("asset-folder", session.assetFolder);
+    line("weights", session.weights);
+    return lines;
+}
+
+void Editor::readSessionLine(const std::string& value) {
+    const size_t a = value.find('\t'), b = a == std::string::npos ? a : value.find('\t', a + 1);
+    if (b == std::string::npos) return;
+    Session& session = sessions_[value.substr(0, a)];
+    const std::string what = value.substr(a + 1, b - a - 1), rest = value.substr(b + 1);
+    if (what == "tab" || what == "active-tab") {
+        const size_t gap = rest.find(' ');
+        for (size_t kind = 0; kind < std::size(kTabKinds); ++kind)
+            if (rest.substr(0, gap) == kTabKinds[kind]) {
+                session.tabs.push_back({(Workspace)kind, gap == std::string::npos ? std::string() : rest.substr(gap + 1)});
+                if (what == "active-tab") session.active = session.tabs.back();
+            }
+    } else if (what == "window") session.windows.push_back(rest);
+    else if (what == "scene") session.scene = rest;
+    else if (what == "asset-tab") session.assetTab = rest;
+    else if (what == "asset-folder") session.assetFolder = rest;
+    else if (what == "weights") session.weights = rest;
+}
+
 // Script steps for the tabs (--script): workspace scene|project|logic|templates|translations (logic: the first rune of the project,
 // templates: the template chosen last or the first), close-tab (the active one), move-tab POSITION (the active one),
 // detach-tab (the active rune tab into its own window; a test run with --screenshot F also writes F.window.bmp),
-// dock-tab (the first tab window back), tab-menu
+// dock-tab (the first tab window back), tab-menu, session (how the project would be left now, into the log: as the lines
+// of the settings, written and read once)
 bool Editor::runTabScript(const std::vector<std::string>& w) {
     if (w[0] == "workspace" && w.size() > 1) {
         if (w[1] == "logic") {
@@ -347,6 +459,14 @@ bool Editor::runTabScript(const std::vector<std::string>& w) {
         detachTab(activeTab_);
     } else if (w[0] == "dock-tab") { // the first tab window back into the main window
         dockTabWindow(0, true);
+    } else if (w[0] == "session") {
+        std::istringstream lines(sessionLines(savedName_, currentSession()));
+        sessions_.erase(savedName_);
+        for (std::string line; std::getline(lines, line);) {
+            logInfo("Editor: {}", line);
+            readSessionLine(line.substr(line.find(' ') + 1));
+        }
+        logInfo("Editor: session {}", sessions_[savedName_] == currentSession() ? "read back the same" : "READ BACK DIFFERENTLY");
     } else if (w[0] == "tab-menu") { // the right click menu of the active tab
         tabMenu(activeTab_);
     } else if (w[0] == "move-tab" && w.size() > 1) { // move-tab POSITION: the active tab to this place (1 = after the project)

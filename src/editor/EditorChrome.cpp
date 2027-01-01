@@ -219,6 +219,8 @@ void Editor::loadSettings() {
             RuneView view;
             if (b != std::string::npos && std::sscanf(value.c_str() + b + 1, "%f %f %d", &view.x, &view.y, &view.zoom) == 3)
                 runeViews_[value.substr(0, b)] = {view.x, view.y, std::clamp(view.zoom, 0, (int)std::size(logic_ui::kZooms) - 1)};
+        } else if (key == "session") { // how a project was left (EditorTabs.cpp)
+            readSessionLine(value);
         } else if (key == "used") { // "used KEY<tab>VALUE": recently used in drop-down lists, the last first
             const size_t tab = value.find('\t');
             if (tab != std::string::npos) dropUsed_[value.substr(0, tab)].push_back(value.substr(tab + 1));
@@ -274,6 +276,9 @@ void Editor::saveSettings() const {
     std::map<std::string, RuneView> views = runeViews_;
     keepOpenRuneViews(views);
     for (const auto& [where, view] : views) out << std::format("rune-view {}\t{:.0f} {:.0f} {}\n", where, view.x, view.y, view.zoom);
+    std::map<std::string, Session> sessions = sessions_;
+    if (page_ == Page::Editor && !opening() && !savedName_.empty()) sessions[savedName_] = currentSession();
+    for (const auto& [project, session] : sessions) out << sessionLines(project, session);
     for (const auto& [listKey, values] : dropUsed_)
         for (const std::string& value : values) out << "used " << listKey << '\t' << value << "\n";
 }

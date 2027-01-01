@@ -109,6 +109,7 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
     for (const std::string& name : projectNames()) {
         std::string note;
         if (Project::forName(name, note).map != sceneName) continue;
+        keepSession();
         loadProject(name);
         say(trf("Project {} loaded - this scene is its map", name), 6);
         return;
@@ -317,6 +318,7 @@ void Editor::saveProject() {
     std::string error;
     if (project_.save(projectDirFor(project_.name), error) && project_.savePackages(error)) {
         projectDirty_ = false;
+        if (savedName_ != project_.name) sessions_.erase(savedName_); // (it has another name now)
         savedName_ = project_.name;
         recoveryAfterSave();
         status_ = trf("Project saved: {}", utf8Of(projectDirFor(project_.name)));

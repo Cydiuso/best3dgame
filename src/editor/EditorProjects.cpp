@@ -291,6 +291,7 @@ void Editor::readProject(const std::string& name) {
     // (another project straight from the open one: the copy of its unsaved work is not needed, EditorRecovery.cpp)
     if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
     rememberSceneView();
+    keepSession();
     scene_.reset(); // (the scene of the project before is not one of this)
     world_.reset();
     changed_ = false;
@@ -304,13 +305,16 @@ void Editor::readProject(const std::string& name) {
 void Editor::showProject() {
     page_ = Page::Editor;
     resetTabs(); // the tabs of the project before go
-    scenesOpen_ = false;
     tool_ = Tool::Select;
     std::erase(recent_, lastProject_);
     recent_.insert(recent_.begin(), lastProject_);
     if (recent_.size() > 8) recent_.resize(8);
+    const auto     kept = sessions_.find(project_.name);
+    const Session  session = kept != sessions_.end() ? kept->second : Session{};
+    openSessionScene(session);
+    showSession(session);
+    scenesOpen_ = false;
     saveSettings();
-    if (!project_.map.empty()) openScene(project_.map, false);
     sceneList_ = listScenes(project_.name, project_.map);
     ui_->focus(-1);
 }
@@ -327,6 +331,7 @@ void Editor::closeProject() {
 
 void Editor::leaveProject() {
     rememberSceneView();
+    keepSession();
     saveSettings();
     if (!recoveryFound_) clearRecovery(); // (left in the normal way: the copy of the unsaved work is not needed)
     recoveryFound_ = false;
@@ -448,6 +453,7 @@ void Editor::deleteProject(const std::string& name) {
     fs::remove_all(dir, ec);
     fs::remove(autoProjectPicture(name), ec);
     std::erase_if(sceneViews_, [&](const auto& entry) { return entry.first.starts_with(name + '\t'); });
+    sessions_.erase(name);
     std::erase(recent_, name);
     say(ec ? trf("Cannot delete: {}", ec.message()) : trf("Project {} deleted", name));
     refreshProjects();
