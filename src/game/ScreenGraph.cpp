@@ -2535,7 +2535,8 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr int kMaxAtlasHeight = 16384; // 256 MiB
-constexpr int kWideAtlas = 6144;        // ... of a project whose images need more than that (384 MiB at most)
+constexpr int kWidestAtlas = 8192;      // ... of a project whose images need more than that (512 MiB at most),
+constexpr int kAtlasWidens = 1024;      // in steps: no more memory than they need
 
 // Half the size (mean of 2 x 2)
 ImageFile halved(ImageFile image) {
@@ -2847,7 +2848,8 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     };
     // Many large images get a wider atlas first, where the GPU can hold it
     st.width = kAtlas;
-    if (maxHeight == kMaxAtlasHeight && !arrange(false)) st.width = kWideAtlas;
+    if (maxHeight == kMaxAtlasHeight)
+        while (!arrange(false) && st.width < kWidestAtlas) st.width += kAtlasWidens;
     // A GPU with smaller textures gets the largest images at half the size (with their normal maps, which must match)
     // before any image is missing
     while (!arrange(false)) {

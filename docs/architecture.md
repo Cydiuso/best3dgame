@@ -1229,8 +1229,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                share instead of texture coordinates with a negative first UV component. Plain rectangles keep
                the original white atlas texel. ScreenSprites packs project images into a separate atlas
                uploaded once per project to the HudRenderer
-               (Renderer::uploadScreenSprites, Overlay::sprite). It grows by shelf up to 4096 × 16384 RGBA (6144 wide if that is too little)
-               texels (256 to 384 MiB), capped by the device limit. Images above 3840 pixels per side are halved
+               (Renderer::uploadScreenSprites, Overlay::sprite). It grows by shelf up to 4096 × 16384 RGBA (wider in steps, at most 8192, if that is too little)
+               texels (256 to 512 MiB), capped by the device limit. Images above 3840 pixels per side are halved
                until they fit (2048 on devices limited to less than 8192). If the images together need more rows, the
                largest are halved one after the other. Only small ones that still find no room are left out. Separate storage keeps the
                editor's thumbnails intact during play. The processor's copy of this atlas is only needed until the
