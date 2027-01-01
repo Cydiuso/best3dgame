@@ -144,6 +144,19 @@ bad line. Its rules do one thing at a time - set `A`, `B`, `C` and then `Do` by 
 2 fills, 3 digs, 4 to 7 keep, show, forget, has, 8 takes a picture out) and read `Result` with `logic`. By hand the API
 `kept_ground keep|show|forget|has PLACE` and `remove_picture X Y` do the same on any map with a ground of pixels.
 
+Masonry (skins of the ground and the wall behind it): `tools/testprojects/masonry` builds a small castle. `View` 1 to 5 chooses the
+place (all, hall, tower, far away, foot of the tower), `Night` 1 lights the lamps, `Turn` the degrees the eye turns, `Break` 1 blows the foot
+of the tower away - its upper part falls, its floors stay bare, its fragments are stone and timber:
+
+```sh
+python tools/dev.py shot hall --project tools/testprojects/masonry --ui "server variable View 2; server variable Night 1; wait 200" --frames 220
+python tools/dev.py shot fall --project tools/testprojects/masonry --ui "server variable View 5; wait 120; server variable Break 1" --film 125 15 9
+python tools/dev.py online net --project tools/testprojects/masonry   # who joins later sees the same (Break there with the API: variable Break 1)
+```
+
+The rules, messages, the save and the body without a window: target `test_ground_skins`. By hand the API `ground_at X Y` says what is at a place
+(solid, skin, wall behind) and `carve_back X Y [RADIUS]` breaks the wall behind.
+
 An empty project (test that a project stands on its own): the editor's `new-project NAME` writes it - no templates
 (no items, nothing to gather, craft or build), no map and `landscape none` (it has no world), a
 screen rune that only uses the menu of the package "Standard". Played, the picture is black (only what its screen rune

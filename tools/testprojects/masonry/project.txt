@@ -1,0 +1,11 @@
+# best3dgame project for tests: a small castle of skins of the ground with a wall behind it (docs/testing/projects.md).
+# The variables View, Night, Turn and Break say what is shown
+name "Masonry"
+landscape none
+map "Field"
+camera "SideView"
+screen "Look"
+mode "Masonry"
+features
+phase "Run" setup
+rune "Rules"

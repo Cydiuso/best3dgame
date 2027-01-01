@@ -120,6 +120,22 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 - Land with a curved edge: `match.outline_point(x, y, corner)` for every point of a closed line, then
   `match.fill_outline(true, roughness, seed)` fills it (`false` cuts it out). The line swings through its points; one with `corner` = true
   stays pointed. `match.stamp_ground` does an ellipse, `match.clear_crumbs(area)` takes away small loose pieces.
+- **Masonry**: a skin gives ground another look, `match.outline_point` ... then `match.skin_outline(1, seed)` (1 to 7, 0 = rock again).
+  It takes what is solid at that moment, so fill first, cut the rooms, then give the skin; outline a floor as you filled it, because its
+  boards follow the edges. A wall behind the rooms is `match.back_outline(true, skin, roughness, seed)`, windows in it
+  `match.back_outline(false)`, a hole `match.carve_back(x, y, radius)` beside `match.carve_ground` where a shot goes off in a room;
+  `match.back_probe(x, y)` (and `screen.back_probe`) asks for it. It is never solid. What is dug shows torn stones and rubble, what
+  `match.fill_outline(false)` cuts out has clean edges: doors, stairs, shafts. Skins are saved, sent, kept and fall with pieces
+  like the ground itself. The screen says what they look like, in every picture before `screen.ground_relief`:
+
+  ```lua
+  screen.ground_skin({ skin = 1, pattern = "courses", block_width = 1.5, block_height = .7, rock = 0x9a8f7c, rock_low = 0x6f675c })
+  screen.ground_skin({ skin = 2, pattern = "planks", block_width = 1.3, block_height = .3, rock = 0x8a5f38, rock_low = 0x5c3d24 })
+  screen.light({ x = 46, y = 21, radius = 7, strength = 1.5, color = "ffa04c" }) -- its light ends at walls and floors
+  screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, ... })
+  ```
+
+  Patterns: `courses`, `planks`, `tiles`, `plaster`, `rock`.
 - Rock that collapses: `match.anchor_point(x, y, radius)` for every place that holds the ground (up to 256; without any only its foot
   does), then `local pieces, pixels = match.loosen_ground(depth, area)`. What hangs together neither with the lowest `depth` metres
   nor with such a place comes out of the ground: smaller than `area` m² it is gone, larger it is a loose piece with a number from 1

@@ -324,9 +324,12 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     sky *= s.open;
 
     // Moss, snow or sand on what lies under the open sky
-    float fleck = 0.55 * broad.y + 0.45 * noises(vec3(q * 4.5, 51.5)).x;
-    float cover = smoothstep(0.30, 0.56, grown * 1.1 + (fleck - 0.5) * 0.75) * (1.0 - burnt);
-    color = mix(color, mix(skin.coverDry.rgb, skin.cover.rgb, smoothstep(0.30, 0.62, fleck + 0.2 * grown)) * (0.82 + 0.36 * runs.w), cover);
+    float cover = 0.0;
+    if (grown > 0.0) {
+        float fleck = 0.55 * broad.y + 0.45 * noises(vec3(q * 4.5, 51.5)).x;
+        cover = smoothstep(0.30, 0.56, grown * 1.1 + (fleck - 0.5) * 0.75) * smoothstep(0.0, 0.15, grown) * (1.0 - burnt);
+        color = mix(color, mix(skin.coverDry.rgb, skin.cover.rgb, smoothstep(0.30, 0.62, fleck + 0.2 * grown)) * (0.82 + 0.36 * runs.w), cover);
+    }
     float damp = 1.0 - smoothstep(0.2, 1.4 + 1.1 * broad.x, p.y - relief.heights.z);
     color = mix(color, color * skin.wet.rgb, damp);
     wax = damp * 0.25 * smoothstep(0.35, 0.80, runs.y);

@@ -362,6 +362,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                (PixelGround::outline): it swings through its points or has corners there, so cliffs overhang, horns
                end in a tip and caves have a roof - what ellipses cannot say. The points wait on the server until the
                line is filled or cut. `match.clear_crumbs` takes away what cutting left hanging in the air.
+               Skins (world/GroundSkins.cpp): `match.skin_outline` gives the solid pixels in an outline another look (1 to 7, 0 is the
+               rock of the map), `match.back_outline` and `match.carve_back` put a wall behind the ground and break holes into it. Both
+               are one byte a pixel (PixelGround::skinByte: 3 bits skin, 4 bits wall behind, 1 bit arrangement of the stones) in
+               chunks of their own that exist only where something was built, and never count for what is solid. On the wire
+               they are more chunks: their indices follow those of the pixels (GroundMsg::Chunk::skins, packed by
+               PixelGround::packSkins: runs, and only what differs from the row above), with revisions in the same table and the same requests - a late joiner, a lost
+               packet, kept grounds and moments need nothing else. ground.txt has them as lines `skins`. Digging leaves the skin in the air: that
+               is how everybody knows, also who joins later, that a wall was torn open there and shows its rubble. Cutting by an
+               outline (`fill_outline(false)`) takes it away: a doorway with clean edges. A piece takes its look from the place it came
+               from. API: `ground_at X Y`, `carve_back X Y [RADIUS]`.
                `match.loosen_ground` (PixelGround::loosen, world/GroundPieces.h) takes what hangs on nothing out of the ground as
                loose pieces (GroundPiece): a bit mask of its pixels, and how far it has moved in 256ths of a pixel, so that
                server, save and players have exactly the same place. It looks at all of the ground, 64 pixels at a time
@@ -1294,6 +1304,17 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.sway_ground_piece` tilts and shakes one in the picture. In the painted ground (FlatGroundLook) the
                colors a piece had as it came loose lie over the image wherever it is, in whole pixels; with a material laid over
                the plane by the shader ("Material", Scale) they are taken at the scale 1.
+               What the rules gave a skin (`screen.ground_skin`, ReliefSkin) is not made of boulders: where the pixels have one, Rock in
+               ReliefRock.cpp has flat faces at the edge of the mask, sharp corners, steps where stones of the face stand out or are
+               missing, and torn dishes at a wound. A vertex then has the kind Skin + number (+ Behind, + Upright for a post) and carries
+               distances instead of colors; reliefskin.glsl paints blocks, boards, tiles or plaster from them. stoneAt is the same
+               arithmetic in both files: the body knows which stone is missing. Where two kinds meet no carpet moves the corners
+               (Corner::seam), or a gap opens. The wall behind is a second sheet 0.9 m thick, back_distance behind the plane, with its
+               own distance field; how dark a room is (ReliefVertex::normal w) spreads from its openings through the plan
+               (spreadDaylight), pieces that came to rest count as walls. The sun would shine in from the open front, so each tile
+               begins with triangles only the shadow map draws (ReliefMesh::unseen): the front of the house, with the windows of the
+               wall behind. Lamps end at walls: ScreenGraph::hemLamps measures 64 ways around each, only while there are skins.
+               Without skins none of this runs, and the body and picture are the same to the last bit (test_ground_skins; pictures compared).
                `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
                draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are
                fine and thousands belong into the body. relief.frag is compiled a second time with MODELS for them (lacquer,
