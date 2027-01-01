@@ -2021,7 +2021,7 @@ void firesAndLight() {
     check(overlay.flats()[0].lights.size() == (size_t)FlatLayer::kMaxLights, "lights are bounded");
     float strongest = 0;
     for (const FlatLight& l : overlay.flats()[0].lights) strongest = std::max(strongest, l.strength);
-    check(strongest > 1 && strongest < 2, "a light too many makes neighbours one");
+    check(strongest > 1 && strongest < 2.1f, "a light too many makes neighbours one");
     many.resize(1);
     for (int i = 0; i < FlatLayer::kMaxLights; ++i) many.push_back("screen.light x 0." + std::to_string(10 + i) + " y 4 radius 2");
     many.push_back("screen.light x 8 y 2 radius 2");

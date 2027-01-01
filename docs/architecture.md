@@ -320,8 +320,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light
                the water throws upwards: soft moving patches on the ground up to 5 m above it
                (additive, `glow` in flat.frag).
-               `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
-               make two neighbours one). The front water copies these lights and glitters with each,
+               `screen.light` adds a light to the ground of this picture, in world metres (at most 36, more
+               make two neighbours one). Under a roof of masonry it ends at the walls of its room, lights the models in that
+               room alone and has no image on the water. A pixel asks only the lamps that reach it (lampGrid and lampCells
+               in relief.glsl), so many small ones cost little, and many that overlap cost the most. The front water copies these lights and glitters with each,
                so call it between the ground and that pass.
                Pixels that a ground in depth will cover anyway are skipped in clouds and far water (`hidden`, binding 5:
                its picture is finished before this pass). The shader detail of the game (specialization constant 1,
