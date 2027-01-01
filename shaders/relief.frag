@@ -184,8 +184,8 @@ void main() {
     light *= relief.rock.w; // (brightness: of sun and sky, not of the lamps)
     ivec2 cell = ivec2(floor((vWorld.xy - relief.lampGrid.xy) * relief.lampGrid.zw));
     uvec2 near = uvec2(0);
-    if (relief.extent.z > 0.0 && all(greaterThanEqual(cell, ivec2(0))) && cell.x < 32 && cell.y < 8) {
-        uvec4 two = relief.lampCells[(cell.y * 32 + cell.x) >> 1];
+    if (relief.extent.z > 0.0 && all(greaterThanEqual(cell, ivec2(0))) && cell.x < 24 && cell.y < 14) {
+        uvec4 two = relief.lampCells[(cell.y * 24 + cell.x) >> 1];
         near = (cell.x & 1) == 0 ? two.xy : two.zw;
     }
     while ((near.x | near.y) != 0u) { // (only the lamps that reach this place: a castle has three dozen)

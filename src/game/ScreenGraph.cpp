@@ -715,6 +715,7 @@ void ScreenGraph::hemLamps(const Frame& f) {
     const FlatQuad&    q = land->quads.front();
     const GroundPlace  at{*f.terrain, q.x, q.y, q.w, q.h};
     groundPicture_->lampReach.resize(land->lights.size());
+    std::vector<uint8_t> shutIn(land->lights.size(), 1); // under a roof, with no way up into the open
     for (size_t i = 0; i < land->lights.size(); ++i) {
         const FlatLight& lamp = land->lights[i];
         const float x = at.worldX(lamp.x), y = at.worldY(lamp.y), most = lamp.radius / at.ppm();
@@ -724,7 +725,14 @@ void ScreenGraph::hemLamps(const Frame& f) {
             while (away < kFree && f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
             while (away < most && !f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
             groundPicture_->lampReach[i][(size_t)way] = away;
+            if (dy > 0.5f && away >= most) shutIn[i] = 0;
         }
+    }
+    // The near water got the lights there were when it was drawn: what burns in a room is no mirror image on it, and costs nothing there
+    for (FlatLayer& water : overlay_->flatsToChange()) {
+        if (!water.shoreLayersBack || water.ground.rgba || water.lights.size() > shutIn.size()) continue;
+        size_t i = 0;
+        std::erase_if(water.lights, [&](const FlatLight&) { return shutIn[i++] != 0; });
     }
 }
 
