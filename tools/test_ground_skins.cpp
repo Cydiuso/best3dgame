@@ -264,6 +264,29 @@ void body() {
     for (const ReliefLoose& l : relief.loose())
         for (const ReliefVertex& v : l.mesh->vertices) stones += kind(v) == ReliefVertex::Skin + 1;
     check(stones > 50, "as masonry");
+
+    // A closed tower is dark inside, and dark again after its upper part has fallen onto the rest
+    PixelGround tower = map();
+    for (const auto& wall : {box(10, 4, 11.5f, 14), box(18.5f, 4, 20, 14), box(10, 13, 20, 14.5f)}) tower.outline(wall, true, 0, 1), tower.skinOutline(wall, 1, 1);
+    tower.backOutline(box(10.5f, 4, 19.5f, 14), true, 1, 0, 1);
+    const auto darkness = [&](const std::vector<std::shared_ptr<const ReliefMesh>>& body) { // 0..1, under its roof
+        float sum = 0, all = 0;
+        for (const auto& mesh : body)
+            for (const ReliefVertex& v : mesh->vertices)
+                if (kind(v) == ReliefVertex::Skin + ReliefVertex::Behind + 1 && v.normal[2] > 100 && std::abs(v.position.x - 15) < 2 && v.position.y > 10 && v.position.y < 11)
+                    sum += (float)v.normal[3] / 127, ++all;
+        return sum / std::max(all, 1.0f);
+    };
+    GroundRelief inside;
+    const float closed = darkness(inside.update(tower, look, none, true));
+    tower.outline(box(9.5f, 5, 20.5f, 6.5f), false, 0, 1);
+    check(tower.loosen(0.5f, 0.1f, {}).pieces == 1, "the tower breaks");
+    const float open = darkness(inside.update(tower, look, none, true));
+    while (!tower.movePiece(1, 0, -0.25f).blocked) {}
+    tower.endPiece(1, true);
+    const float fallen = darkness(inside.update(tower, look, none, true));
+    std::printf("dark %.2f, broken %.2f, fallen %.2f\n", closed, open, fallen);
+    check(closed > 0.8f && open < 0.9f * closed && fallen > 0.97f * closed, "the daylight of a tower that fell");
 }
 
 // The nodes of the screen: the wall behind is asked for, a skin reaches the picture, its look comes from the node before

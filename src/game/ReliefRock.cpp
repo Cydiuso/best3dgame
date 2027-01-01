@@ -144,6 +144,7 @@ struct Plan {
     std::vector<uint8_t> skin;   // the skin of the ground nearest to the node, 8: the other arrangement of it
     std::vector<float> stone;    // 1: that is something built, 0: rock
     std::vector<float> back;     // m: as edge, of the wall behind (-kFar: none near)
+    std::vector<float> landed;   // m: as edge, of pieces that came to rest in front of it: they keep light out like any wall; empty: none
     std::vector<float> ragged;   // 0..1: its edge was broken there, no window
     std::vector<float> dark;     // 0..1: how little of the daylight comes there indoors
 
@@ -267,6 +268,18 @@ struct Plan {
                 back[at] = sharp(wall, c, r);
                 if (holes) ragged[at] = 1 - smoothstep(0.3f, 0.9f, std::sqrt(near[inside(c, r)]) * m.pixel);
             }
+        if (!m.landed.empty()) {
+            const std::vector<float> in = squaredDistances(m.landed, m.width, m.height);
+            std::vector<uint8_t>     other(m.landed.size());
+            for (size_t i = 0; i < other.size(); ++i) other[i] = !m.landed[i];
+            const std::vector<float> out = squaredDistances(other, m.width, m.height);
+            landed.resize(edge.size());
+            for (int j = 0; j < nodes; ++j)
+                for (int i = 0; i < nodes; ++i) {
+                    const size_t from = inside(c0 + i * perCell, r0 + j * perCell);
+                    landed[(size_t)(j * nodes + i)] = std::clamp((std::sqrt(out[from]) - std::sqrt(in[from])) * m.pixel, -kFar, kFar);
+                }
+        }
         spreadDaylight();
     }
     // The skin of the solid pixel nearest to this one (within half a metre; further away nothing asks for it)
@@ -291,7 +304,7 @@ struct Plan {
         for (int j = 0; j < n; ++j)
             for (int i = 0; i < n; ++i) {
                 const size_t at = (size_t)(std::min(j * kStep, nodes - 1) * nodes + std::min(i * kStep, nodes - 1)), to = (size_t)(j * n + i);
-                kind[to] = edge[at] > 0.12f ? 0 : back[at] > 0 ? 1 : 2;
+                kind[to] = std::max(edge[at], landed.empty() ? -kFar : landed[at]) > 0.12f ? 0 : back[at] > 0 ? 1 : 2;
                 light[to] = kind[to] == 2;
             }
         for (int round = 0; round < 60; ++round) {
@@ -952,21 +965,20 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
                 if (p.own[(size_t)(r - p.stamp.y) * (size_t)wide + (size_t)(c - p.stamp.x)])
                     rock[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] = 0;
     }
-    std::vector<uint8_t> elsewhere; // where a layer lies, which has a body of its own
     for (const GroundLayer& l : g.layers()) {
         const GroundMask& m = *l.mask;
         const int x = m.x + l.dx, y = m.y + l.dy;
         for (int r = std::max(y, r0); r < std::min(y + m.height, r0 + height); ++r)
             for (int c = std::max(x, c0); c < std::min(x + m.width, c0 + width); ++c)
                 if (m.at(c - l.dx, r - l.dy)) {
-                    if (elsewhere.empty()) elsewhere.resize(solid.size());
+                    if (landed.empty()) landed.resize(solid.size());
                     const size_t i = (size_t)(r - r0) * (size_t)width + (size_t)(c - c0);
-                    elsewhere[i] = 1, rock[i] = 0;
+                    landed[i] = 1, rock[i] = 0;
                 }
     }
     readSkins(g, 0xFF);
     if (!whole) {
-        markTorn(elsewhere);
+        markTorn();
         return;
     }
     std::vector<uint8_t> gone(solid.size());
@@ -974,17 +986,17 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
     for (int r = std::max(-r0, 0); r < std::min(height, g.height() - r0); ++r)
         for (int c = std::max(-c0, 0); c < std::min(width, g.width() - c0); ++c) {
             const size_t i = (size_t)r * (size_t)width + (size_t)c;
-            gone[i] = (!solid[i] || (!elsewhere.empty() && elsewhere[i])) && whole->at(c0 + c, r0 + r);
+            gone[i] = (!solid[i] || (!landed.empty() && landed[i])) && whole->at(c0 + c, r0 + r);
             any |= gone[i] != 0;
         }
     if (any) broken = std::move(gone);
-    markTorn(elsewhere);
+    markTorn();
 }
 
 // What was built and is gone was torn away, for everybody who ever sees it: digging leaves the skin of what it takes
-void Mask::markTorn(const std::vector<uint8_t>& elsewhere) {
+void Mask::markTorn() {
     for (size_t i = 0; i < skins.size(); ++i) {
-        if (!(skins[i] & 7) || (solid[i] && (elsewhere.empty() || !elsewhere[i]))) continue;
+        if (!(skins[i] & 7) || (solid[i] && (landed.empty() || !landed[i]))) continue;
         if (broken.empty()) broken.assign(solid.size(), 0);
         broken[i] = 1;
     }
@@ -1007,7 +1019,7 @@ Mask::Mask(const PixelGround& g, int shrink, float floor) : pixel(1.0f / 16), le
 }
 
 void Mask::readSkins(const PixelGround& g, uint8_t bits) {
-    skins.clear();
+    skins.clear(), roofed.clear();
     if (!g.skinned()) return;
     bool any = false;
     for (int r = std::max(-r0, 0); r < std::min(height, g.height() - r0); ++r)
@@ -1016,6 +1028,13 @@ void Mask::readSkins(const PixelGround& g, uint8_t bits) {
                 if (!any) skins.assign((size_t)width * (size_t)height, 0), any = true;
                 skins[(size_t)r * (size_t)width + (size_t)c] = byte;
             }
+    if (any && !(bits & 0x78))
+        for (int r = std::max(-r0, 0); r < std::min(height, g.height() - r0); ++r)
+            for (int c = std::max(-c0, 0); c < std::min(width, g.width() - c0); ++c)
+                if (g.back(c0 + c, r0 + r) >= 0) {
+                    if (roofed.empty()) roofed.assign(skins.size(), 0);
+                    roofed[(size_t)r * (size_t)width + (size_t)c] = 1;
+                }
 }
 
 int reachOf(float pixel) { return (kAround + 2) * std::max(1, (int)std::lround(kCell / pixel)); }
@@ -1164,7 +1183,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
                 if (free < 0.05f) break;
                 const Vec3 q = from + d * t;
                 if (q.z > 1.2f) break;
-                const float in = plan.at(plan.edge, q.x, q.y);
+                const float in = plan.landed.empty() ? plan.at(plan.edge, q.x, q.y) : std::max(plan.at(plan.edge, q.x, q.y), plan.at(plan.landed, q.x, q.y));
                 free = std::min(free, 1 - std::clamp(std::min(in, 0.8f - q.z) / (0.3f * t) + 0.3f, 0.0f, 1.0f) * (1.1f - 0.13f * t));
                 if (!plan.back.empty())
                     free = std::min(free, 1 - std::clamp(std::min(plan.at(plan.back, q.x, q.y), -look.backDistance - q.z) / (0.3f * t) + 0.3f, 0.0f, 1.0f) * (1.1f - 0.13f * t));
@@ -1203,7 +1222,8 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
             const GroundRelief::Look::Skin& skin = look.skins[(size_t)(kind & 7)];
             const bool rough = skin.pattern == Pattern::Rock;
             // Moss and grass: on top, under the open sky, in patches, and hanging a hand's breadth over the front
-            const float roof = plan.back.empty() ? 0.0f : std::max(smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 0.4f)), smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 1.6f)));
+            const auto  hall = [&](float up) { return m.isRoofed((int)std::floor((p.x - m.left) / m.pixel), (int)std::floor((m.top - p.y - up) / m.pixel)); };
+            const float roof = plan.back.empty() ? (!m.roofed.empty() && (hall(0.4f) || hall(1.6f)) ? 1.0f : 0.0f) : std::max(smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 0.4f)), smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 1.6f)));
             const float patch = smoothstep(0.62f - 0.62f * skin.cover, 0.80f - 0.62f * skin.cover, noise3({p.x * 0.42f + 3.7f, p.y * 0.35f, p.z * 0.30f + 20.5f}));
             const float rim = std::max(smoothstep(0.42f, 0.72f, upwards) * (above < 1.0f ? 1.0f : 0.0f),
                                        (1 - smoothstep(0.10f, 0.45f, above)) * smoothstep(-0.5f, 0.1f, upwards) * smoothstep(0.15f, 0.5f, out.z));

@@ -168,7 +168,7 @@ Surface timber(vec3 p, vec3 n, vec2 pixel, Skin skin, float below, float above, 
     if (level && n.y > 0.0) return boards(vec2(p.x, p.z), pixel, skin, vec2(3.2, wide), arrangement, 1.0);
     int   at = int(floor(p.x / every));
     vec4  own = drawn(at, 61, 13 + arrangement);
-    float half1 = min(0.21 + 0.05 * own.x, 0.38 * every), off = p.x - (float(at) + 0.5 + 0.16 * (own.y - 0.5)) * every, px = max(pixel.x, pixel.y);
+    float half1 = min(0.18 + 0.06 * own.x, 0.34 * every), off = p.x - (float(at) + 0.5 + 0.16 * (own.y - 0.5)) * every, px = max(pixel.x, pixel.y);
     Surface s;
     if (level) { // from below: the joists, and the boards between them in the dark
         float in1 = half1 - abs(off);
@@ -211,18 +211,20 @@ Surface timber(vec3 p, vec3 n, vec2 pixel, Skin skin, float below, float above, 
     float sunk = smoothstep(0.0, 0.30, y);
     vec3  dark = mix(skin.groove.rgb * 0.45, skin.rockLow.rgb * 0.34, 0.65 * sunk) * (0.85 + 0.3 * streaks.x);
     dark *= mix(0.5, 1.0, smoothstep(0.0, 0.22, abs(off) - half1));
+    float far = smoothstep(0.018, 0.055, px); // (from afar a calm band, no row of black holes)
+    dark = mix(dark, skin.rockLow.rgb * 0.50, 0.75 * far);
     // The head of a joist: rings around a heart that lies somewhere in it, cracks from there outwards
     vec2  heart = vec2(off - 0.10 * (own.z - 0.5), y - high * (0.45 + 0.2 * own.w));
     float ring = length(heart) * (1.0 + 0.16 * (streaks.y - 0.5)), turn = atan(heart.y, heart.x);
     float rings = (0.5 + 0.5 * sin(ring * 95.0 + 5.0 * streaks.z)) * smoothstep(0.035, 0.012, px);
     float split = smoothstep(0.93, 0.99, sin(turn * 2.0 + own.y * 20.0 + 2.5 * (streaks.w - 0.5))) * smoothstep(0.03, 0.12, ring);
-    vec3  head = mix(skin.rock.rgb, skin.rockLow.rgb, 0.22 + 0.34 * rings) * vec3(1.16, 1.06, 0.92) * (1.0 - 0.45 * split) * (0.92 + 0.3 * (own.w - 0.5));
+    vec3  head = mix(skin.rock.rgb, skin.rockLow.rgb, 0.22 + 0.34 * rings) * vec3(1.16, 1.06, 0.92) * (1.0 - 0.45 * split) * (0.92 + 0.3 * (own.w - 0.5)) * (1.0 - 0.26 * far);
     head *= 1.0 + 0.45 * skin.groove.w * (1.0 - smoothstep(0.010, 0.035 + px, in2)) * streaks.y;
     float cover = smoothstep(-0.5 * px, 0.5 * px + 0.004, in2);
     s.color = mix(dark, head, cover);
     vec2 towards = half1 - abs(off) < min(y, high - y) ? vec2(sign(off), 0.0) : vec2(0.0, y < high - y ? 1.0 : -1.0);
     s.slope = towards * (-0.9 * pow(clamp(1.0 - in2 / 0.05, 0.0, 1.0), 2.0)) * cover;
-    s.open = mix(0.45, 1.0, cover);
+    s.open = mix(0.45 + 0.35 * far, 1.0, cover);
     return s;
 }
 

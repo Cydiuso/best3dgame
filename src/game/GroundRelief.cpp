@@ -106,7 +106,7 @@ public:
         const auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull, h ^= h >> 31; };
         for (const uint64_t v : {looks, (uint64_t)(uint32_t)col << 32 | (uint32_t)row, (uint64_t)std::bit_cast<uint32_t>(m.left) << 32 | std::bit_cast<uint32_t>(m.top),
                                  (uint64_t)std::bit_cast<uint32_t>(m.pixel) << 32 | (uint64_t)m.width}) mix(v);
-        for (const std::vector<uint8_t>* of : {&m.rock, &m.broken}) {
+        for (const std::vector<uint8_t>* of : {&m.rock, &m.broken, &m.roofed, &m.landed}) {
             mix(of->size());
             for (size_t i = 0; i < of->size(); i += 64) {
                 uint64_t bits = 0;
@@ -413,6 +413,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                     skins_[i] = {std::move(chunk), h};
                 }
                 held[i] = (held[i] ^ skins_[i].second) * 1099511628211ull;
+                if (skins_[i].first) held[i] = (held[i] ^ there[i]) * 1099511628211ull; // (a piece that came to rest there keeps daylight out)
             }
         } else skins_.clear();
         for (size_t i = 0; i < held.size(); ++i) // (what was torn away shows in the rock beside it)
@@ -551,7 +552,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 const auto mask = [&](int c, int r, int w, int h, int reach) {
                     Mask m = looseMask(t, pixel, left, top, c - reach, r - reach, w + 2 * reach, h + 2 * reach);
                     m.readSkins(*ground, 0x87); // (the skin of the place it comes from, without the wall behind that)
-                    m.markTorn({});
+                    m.markTorn();
                     return m;
                 };
                 if (t.print < 0) return same->build(mask(t.col * kTile, t.row * kTile, kTile, kTile, reachOf(pixel)), look, looks, t.col, t.row);

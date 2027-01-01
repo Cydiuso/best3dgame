@@ -143,6 +143,9 @@ void main() {
     vec3 l = relief.sunDirection.xyz;
     float facing = dot(n, l);
     float lit = facing > -0.35 || through > 0.0 ? sunlight(vWorld, n) : 0.0;
+#ifndef MODELS
+    if (kShadows == 0) lit *= 1.0 - 0.75 * vRest.w; // (nothing throws a shadow into a room then, yet it is darker in there)
+#endif
     // A little wrapped around, so round shapes stay soft
     float direct = max(facing + 0.18, 0.0) / 1.18;
     vec3 light = relief.sunColor.rgb * direct * lit;

@@ -463,10 +463,10 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
         const Vec3 moved{one.place[0][3], one.place[1][3], one.place[2][3]};
         if (body->lo.x + moved.x > hit.x + hit.radius || body->hi.x + moved.x < hit.x - hit.radius || body->lo.y + moved.y > hit.y + hit.radius ||
             body->hi.y + moved.y < hit.y - hit.radius) continue;
-        for (uint32_t t = 0; t + 2 < body->indices.size(); t += 3) {
+        for (uint32_t t = body->unseen; t + 2 < body->indices.size(); t += 3) {
             const ReliefVertex* v[3];
             for (uint32_t q = 0; q < 3; ++q) v[q] = &body->vertices[body->indices[t + q]];
-            if (v[0]->extra[0] == ReliefVertex::Rock || v[0]->extra[0] == ReliefVertex::Plant) continue;
+            if (v[0]->extra[0] == ReliefVertex::Rock || v[0]->extra[0] == ReliefVertex::Plant || v[0]->extra[0] >= ReliefVertex::Skin) continue;
             const Vec3 middle = (v[0]->position + v[1]->position + v[2]->position) * (1.0f / 3) + moved;
             const float dx = middle.x - hit.x, dy = middle.y - hit.y;
             if (dx * dx + dy * dy < hit.radius * hit.radius && gone(middle.x, middle.y)) torn.push_back({body, t, middle, moved});

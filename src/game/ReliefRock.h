@@ -35,6 +35,8 @@ struct Mask {
     std::vector<uint8_t> solid;                  // per pixel: 1 = solid at all
     std::vector<uint8_t> broken;                 // per pixel: 1 = was solid when the island was first seen; empty: none
     std::vector<uint8_t> skins;                  // per pixel: PixelGround::skinByte; empty: it is all rock
+    std::vector<uint8_t> landed;                 // per pixel: 1 = a piece came to rest there, which has a body of its own; empty: none
+    std::vector<uint8_t> roofed;                 // per pixel: 1 = a room of the ground was there when its skins leave the wall behind out; empty: none
 
     Mask() = default;
     // All of the ground on a scale of 1 : shrink, without anything below `floor` (m): its pixels are as large as before, so
@@ -45,9 +47,11 @@ struct Mask {
     bool isRock(int c, int r) const { return at(rock, c, r); }
     bool isSolid(int c, int r) const { return at(solid, c, r); }
 
+    bool isLanded(int c, int r) const { return at(landed, c, r); }
+    bool isRoofed(int c, int r) const { return at(roofed, c, r); }
     uint8_t skinAt(int c, int r) const { return at(skins, c, r) ? skins[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] : (uint8_t)0; }
     void    readSkins(const PixelGround& g, uint8_t bits); // bits: of skinByte those that count here
-    void    markTorn(const std::vector<uint8_t>& elsewhere); // air with a skin, and where pieces lie (elsewhere)
+    void    markTorn(); // air with a skin, and where pieces lie
 
 private:
     bool at(const std::vector<uint8_t>& of, int c, int r) const {
