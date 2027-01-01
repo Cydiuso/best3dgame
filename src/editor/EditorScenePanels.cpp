@@ -230,7 +230,7 @@ bool Editor::colorField(std::string_view label, uint32_t& rgb, float x, float y,
     }
     overlay_->rect(x + w - swatch, y, swatch, h, th().border);
     overlay_->rect(x + w - swatch + s(), y + s(), swatch - 2 * s(), h - 2 * s(), (rgb << 8) | 0xFF);
-    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_->fieldFocused() && editing))) {
         double parsed = 0;
         const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
         editLabel_.clear();
@@ -255,6 +255,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
     if (editing) editSeen_ = frameNo_;
     std::string text = editing ? editText_ : formatNumber(value);
     const std::string shown = text;
+    ui_->replaceNextText();
     const bool enter = ui_->textField(label, text, 16, x, y, w, h, labelWidth * s());
     if (text != shown) {
         editLabel_ = key;
@@ -290,7 +291,7 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
         }
         return false;
     }
-    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_->fieldFocused() && editing))) {
         float parsed = value;
         std::string normalized = editText_; // comma like a dot
         std::replace(normalized.begin(), normalized.end(), ',', '.');
@@ -317,7 +318,7 @@ int Editor::typedChoice(std::string_view label, std::string_view shown, float nu
         const bool first = frameNo_ <= typedSince_ + 1;
         if (first) ui_->focusNextText(true);
         const bool enter = ui_->textField(label, editText_, 16, x, y, w, h);
-        if (enter || (!first && !ui_->typing())) {
+        if (enter || (!first && !ui_->fieldFocused())) {
             std::string normalized = editText_; // (a comma like a dot, spaces around it do not count)
             std::replace(normalized.begin(), normalized.end(), ',', '.');
             std::erase(normalized, ' ');
@@ -370,7 +371,7 @@ bool Editor::nameField(std::string_view label, const std::string& current, std::
         editText_ = text;
         editSeen_ = frameNo_;
     }
-    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+    if (editLabel_ == key && (enter || (!ui_->fieldFocused() && editing))) {
         editLabel_.clear();
         typed = editText_;
         return typed != current;

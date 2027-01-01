@@ -160,6 +160,12 @@ public:
         if (selectAll) textOwner_ = -1, selectAllNext_ = true;
         else if (textOwner_ >= 0) textOwner_ = count_;
     }
+    // The text field that comes next begins with all selected when the keyboard comes into it, by a click too: what is
+    // typed replaces what is there (numbers)
+    void replaceNextText() { replaceNext_ = true; }
+    // The text field drawn last has the keyboard. Who holds back what is typed takes it over as soon as this is false -
+    // typing() stays true when a click leads from one field straight into another
+    bool fieldFocused() const { return fieldFocused_; }
     // A text field had focus in the last frame (do not trigger shortcuts then)
     bool typing() const { return typing_; }
 
@@ -211,7 +217,7 @@ private:
     // The text field with the keyboard: which one (index, -1 = none) and its caret and selection (ui/TextEdit.h)
     int           textOwner_ = -1;
     TextEdit      text_;
-    bool          selectAllNext_ = false;
+    bool          selectAllNext_ = false, replaceNext_ = false, fieldFocused_ = false;
     bool          keyboardMode_ = false; // last used Tab/arrows (instead of the mouse)
     int           dragging_ = -1;        // slider currently being dragged
     int           hot_ = -1, lastHot_ = -1; // highlighted element in this or the last frame

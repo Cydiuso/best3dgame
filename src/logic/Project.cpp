@@ -161,6 +161,11 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 open.back().properties.back().share = w[1];
                 return true;
             }
+            if (w[0] == "listed" && !open.empty() && types.empty() && !open.back().properties.empty() &&
+                open.back().properties.back().kind == PropertyKind::Number) {
+                open.back().properties.back().listed = true;
+                return true;
+            }
             if (w[0] == "template" && w.size() >= 3) {
                 if (types.empty())
                     for (BaseTypeDef& type : open)
@@ -2693,6 +2698,7 @@ static std::string templateLines(const Project& p, bool all) {
                 text += std::format("option {} {}{}\n", quoteText(option.key), quoteText(option.name),
                                     option.color ? " " + colorText(*option.color) : std::string());
             if (def.kind == PropertyKind::Number && !def.share.empty()) text += std::format("share {}\n", quoteText(def.share));
+            if (def.kind == PropertyKind::Number && def.listed) text += "listed\n";
         }
     }
     for (const AssetTemplate& t : p.templates) {

@@ -64,6 +64,7 @@ void templateTypes(const fs::path& dir) {
 
     weapon.properties.push_back(number("recoil", 4));
     weapon.properties.back().share = "Crates"; // (a weight among all of this list)
+    weapon.properties[0].listed = true;        // (shown beside it)
     require(project->setType("weapon", weapon, error), "one more field");
     require(project->templates.back().value("radius") == 7 && project->templates.back().value("recoil") == 4,
             "a template keeps its values and gets the new field");
@@ -73,7 +74,8 @@ void templateTypes(const fs::path& dir) {
     const std::optional<Project> again = Project::load(dir, error);
     require(again && again->types.size() == 1 && again->templates.size() == project->templates.size(), "types and templates are there again");
     const PropertyDef& field = again->types[0]->properties[1];
-    require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help" && field.share == "Crates",
+    require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help" && field.share == "Crates" && !field.listed &&
+                again->types[0]->properties[0].listed,
             "with all of a field");
     require(again->templates.back().type == again->types[0] && again->templates.back().value("radius") == 7, "the template knows its type");
 

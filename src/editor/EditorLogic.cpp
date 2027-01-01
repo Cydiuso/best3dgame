@@ -2010,7 +2010,7 @@ void Editor::drawTemplatesWorkspace() {
             editText_ = text;
         }
         // (taken over with Enter or when leaving the field, written as colors are written everywhere)
-        if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+        if (editLabel_ == key && (enter || (!ui_->fieldFocused() && editing))) {
             const std::string typed = figureColorsText(figureColorsOf(std::exchange(editText_, std::string())));
             editLabel_.clear();
             if (!typed.empty() && typed != p.text) p.text = typed, projectChanged();
@@ -2319,7 +2319,7 @@ void Editor::drawTemplatesWorkspace() {
                 editLabel_ = label;
                 editText_ = text;
             }
-            if (editLabel_ == label && (enter || (!ui_->typing() && editing))) {
+            if (editLabel_ == label && (enter || (!ui_->fieldFocused() && editing))) {
                 double parsed = 0;
                 const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
                 editLabel_.clear();

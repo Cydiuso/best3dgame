@@ -600,7 +600,9 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields,
                the list of the templates grouped by type with its menus). A number field may name the list its value is
                a weight in (PropertyDef::share, `share "Crates"`): the fields of all types with that list count together,
-               and the editor lists them on one page with the share of each (drawShares). An option of a choice may have
+               and the editor lists them on one page with the share of each (drawShares). Another number field is shown there
+               too, in a column of its own, when it is `listed` (PropertyDef::listed): how many of it. Right behind a field
+               that names a template it counts for that one and gets a row below the entry. An option of a choice may have
                a color (PropertyOption::color), shown in the table and there, where it can be changed too.
                The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find and
                replace, the strip that names an error of a running match) around editor/ui/CodeEdit (lines, colors,

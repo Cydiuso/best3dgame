@@ -95,6 +95,8 @@ struct PropertyDef {
     std::string  when = {};    // "KEY=OPTION|OPTION": only means something (and is only shown) with these options of a choice
     std::string  share = {};   // Number: a weight. It counts against all fields that name the same list (of any type), the editor
                                // shows what part of their sum it is and lists them together (EditorTypes.cpp drawShares)
+    bool         listed = false; // Number: that page shows it too, in a column of its own. Behind a field that names a template
+                               // it says something of that one (how many of it) and has a row of its own there
     std::string  standard = {}; // the text a new template begins with (propertyHasText)
 };
 struct BaseTypeDef {
@@ -113,6 +115,7 @@ struct BaseTypeDef {
 //                                                    model, template, scene)
 //   option KEY NAME [#RRGGBB]                        (of the choice in front of it; its color in the editor)
 //   share LIST                                       (of the number in front of it: a weight, see PropertyDef::share)
+//   listed                                           (of the number in front of it: on the page of the weights too)
 using TemplateType = std::shared_ptr<const BaseTypeDef>; // (its templates share it; a change puts a new one in place)
 const char* propertyKindKey(PropertyKind kind);  // in the file
 const char* propertyKindName(PropertyKind kind); // displayed

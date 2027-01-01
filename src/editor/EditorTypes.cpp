@@ -542,6 +542,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
             if (def.kind == PropertyKind::Number) def.max = 100;
             def.options.clear();
             def.share.clear();
+            def.listed = false;
             changed = true;
         }
         y += rowH + gap;
@@ -560,12 +561,18 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
                          "from, \"Crates\". The fields of all types with the same list count together. The editor shows the share of "
                          "each and lists all of them on one page (\"Overview\" above the templates). Empty: a plain number.")}});
             y += rowH + gap;
+            if (bool listed = def.listed; ui_->checkbox(tr("Column of the overview"), listed, x, y, w, rowH)) def.listed = !def.listed, changed = true;
+            if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH)
+                tip("type-listed", tr("Column of the overview"),
+                    {{tr("The page that lists the weights shows this number too and changes it there. Right behind a field that names a "
+                         "template it belongs to that one: how many of it.")}});
+            y += rowH + gap;
         } else if (def.kind == PropertyKind::Choice) { // (typed into a text of its own: a comma alone is no option yet)
             // Taken over once the field is left: an option missing for a moment would cost its templates their value
             static std::string typed, owner;
             const std::string id = type->key + "/" + def.key;
             if (owner != id) owner = id, typed = optionsText(def);
-            const bool left = ui_->textField(tr("Options"), typed, 200, x, y, w, rowH, labelW) || !ui_->typing();
+            const bool left = ui_->textField(tr("Options"), typed, 200, x, y, w, rowH, labelW) || !ui_->fieldFocused();
             if (std::vector<PropertyOption> options = parseOptions(typed, def.options); left && !options.empty() && optionsText(def) != typed) {
                 PropertyDef probe = def;
                 probe.options = options;
@@ -659,6 +666,11 @@ void Editor::drawShares(float x, float y, float w, float h) {
         int                order;   // ... its place among them
         double             value;
         std::string        name;
+        struct Number { // another number of it (PropertyDef::listed)
+            const PropertyDef* def;
+            std::string        of; // the template it belongs to: then it has a row of its own below this one
+        };
+        std::vector<Number> numbers;
     };
     struct List {
         std::string        name;
@@ -673,6 +685,7 @@ void Editor::drawShares(float x, float y, float w, float h) {
         return text;
     };
     const std::string wanted = lower(templateSearch_);
+    std::vector<std::string> columns; // the names of these other numbers
     for (const TemplateType& type : project_.types) { // (those of packages too: they count, but only their package changes them)
         for (const PropertyDef& def : type->properties) {
             if (def.share.empty() || def.name != sharesShown_) continue;
@@ -691,6 +704,15 @@ void Editor::drawShares(float x, float y, float w, float h) {
                     entry.order = std::clamp((int)t.value(marked->key, marked->value), 0, (int)marked->options.size() - 1);
                     entry.markDef = &*marked;
                     entry.mark = &marked->options[(size_t)entry.order];
+                }
+                const PropertyDef* before = nullptr;
+                for (const PropertyDef& d : type->properties) {
+                    if (d.kind == PropertyKind::Number && d.listed && d.share.empty() && fieldShown(t, d)) {
+                        const bool part = before && before->kind == PropertyKind::Template;
+                        if (!part || !t.text(before->key).empty()) entry.numbers.push_back({&d, part ? typeText(t.text(before->key)) : std::string()});
+                        if (std::ranges::find(columns, d.name) == columns.end()) columns.push_back(d.name);
+                    }
+                    before = &d;
                 }
                 if (entry.value > 0) shareKept_.insert(t.name + "/" + def.key);
                 if (!wanted.empty() && lower(entry.name).find(wanted) == std::string::npos && lower(t.name).find(wanted) == std::string::npos) continue;
@@ -715,10 +737,13 @@ void Editor::drawShares(float x, float y, float w, float h) {
 
     y += wrappedText(*overlay_, x, y, w, tr("Twice the number comes twice as often, 0 never. The share is that of the list a thing stands in."),
                      th().textDim, S) + 8 * S;
-    // Columns: picture and name | what it is (if there is room) | the marked choice | - number + | share, with a bar if there is room
+    // Columns: picture and name | what it is (if there is room) | the marked choice | other numbers | - weight + | share, with a bar if
+    // there is room
     const float right = x + w - 14 * S, shareW = 62 * S, buttonW = 22 * S, fieldW = 58 * S, weightW = fieldW + 2 * (buttonW + 3 * S);
-    const float barW = w > 700 * S ? 150 * S : w > 560 * S ? 60 * S : 0;
-    const float shareX = right - barW - shareW, weightX = shareX - weightW - 14 * S, markW = 142 * S, markX = weightX - markW;
+    const float columnW = weightW + 14 * S, spare = w - (float)columns.size() * columnW;
+    const float barW = spare > 700 * S ? 150 * S : spare > 560 * S ? 60 * S : 0;
+    const float shareX = right - barW - shareW, weightX = shareX - weightW - 14 * S, markW = 142 * S, columnsX = weightX - (float)columns.size() * columnW,
+                markX = columnsX - markW;
     const float nameW = std::min(markX - x - 8 * S, 230 * S), infoX = x + nameW + 8 * S, infoW = markX - infoX - 10 * S;
     const auto  title = [&](const std::string& text, float tx, float tw, int sort) {
         const bool hot = in.mouseX() >= tx && in.mouseX() < tx + tw && in.mouseY() >= y && in.mouseY() < y + rowH;
@@ -736,6 +761,8 @@ void Editor::drawShares(float x, float y, float w, float h) {
     title(tr("Name"), x + rowH + 6 * S, nameW - rowH, 0);
     if (const auto marked = std::ranges::find_if(lists, [](const List& l) { return !l.markName.empty(); }); marked != lists.end())
         title(marked->markName, markX, markW, 1);
+    for (size_t i = 0; i < columns.size(); ++i)
+        overlay_->text(columnsX + (float)i * columnW, y + textY, fitText(typeText(columns[i]), columnW - 4 * S, S, FontStyle::Bold), th().textDim, S, true, FontStyle::Bold);
     title(typeText(sharesShown_), weightX, weightW + 14 * S, 2);
     title(tr("Share"), shareX, shareW, 2);
     y += rowH + 2 * S;
@@ -746,16 +773,22 @@ void Editor::drawShares(float x, float y, float w, float h) {
         const List*  list;
         const Entry* entry = nullptr; // none: the title of the list, or (fold) the strip in front of those with 0
         bool         fold = false;
+        const Entry::Number* part = nullptr; // a row below the entry: a number of something it names
     };
     std::vector<Row> rows;
+    const auto add = [&](const List& list, const Entry& entry) {
+        rows.push_back({&list, &entry});
+        for (const Entry::Number& number : entry.numbers)
+            if (!number.of.empty()) rows.push_back({&list, &entry, false, &number});
+    };
     for (const List& list : lists) {
         if (list.entries.empty()) continue;
         rows.push_back({&list});
         const size_t used = list.entries.size() - (size_t)list.zeros;
-        for (size_t i = 0; i < used; ++i) rows.push_back({&list, &list.entries[i]});
+        for (size_t i = 0; i < used; ++i) add(list, list.entries[i]);
         if (list.zeros > 0) rows.push_back({&list, nullptr, true});
         if (list.zeros > 0 && (shareZeroShown_.contains(list.name) || !wanted.empty()))
-            for (size_t i = used; i < list.entries.size(); ++i) rows.push_back({&list, &list.entries[i]});
+            for (size_t i = used; i < list.entries.size(); ++i) add(list, list.entries[i]);
     }
     if (rows.empty()) overlay_->text(x, y, tr("Nothing fits"), th().textDim, S);
     const float listH = bottom - y;
@@ -797,6 +830,30 @@ void Editor::drawShares(float x, float y, float w, float h) {
         const Entry&   entry = *rows[i].entry;
         AssetTemplate& t = project_.templates[entry.index];
         const PropertyDef& def = *entry.def;
+        // A number with a step down and up: by 1, a weight below 1 by a tenth
+        const auto numberCell = [&](const PropertyDef& d, float cx) {
+            const double now = t.value(d.key, d.value);
+            if (t.ofPackage()) { // (only its package changes it)
+                overlay_->text(cx + buttonW + 9 * S, ry + textY, std::format("{:g}", now), th().textDim, S);
+                return;
+            }
+            const bool fine = !d.share.empty();
+            float number = (float)now;
+            bool  changed = numberField({}, number, cx + buttonW + 3 * S, ry, fieldW, rowH, 0.01f, "share " + t.name + "/" + d.key);
+            if (ui_->button("-", cx, ry, buttonW, rowH)) number = !fine ? number - 1 : now > 1 ? std::max(1.0f, number - 1) : number - 0.1f, changed = true;
+            if (ui_->button("+", cx + weightW - buttonW, ry, buttonW, rowH)) number += !fine || now >= 0.999 ? 1.0f : 0.1f, changed = true;
+            if (!changed) return;
+            t.set(d.key, std::clamp(std::round((double)number * 100) / 100, d.min, d.max));
+            projectChanged();
+        };
+        const auto columnX = [&](const PropertyDef& d) {
+            return columnsX + (float)(std::ranges::find(columns, d.name) - columns.begin()) * columnW;
+        };
+        if (rows[i].part) {
+            overlay_->text(x + 2 * rowH + 6 * S, ry + textY, fitText(rows[i].part->of, markX - x - 2 * rowH - 12 * S, S), th().textDim, S);
+            numberCell(*rows[i].part->def, columnX(*rows[i].part->def));
+            continue;
+        }
         const bool     hot = over(x, markX - x);
         if (hot) overlay_->rect(x, ry, right - x, rowH, th().hover);
         for (const PropertyDef& d : t.type->properties) // its picture
@@ -848,18 +905,9 @@ void Editor::drawShares(float x, float y, float w, float h) {
                 return;
             }
         }
-        // The number, with a step down and up: by 1, below 1 by a tenth
-        const std::string id = t.name + "/" + def.key;
-        const bool fixed = t.ofPackage();
-        float number = (float)entry.value;
-        bool  changed = !fixed && numberField({}, number, weightX + buttonW + 3 * S, ry, fieldW, rowH, 0.01f, "share " + id);
-        if (fixed) overlay_->text(weightX + buttonW + 9 * S, ry + textY, std::format("{:g}", entry.value), th().textDim, S);
-        else if (ui_->button("-", weightX, ry, buttonW, rowH)) number = entry.value > 1 ? std::max(1.0f, number - 1) : number - 0.1f, changed = true;
-        if (!fixed && ui_->button("+", weightX + weightW - buttonW, ry, buttonW, rowH)) number += entry.value >= 0.999 ? 1.0f : 0.1f, changed = true;
-        if (changed) {
-            t.set(def.key, std::clamp(std::round((double)number * 100) / 100, def.min, def.max));
-            projectChanged();
-        }
+        for (const Entry::Number& number : entry.numbers)
+            if (number.of.empty()) numberCell(*number.def, columnX(*number.def));
+        numberCell(def, weightX);
         const float part = list.sum > 0 ? (float)(std::max(0.0, entry.value) / list.sum) : 0;
         overlay_->text(shareX, ry + textY, shareText(entry.value, def.share), ink, S);
         if (barW > 0) { // (as long as the most frequent one of its list fills it)
@@ -875,7 +923,7 @@ void Editor::drawShares(float x, float y, float w, float h) {
 
 // Script steps: new-type NAME (a new one with its first template), type-field KEY_OF_TYPE KEY KIND STANDARD MIN MAX UNIT NAME
 // [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-placed KEY_OF_TYPE 0|1, type-page table|fields, type-column N,
-// type-share KEY_OF_TYPE KEY LIST (the weight counts in this list, "-" = in none), shares [NAME] (the view of the weights), shares-sort 0|1|2, shares-scroll UNITS,
+// type-share KEY_OF_TYPE KEY LIST (the weight counts in this list, "-" = in none), type-listed KEY_OF_TYPE KEY 0|1, shares [NAME] (the view of the weights), shares-sort 0|1|2, shares-scroll UNITS,
 // shares-list TEMPLATE KEY [OPTION] (opens the list of a choice there, or chooses this one)
 bool Editor::runTypeScript(const std::vector<std::string>& w) {
     if (w[0] == "new-type" && w.size() > 1) {
@@ -910,6 +958,15 @@ bool Editor::runTypeScript(const std::vector<std::string>& w) {
             BaseTypeDef next = *type;
             for (PropertyDef& def : next.properties)
                 if (def.key == w[2]) def.share = w[3] == "-" ? std::string() : w[3];
+            std::string problem;
+            if (!project_.setType(type->key, std::move(next), problem)) logInfo("Editor script: {}", problem);
+            projectChanged();
+        }
+    } else if (w[0] == "type-listed" && w.size() > 3) {
+        if (const TemplateType type = project_.findType(w[1])) {
+            BaseTypeDef next = *type;
+            for (PropertyDef& def : next.properties)
+                if (def.key == w[2]) def.listed = w[3] != "0";
             std::string problem;
             if (!project_.setType(type->key, std::move(next), problem)) logInfo("Editor script: {}", problem);
             projectChanged();

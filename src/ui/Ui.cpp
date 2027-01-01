@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "platform/Input.h"
 #include "platform/Window.h"
@@ -426,7 +427,8 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
                    float labelWidth) {
     const int index = count_++;
     const bool clickedHere = takeFocusAndClick(index, x, y, w, h);
-    const bool focused = focus_ == index;
+    const bool focused = focus_ == index, replace = std::exchange(replaceNext_, false);
+    fieldFocused_ = focused;
     const float s = scale_;
     const float labelW = labelWidth > 0 ? labelWidth : Overlay::textWidth(label, s) + 12 * s;
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
@@ -435,12 +437,13 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
         typingNow_ = true;
         sidewaysUsed_ = !input_->padActive(); // (left and right move its caret; a gamepad types nothing and goes on)
         window_->requestTextInput();
-        if (textOwner_ != index) { // the keyboard is new in this field
+        const bool fresh = textOwner_ != index; // the keyboard is new in this field
+        if (fresh) {
             textOwner_ = index;
-            text_.start(value, room, s, selectAllNext_);
+            text_.start(value, room, s, selectAllNext_ || replace);
         }
         selectAllNext_ = false;
-        text_.edit(value, maxBytes, *input_, *window_, textX, s, clickedHere, time_);
+        text_.edit(value, maxBytes, *input_, *window_, textX, s, clickedHere && !(fresh && replace), time_);
     } else if (textOwner_ == index) {
         textOwner_ = -1; // the keyboard has left this field
     }
