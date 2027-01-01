@@ -705,14 +705,14 @@ private:
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
     // What each of them is (its place in the rune and its number), and the one the keys stood on in the last picture: another
     // button that comes or goes before it must not move the choice
-    struct ButtonName {
+    struct ButtonMark {
         uint32_t node = 0;
         double   number = 0;
-        bool     operator==(const ButtonName&) const = default;
+        bool     operator==(const ButtonMark&) const = default;
     };
-    std::vector<ButtonName>    buttonNames_;
+    std::vector<ButtonMark>    buttonMarks_;
     struct ChosenButton {
-        ButtonName  name;
+        ButtonMark  name;
         WidgetPlace place{.index = -1};
     };
     ChosenButton               chosenButton_;
