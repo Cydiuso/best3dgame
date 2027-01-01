@@ -2016,7 +2016,7 @@ void firesAndLight() {
     check(overlay.flats()[2].lights.empty() && overlay.flats()[2].shimmer == 0, "the far water does neither");
 
     std::vector<std::string> many{land};
-    for (int i = 0; i < FlatLayer::kMaxLights + 8; ++i) many.push_back("screen.light x " + std::to_string(i % 12) + " y 4 radius 2");
+    for (int i = 0; i < FlatLayer::kMaxLights + 8; ++i) many.push_back("screen.light x " + std::to_string(0.5 * (i % (FlatLayer::kMaxLights / 2))) + " y 4 radius 2");
     draw(many);
     check(overlay.flats()[0].lights.size() == (size_t)FlatLayer::kMaxLights, "lights are bounded");
     float strongest = 0;
