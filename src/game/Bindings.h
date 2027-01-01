@@ -66,6 +66,7 @@ public:
     bool pressed(Command command) const; // in this frame, also without capture
     bool actionPressed(size_t index) const; // edges, including taps shorter than a simulation step
     bool actionHeld(size_t index) const; // action of the character played (index in CharacterStyle::actions)
+    bool actionHeldInMenu(size_t index) const; // ... with a free mouse (the title of a project), not while a text is typed
     // What to press for it, to stand in a hint: the picture of the key (keyPicture) – or of the button, while the gamepad
     // is what the player uses
     std::string label(Command command) const;

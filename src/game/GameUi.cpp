@@ -1677,7 +1677,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     ActionBits actionsHeld = 0;
     for (size_t a = 0; a < actions.size(); ++a) {
         actionKeys.push_back(bindings_.actionLabel(a));
-        if (a < kMaxCharacterActions && bindings_.actionHeld(a)) actionsHeld |= 1u << a;
+        if (a < kMaxCharacterActions && (onTitle ? bindings_.actionHeldInMenu(a) : bindings_.actionHeld(a))) actionsHeld |= 1u << a;
     }
     ScreenGraph::Frame frame{.picture = pictures_,
             .health = ownHealth_,

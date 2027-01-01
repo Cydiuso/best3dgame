@@ -160,6 +160,12 @@ bool Bindings::actionHeld(size_t index) const {
     return row < rows_.size() && down(rows_[row]);
 }
 
+bool Bindings::actionHeldInMenu(size_t index) const {
+    const size_t row = (size_t)Command::Count + index;
+    return row < rows_.size() && !input_->textMode() &&
+           std::ranges::any_of(rows_[row].code, [&](InputCode code) { return code && input_->isCodeHeld(code); });
+}
+
 std::string Bindings::label(Command command) const { return rowLabel((size_t)command); }
 std::string Bindings::actionLabel(size_t index) const { return rowLabel((size_t)Command::Count + index); }
 
