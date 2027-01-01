@@ -221,7 +221,9 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
 - Test runs ignore the frame limit of the options. `--max-fps 60 --novsync` measures the game as a player with that limit has
   it; the line "Evenness" says how many frames took a quarter longer than usual.
 - The output names ms per frame (second half) and the GPU time (timestamps) – compare before/after a change.
-  "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes).
+  "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes). With a
+  ground in depth: "sun shadows", "joints" (the soft dark of its corners), "ground in depth", "glow", "Sky 2D" (what is drawn
+  before it), "Map 2D" (it and what comes after). On an integrated GPU compare old and new in turn: a warm machine is slower.
   --skip sky,trees,far,props,figures,grass,terrain,water,particles leaves out object kinds (measure the share; also
   applies in the shadow maps – section "shadows"); "Real trees in the last image" names count and triangles (also
   terrain nodes, grass tufts, props); --fullscreen measures in borderless fullscreen instead of the 1280x720 window

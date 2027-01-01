@@ -15,6 +15,7 @@ struct Picture {
     vec4 uv;        // u0, v0, u1 - u0, v1 - v0 in the sprite atlas
     vec4 color;     // (linear for an sRGB target) + alpha
     vec4 footprint; // of a pixel in the atlas (xy)
+    vec4 edges;     // left, top, right, bottom (px), upright; turned: right < left
 };
 layout(set = 0, binding = 2) uniform sampler2D sprites;
 layout(std430, set = 1, binding = 0) readonly buffer Pictures { Picture pictures[]; };
@@ -64,7 +65,9 @@ void main() {
     for (uint i = 0u; i < vPictures.y; ++i) {
         Picture p = pictures[list[vPictures.x + i]];
         vec2 at = vec2(dot(gl_FragCoord.xy, p.across.xy) + p.across.z, dot(gl_FragCoord.xy, p.down.xy) + p.down.z);
-        if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(1.0)))) continue;
+        vec2 first = p.edges.xy, last = p.edges.zw, place = gl_FragCoord.xy;
+        if (last.x < first.x) first = vec2(0.0), last = vec2(1.0), place = at;
+        if (any(lessThan(place, first)) || any(greaterThanEqual(place, last))) continue;
         vec4 color = p.color;
         if (p.down.w > 0.5) {
             vec2 uv = p.uv.xy + at * p.uv.zw, texels = p.footprint.xy * size;

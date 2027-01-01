@@ -328,7 +328,8 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Pixels that a ground in depth will cover anyway are skipped in clouds and far water (`hidden`, binding 5:
                its picture is finished before this pass). The shader detail of the game (specialization constant 1,
                `kSimple`) sets the steps to the waves, how sharp far waves stay and the octaves of the clouds.
-               `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64).
+               `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64; with a ground in
+               depth a pixel asks only those of its cell, ReliefRenderer::sortScorched).
                FlatGroundLook chars its image there once, when a mark is new or gone, and composes only
                those areas anew; the ground itself and what is solid never change.
                `screen.fire` draws a fire (kind Fire): with an `image` the film of one, a sheet whose
@@ -1061,7 +1062,11 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                FlatLayer.h: its quads, its light, its lamps and its shadow mask, the view it is cut to) and the
                FlatRenderer draws it with shaders of its own (flat.vert/.frag) between the quads of the interface
                before and after it (Renderer::recordOverlay) - HudRenderer and hud.frag only know text, rectangles
-               and images. 8 pixels of a
+               and images. Smooth sprites and plain washes that together cover the screen 1.5 times or more (the sky of a
+               screen rune) are not blended one after the other: HudRenderer::join finds such runs, sorts them into tiles of
+               96 px, and hudjoined.frag mixes all that touch a tile in one go, leaving out what the ground in depth hides
+               (FlatRenderer::behind). On an integrated GPU each full screen of blending costs 0.3 ms at 2256 x 1504. The
+               result is that of hud.frag but for rounding, so a change to how hud.frag draws a sprite belongs in both. 8 pixels of a
                picture are 1 m, FlatCamera::pixels screen pixels one of them (flatPixels: the camera value "pixels" or
                ~22 m of height); positions rounded to whole pixels of the pictures. Light: the layer holds the light of the
                hour (FlatLighting: ambient, sun or moon from FlatView::lighting, the depth) and up to 16 point lights

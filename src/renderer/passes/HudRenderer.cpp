@@ -604,13 +604,18 @@ void HudRenderer::join(const VulkanContext& ctx, int frameSlot, const Overlay& o
                 const float value = (float)((q.color >> shift) & 0xFF) / 255.0f;
                 return shift > 0 && srgbTarget_ ? std::pow(value, 2.2f) : value;
             };
+            // An upright quad begins and ends at the very pixels the rasterizer gives it (corners at 1/256 px), so two that meet
+            // leave no row out and none twice; of a turned one only the place in it counts
+            const auto edge = [](float at) { return std::floor(at * 256 + 0.5f) / 256; };
             pictures_.push_back({
                 .across = {c / q.w, s / q.w, 0.5f - (x * c + y * s) / q.w, sprite ? q.fadeX : 0.0f},
                 .down = {-s / q.h, c / q.h, 0.5f - (y * c - x * s) / q.h, sprite ? 1.0f : 0.0f},
                 .uv = {q.u0 - 4, q.v0, du, dv},
                 .color = {channel(24), channel(16), channel(8), channel(0)},
                 .footprint = {(std::abs(c) + std::abs(s)) * std::abs(du) / q.w, (std::abs(c) + std::abs(s)) * std::abs(dv) / q.h, 0, 0},
+                .edges = {edge(q.x), edge(q.y), edge(q.x + q.w), edge(q.y + q.h)},
             });
+            if (q.angle != 0) pictures_.back().edges[2] = pictures_.back().edges[0] - 1;
         }
         run.firstTile = (uint32_t)tiles_.size();
         for (uint32_t ty = 0; ty < screen.height; ty += kTile)

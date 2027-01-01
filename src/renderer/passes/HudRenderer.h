@@ -62,7 +62,8 @@ public:
         VkDescriptorSet picture = VK_NULL_HANDLE;
         bool            smaller = false;
     };
-    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count, const Behind& behind = {});
+    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count, const Behind& behind);
+    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count) { draw(cmd, screen, target, first, count, Behind{}); }
 
     // The sprite atlas (the FlatRenderer draws the pictures of a map in 2D from it; uploadSprites may replace it)
     VkImageView spritesView() const { return spritesView_; }
@@ -87,7 +88,7 @@ private:
         uint32_t firstTile = 0, tiles = 0;
     };
     struct Picture { // must match hudjoined.frag
-        float across[4], down[4], uv[4], color[4], footprint[4];
+        float across[4], down[4], uv[4], color[4], footprint[4], edges[4];
     };
     struct Tile { // must match hudjoined.vert
         uint32_t x, y, w, h, first, count;
