@@ -1331,8 +1331,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                What the rules gave a skin (`screen.ground_skin`, ReliefSkin) is not made of boulders: where the pixels have one, Rock in
                ReliefRock.cpp has flat faces at the edge of the mask, sharp corners, steps where stones of the face stand out or are
                missing, and torn dishes at a wound. A vertex then has the kind Skin + number (+ Behind, + Upright for a post) and carries
-               distances instead of colors; reliefskin.glsl paints blocks, boards, tiles or plaster from them. stoneAt is the same
-               arithmetic in both files: the body knows which stone is missing. Where two kinds meet no carpet moves the corners
+               distances instead of colors; reliefskin.glsl paints blocks, boards, tiles, plaster, plates, gratings or pipes from them. stoneAt
+               and plateAt are the same arithmetic in both files: the body knows which stone or plate is missing or bent. For metal c.a says
+               how near a wound is, for plates c.b how deep under the open top a place lies (or in the wall behind). Where two kinds meet no carpet moves the corners
                (Corner::seam), or a gap opens. The wall behind is a second sheet 0.9 m thick, back_distance behind the plane, with its
                own distance field; how dark a room is (ReliefVertex::normal w) spreads from its openings through the plan
                (spreadDaylight), pieces that came to rest count as walls. The sun would shine in from the open front, so each tile

@@ -694,7 +694,7 @@ private:
     bool                       drewDebris_ = false;
     std::vector<GroundScorch>  scorched_; // burnt places for the pixel ground of this picture
     struct SkinLook { // of a skin of the ground (node "Look of a skin of the ground"), as the script gave it
-        std::array<double, 18> in;
+        std::array<double, 19> in;
         ReliefSkin::Pattern    pattern = ReliefSkin::Rock;
     };
     std::array<std::optional<SkinLook>, kReliefSkins> skins_; // for this picture

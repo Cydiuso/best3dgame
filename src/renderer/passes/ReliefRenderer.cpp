@@ -862,7 +862,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             const ReliefSkin& s = look.skins[i];
             ReliefBlock::Skin& to = block.skins[i];
             put(to.rock, s.rock, s.brightness), put(to.rockLow, s.rockLow, s.saturation), put(to.groove, s.groove, s.edges), put(to.wet, s.wet, s.roughness);
-            put(to.cover, s.coverColor, s.cover), put(to.coverDry, s.coverDry, (float)s.pattern), put(to.size, {s.blockWidth, s.blockHeight, s.variety}, 0);
+            put(to.cover, s.coverColor, s.cover), put(to.coverDry, s.coverDry, (float)s.pattern), put(to.size, {s.blockWidth, s.blockHeight, s.variety}, (float)(std::max(s.rim, -1) + 1)); // (24 bits fit exactly)
         }
     }
     // (turned, a side of the scene comes towards the eye)

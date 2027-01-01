@@ -131,12 +131,25 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   ```lua
   screen.ground_skin({ skin = 1, pattern = "courses", block_width = 1.5, block_height = .7, rock = 0x9a8f7c, rock_low = 0x6f675c })
   screen.ground_skin({ skin = 2, pattern = "planks", block_width = 1.3, block_height = .3, rock = 0x8a5f38, rock_low = 0x5c3d24 })
+  screen.ground_skin({ skin = 3, pattern = "panels", block_width = 2.8, block_height = 2, rock = 0x7d9aa0, rock_low = 0x4f6b75, rim = 0xa8603a })
+  screen.ground_skin({ skin = 4, pattern = "grating", block_width = 1.3, block_height = .17, rock = 0x7c8b90, rock_low = 0x4f5d64, rim = 0xa8693a })
   screen.light({ x = 46, y = 21, radius = 7, strength = 1.5, color = "ffa04c" }) -- its light ends at walls and floors
   screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, back_dim = .8, ... })
   -- (back_dim: the back of floors and the wall behind get darker, so what one stands on, in the plane, is what is bright)
   ```
 
-  Patterns: `courses`, `planks`, `tiles`, `plaster`, `rock`.
+  Patterns: `courses`, `planks`, `tiles`, `plaster` (with `roughness` 0 nothing has come off it: cast concrete), `rock`, and for what is built of metal:
+  - `panels`: painted plates of uneven size with soft seams, some with rivets, slots, waves or a raised middle. `block_width` and
+    `block_height` are those of an average plate (2 to 3 m), `roughness` how uneven their sizes are, how dented and worn they are, `variety` how
+    much their colors differ, `edges` how bright bare steel shows at worn edges, `rim` paints a band under what one walks on. With a plate
+    below 0.8 m they are tiles instead: no rivets, nearly all alike with `roughness` .1, and rubble behind them.
+  - `grating`: a catwalk. A floor shows two rails (the upper one in the color `rim`) with struts between them every `block_width` metres and
+    dark behind bars every `block_height` metres; what is higher than wide is a mast; as a wall behind it is a calm fence of bars.
+  - `casing`: a pipe or hose, round, with a rib every `block_height` metres and a clamp (in the color `rim`) every `block_width` metres. What is
+    wider than 2.5 m gets upright ribs, like cladding.
+
+  Where plates are torn open they bend outward with bright edges or are missing, and one sees wool between ribs of steel instead of rubble.
+  All fade to their mean color from afar, and none of them costs more than `courses`.
 - Rock that collapses: `match.anchor_point(x, y, radius)` for every place that holds the ground (up to 256; without any only its foot
   does), then `local pieces, pixels = match.loosen_ground(depth, area)`. What hangs together neither with the lowest `depth` metres
   nor with such a place comes out of the ground: smaller than `area` m² it is gone, larger it is a loose piece with a number from 1

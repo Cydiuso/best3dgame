@@ -1,7 +1,7 @@
 // Shared by relief.vert and relief.frag: what a ground in depth is drawn with (ReliefRenderer.cpp ReliefBlock, std140)
 struct Skin { // linear; w: brightness, saturation, pale edges, roughness, cover, pattern (ReliefSkin::Pattern)
     vec4 rock, rockLow, groove, wet, cover, coverDry;
-    vec4 size;       // m: width and height of a block; z variety
+    vec4 size;       // m: width and height of a block; z variety, w color of its painted edge as 1 + 0xRRGGBB (sRGB), 0: none
 };
 layout(std140, set = 0, binding = 0) uniform Relief {
     mat4 shadow;       // world -> depth image of the sun

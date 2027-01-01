@@ -519,9 +519,10 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
         Piece p = thrown(at, grade, width * 0.5f);
         const int c = before_.colOf(x), up = before_.rowOf(y + 0.9f);
         const int skin = ground.skin(c, before_.rowOf(y)), kind = skin ? ReliefVertex::Skin + skin : ReliefVertex::Rock;
-        // (with its turf if it lay at the top; timber in splinters)
-        const bool wood = scene.skinned && scene.skins[(size_t)skin].pattern == ReliefSkin::Planks;
-        addChunk(*mesh, at, wood ? Vec3{half.x * 1.5f, half.y * 0.45f, half.z * 0.5f} : half, !skin && !before_.solid(c, up), rng, kind);
+        // (with its turf if it lay at the top; timber in splinters, plates in flat pieces)
+        const ReliefSkin::Pattern made = scene.skinned ? scene.skins[(size_t)skin].pattern : ReliefSkin::Rock;
+        const bool wood = made == ReliefSkin::Planks, sheet = made == ReliefSkin::Panels;
+        addChunk(*mesh, at, wood ? Vec3{half.x * 1.5f, half.y * 0.45f, half.z * 0.5f} : sheet ? Vec3{half.x * 1.25f, half.y * 1.1f, half.z * 0.22f} : half, !skin && !before_.solid(c, up), rng, kind);
         p.count = (uint32_t)mesh->indices.size() - p.first;
         pieces_.push_back(p);
     }

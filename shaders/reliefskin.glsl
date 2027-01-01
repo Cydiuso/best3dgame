@@ -5,7 +5,7 @@
 // metres to its upper and lower face (1 = 2.55 m; upright: left and right). vExtra: light of the sky, which arrangement of the
 // stones, a random number. Lengths are metres; every line gets as wide as a pixel and fades where it is narrower
 
-const int kPatternRock = 0, kCourses = 1, kPlanks = 2, kTiles = 3, kPlaster = 4; // ReliefSkin::Pattern
+const int kPatternRock = 0, kCourses = 1, kPlanks = 2, kTiles = 3, kPlaster = 4, kPanels = 5, kGrating = 6, kCasing = 7; // ReliefSkin::Pattern
 
 vec4 drawn(int x, int y, int z) { return texelFetch(uNoise, ivec3(x & 63, y & 63, z & 63), 0); }
 
@@ -253,7 +253,7 @@ Surface tiles(vec2 q, vec2 pixel, Skin skin, int arrangement) {
     return s;
 }
 
-// Smooth plaster, laid on by hand; where it has come off one sees small stones
+// Smooth plaster, laid on by hand; where it has come off one sees small stones (never with roughness 0: cast concrete)
 Surface plaster(vec2 q, vec2 pixel, Skin skin, int arrangement, float soft) {
     Surface s;
     vec4  broad = noises(vec3(q * 0.42, 14.5)), middle = noises(vec3(q * vec2(1.5, 2.3), 25.5)), small = noises(vec3(q * 7.0, 33.5));
@@ -265,7 +265,7 @@ Surface plaster(vec2 q, vec2 pixel, Skin skin, int arrangement, float soft) {
     color *= 1.0 - 0.42 * crack;
     s.slope = (middle.zw - 0.5) * 0.45 + (small.zw - 0.5) * 0.16;
     s.open = 1.0;
-    if (bare > -0.06) {
+    if (bare > -0.06 && skin.wet.w > 0.0) {
         Surface under = courses(q, pixel, skin, vec2(0.62, 0.27), arrangement, soft);
         float off = smoothstep(-0.004, 0.008 + px * 0.15, bare), rim = smoothstep(-0.055, -0.004, bare) * (1.0 - off);
         under.color *= 0.66 * mix(0.55, 1.0, smoothstep(0.0, 0.07, bare));
@@ -275,6 +275,284 @@ Surface plaster(vec2 q, vec2 pixel, Skin skin, int arrangement, float soft) {
     }
     s.color = color;
     return s;
+}
+
+// The color of the painted edges of plates, gratings and casings (ReliefSkin::rim); a is 0 without one
+vec4 rimOf(Skin skin) {
+    if (skin.size.w < 0.5) return vec4(0.0);
+    vec3 c = unpackUnorm4x8(uint(skin.size.w - 0.5)).bgr;
+    return vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)), 1.0);
+}
+
+// Bare steel under the paint of a skin
+vec3 steelOf(Skin skin) { return mix(vec3(dot(skin.rock.rgb, vec3(0.3, 0.5, 0.2))), skin.rock.rgb, 0.35) * 0.75 + vec3(0.085, 0.090, 0.095); }
+
+// How much of a pixel `wide` across lies on bars that take `share` of their distance (all in distances; a bar begins at every whole
+// number): far away only their mean is left
+float barsAt(float x, float share, float wide) {
+    wide = max(wide, 1e-3);
+    vec2 ends = x + vec2(-0.5, 0.5) * wide, sum = floor(ends) * share + min(fract(ends), share);
+    return mix(share, clamp((sum.y - sum.x) / wide, 0.0, 1.0), smoothstep(0.60, 0.30, wide)); // (beyond that they would shimmer)
+}
+
+// The plate at a place: rectangles of uneven size that fill the plane without a line that goes on for more than two of them. Around
+// each corner of a lattice one seam runs through, level and upright in turn, moved by a random share of the lattice.
+// must match plateAt of game/ReliefRock.cpp
+Stone plateAt(vec2 p, vec2 size, float uneven, int arrangement) {
+    vec2  u = p / size;
+    ivec2 at = ivec2(floor(u));
+    vec4  to;
+    int   z = 23 + 9 * arrangement;
+    for (int i = 0; i < 4; ++i) {
+        float a = drawn(at.x, at.y, z).x, b = drawn(at.x + 1, at.y, z).x, c = drawn(at.x, at.y + 1, z).x, d = drawn(at.x + 1, at.y + 1, z).x;
+        vec4  ends = ((at.x + at.y) & 1) == 0 ? vec4(c, b, a, d) : vec4(a, d, b, c); // left, right, low, high
+        ends = (ends - 0.5) * 2.0 * uneven + vec4(at.x, at.x + 1, at.y, at.y + 1);
+        to = vec4(u.x - ends.x, ends.y - u.x, u.y - ends.z, ends.w - u.y);
+        float least = min(min(to.x, to.y), min(to.z, to.w));
+        if (least >= 0.0) break;
+        if (to.x == least) --at.x; else if (to.y == least) ++at.x; else if (to.z == least) --at.y; else ++at.y;
+    }
+    Stone s;
+    s.at = at, s.to = max(to, 0.0) * size.xxyy;
+    return s;
+}
+
+// The head of a rivet: v from its middle (m)
+void rivet(vec2 v, float radius, float px, inout Surface s) {
+    float l = length(v), near = smoothstep(0.075, 0.030, px);
+    if (l > radius * 2.2 || near <= 0.0) return;
+    float on = 1.0 - smoothstep(radius - 0.5 * px, radius + 0.5 * px + 0.003, l);
+    s.slope -= v / radius * (0.95 * on * near);
+    s.color *= 1.0 + near * (on * 0.14 - 0.34 * (1.0 - on) * (1.0 - smoothstep(radius, radius * 2.0, length(v + vec2(0.0, 0.3 * radius)))));
+}
+
+// Painted plates of metal, or tiles where they are smaller than kTileSize: soft seams, here and there rivets or slots, a little dented,
+// the paint gone along some edges. soft: 1 for what lies back in the shade, hurt: how near a wound is
+const float kTileSize = 0.8; // m
+Surface panels(vec2 q, vec2 pixel, Skin skin, int arrangement, float soft, float hurt) {
+    Surface s;
+    float rough = skin.wet.w, px = max(pixel.x, pixel.y), variety = skin.size.z;
+    vec2  size = skin.size.xy;
+    bool  metal = min(size.x, size.y) >= kTileSize;
+    Stone plate = plateAt(q, size, min(0.72 * rough, 0.40), arrangement);
+    vec4  own = drawn(plate.at.x, plate.at.y, 45), more = drawn(plate.at.x, plate.at.y, 59);
+    vec4  wave = noises(vec3(q * (metal ? 0.75 : 1.6), 5.5)), small = noises(vec3(q * 5.5, 17.5));
+    vec2  towards, wide = vec2(plate.to.x + plate.to.y, plate.to.z + plate.to.w);
+    float seam = metal ? 0.015 : 0.010, edge = blockEdge(plate.to, metal ? 0.09 : 0.03, towards) - seam;
+    float joint = (1.0 - smoothstep(-0.55 * px, 0.55 * px + 0.010, edge)) * min(1.0, (2.0 * seam + 0.010) / px);
+    float bend = metal ? 0.085 : 0.045, fall = clamp(1.0 - edge / bend, 0.0, 1.0);
+    s.slope = towards * (-0.80 * fall * fall * clamp(bend / px * 0.6, 0.0, 1.0)) * (1.0 - joint);
+    // Each lies a little askew, and has its dents
+    s.slope += ((own.yz - 0.5) * 0.10 + (wave.zw - 0.5) * 0.42 * rough) * (1.0 - joint);
+
+    vec3 color = mix(skin.rockLow.rgb, skin.rock.rgb, clamp(0.62 + (own.x - 0.5) * 1.1 * variety + 0.45 * (wave.x - 0.5), 0.0, 1.0));
+    color *= 1.0 + variety * (0.20 * (more.z - 0.5) - 0.13 * step(0.86, more.w));
+    color *= mix(vec3(1.0), mix(vec3(0.95, 1.0, 1.06), vec3(1.05, 1.0, 0.93), own.y), variety);
+    float upper = plate.to.z / max(wide.y, 1e-3);
+    color *= mix(0.90, 1.07, upper);
+    if (kDetail > 0) {
+        // The brush went across it in long slanting strokes: the sheen of old paint
+        vec4  strokes = noises(vec3((q.x + 0.55 * q.y) * 0.45, (q.y - 0.55 * q.x) * 2.6, own.z * 60.0));
+        color *= 1.0 + (metal ? 0.13 : 0.08) * (smoothstep(0.50, 0.72, strokes.x) - smoothstep(0.52, 0.74, strokes.y)) * mix(1.0, 0.7, soft);
+        // A seam catches the light at its upper side; where the plate is worn, the paint is gone
+        float pale = (1.0 - smoothstep(0.006, 0.020 + px, edge)) * (1.0 - joint) * clamp(0.30 + 0.80 * towards.y, 0.0, 1.0);
+        float gone = rough * smoothstep(0.48, 0.66, small.x * 0.6 + wave.y * 0.5 - edge * (metal ? 3.2 : 9.0) - 0.10 * (1.0 - skin.groove.w) + 0.10 * (more.x - 0.5));
+        color = mix(color, steelOf(skin) * (0.75 + 0.5 * small.y), min(0.75 * skin.groove.w, 1.0) * gone * (1.0 - joint) * mix(1.0, 0.6, soft) * (metal ? 1.0 : 0.35));
+        if (metal && hurt > 0.0) { // beside a wound they have been pulled off their frame: bare bright edges, long scratches
+            float bare = smoothstep(0.10, 0.50, hurt) * max(1.0 - smoothstep(0.030, 0.060 + px, edge + 0.05 * (small.x - 0.5)), 0.7 * smoothstep(0.70, 0.78, strokes.w) * smoothstep(0.2, 0.8, hurt));
+            color = mix(color, steelOf(skin) * (1.15 + 0.5 * small.y), bare * (1.0 - joint));
+        }
+        color *= 1.0 + 0.30 * skin.groove.w * pale * (0.4 + 0.6 * strokes.z) * mix(1.0, 0.6, soft);
+    }
+    // Dirt settles in the seams
+    float deep = 1.0 - smoothstep(0.0, metal ? 0.16 : 0.07, edge);
+    color *= 1.0 - (0.10 + 0.14 * rough) * deep * deep * (0.5 + small.z);
+    s.color = color, s.open = 1.0 - 0.35 * joint - 0.08 * deep;
+    if (metal && min(wide.x, wide.y) > 0.75) {
+        vec2 sides = vec2(plate.to.x < plate.to.y ? -1.0 : 1.0, plate.to.z < plate.to.w ? -1.0 : 1.0), near = min(plate.to.xz, plate.to.yw);
+        if (own.w < 0.30) rivet((near - 0.170) * -sides, 0.045, px, s);
+        else if (own.w < 0.44) { // a row along its upper and lower end
+            float count = max(floor((wide.x - 0.25) / 0.34), 1.0), every = (wide.x - 0.25) / count;
+            float off = plate.to.x - 0.125 - every * clamp(floor((plate.to.x - 0.125) / every + 0.5), 0.0, count);
+            rivet(vec2(off, (near.y - 0.11) * -sides.y), 0.038, px, s);
+        } else if (own.w > 0.82 && own.w < 0.94 && kDetail > 0) { // bent into waves, for stiffness
+            float in1 = min(near.x, near.y) - 0.16, inside = smoothstep(0.0, 0.05 + px, in1), count = max(floor((wide.x - 0.32) / 0.24), 2.0);
+            float turn = (plate.to.x - 0.16) / (wide.x - 0.32) * count * 6.2831853, seen = inside * smoothstep(0.13, 0.05, px);
+            s.slope.x -= 0.55 * sin(turn) * seen;
+            s.color *= 1.0 + 0.13 * cos(turn) * seen;
+        } else if (own.w < 0.60) { // its middle stands out a little
+            vec2  out1;
+            float in1 = blockEdge(plate.to - 0.19, 0.10, out1), step1 = 1.0 - smoothstep(0.0, 0.030 + px, abs(in1));
+            s.slope += out1 * (-0.55 * step1 * smoothstep(0.06, 0.02, px));
+            s.color *= 1.0 + step1 * (0.16 * out1.y - 0.05) * min(1.0, 0.05 / px);
+        } else if (own.w > 0.94 && kDetail > 0) { // slots for air
+            vec2  in1 = near - vec2(0.24, 0.20);
+            float inside = smoothstep(-0.5 * px, 0.5 * px + 0.004, min(in1.x, in1.y));
+            float count = max(floor((wide.y - 0.40) / 0.105), 2.0), slot = (plate.to.z - 0.20) / (wide.y - 0.40) * count;
+            float dark = barsAt(slot, 0.46, px / 0.105) * inside;
+            s.color *= 1.0 - 0.62 * dark;
+            s.slope.y += 0.5 * inside * (fract(slot) - 0.5) * smoothstep(0.05, 0.02, px) * (1.0 - dark);
+        }
+    }
+    s.color = mix(s.color, skin.groove.rgb * (0.8 + 0.4 * small.w), joint * (metal ? mix(0.80, 0.60, soft) : mix(0.55, 0.45, soft)));
+    return s;
+}
+
+// Rounded bars with dark between them, along y. Their mean from afar
+Surface bars(vec2 q, vec2 pixel, Skin skin, float every, float share) {
+    Surface s;
+    float wide = pixel.x / every, on = barsAt(q.x / every, share, wide), near = smoothstep(0.55, 0.20, wide);
+    float across = clamp(fract(q.x / every) / share, 0.0, 1.0) * 2.0 - 1.0;
+    vec4  small = noises(vec3(q.x * 2.5, q.y * 1.3, 27.5));
+    vec3  bar = mix(skin.rockLow.rgb, skin.rock.rgb, 0.35 + 0.4 * small.x) * (1.0 + 0.25 * skin.groove.w * near * smoothstep(0.1, 0.9, -across) * small.y);
+    s.color = mix(skin.groove.rgb * 0.55, bar, on);
+    s.slope = vec2(-0.75 * across * near * on, 0.0);
+    s.open = 0.62 + 0.38 * on;
+    return s;
+}
+
+// A catwalk. Seen from the front two rails, between them struts to and fro, behind those the dark with the bars of the grating;
+// from above and below the bars themselves. below, above: m to its upper and lower face, upright: to its left and right side
+Surface grating(vec3 p, vec3 n, vec2 q, vec2 pixel, Skin skin, float below, float above, bool upright, bool level, bool behind) {
+    float bay = max(skin.size.x, 0.4), every = clamp(skin.size.y, 0.06, 0.5), px = max(pixel.x, pixel.y);
+    vec4  rim = rimOf(skin);
+    Surface s;
+    if (behind) { // a fence in front of the dark: bars, and a frame every second bay. All of it calm, it fills whole walls
+        s = bars(q, pixel, skin, 2.0 * every, 0.50);
+        s.color = mix(s.color, mix(skin.groove.rgb, skin.rockLow.rgb, 0.60), 0.45), s.open = 1.0;
+        vec2  size = vec2(2.0 * bay, 1.6 * bay), share = 0.10 / size, on2 = q / size;
+        float on = max(barsAt(on2.x, share.x, pixel.x / size.x), barsAt(on2.y, share.y, pixel.y / size.y));
+        s.color = mix(s.color, mix(skin.rockLow.rgb, skin.rock.rgb, 0.35), 0.8 * on), s.slope *= 1.0 - on;
+        return s;
+    }
+    vec4 wave = noises(vec3(q * 1.3, 8.5)), small = noises(vec3(q * 6.0, 19.5));
+    if (level) {
+        // (along towards the eye: from the front one looks down between them; a cross bar here and there)
+        s = bars(vec2(p.x, p.z), pixel, skin, every, 0.52);
+        float cross1 = barsAt(p.z / 0.55, 0.09, pixel.y / 0.55), solid = smoothstep(0.50 - pixel.y, 0.50 + pixel.y, p.z);
+        vec3  plate = mix(skin.rockLow.rgb, skin.rock.rgb, 0.55 + 0.4 * (wave.x - 0.5));
+        s.color = mix(s.color, plate * 0.95, max(cross1 * 0.8, solid)), s.slope *= 1.0 - solid, s.open = mix(s.open, 1.0, solid);
+        if (n.y > 0.0) s.color = mix(s.color, mix(plate, rim.rgb, rim.a) * (0.9 + 0.3 * small.x), solid * 0.9);
+        return s;
+    }
+    vec2  at = upright ? vec2(p.y, below) : vec2(abs(n.x) > 0.62 ? p.z : p.x, above); // along it, and from its lower face
+    vec2  pixels = upright ? pixel.yx : pixel;
+    float thick = below + above, rail = min(0.25, 0.32 * thick), high = max(thick - 2.0 * rail, 0.01), y = at.y - rail;
+    vec2  axis = upright ? vec2(0.0, 1.0) : vec2(1.0, 0.0), up = upright ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec3  paint = mix(skin.rockLow.rgb, skin.rock.rgb, clamp(0.60 + 0.5 * (wave.x - 0.5), 0.0, 1.0)) * (0.92 + 0.16 * small.y);
+    float gone = skin.wet.w * smoothstep(0.55, 0.68, 0.6 * small.x + 0.4 * wave.y);
+    // Struts: a zigzag between the rails, one way up and the other down in every bay
+    float way = abs(fract(at.x / bay) - 0.5) * 2.0, steep = bay * 0.5 / high, lean = 1.0 / sqrt(1.0 + steep * steep);
+    float off = (abs(at.x - (floor(at.x / bay) + 0.5) * bay) - (upright ? y : high - y) * steep) * lean; // m beside the middle of a strut
+    float half1 = min(0.050, 0.11 * high + 0.01), strut = smoothstep(-0.5 * px, 0.5 * px + 0.003, half1 - abs(off));
+    float knot = 1.0 - smoothstep(-0.5 * px, 0.5 * px + 0.004, length(vec2((way > 0.5 ? 1.0 - way : way) * 0.5 * bay, (way > 0.5 ? y : high - y) * 1.1)) - 0.135); // (a plate where they meet)
+    strut = max(strut, knot);
+    Surface back = bars(vec2(at.x, at.y), pixels, skin, every, 0.40);
+    float deep = smoothstep(0.0, 0.16, upright ? at.y - rail : high - y); // (darkest right under what one walks on)
+    s.color = mix(back.color * mix(0.34, 0.66, deep), paint * 0.94, strut);
+    s.slope = mix(axis * back.slope.x * 0.6, (axis * sign(at.x - (floor(at.x / bay) + 0.5) * bay) - up * steep) * lean * (off / max(half1, 1e-3)) * -0.45 * (1.0 - knot), strut);
+    s.open = mix(0.60, 1.0, strut);
+    // The shadow of the rails and struts on what lies behind them
+    s.color *= 1.0 - 0.30 * (1.0 - strut) * (1.0 - smoothstep(half1, half1 + 0.07 + px, abs(off)));
+    // The rails: flat bands, bright at their upper edge
+    float edge = min(at.y, thick - at.y), on = smoothstep(-0.5 * px, 0.5 * px + 0.003, rail - edge);
+    bool  top = !upright && at.y > 0.5 * thick;
+    vec3  band = mix(paint, rim.rgb * (0.80 + 0.30 * wave.w), rim.a * ((top || upright) ? 1.0 : 0.0));
+    band = mix(band, steelOf(skin) * (0.8 + 0.4 * small.z), 0.8 * gone * min(skin.groove.w, 1.0));
+    band *= 1.0 + 0.45 * skin.groove.w * (1.0 - smoothstep(0.008, 0.026 + px, top ? edge : rail - edge)) * (0.5 + 0.5 * small.w);
+    band *= 1.0 - 0.40 * (1.0 - smoothstep(0.0, 0.016 + px, top ? rail - edge : edge));
+    s.color = mix(s.color, band, on), s.open = mix(s.open, 1.0, on);
+    s.slope = mix(s.slope, up * ((top ? -1.0 : 1.0) * 0.5 * smoothstep(rail * 0.5, 0.0, edge)) + (wave.zw - 0.5) * 0.12, on);
+    if (!upright) rivet(vec2((fract(at.x / (0.5 * bay) + 0.5) - 0.5) * 0.5 * bay, (edge - 0.5 * rail) * (top ? -1.0 : 1.0)), min(0.036, 0.2 * rail), px, s);
+    return s;
+}
+
+// A hose or a clad pipe: round, with ribs around it and now and then a clamp. Arguments as of grating
+Surface casing(vec2 q, vec2 pixel, Skin skin, float below, float above, bool upright, bool level, bool behind) {
+    float every = clamp(skin.size.y, 0.06, 1.0), clamps = max(skin.size.x, 0.8), px = max(pixel.x, pixel.y);
+    vec4  wave = noises(vec3(q * 0.9, 12.5)), small = noises(vec3(q * 5.0, 35.5)), rim = rimOf(skin);
+    bool  turned = upright && !level;
+    vec2  at = turned ? q.yx : q, pixels = turned ? pixel.yx : pixel, axis = turned ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    float wide = pixels.x / every, x = at.x / every, near = smoothstep(0.60, 0.22, wide);
+    Surface s;
+    float rib = abs(fract(x) - 0.5) * 2.0; // 0 on the back of a rib, 1 in the groove
+    float groove = smoothstep(0.70, 1.0, rib) * near;
+    s.slope = axis * (sign(fract(x) - 0.5) * -0.85 * rib * rib * near) + (wave.zw - 0.5) * 0.25 * skin.wet.w;
+    vec3 color = mix(skin.rockLow.rgb, skin.rock.rgb, clamp(0.5 + 0.7 * (wave.x - 0.5) + 0.3 * (small.x - 0.5) + skin.size.z * 0.5 * (drawn(int(floor(x)), 7, 33).x - 0.5), 0.0, 1.0));
+    color *= 1.0 + near * 0.28 * skin.groove.w * (1.0 - smoothstep(0.05, 0.40, rib)) * small.y;
+    // (dust on top of each rib and in streaks)
+    color = mix(color, steelOf(skin) * 0.9, 0.35 * skin.wet.w * smoothstep(0.55, 0.75, 0.6 * small.z + 0.4 * wave.y) * (1.0 - groove));
+    color = mix(color, skin.groove.rgb, 0.75 * groove + 0.20 * (1.0 - near));
+    s.open = 1.0 - 0.30 * groove;
+    if (!level && !behind) { // round: as far as its faces are near enough to tell
+        float thick = below + above, bow = 1.0 - smoothstep(2.4, 4.0, thick), across = clamp((turned ? below - above : above - below) / max(thick, 0.1), -1.0, 1.0);
+        vec2  up = turned ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        float shine = (across - 0.45) / 0.16;
+        s.slope -= up * across * abs(across) * 0.95 * bow;
+        color *= mix(1.0, 0.80 + 0.34 * smoothstep(-0.9, 0.55, turned ? -abs(across) * 0.8 + 0.3 : across) + 0.16 * exp(-shine * shine) * (turned ? 0.5 : 1.0), bow);
+    }
+    // A clamp: a smooth band of steel
+    float clamp1 = (fract(at.x / clamps + 0.27) - 0.5) * clamps, in1 = 0.075 - abs(clamp1), on = smoothstep(-0.5 * px, 0.5 * px + 0.004, in1) * min(1.0, 0.15 / pixels.x) * (behind ? 0.45 : 1.0);
+    vec3  band = mix(steelOf(skin) * 1.25, rim.rgb, rim.a) * (0.80 + 0.35 * small.w);
+    band *= 1.0 + 0.35 * skin.groove.w * (1.0 - smoothstep(0.008, 0.02 + px, in1));
+    color *= 1.0 - 0.35 * (1.0 - on) * (1.0 - smoothstep(0.0, 0.05 + px, -in1));
+    s.slope = mix(s.slope, s.slope * 0.5 - axis * clamp1 * 5.0, on);
+    s.color = mix(color, band, on), s.open = mix(s.open, 1.0, on);
+    return s;
+}
+
+// What a wall of plates holds: wool between ribs of steel, in front and behind it the torn edges of the plates. z: m before the plane,
+// wound: a face torn open, otherwise one looks from the front to where a plate is missing
+Surface innards(float z, vec2 q, vec2 pixel, Skin skin, bool wound) {
+    Surface s;
+    float px = max(pixel.x, pixel.y);
+    vec4  broad = noises(vec3(q * 1.3, 41.5)), tuft = noises(vec3(q.x * 3.4 + broad.x * 2.0, q.y * 8.5 + broad.y * 3.0, 13.5)), fine = noises(vec3(q * vec2(9.0, 15.0), 71.5));
+    vec3  wool = mix(vec3(0.50, 0.325, 0.130), vec3(dot(skin.rock.rgb, vec3(0.3, 0.5, 0.2))), 0.25);
+    float fold = smoothstep(0.42, 0.60, 0.65 * tuft.x + 0.35 * fine.x), deep1 = smoothstep(0.42, 0.30, 0.65 * tuft.x + 0.35 * fine.x);
+    s.color = wool * (0.80 + 0.30 * fold - 0.26 * deep1) * (0.80 + 0.40 * broad.z) * mix(vec3(0.94, 0.96, 1.04), vec3(1.06, 1.0, 0.92), broad.w);
+    s.slope = (tuft.zw - 0.5) * vec2(0.7, 1.4), s.open = 1.0 - 0.35 * deep1;
+    vec3 steel = steelOf(skin), dark = mix(skin.groove.rgb, skin.rockLow.rgb, 0.55);
+    if (!wound) { // ribs upright, a thinner one across now and then, all in the shade of the plates around
+        vec2  from = abs(fract(q / vec2(1.15, 1.9) + vec2(0.21, 0.37)) - 0.5) * vec2(1.15, 1.9);
+        float in1 = max(0.095 - from.x, 0.060 - from.y), rib = smoothstep(-0.5 * px, 0.5 * px + 0.004, in1);
+        s.color *= 1.0 - 0.50 * (1.0 - smoothstep(0.0, 0.11, -in1));
+        s.color = mix(s.color, dark * (1.05 + 0.9 * (1.0 - smoothstep(0.012, 0.030 + px, in1))), rib) * 0.80;
+        s.slope *= 1.0 - rib, s.open = mix(s.open, 1.0, rib);
+        return s;
+    }
+    // Layers, as deep as they lie behind the front: the plate, a gap, wool, a thinner sheet, wool again
+    float step1 = fwidth(z) + 1e-4;
+    z += 0.05 * (broad.y - 0.5);
+    float sheet = max(smoothstep(0.60 - step1, 0.60 + step1, z), smoothstep(0.045 + step1, 0.045, abs(z + 0.10)) * min(1.0, 0.09 / step1));
+    float gap = smoothstep(0.46, 0.52, z) * (1.0 - sheet);
+    s.color = mix(s.color * (1.0 - 0.75 * gap) * mix(0.55, 1.15, smoothstep(-2.0, 0.2, z)), steel * (1.10 + 0.6 * tuft.w), sheet);
+    s.slope *= 1.0 - 0.8 * sheet, s.open = mix(s.open * (1.0 - 0.4 * gap), 1.0, sheet);
+    return s;
+}
+
+// Metal that was torn open (c.a: how near a wound is, also on faces that are whole themselves)
+void ragged(vec3 p, vec3 n, vec2 q, vec2 pixel, Skin skin, int pattern, float torn, bool behind, vec4 c, inout Surface s) {
+    float near = c.a, px = max(pixel.x, pixel.y);
+    if (near < 0.02 && torn < 0.04) return;
+    vec4 flecks = noises(vec3(q * 3.1, 61.5));
+    if (pattern == kPanels) {
+        // (a plate is missing: its place lies deeper than the others do)
+        bool missing = !behind && n.z > 0.62 && p.z < 0.63;
+        if (missing || torn > 0.04) {
+            Surface inner = innards(behind ? 0.74 - 0.9 * c.b : p.z, q, pixel, skin, !missing);
+            float much = missing ? smoothstep(0.64, 0.60, p.z) : smoothstep(0.10, 0.30, torn + 0.10 * (flecks.y - 0.5));
+            s.color = mix(s.color, inner.color, much), s.slope = mix(s.slope, inner.slope, much), s.open = mix(s.open, inner.open, much);
+        }
+    } else if (torn > 0.04) { // cut bars and hoses: bare metal, or the dark inside
+        vec3 raw = pattern == kGrating ? steelOf(skin) * (0.75 + 0.9 * flecks.x) : skin.rockLow.rgb * (0.5 + 0.7 * flecks.x);
+        s.color = mix(s.color, raw, smoothstep(0.10, 0.45, torn));
+    }
+    if (pattern == kPanels && torn < 0.04 && n.z > 0.62) { // the torn edge of a plate shines
+        float edge = c.g * 0.5 + 0.02 * (flecks.z - 0.5), line = 1.0 - smoothstep(0.016, 0.034 + px, edge);
+        s.color = mix(s.color, steelOf(skin) * 1.5, 0.8 * line * smoothstep(0.35, 0.75, near));
+    }
+    // A little soot, in tongues
+    s.color *= 1.0 - (torn > 0.04 ? 0.25 : 0.55) * smoothstep(0.30, 1.05, near + 0.65 * (flecks.w - 0.5)) * (0.6 + 0.4 * flecks.x);
 }
 
 // As rockAlbedo of reliefrock.glsl, of what the rules have built
@@ -294,8 +572,12 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     else if (pattern == kPlanks) s = boards(q.yx, pixel.yx, skin, vec2(3.4, max(skin.size.y, 0.12)), arrangement, 1.0); // (a wall of boards)
     else if (level && pattern == kCourses) s = courses(q, pixel, skin, vec2(0.95, 0.8) * skin.size.y * 1.35, arrangement, 0.6); // flagstones
     else if (pattern == kCourses) s = courses(q, pixel, skin, skin.size.xy, arrangement, soft);
+    else if (pattern == kPanels) s = panels(q, pixel, skin, arrangement, soft, c.a);
+    else if (pattern == kGrating) s = grating(p, n, q, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, behind);
+    else if (pattern == kCasing) s = casing(q, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, behind);
     else s = rubble(q * 0.45, pixel * 0.45, skin);
-    if (torn > 0.04 && pattern != kPlanks) {
+    if (pattern >= kPanels && (pattern != kPanels || min(skin.size.x, skin.size.y) >= kTileSize)) ragged(p, n, q, pixel, skin, pattern, torn, behind, c, s);
+    else if (torn > 0.04 && pattern != kPlanks) {
         Surface inner = rubble(q, pixel, skin);
         float much = smoothstep(0.10, 0.34, torn);
         s.color = mix(s.color, inner.color, much), s.slope = mix(s.slope, inner.slope, much), s.open = mix(s.open, inner.open, much);
@@ -311,9 +593,13 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     vec4 runs = noises(vec3(q.x * 1.7, q.y * 0.28, 44.5));
     color *= 1.0 - 0.30 * smoothstep(0.52, 0.80, 0.6 * runs.x + 0.4 * broad.x);
     color *= mix(vec3(0.95, 0.99, 1.06), vec3(1.05, 1.0, 0.93), smoothstep(0.3, 0.7, broad.w)) * (0.90 + 0.20 * broad.z);
-    if (pattern != kPlanks && !behind) { // its outline is worn and pale
+    if (pattern != kPlanks && pattern < kGrating && !behind) { // its outline is worn and pale
         float edge = c.g * 0.5, width = 0.020 + 0.06 * runs.z * runs.z, line = 1.0 - smoothstep(width * 0.5, width + pixel.x, edge);
         color *= 1.0 + 0.55 * skin.groove.w * line * (1.0 - torn) * smoothstep(0.25, 0.65, broad.y);
+    }
+    if (pattern == kPanels && !behind && skin.size.w > 0.5) { // a painted band under what one walks on (c.b: m to there)
+        float at = abs(c.b * 0.5 - 0.20), on = 1.0 - smoothstep(0.065, 0.071 + pixel.y, at);
+        color = mix(color, rimOf(skin).rgb * (0.78 + 0.4 * runs.y), on * (1.0 - smoothstep(0.02, 0.10, torn)) * smoothstep(0.74, 0.60, broad.x * 0.5 + 0.5 * runs.w) * (n.z > 0.62 ? 1.0 : 0.0));
     }
     if (behind) color = mix(color, vec3(dot(color, vec3(0.30, 0.55, 0.15))), 0.08) * 0.88;
     float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));

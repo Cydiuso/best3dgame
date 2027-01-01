@@ -2153,7 +2153,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         std::copy_n(in, to.in.size(), to.in.begin());
         const std::string& pattern = in[1] >= 0 && in[1] < (double)texts.size() ? texts[(size_t)in[1]] : std::string();
         to.pattern = pattern == "courses" ? ReliefSkin::Courses : pattern == "planks" ? ReliefSkin::Planks : pattern == "tiles" ? ReliefSkin::Tiles
-                   : pattern == "plaster" ? ReliefSkin::Plaster : ReliefSkin::Rock;
+                   : pattern == "plaster" ? ReliefSkin::Plaster : pattern == "panels" ? ReliefSkin::Panels : pattern == "grating" ? ReliefSkin::Grating
+                   : pattern == "casing" ? ReliefSkin::Casing : ReliefSkin::Rock;
         break;
     }
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
@@ -2194,7 +2195,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                 body.blades = shape.blades, body.leaves = shape.leaves;
                 if (!skins_[i]) continue;
                 const auto& own = skins_[i]->in; // skin, pattern, block width, height, rock, rock_low, groove, wet, cover, cover_dry, roughness,
-                                                 // edges, brightness, saturation, cover_share, blades, leaves, variety
+                                                 // edges, brightness, saturation, cover_share, blades, leaves, variety, rim
                 skin.pattern = body.pattern = skins_[i]->pattern;
                 skin.blockWidth = body.blockWidth = std::max(step(own[2], 0.2, 8), 0.2f), skin.blockHeight = body.blockHeight = std::max(step(own[3], 0.1, 4), 0.1f);
                 for (const auto& [color, value] : {std::pair{&skin.rock, own[4]}, {&skin.rockLow, own[5]}, {&skin.groove, own[6]}, {&skin.wet, own[7]}, {&skin.coverColor, own[8]}, {&skin.coverDry, own[9]}})
@@ -2202,6 +2203,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                 skin.roughness = body.roughness = step(own[10], 0, 1), skin.edges = number(own[11], 0, 2);
                 skin.brightness = number(own[12], 0, 3), skin.saturation = number(own[13], 0, 2);
                 skin.cover = body.cover = step(own[14], 0, 1), skin.variety = number(own[17], 0, 1);
+                if (own[18] >= 0) skin.rim = (int32_t)tone(own[18]);
                 if (own[15] >= 0) body.blades = step(own[15] * plants_, 0, 200);
                 if (own[16] >= 0) body.leaves = step(own[16] * plants_, 0, 100);
             }

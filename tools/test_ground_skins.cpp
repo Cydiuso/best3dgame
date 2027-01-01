@@ -298,6 +298,46 @@ void body() {
     check(closed > 0.8f && open < 0.9f * closed && fallen > 0.97f * closed, "the daylight of a tower that fell");
 }
 
+// Plates, gratings and casings: what the shader is told of them, whole and torn open
+void metal() {
+    const auto none = [](const std::string&) { return ModelData{}; };
+    const auto kind = [](const ReliefVertex& v) { return (int)v.extra[0]; };
+    GroundRelief::Look look;
+    look.skins[1].pattern = ReliefSkin::Panels, look.skins[1].blockWidth = 2, look.skins[1].blockHeight = 1.5f;
+    look.skins[2].pattern = ReliefSkin::Grating, look.skins[3].pattern = ReliefSkin::Casing;
+    for (auto& skin : look.skins) skin.cover = 0; // (moss would lift the corners)
+    PixelGround g = map();
+    for (const auto& [at, skin] : {std::pair{box(6, 4, 18, 15), 1}, {box(18, 10, 26, 11), 2}, {box(26, 4, 34, 14), 3}, {box(20, 4, 21, 10), 3}}) g.outline(at, true, 0, 1), g.skinOutline(at, skin, 1);
+    g.backOutline(box(18, 4, 26, 14), true, 1, 0, 1);
+    GroundRelief relief, late;
+    const auto whole = relief.update(g, look, none, true);
+    const auto front = [&](const ReliefVertex& v, int skin) { return (kind(v) & ~ReliefVertex::Upright) == ReliefVertex::Skin + skin && v.normal[2] > 90; };
+    check(count(whole, [&](const ReliefVertex& v) { return front(v, 1) && v.color[3] == 0; }) > 200, "a wall of plates");
+    check(!count(whole, [&](const ReliefVertex& v) { return kind(v) >= ReliefVertex::Skin && (kind(v) & 7) && v.color[3]; }), "nothing is torn yet");
+    check(!count(whole, [&](const ReliefVertex& v) { return front(v, 1) && v.position.y > 6 && std::abs(v.position.z - 0.75f) > 0.02f; }), "its front is flat"); // (on the rock the two go over into each other)
+    // (how deep under its top, half a metre at most; the catwalk: to its upper and lower face, 1 cm per step)
+    check(!count(whole, [&](const ReliefVertex& v) { return front(v, 1) && v.position.y > 5 && v.position.y < 14 && v.color[2] < 250; }), "only its upper edge is painted");
+    size_t rails = 0;
+    for (const auto& mesh : whole)
+        for (const ReliefVertex& v : mesh->vertices)
+            if (front(v, 2) && v.position.x > 18.5f && v.position.x < 25.5f) check(std::abs(v.color[1] + v.color[2] - 100) < 12 && !(kind(v) & ReliefVertex::Upright), "the height of the catwalk"), ++rails;
+    check(rails > 50, "a catwalk");
+    const auto upright = [&](const ReliefVertex& v) { return front(v, 3) && (kind(v) & ReliefVertex::Upright); };
+    check(count(whole, [&](const ReliefVertex& v) { return upright(v) && v.position.x < 22; }) > 20, "a pipe that stands");
+    check(!count(whole, [&](const ReliefVertex& v) { return upright(v) && v.position.x > 27; }), "a wide mass is no pipe");
+
+    g.carve(12, 9, 2), g.carveBack(23, 7, 1.5f, 0.3f, 1);
+    const auto& torn = relief.update(g, look, none, true);
+    const auto missing = [&](const ReliefVertex& v) { return front(v, 1) && v.position.z < 0.6f && v.color[3] > 0; };
+    const size_t gone = count(torn, missing);
+    check(gone > 5, "plates are missing");
+    check(count(torn, [&](const ReliefVertex& v) { return front(v, 1) && v.position.z > 0.78f && v.position.z < 1.25f; }) > 5, "others are bent");
+    check(count(torn, [&](const ReliefVertex& v) { return kind(v) == ReliefVertex::Skin + ReliefVertex::Behind + 1 && v.color[0] < 90 && v.color[3] > 0; }) > 5, "the wall behind shows its layers");
+    for (const auto& mesh : torn)
+        for (const ReliefVertex& v : mesh->vertices) check(std::isfinite(v.position.x) && std::isfinite(v.position.y) && std::isfinite(v.position.z), "finite places of plates");
+    check(count(late.update(g, look, none, true), missing) == gone, "the same plates for everybody");
+}
+
 // The nodes of the screen: the wall behind is asked for, a skin reaches the picture, its look comes from the node before
 void screen() {
     ScreenStyle style;
@@ -313,6 +353,10 @@ value 3 "skin" 1
 value 3 "pattern" "courses"
 value 3 "block_width" 2
 value 3 "rock" 16711680
+node 6 screen.ground_skin 600 300
+value 6 "skin" 2
+value 6 "pattern" "grating"
+value 6 "rim" 11036986
 node 4 screen.ground_relief 900 0
 value 4 "back_distance" 3
 value 4 "back_shade" 0.5
@@ -323,7 +367,8 @@ value 5 "radius" 8
 value 5 "strength" 1
 flow 1 "out" 2
 flow 2 "out" 3
-flow 3 "out" 4
+flow 3 "out" 6
+flow 6 "out" 4
 flow 4 "out" 5
 )");
     std::string line, error;
@@ -350,6 +395,7 @@ flow 4 "out" 5
     check(overlay.flats().size() == 1 && overlay.flats()[0].relief, "a ground in depth");
     const ReliefPicture& picture = *overlay.flats()[0].relief;
     check(picture.skinned && picture.skins[1].pattern == ReliefSkin::Courses && picture.skins[1].blockWidth == 2 && picture.skins[1].rock.x == 1 && picture.skins[1].rock.y == 0, "the look of the skin");
+    check(picture.skins[2].pattern == ReliefSkin::Grating && picture.skins[2].rim == 11036986 && picture.skins[1].rim == -1 && asked.skins[2].pattern == ReliefSkin::Grating, "its painted edge");
     check(asked.skins[1].pattern == ReliefSkin::Courses && asked.backDistance == 3 && picture.backShade == 0.5f, "also in its shape");
     check(picture.lampReach.size() == 1, "a lamp between walls");
     const auto& reach = picture.lampReach[0]; // counter-clockwise from the left: 0 left, 16 down, 32 right, 48 up
@@ -363,6 +409,7 @@ int main() {
     messages();
     keptAndSaved();
     body();
+    metal();
     screen();
     std::puts("Ground skins OK");
 }

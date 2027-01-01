@@ -1566,15 +1566,18 @@ std::vector<NodeDef> buildCatalog() {
                 {"wet", "Wet color", T::Number, -1}, {"cover", "Cover color", T::Number, -1}, {"cover_dry", "Dry cover color", T::Number, -1},
                 {"roughness", "Roughness", T::Number, 0.6}, {"edges", "Pale edges", T::Number, 1}, {"brightness", "Brightness", T::Number, 1},
                 {"saturation", "Saturation", T::Number, 1}, {"cover_share", "Cover", T::Number, 0.5}, {"blades", "Blades", T::Number, -1},
-                {"leaves", "Leaves", T::Number, -1}, {"variety", "Variety", T::Number, 0.5}},
+                {"leaves", "Leaves", T::Number, -1}, {"variety", "Variety", T::Number, 0.5}, {"rim", "Rim color", T::Number, -1}},
                {}, "Before \"Show the ground in depth\", in every picture: what the ground looks like where the rules gave it this skin (1 to 7, "
                "\"Skin of the ground by outline\"), and the wall behind it with this skin. Patterns: courses (hewn blocks in rows, Block width "
                "and Block height in metres, each of another length), planks (timber: a floor of boards on joists, a post where it is higher than "
                "wide; Block width is the distance of the joists, Block height the width of a board), tiles (a roof: Block width and "
-               "Block height of a tile), plaster (a smooth wall, its stones show in places), rock (as the rest of the ground, in these colors). "
+               "Block height of a tile), plaster (a smooth wall, its stones show in places, with Roughness 0 nowhere), panels (painted plates of metal of uneven size, Block width and Block height "
+               "are their mean; below 0.8 m they are wall tiles), grating (a catwalk: rails, struts every Block width, bars every Block height), casing (a "
+               "pipe or hose: ribs every Block height, clamps every Block width), rock (as the rest of the ground, in these colors). "
                "A skin without this node looks like rock. The stones are painted between both stone colors, Variety 0 to 1 says "
                "how much they differ; Roughness 0 to 1: how worn and uneven they are. What grows lies only on edges under the open sky: Cover 0 "
-               "to 1 how much of them it takes, Blades and Leaves per square metre. Colors are numbers (0xRRGGBB); -1 (also Blades and Leaves) = "
+               "to 1 how much of them it takes, Blades and Leaves per square metre. Rim color paints the upper edge of panels and gratings and the "
+               "clamps of a casing (-1: none). Colors are numbers (0xRRGGBB); -1 (also Blades and Leaves) = "
                "those of \"Show the ground in depth\". Another Pattern, size, Roughness, Cover, Blades or Leaves builds the ground anew, the rest changes at once."),
         action("screen.ground_relief", "Show the ground in depth", "Screen", LogicFn::ScreenGroundRelief,
                {{"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number}, {"distance", "Distance", T::Number, 60},
