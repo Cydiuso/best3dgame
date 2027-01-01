@@ -1346,8 +1346,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                where it lands: after all bodies one draw each, without a mesh - reliefcascade.vert makes a sheet of rows and columns and
                a few soft clouds from the number of the vertex. Its pattern is measured in the time the water has been on its way
                (`travelled` in reliefcascade.glsl), so strands run down with it, get longer as it falls faster and never jump.
-               It reads depth but writes none, takes sun, shadow and lamps like the rock, and costs by its area (a sheet 4 m wide and
-               30 m high about 0.1 ms at 2256 x 1504 on a discrete GPU). Where it lands says the rune, by asking the ground.
+               It reads depth but writes none, takes sun, shadow and lamps like the rock, and costs by its area (a sheet 4 m wide and 14 m high with its foot
+               0.2 ms at 2256 x 1504 on an integrated GPU of a desktop). Where it lands says the rune, by asking the ground.
                Everything in the scene may stand up to 4 m in front of the plane (kFront in passes/ReliefRenderer.cpp): what stands
                nearer to the eye is cut off.
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep
