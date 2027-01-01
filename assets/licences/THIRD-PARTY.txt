@@ -38,9 +38,7 @@ Copyright (c) Microsoft Corporation. They are passed on unchanged under the term
 code of Visual Studio.
 
 ====================================================================================================
-Linux only:
-
-SDL 3 (https://libsdl.org, folder libs) - zlib licence
+SDL 3 (https://libsdl.org; Windows: the gamepads, Linux: folder libs) - zlib licence
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
 
 This software is provided 'as-is', without any express or implied warranty. In no event will the authors
@@ -56,7 +54,7 @@ and to alter it and redistribute it freely, subject to the following restriction
    original software.
 3. This notice may not be removed or altered from any source distribution.
 
-FreeType (https://freetype.org) and fontconfig (https://fontconfig.org) are used as the system has them;
+Linux only: FreeType (https://freetype.org) and fontconfig (https://fontconfig.org) are used as the system has them;
 neither is part of this folder. Portions of this software are copyright The FreeType Project.
 
 ====================================================================================================

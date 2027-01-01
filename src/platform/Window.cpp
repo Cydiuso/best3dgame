@@ -5,11 +5,8 @@
 #include <dwmapi.h>   // holdBack
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
 #include <shobjidl.h> // IFileOpenDialog (chooseFolder)
-#include <xinput.h>   // gamepads
-#include <hidsdi.h>   // the motors of a gamepad of the PlayStation
 
 #include <algorithm>
-#include <array>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -150,9 +147,7 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
         .hwndTarget = hwnd_,
     };
     if (!RegisterRawInputDevices(&rid, 1, sizeof rid)) fatal("RegisterRawInputDevices failed.");
-    // Gamepads that XInput does not know (PlayStation) report as raw bytes too; the game runs without them
-    const RAWINPUTDEVICE pads{.usUsagePage = 0x01, .usUsage = 0x05, .dwFlags = RIDEV_DEVNOTIFY, .hwndTarget = hwnd_};
-    if (!RegisterRawInputDevices(&pads, 1, sizeof pads)) logInfo("Gamepads without XInput are not available.");
+    if (!hidden_) pads_.start(); // (a test run must not listen to what lies on the desk)
 
     // Maximized on the monitor it now sits on. Windows may replace the first ShowWindow with the caller's start mode
     // (shortcut "Normal") – then a second time
@@ -258,9 +253,7 @@ void Window::destroy() {
         return;
     }
     setMouseCaptured(false);
-    input_.onPadGone(); // nothing goes on vibrating without the program
-    playVibration();
-    closeMotors();
+    pads_.stop();
     if (hwnd_) DestroyWindow(hwnd_);
     hwnd_ = nullptr;
     UnregisterClassW(kClassName, hinstance_);
@@ -338,236 +331,10 @@ bool Window::processMessages() {
         DispatchMessageW(&msg);
     }
     refreshCursor();
-    pollGamepad();
-    playVibration();
+    pads_.update(input_, !hidden_ && GetForegroundWindow() == hwnd_);
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
-}
-
-// Gamepad: its state goes to Input once per frame like the events of the keyboard. XInput answers for the controllers of
-// the Xbox family and everything a tool maps onto them; only the first one found counts, and while none is plugged in the
-// search runs only every two seconds (asking for a missing controller is slow). Without one a gamepad of the PlayStation
-// counts, whose reports readHid() has taken in (in this order: with such a tool the same device is there twice)
-void Window::pollGamepad() {
-    if (!hwnd_ || GetForegroundWindow() != hwnd_) { // another program has the keyboard: nothing is held here
-        if (padIndex_ >= 0 || sonyPad_) input_.onPadGone();
-        padIndex_ = -1;
-        padNextSearch_ = 0;
-        sonyPad_ = nullptr; // (its reports go to the other program now)
-        return;
-    }
-    const ULONGLONG now = GetTickCount64(); // ms
-    auto useSony = [&] {
-        if (!sonyPad_) return;
-        for (int i = 0; i < input::kPadCodes; ++i) {
-            const auto code = (InputCode)(input::kPadFirst + i);
-            if (code <= input::kPadRight && code != input::kPadLT && code != input::kPadRT) input_.onPadButton(code, sonyState_.buttons[(size_t)i]);
-        }
-        for (int axis = 0; axis < input::kAxisCount; ++axis) input_.onPadAxis(axis, sonyState_.axes[(size_t)axis]);
-        input_.setPadBattery(sonyState_.battery, sonyState_.charging);
-    };
-    if (padIndex_ < 0 && now < padNextSearch_) return useSony();
-    XINPUT_STATE state{};
-    int found = -1;
-    if (padIndex_ >= 0 && XInputGetState((DWORD)padIndex_, &state) == ERROR_SUCCESS) found = padIndex_;
-    for (DWORD i = 0; found < 0 && i < XUSER_MAX_COUNT; ++i)
-        if (XInputGetState(i, &state) == ERROR_SUCCESS) found = (int)i;
-    if (found < 0) {
-        if (padIndex_ >= 0) input_.onPadGone();
-        padIndex_ = -1;
-        padNextSearch_ = now + 2000;
-        if (sonyPad_) input_.setPadBrand(input::PadBrand::PlayStation);
-        else input_.setPadBattery(-1);
-        return useSony();
-    }
-    if (padIndex_ != found) {
-        logInfo("Gamepad: controller {}", found + 1);
-        input_.setPadBrand(input::PadBrand::Xbox);
-        batteryNext_ = 0;
-    }
-    padIndex_ = found;
-    if (now >= batteryNext_) { // (four levels, and they change slowly)
-        batteryNext_ = now + 20'000;
-        static constexpr int kPercent[] = {5, 30, 65, 100}; // BATTERY_LEVEL_EMPTY, LOW, MEDIUM, FULL
-        XINPUT_BATTERY_INFORMATION battery{};
-        const bool told = XInputGetBatteryInformation((DWORD)found, BATTERY_DEVTYPE_GAMEPAD, &battery) == ERROR_SUCCESS &&
-                          (battery.BatteryType == BATTERY_TYPE_ALKALINE || battery.BatteryType == BATTERY_TYPE_NIMH);
-        input_.setPadBattery(told ? kPercent[std::min<int>(battery.BatteryLevel, 3)] : -1);
-    }
-    static constexpr struct {
-        WORD      mask;
-        InputCode code;
-    } kButtons[] = {
-        {XINPUT_GAMEPAD_A, input::kPadA},
-        {XINPUT_GAMEPAD_B, input::kPadB},
-        {XINPUT_GAMEPAD_X, input::kPadX},
-        {XINPUT_GAMEPAD_Y, input::kPadY},
-        {XINPUT_GAMEPAD_LEFT_SHOULDER, input::kPadLB},
-        {XINPUT_GAMEPAD_RIGHT_SHOULDER, input::kPadRB},
-        {XINPUT_GAMEPAD_BACK, input::kPadBack},
-        {XINPUT_GAMEPAD_START, input::kPadStart},
-        {XINPUT_GAMEPAD_LEFT_THUMB, input::kPadLeftStick},
-        {XINPUT_GAMEPAD_RIGHT_THUMB, input::kPadRightStick},
-        {XINPUT_GAMEPAD_DPAD_UP, input::kPadUp},
-        {XINPUT_GAMEPAD_DPAD_DOWN, input::kPadDown},
-        {XINPUT_GAMEPAD_DPAD_LEFT, input::kPadLeft},
-        {XINPUT_GAMEPAD_DPAD_RIGHT, input::kPadRight},
-    };
-    const XINPUT_GAMEPAD& pad = state.Gamepad;
-    for (const auto& button : kButtons) input_.onPadButton(button.code, (pad.wButtons & button.mask) != 0);
-    input_.onPadAxis(input::kAxisLeftTrigger, (float)pad.bLeftTrigger / 255.0f);
-    input_.onPadAxis(input::kAxisRightTrigger, (float)pad.bRightTrigger / 255.0f);
-    // Sticks: -32768..32767; XInput counts up as positive, Input down (as the other platforms report it)
-    auto axis = [](SHORT value) { return value < -32767 ? -1.0f : (float)value / 32767.0f; };
-    input_.onPadAxis(input::kAxisLeftX, axis(pad.sThumbLX));
-    input_.onPadAxis(input::kAxisLeftY, -axis(pad.sThumbLY));
-    input_.onPadAxis(input::kAxisRightX, axis(pad.sThumbRX));
-    input_.onPadAxis(input::kAxisRightY, -axis(pad.sThumbRY));
-}
-
-// The motors run until they are told otherwise, so only a change is sent - also "stop" once another window has the
-// keyboard or the gamepad in use has changed
-void Window::playVibration() {
-    const ULONGLONG now = GetTickCount64();
-    const Input::Vibration wish = input_.nextVibration(vibrationAt_ ? (float)(now - vibrationAt_) / 1000.0f : 0.0f);
-    vibrationAt_ = now;
-    auto step = [](float share) { return (unsigned)(share * 255.0f + 0.5f); };
-    const unsigned level = step(wish.strong) << 8 | step(wish.weak);
-
-    const bool xinput = padIndex_ >= 0;
-    if (xinputMotors_ >= 0 && (xinputMotors_ != padIndex_ || !level)) {
-        XINPUT_VIBRATION still{};
-        XInputSetState((DWORD)xinputMotors_, &still);
-        xinputMotors_ = -1;
-        xinputLevel_ = 0;
-    }
-    if (xinput && level != xinputLevel_) {
-        XINPUT_VIBRATION run{.wLeftMotorSpeed = (WORD)((level >> 8) * 257), .wRightMotorSpeed = (WORD)((level & 0xFF) * 257)};
-        if (XInputSetState((DWORD)padIndex_, &run) == ERROR_SUCCESS) xinputMotors_ = padIndex_, xinputLevel_ = level;
-    }
-
-    SonyMotors& m = motors_;
-    if (!xinput && sonyPad_ && level && m.device != sonyPad_ && !openMotors()) return;
-    if (m.file == INVALID_HANDLE_VALUE) return;
-    if (m.writing) {
-        DWORD written = 0;
-        if (!GetOverlappedResult(m.file, &m.write, &written, FALSE)) {
-            if (GetLastError() != ERROR_IO_INCOMPLETE) closeMotors(); // (switched off, out of reach)
-            return;                                                   // still under way: the next frame sends the rest
-        }
-        m.writing = false;
-    }
-    const unsigned sonyLevel = !xinput && sonyPad_ == m.device ? level : 0;
-    if (sonyLevel == m.level) return;
-    const playstation::MotorReport report =
-        playstation::motors(m.model, m.cable, (uint8_t)(sonyLevel >> 8), (uint8_t)sonyLevel, m.counter++);
-    m.report.fill(0);
-    std::copy_n(report.bytes.begin(), report.size, m.report.begin());
-    m.write = {};
-    if (!WriteFile(m.file, m.report.data(), std::max(m.size, (DWORD)report.size), nullptr, &m.write) &&
-        GetLastError() != ERROR_IO_PENDING) {
-        logInfo("Gamepad: it does not take the vibration (error {})", GetLastError());
-        CloseHandle(m.file);
-        m.file = INVALID_HANDLE_VALUE; // (device stays: not tried again with every effect)
-        return;
-    }
-    m.writing = true;
-    m.level = sonyLevel;
-}
-
-bool Window::openMotors() {
-    closeMotors();
-    motors_.device = sonyPad_;
-    motors_.model = sonyModel_;
-    motors_.cable = sonyCable_;
-    wchar_t path[512]{};
-    UINT    length = (UINT)std::size(path);
-    if (GetRawInputDeviceInfoW(sonyPad_, RIDI_DEVICENAME, path, &length) == (UINT)-1) return false;
-    const HANDLE file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                                    OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        logInfo("Gamepad: no vibration, another program keeps it for itself (error {})", GetLastError());
-        return false;
-    }
-    PHIDP_PREPARSED_DATA about = nullptr;
-    HIDP_CAPS caps{};
-    if (HidD_GetPreparsedData(file, &about)) {
-        HidP_GetCaps(about, &caps);
-        HidD_FreePreparsedData(about);
-    }
-    motors_.size = caps.OutputReportByteLength;
-    if (motors_.size == 0 || motors_.size > motors_.report.size()) {
-        CloseHandle(file);
-        return false;
-    }
-    motors_.file = file;
-    return true;
-}
-
-void Window::closeMotors() {
-    if (motors_.file != INVALID_HANDLE_VALUE) {
-        if (motors_.writing) { // the last word was "stop": let it arrive, but do not wait for a gamepad that is gone
-            DWORD written = 0;
-            if (!GetOverlappedResultEx(motors_.file, &motors_.write, &written, 100, FALSE)) {
-                CancelIoEx(motors_.file, &motors_.write);
-                GetOverlappedResult(motors_.file, &motors_.write, &written, TRUE);
-            }
-        }
-        CloseHandle(motors_.file);
-    }
-    motors_.file = INVALID_HANDLE_VALUE;
-    motors_.device = nullptr;
-    motors_.writing = false;
-    motors_.level = 0;
-}
-
-void Window::readHid(HRAWINPUT handle) {
-    alignas(RAWINPUT) BYTE bytes[sizeof(RAWINPUT) + 1024]; // (a report of these gamepads has at most 547 bytes)
-    UINT size = sizeof bytes;
-    if (GetRawInputData(handle, RID_INPUT, bytes, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1) return;
-    const auto& raw = *reinterpret_cast<const RAWINPUT*>(bytes);
-    if (raw.header.dwType != RIM_TYPEHID || !raw.data.hid.dwCount || (sonyPad_ && raw.header.hDevice != sonyPad_)) return;
-    if (!sonyPad_) { // the first one that reports is the one in use
-        RID_DEVICE_INFO info{.cbSize = sizeof info};
-        UINT infoSize = sizeof info;
-        if (GetRawInputDeviceInfoW(raw.header.hDevice, RIDI_DEVICEINFO, &info, &infoSize) == (UINT)-1) return;
-        const playstation::Model model = playstation::modelOf(info.hid.dwVendorId, info.hid.dwProductId);
-        if (model == playstation::Model::None) return;
-        if (model != sonyModel_) logInfo("Gamepad: {}", model == playstation::Model::DualSense ? "DualSense" : "DualShock 4");
-        sonyModel_ = model;
-        sonyState_ = {};
-        sonyPad_ = raw.header.hDevice;
-        sonyCable_ = playstation::byCable(raw.data.hid.dwSizeHid);
-        if (padIndex_ < 0) input_.setPadBrand(input::PadBrand::PlayStation);
-        if (!sonyCable_ && raw.data.hid.bRawData[0] == 0x01) askForLongReports(raw.header.hDevice);
-    }
-    // Several reports may come at once: the last one tells how things stand
-    const RAWHID& hid = raw.data.hid;
-    playstation::read(sonyModel_, {hid.bRawData + (size_t)hid.dwSizeHid * (hid.dwCount - 1), hid.dwSizeHid}, sonyState_);
-}
-
-// By Bluetooth such a gamepad sends short reports until a program reads its calibration - what the calibration says does not
-// matter here. It keeps to the long ones until it is switched off (the first vibration has the same effect). The answer comes
-// through the air and takes some milliseconds: not in the frame
-void Window::askForLongReports(void* device) {
-    wchar_t path[512]{};
-    UINT    length = (UINT)std::size(path);
-    if (GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, path, &length) == (UINT)-1) return;
-    std::thread([name = std::wstring(path)] {
-        const HANDLE file = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return; // (another program keeps it for itself: no battery, the rest works)
-        PHIDP_PREPARSED_DATA about = nullptr;
-        HIDP_CAPS caps{};
-        if (HidD_GetPreparsedData(file, &about)) {
-            HidP_GetCaps(about, &caps);
-            HidD_FreePreparsedData(about);
-        }
-        std::array<uint8_t, 1024> calibration{0x05}; // the number of the report, the same for both models
-        if (caps.FeatureReportByteLength > 0 && caps.FeatureReportByteLength <= calibration.size())
-            HidD_GetFeature(file, calibration.data(), caps.FeatureReportByteLength);
-        CloseHandle(file);
-    }).detach();
 }
 
 void Window::clipCursorToClient() {
@@ -721,21 +488,9 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
             ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
             input_.onMouseMove((float)ri.data.mouse.lLastX, (float)ri.data.mouse.lLastY);
-        } else {
-            readHid(reinterpret_cast<HRAWINPUT>(lp));
         }
         break; // DefWindowProc must still run for WM_INPUT
     }
-    case WM_INPUT_DEVICE_CHANGE:
-        if (wp == GIDC_REMOVAL && sonyPad_ && reinterpret_cast<void*>(lp) == sonyPad_) { // switched off or out of reach
-            sonyPad_ = nullptr;
-            sonyModel_ = playstation::Model::None;
-            if (padIndex_ < 0) { // (else one of the Xbox is in use)
-                input_.onPadGone();
-                input_.setPadBattery(-1);
-            }
-        }
-        return 0;
     case WM_LBUTTONDOWN:
         input_.onClick((float)(short)LOWORD(lp), (float)(short)HIWORD(lp));
         if (!input_.isMouseCaptured()) SetCapture(hwnd); // notice the release even outside the window

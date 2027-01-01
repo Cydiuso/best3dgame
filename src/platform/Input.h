@@ -101,8 +101,12 @@ public:
     // The mouse lies untouched since the gamepad was used: its pointer is not shown (Window::setPointerHidden) and points at
     // nothing. Unlike padActive a key does not end this, only the mouse itself: moved, clicked or its wheel turned
     bool  mouseResting() const { return mouseResting_; }
-    input::PadBrand padBrand() const { return padBrand_; }
+    // What is printed on its buttons: what the device says it is, unless the player chose the pictures (0 = as the device
+    // says, else 1 + PadBrand)
+    input::PadBrand padBrand() const { return padPictures_ ? (input::PadBrand)(padPictures_ - 1) : padBrand_; }
     void  setPadBrand(input::PadBrand brand) { padBrand_ = brand; }
+    int   padPictures() const { return padPictures_; }
+    void  choosePadPictures(int choice) { padPictures_ = std::clamp(choice, 0, input::kPadBrands); }
     // The battery of the gamepad: percent, -1 = not known (none there, on a cable without one, or it does not tell). How
     // fine it is depends on the device: steps of ten for those of the PlayStation, four levels for those of the Xbox
     int   padBattery() const { return padBattery_; }
@@ -430,6 +434,7 @@ private:
     InputCode   stickWay_ = input::kNone;
     bool        padActive_ = false, mouseResting_ = false;
     input::PadBrand padBrand_ = input::PadBrand::Xbox;
+    int         padPictures_ = 0;
     int         padBattery_ = -1;
     bool        padCharging_ = false;
 };

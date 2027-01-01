@@ -1243,7 +1243,8 @@ std::vector<NodeDef> buildCatalog() {
               {{"kind", "Kind", T::Number}, {"button", "Button", T::Number}},
               "What the player presses for this action of their character (or command of the game), to draw a picture of "
               "it beside what it does. Kind: 0 = nothing, 1 = a key, 2 = the mouse, 3 = a gamepad with the letters A B X Y, "
-              "4 = one of the PlayStation; of a gamepad only while the player uses it. Button of a gamepad: 1 lower (A, "
+              "4 = one of the PlayStation, 5 = one of Nintendo (B is the lower button), 6 = another one, whose buttons are best drawn "
+              "by their place; of a gamepad only while the player uses it. Button of a gamepad: 1 lower (A, "
               "cross), 2 right, 3 left, 4 upper, 5 and 6 shoulders, 7 and 8 triggers, 9 and 10 small ones (View, Menu), 11 and "
               "12 sticks pressed, 13 to 16 directional pad up, down, left, right, 17 to 20 left stick pushed up, down, "
               "left, right, 21 to 24 the right one. Button of the mouse: 1 left, 2 right, 3 middle, 4 and 5 the side ones. In a "

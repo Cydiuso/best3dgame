@@ -66,28 +66,6 @@ int toVirtualKey(SDL_Keycode key) {
     }
 }
 
-// Button of a gamepad -> code of Input (core/InputCode.h), 0 = ignore
-InputCode toPadCode(Uint8 button) {
-    switch (button) {
-    case SDL_GAMEPAD_BUTTON_SOUTH: return input::kPadA;
-    case SDL_GAMEPAD_BUTTON_EAST: return input::kPadB;
-    case SDL_GAMEPAD_BUTTON_WEST: return input::kPadX;
-    case SDL_GAMEPAD_BUTTON_NORTH: return input::kPadY;
-    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return input::kPadLB;
-    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return input::kPadRB;
-    case SDL_GAMEPAD_BUTTON_BACK: return input::kPadBack;
-    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return input::kPadBack; // (easier to find than the small button)
-    case SDL_GAMEPAD_BUTTON_START: return input::kPadStart;
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return input::kPadLeftStick;
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return input::kPadRightStick;
-    case SDL_GAMEPAD_BUTTON_DPAD_UP: return input::kPadUp;
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return input::kPadDown;
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return input::kPadLeft;
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return input::kPadRight;
-    default: return input::kNone;
-    }
-}
-
 // Read the next character from UTF-8 (invalid bytes are skipped)
 char32_t nextCodepoint(const char*& p) {
     const auto c = (unsigned char)*p++;
@@ -114,8 +92,7 @@ void Window::create(const char* title, int clientWidth, int clientHeight, const 
     SDL_SetHint(SDL_HINT_APP_ID, appId_.c_str());
     if (hidden_) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"); // no window on the screen (Vulkan: headless surface)
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL_Init failed: {}", SDL_GetError());
-    // Gamepads: SDL reports every one plugged in (now or later) as an event; the game runs without them too
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) logInfo("Gamepads are not available: {}", SDL_GetError());
+    if (!hidden_) pads_.start(); // (a test run must not listen to what lies on the desk)
     setFatalDialog(&showFatalDialog);
 
     // Requested monitor: create the window centered on it (SDL also uses this position for fullscreen)
@@ -243,6 +220,7 @@ void Window::destroy() {
         SDL_DestroyWindow(window_);
     }
     window_ = nullptr;
+    pads_.stop();
     SDL_Quit();
 }
 
@@ -262,6 +240,7 @@ bool Window::processMessages() {
     // Every event goes to the window it belongs to; those without a window (quit) to this one
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        pads_.take(event, input_, hasFocus());
         Window* target = this;
         if (SDL_Window* of = SDL_GetWindowFromEvent(&event))
             for (Window* extra : extraWindows())
@@ -270,34 +249,7 @@ bool Window::processMessages() {
     }
     checkFullscreen();
     refreshCursor();
-    // Vibration (Input::vibrate): only a change is sent; SDL stops by itself when the time given here is over
-    const uint64_t now = SDL_GetTicks();
-    Input::Vibration wish = input_.nextVibration(vibrationAt_ ? (float)(now - vibrationAt_) / 1000.0f : 0.0f);
-    vibrationAt_ = now;
-    if (!hasFocus()) wish = {};
-    const auto strong = (uint16_t)(wish.strong * 65535.0f), weak = (uint16_t)(wish.weak * 65535.0f);
-    if (const uint32_t level = (uint32_t)strong << 16 | weak; level != vibrationLevel_) {
-        vibrationLevel_ = level;
-        int count = 0;
-        if (SDL_JoystickID* pads = SDL_GetGamepads(&count)) {
-            for (int i = 0; i < count; ++i)
-                if (SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]))
-                    SDL_RumbleGamepad(pad, strong, weak, (uint32_t)(Input::kLongestVibration * 1000));
-            SDL_free(pads);
-        }
-    }
-    // The battery of the gamepad used last (SDL knows it from the events of the device: asking costs nothing much)
-    if (padLast_ && now >= batteryNext_) {
-        batteryNext_ = now + 5000;
-        int  percent = -1;
-        bool charging = false;
-        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(padLast_)) {
-            const SDL_PowerState power = SDL_GetGamepadPowerInfo(pad, &percent);
-            charging = power == SDL_POWERSTATE_CHARGING;
-            if (power != SDL_POWERSTATE_ON_BATTERY && power != SDL_POWERSTATE_CHARGED && !charging) percent = -1;
-        }
-        input_.setPadBattery(percent, charging);
-    }
+    pads_.update(input_, hasFocus());
     input_.beginFrame();
     for (Window* extra : extraWindows()) extra->input_.beginFrame();
     return !closeRequested_;
@@ -603,39 +555,6 @@ void Window::handleEvent(const void* e) {
         SDL_GetWindowSizeInPixels(window_, &w, &h);
         input_.onFinger((uint64_t)event.tfinger.fingerID, event.tfinger.x * (float)w, event.tfinger.y * (float)h,
                         event.type == SDL_EVENT_FINGER_DOWN, event.type == SDL_EVENT_FINGER_UP);
-        break;
-    }
-    // Gamepads: all that are plugged in feed the same Input (one player per program)
-    case SDL_EVENT_GAMEPAD_ADDED:
-        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) {
-            logInfo("Gamepad: {}", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "unknown");
-            const SDL_GamepadType type = SDL_GetGamepadType(pad);
-            const bool sony = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
-            input_.setPadBrand(sony ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
-            padLast_ = event.gdevice.which, batteryNext_ = 0;
-        }
-        break;
-    case SDL_EVENT_GAMEPAD_REMOVED:
-        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gdevice.which)) SDL_CloseGamepad(pad);
-        input_.onPadGone();
-        if (padLast_ == event.gdevice.which) padLast_ = 0, input_.setPadBattery(-1);
-        break;
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    case SDL_EVENT_GAMEPAD_BUTTON_UP:
-        if (padLast_ != event.gbutton.which) padLast_ = event.gbutton.which, batteryNext_ = 0;
-        input_.onPadButton(toPadCode(event.gbutton.button), event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
-        break;
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
-        const float value = std::clamp((float)event.gaxis.value / 32767.0f, -1.0f, 1.0f);
-        switch (event.gaxis.axis) {
-        case SDL_GAMEPAD_AXIS_LEFTX: input_.onPadAxis(input::kAxisLeftX, value); break;
-        case SDL_GAMEPAD_AXIS_LEFTY: input_.onPadAxis(input::kAxisLeftY, value); break;
-        case SDL_GAMEPAD_AXIS_RIGHTX: input_.onPadAxis(input::kAxisRightX, value); break;
-        case SDL_GAMEPAD_AXIS_RIGHTY: input_.onPadAxis(input::kAxisRightY, value); break;
-        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: input_.onPadAxis(input::kAxisLeftTrigger, value); break;
-        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: input_.onPadAxis(input::kAxisRightTrigger, value); break;
-        default: break;
-        }
         break;
     }
     case SDL_EVENT_DROP_FILE: // a file dragged onto the window (editor: import)

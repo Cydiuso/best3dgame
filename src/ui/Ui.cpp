@@ -282,7 +282,8 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
         const float centerX = valueRight - valueW * 0.5f, dotY = y + h - 8 * s;
         const int at = std::min(position, count - 1);
         if (count <= 12) {
-            const float gap = 7 * s, dot = std::max(2.0f, 3 * s);
+            // (closer together where the row is narrow: never under the arrows)
+            const float gap = std::min(7 * s, (areaW - 8 * s) / (float)(count - 1)), dot = std::max(2.0f, 3 * s);
             const float startX = centerX - gap * (float)(count - 1) * 0.5f;
             for (int i = 0; i < count; ++i) {
                 const float d = i == at ? dot * 1.6f : dot;

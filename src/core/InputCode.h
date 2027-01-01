@@ -20,16 +20,16 @@ inline constexpr InputCode kNone = 0;
 inline constexpr InputCode kMouseLeft = 0x01, kMouseRight = 0x02, kMouseMiddle = 0x04, kMouseBack = 0x05, kMouseForward = 0x06;
 enum Pad : InputCode {
     kPadFirst = 0x100,
-    kPadA = kPadFirst, // the lower button of the four (Xbox A, PlayStation cross)
-    kPadB,             // right (B, circle)
-    kPadX,             // left (X, square)
-    kPadY,             // upper (Y, triangle)
+    kPadA = kPadFirst, // the lower button of the four (Xbox A, PlayStation cross, Nintendo B)
+    kPadB,             // right (B, circle, A)
+    kPadX,             // left (X, square, Y)
+    kPadY,             // upper (Y, triangle, X)
     kPadLB,            // shoulder buttons
     kPadRB,
     kPadLT,            // triggers (pulled more than a third)
     kPadRT,
-    kPadBack,          // the small button left of the middle (View, Share)
-    kPadStart,         // ... right of it (Menu, Options): always the menu of the game, cannot be bound
+    kPadBack,          // the small button left of the middle (View, Share, minus)
+    kPadStart,         // ... right of it (Menu, Options, plus): always the menu of the game, cannot be bound
     kPadLeftStick,     // a stick pressed down
     kPadRightStick,
     kPadUp,            // directional pad
@@ -49,8 +49,10 @@ enum Pad : InputCode {
 inline constexpr int kPadCodes = kPadEnd - kPadFirst;
 // The axes of a gamepad as numbers: sticks -1..1 (right and down positive, as the devices report them), triggers 0..1
 enum PadAxis : uint8_t { kAxisLeftX, kAxisLeftY, kAxisRightX, kAxisRightY, kAxisLeftTrigger, kAxisRightTrigger, kAxisCount };
-// Whose names stand on the buttons: "Pad A" or "Cross"
-enum class PadBrand : uint8_t { Xbox, PlayStation };
+// What is printed on the buttons: "Pad A", "Cross" or "B". Generic: nobody knows, so they are named and drawn by their
+// place. The codes above always mean the place, so the hands do the same on all of them
+enum class PadBrand : uint8_t { Xbox, PlayStation, Nintendo, Generic };
+inline constexpr int kPadBrands = 4;
 
 inline bool isPad(InputCode code) { return code >= kPadFirst && code < kPadEnd; }
 } // namespace input
@@ -87,6 +89,6 @@ struct KeyPicture {
     input::PadBrand brand = input::PadBrand::Xbox;
 };
 constexpr KeyPicture keyPictureOf(char32_t c) {
-    if (c <= 0xE000 || c >= 0xE400) return {};
-    return {(InputCode)(c & 0x1FF), c & 0x200 ? input::PadBrand::PlayStation : input::PadBrand::Xbox};
+    if (c <= 0xE000 || c >= 0xE000 + 0x200 * input::kPadBrands) return {}; // (0x200 codes for every make)
+    return {(InputCode)(c & 0x1FF), (input::PadBrand)((c - 0xE000) >> 9)};
 }

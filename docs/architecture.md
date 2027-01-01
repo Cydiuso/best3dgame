@@ -29,20 +29,25 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                the side buttons of the mouse arrive as keys (VK_MBUTTON, VK_XBUTTON1/2). For everything that can be
                bound Input answers by InputCode (isCodeDown, wasCodePressed, pressedCode = the first one pressed in
                this frame, for "press a key").
-               Gamepad: SDL (SDL_INIT_GAMEPAD, events; Linux and Android) or, on Win32, XInput (asked once per frame:
-               Window::pollGamepad) and for DualSense and DualShock 4, which XInput does not know, their raw input reports
-               by cable and Bluetooth (PlayStationPad.h: bytes -> buttons and axes, tested without a device). padBrand()
-               says whose names a button has (Cross or A; inputCodeLabel - the words for logs and the editor).
-               Its battery: Input::padBattery (percent, -1 = not known) and padCharging, from the long reports of a Sony
-               controller (by Bluetooth it sends them only once asked: Window::askForLongReports, in a thread), XInput (four
-               levels, every 20 s) or SDL; shown in the heading of the options and told to screen runes (screen.gamepad_battery).
+               Gamepad: Gamepads.h, on all systems with SDL3 (SDL_INIT_GAMEPAD; under Windows SDL is linked in for this alone,
+               without window and sound, and Gamepads::update fetches its events; elsewhere they come with those of the window).
+               SDL knows the devices of the Xbox, PlayStation and Switch and a long list of generic ones; for a device it does
+               not know guessedPadLayout assumes the commonest arrangement, and a gamecontrollerdb.txt beside the program or
+               in the folder of the settings describes more. Buttons count by their place (kPadA = the lower one). One gamepad
+               counts at a time: another one takes over when it is used after the first was left alone for 0.3 s (a tool that
+               doubles a gamepad must not double its presses). padBrand() says what is printed on the buttons (Xbox, PlayStation,
+               Nintendo, Generic = nobody knows, named and drawn by their place; inputCodeLabel - the words for logs and the
+               editor), the setting "button_pictures" (Input::choosePadPictures) overrules it. Test runs with --hidden listen to
+               no gamepad. tools/test_gamepads.cpp pretends the devices (virtual joysticks of SDL).
+               Its battery: Input::padBattery (percent, -1 = not known) and padCharging, asked every 5 s (PlayStation in steps of
+               ten, others in few levels); shown in the heading of the options and told to screen runes (screen.gamepad_battery).
                In a text of the interface a key is a picture: keyPicture(code, brand) is one character of the private
-               area of Unicode (U+E000 + code, + 0x200 for PlayStation), which FontAtlas draws as a glyph of the size of
-               the text around it (renderer/overlay/KeyPictures: symbols of both makes, shoulder buttons, sticks and
+               area of Unicode (U+E000 + code, + 0x200 times PadBrand), which FontAtlas draws as a glyph of the size of
+               the text around it (renderer/overlay/KeyPictures: symbols of all makes, shoulder buttons, sticks and
                directional pad with their direction, caps with the letters of the key, a mouse). So it is measured, wrapped,
                coloured and faded with the text; keyWords turns it back into words where a text leaves the screen. All call Input::onPadButton / onPadAxis; a
                stick pushed more than halfway counts as a held button of its own (kPadLeftStickUp ...), the sticks are also there as numbers (padAxis, with dead
-               zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons),
+               zone). padActive(): the gamepad was used last (hints name its buttons),
                until a key is pressed or the mouse clearly moves. Any of its buttons, a stick or a trigger moved by a quarter
                of its way takes over again at once.
                The cursor of the system: mouseResting() is true from the first use of a gamepad until the mouse itself is
@@ -52,8 +57,7 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                right, whatever another window, a menu or the edge of the window did to it meanwhile (WM_SETCURSOR comes only
                when the mouse moves). captureWaits(): the mouse was the game's when another window took the focus.
                Vibration: Input::vibrate(strong, weak, seconds) adds an effect, Input::nextVibration mixes the running
-               ones (the strongest counts) once per frame and Window::playVibration hands it to the gamepad: XInput,
-               the output report of a Sony controller (PlayStationPad.h: motors(), by Bluetooth with a checksum) or SDL.
+               ones (the strongest counts) once per frame and Gamepads::update hands it to the gamepad in use.
                Only while the gamepad is in use, never without the focus
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
@@ -1153,7 +1157,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                reads the sticks and triggers as numbers with screen.gamepad (aiming with the right stick), lets the
                gamepad vibrate with screen.vibrate (setting "vibration", 0 to 100 %, Options > Controls) and asks with
                screen.action_key which key or button an action has right now, to draw its picture (kind 0 none, 1 key,
-               2 mouse, 3 Xbox, 4 PlayStation, and the number of the button).
+               2 mouse, 3 Xbox, 4 PlayStation, 5 Nintendo, 6 another one, and the number of the button).
                Player keeps a character action pressed between simulation steps for one command, even
                if its key was released in the same frame. Leaving play or changing character clears pending taps.
                Match rules use player.action_held to read a named action from the last simulated command of a player.

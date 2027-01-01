@@ -5,7 +5,6 @@
 #include "renderer/overlay/Overlay.h"
 #include "net/Protocol.h"
 #include "platform/Input.h"
-#include "platform/PlayStationPad.h"
 #include "rules/Combat.h"
 #include "rules/PlayStyle.h"
 
@@ -57,65 +56,9 @@ void shortTaps(const char* key, int code) {
     check(commands.size() == 1 && commands.back().actions == 0, "Reset clears pending taps");
 }
 
-// The bytes of a gamepad of the PlayStation -> buttons, sticks, triggers; and what the left stick does for the bindings
-void playStationPad() {
-    using namespace playstation;
-    check(modelOf(0x054C, 0x0CE6) == Model::DualSense && modelOf(0x054C, 0x09CC) == Model::DualShock4 &&
-              modelOf(0x045E, 0x0CE6) == Model::None, "Which device it is");
-    State state;
-    auto down = [&](InputCode code) { return state.buttons[code - input::kPadFirst]; };
+// What a gamepad does for the bindings (the devices themselves: tools/test_gamepads.cpp)
+void gamepadAsInput() {
     auto near = [](float a, float b) { return a > b - .01f && a < b + .01f; };
-    // DualSense by Bluetooth, the short report (padded to the size of the long one): cross, R2 half, stick right, D-pad up
-    std::array<uint8_t, 78> air{0x01, 255, 128, 128, 0, 0x20 | 0, 0x08, 0, 0, 128};
-    check(read(Model::DualSense, air, state) && down(input::kPadA) && down(input::kPadUp) && !down(input::kPadB) &&
-              near(state.axes[input::kAxisLeftX], 1) && near(state.axes[input::kAxisRightY], -1) &&
-              near(state.axes[input::kAxisRightTrigger], .5f) && near(state.axes[input::kAxisLeftY], 0), "Short report");
-    // The long one: circle and the touch pad
-    std::array<uint8_t, 78> full{0x31, 0x10, 128, 255, 128, 128, 255, 0, 7, 0x48, 0x02, 0x02};
-    check(read(Model::DualSense, full, state) && down(input::kPadB) && down(input::kPadRB) && down(input::kPadBack) &&
-              !down(input::kPadUp) && near(state.axes[input::kAxisLeftY], 1) && near(state.axes[input::kAxisLeftTrigger], 1),
-          "Long report by Bluetooth");
-    // By cable
-    std::array<uint8_t, 64> cable{0x01, 128, 128, 0, 128, 0, 255, 7, 0x80 | 5, 0x20, 0};
-    check(read(Model::DualSense, cable, state) && down(input::kPadY) && down(input::kPadStart) && down(input::kPadDown) &&
-              down(input::kPadLeft) && near(state.axes[input::kAxisRightX], -1) && near(state.axes[input::kAxisRightTrigger], 1),
-          "By cable");
-    std::array<uint8_t, 64> four{0x01, 128, 128, 128, 128, 0x18, 0x01, 0, 255, 0};
-    check(read(Model::DualShock4, four, state) && down(input::kPadX) && down(input::kPadLB) &&
-              near(state.axes[input::kAxisLeftTrigger], 1), "DualShock 4 by cable");
-    check(!read(Model::DualSense, std::span(full).first(6), state) && !read(Model::None, air, state), "Nothing else is taken");
-
-    // The battery: only the long reports tell it
-    const auto battery = [&](Model model, auto report, size_t at, uint8_t status, int percent, bool charging) {
-        report[at] = status;
-        return read(model, report, state) && state.battery == percent && state.charging == charging;
-    };
-    check(battery(Model::DualSense, full, 54, 0x01, 15, false) && battery(Model::DualSense, cable, 53, 0x17, 75, true) &&
-              battery(Model::DualSense, cable, 53, 0x2A, 100, false) && battery(Model::DualSense, full, 54, 0xB3, -1, false) &&
-              battery(Model::DualSense, air, 54, 0x05, -1, false), "Battery of the DualSense");
-    std::array<uint8_t, 78> fourAir{0x11, 0xC0, 0, 128, 128, 128, 128, 0x08};
-    check(battery(Model::DualShock4, fourAir, 32, 0x02, 25, false) && battery(Model::DualShock4, four, 30, 0x14, 45, true) &&
-              battery(Model::DualShock4, four, 30, 0x1B, 100, false) && battery(Model::DualShock4, four, 30, 0x1F, -1, false),
-          "Battery of the DualShock 4");
-
-    // The reports that let it vibrate. The checksum against another implementation of CRC-32
-    const MotorReport cableMotors = motors(Model::DualSense, true, 200, 90, 3);
-    check(cableMotors.size == 48 && cableMotors.bytes[0] == 0x02 && cableMotors.bytes[1] == 0x03 && cableMotors.bytes[3] == 90 &&
-              cableMotors.bytes[4] == 200, "DualSense by cable vibrates");
-    const MotorReport airMotors = motors(Model::DualSense, false, 200, 90, 3);
-    check(airMotors.size == 78 && airMotors.bytes[0] == 0x31 && airMotors.bytes[1] == 0x30 && airMotors.bytes[5] == 90 &&
-              airMotors.bytes[6] == 200, "DualSense by Bluetooth vibrates");
-    uint32_t sum = 0;
-    for (int i = 0; i < 4; ++i) sum |= (uint32_t)airMotors.bytes[74 + (size_t)i] << (8 * i);
-    check(sum == checksum(std::span(airMotors.bytes).first(74)) && sum != checksum(std::span(cableMotors.bytes).first(74)),
-          "The checksum lies at the end");
-    const std::array<uint8_t, 9> digits{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    check(checksum(digits) == 0x63DA9F12u, "The checksum is CRC-32 with 0xA2 in front");
-    const MotorReport fourMotors = motors(Model::DualShock4, false, 200, 90, 3);
-    check(fourMotors.bytes[0] == 0x11 && fourMotors.bytes[3] == 0x01 && fourMotors.bytes[6] == 90 && fourMotors.bytes[7] == 200 &&
-              motors(Model::DualShock4, true, 1, 2, 0).size == 32 && motors(Model::None, true, 1, 2, 0).size == 0,
-          "DualShock 4 vibrates");
-
     Input input;
     input.vibrate(1, 1, 1);
     check(input.nextVibration(0).strong == 0, "No vibration for a player at the keyboard");
@@ -449,7 +392,7 @@ int main() {
     vitalRules();
     movementRules();
     sunHours();
-    playStationPad();
+    gamepadAsInput();
     namedActions();
     hudConfirmation();
     shortTaps("tab", 9);

@@ -1,6 +1,7 @@
 #include "core/InputCode.h"
 
 #include <array>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,13 +58,32 @@ constexpr InputCodeDef kNamed[] = {
     {input::kPadRightStickRight, "pad-rs-right", trKey("Right stick right")},
 };
 
-// The same buttons as they are called on a gamepad of the PlayStation
+// The same buttons as they are called on the other makes
 constexpr std::pair<InputCode, const char*> kPlayStationNames[] = {
     {input::kPadA, trKey("Cross")},      {input::kPadB, trKey("Circle##button")}, {input::kPadX, trKey("Square##button")},
     {input::kPadY, trKey("Triangle##button")}, {input::kPadLB, "L1"},             {input::kPadRB, "R1"},
     {input::kPadLT, "L2"},               {input::kPadRT, "R2"},                   {input::kPadBack, trKey("Touch pad")},
     {input::kPadLeftStick, "L3"},        {input::kPadRightStick, "R3"},                   {input::kPadStart, trKey("Options##button")},
 };
+constexpr std::pair<InputCode, const char*> kNintendoNames[] = {
+    {input::kPadA, "B"},   {input::kPadB, "A"},   {input::kPadX, "Y"},   {input::kPadY, "X"},   {input::kPadLB, "L"},
+    {input::kPadRB, "R"},  {input::kPadLT, "ZL"}, {input::kPadRT, "ZR"}, {input::kPadBack, trKey("Minus##button")},
+    {input::kPadStart, trKey("Plus##button")},
+};
+constexpr std::pair<InputCode, const char*> kGenericNames[] = {
+    {input::kPadA, trKey("Lower button")}, {input::kPadB, trKey("Right button")}, {input::kPadX, trKey("Left button")},
+    {input::kPadY, trKey("Upper button")}, {input::kPadLB, "L1"},                 {input::kPadRB, "R1"},
+    {input::kPadLT, "L2"},                 {input::kPadRT, "R2"},                 {input::kPadBack, "Select"},
+    {input::kPadLeftStick, "L3"},          {input::kPadRightStick, "R3"},         {input::kPadStart, "Start"},
+};
+std::span<const std::pair<InputCode, const char*>> namesOf(input::PadBrand brand) {
+    switch (brand) {
+    case input::PadBrand::PlayStation: return kPlayStationNames;
+    case input::PadBrand::Nintendo: return kNintendoNames;
+    case input::PadBrand::Generic: return kGenericNames;
+    default: return {}; // (those of the Xbox stand in the table)
+    }
+}
 
 // The whole table: letters and digits (their name is the character itself), the number pad, then the named ones
 struct Table {
@@ -125,14 +145,14 @@ InputCode anyInputCode(std::string_view key) {
 
 std::string keyPicture(InputCode code, input::PadBrand brand) {
     if (code == input::kNone || code > 0x1FF) return {};
-    const unsigned c = 0xE000u + code + (input::isPad(code) && brand == input::PadBrand::PlayStation ? 0x200u : 0u);
+    const unsigned c = 0xE000u + code + (input::isPad(code) ? 0x200u * (unsigned)brand : 0u);
     return {(char)(0xE0 | c >> 12), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F))};
 }
 
 std::string keyWords(std::string_view text) {
     std::string out;
     for (size_t i = 0; i < text.size(); ++i) {
-        // (U+E001 .. U+E3FF: 0xEE and two bytes that follow)
+        // (U+E001 .. U+E7FF: 0xEE and two bytes that follow)
         if ((unsigned char)text[i] == 0xEE && i + 2 < text.size()) {
             const char32_t c = 0xE000u | ((unsigned)text[i + 1] & 0x3F) << 6 | ((unsigned)text[i + 2] & 0x3F);
             if (const KeyPicture key = keyPictureOf(c); key.code) {
@@ -176,9 +196,8 @@ const char* inputCodeName(InputCode code) {
 }
 
 std::string inputCodeLabel(InputCode code, input::PadBrand brand) {
-    if (brand == input::PadBrand::PlayStation)
-        for (const auto& [button, name] : kPlayStationNames)
-            if (button == code) return std::string(tr(name));
+    for (const auto& [button, name] : namesOf(brand))
+        if (button == code) return std::string(tr(name));
     const InputCodeDef* def = findInputCode(code);
     return !def ? std::string() : def->literal ? std::string(def->name) : std::string(tr(def->name));
 }

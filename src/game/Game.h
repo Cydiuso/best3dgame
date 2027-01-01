@@ -549,7 +549,7 @@ public:
     };
 private:
     enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Shading, Display, BackgroundFps, UiScale,
-                        Volume, MusicVolume, Vibration };
+                        Volume, MusicVolume, Vibration, PadPictures };
     Steps optionSteps(Option option) const;
     std::vector<int>        msaaSteps() const;   // 1, 2, 4 (as far as the GPU can)
     // Levels of the shadows (ShadowLevel in Game.cpp): off, shadow maps low, shadow maps, ray tracing (if the GPU can

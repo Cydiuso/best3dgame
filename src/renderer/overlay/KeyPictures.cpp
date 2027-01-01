@@ -72,7 +72,13 @@ KeyBitmap faceButton(KeyPicture key, float h, const KeyLetters& letters) {
     Plate plate(h, h);
     const float line = std::max(h * 0.115f, 1.2f), t = line * 0.5f;
     plate.paint(1, [&](float x, float y) { return disc(x, y, h * 0.5f); });
-    if (key.code == input::kPadStart) { // three lines: the menu
+    if (key.brand == input::PadBrand::Nintendo && (key.code == input::kPadStart || key.code == input::kPadBack)) { // plus and minus
+        const float a = h * 0.22f;
+        plate.paint(0, [&](float x, float y) {
+            const float across = segment(x, y, -a, 0, a, 0, t);
+            return key.code == input::kPadBack ? across : std::min(across, segment(x, y, 0, -a, 0, a, t));
+        });
+    } else if (key.code == input::kPadStart) { // three lines: the menu
         for (int i = -1; i <= 1; ++i)
             plate.paint(0, [&](float x, float y) { return segment(x, y, -h * 0.2f, 0, h * 0.2f, 0, t * 0.85f); }, 0, (float)i * h * 0.17f);
     } else if (key.code == input::kPadBack) { // two sheets, one over the other: the view
@@ -82,9 +88,15 @@ KeyBitmap faceButton(KeyPicture key, float h, const KeyLetters& letters) {
         plate.paint(1, [&](float x, float y) { return sheet(x, y) - line * 0.6f; }, -h * 0.07f, -h * 0.07f);
         plate.paint(0, sheet, -h * 0.07f, -h * 0.07f);
         plate.paint(1, [&](float x, float y) { return sheet(x, y) + line * 0.8f; }, -h * 0.07f, -h * 0.07f);
-    } else if (key.brand == input::PadBrand::Xbox) {
-        const char* letter = key.code == input::kPadA ? "A" : key.code == input::kPadB ? "B" : key.code == input::kPadX ? "X" : "Y";
-        plate.cut(letters(letter, (int)std::lround(h * 0.72f)));
+    } else if (key.brand == input::PadBrand::Xbox || key.brand == input::PadBrand::Nintendo) {
+        const char* letter = &"ABXYBAYX"[(key.brand == input::PadBrand::Xbox ? 0 : 4) + key.code - input::kPadA];
+        plate.cut(letters(std::string_view(letter, 1), (int)std::lround(h * 0.72f)));
+    } else if (key.brand == input::PadBrand::Generic) { // four places, the one that is meant stands out
+        static constexpr float kPlaces[][2] = {{0, 1}, {1, 0}, {-1, 0}, {0, -1}}; // lower, right, left, upper
+        for (int i = 0; i < 4; ++i) {
+            const bool meant = i == key.code - input::kPadA;
+            plate.paint(0, [&](float x, float y) { return disc(x, y, h * (meant ? 0.155f : 0.065f)); }, kPlaces[i][0] * h * 0.26f, kPlaces[i][1] * h * 0.26f);
+        }
     } else if (key.code == input::kPadA) {
         const float a = h * 0.185f;
         plate.paint(0, [&](float x, float y) {
@@ -100,12 +112,11 @@ KeyBitmap faceButton(KeyPicture key, float h, const KeyLetters& letters) {
     return plate.finish();
 }
 
-// L1, R1 and LB, RB: one shoulder is round; triggers: higher, both are
+// L1, R1, LB, RB and L, R: one shoulder is round; triggers: higher, both are
 KeyBitmap shoulder(KeyPicture key, float h, const KeyLetters& letters) {
-    const bool sony = key.brand == input::PadBrand::PlayStation;
+    static constexpr const char* kNames[][4] = {{"LB", "RB", "LT", "RT"}, {"L1", "R1", "L2", "R2"}, {"L", "R", "ZL", "ZR"}, {"L1", "R1", "L2", "R2"}}; // by make
     const bool left = key.code == input::kPadLB || key.code == input::kPadLT, trigger = key.code >= input::kPadLT;
-    const char* name = sony ? (trigger ? left ? "L2" : "R2" : left ? "L1" : "R1") : (trigger ? left ? "LT" : "RT" : left ? "LB" : "RB");
-    const KeyBitmap word = letters(name, (int)std::lround(h * 0.62f));
+    const KeyBitmap word = letters(kNames[(size_t)key.brand][key.code - input::kPadLB], (int)std::lround(h * 0.62f));
     Plate plate(std::max(h * 1.3f, (float)word.w + h * 0.6f), h);
     const float halfW = plate.width() * 0.5f, halfH = trigger ? h * 0.5f : h * 0.42f;
     plate.paint(1, [&](float x, float y) {
@@ -129,7 +140,7 @@ KeyBitmap directionalPad(int way, float h) {
 
 // A stick: its letter on a round plate, and beside it an arrow for the way it is pushed (-1: pressed down)
 KeyBitmap stick(KeyPicture key, bool left, int way, float h, const KeyLetters& letters) {
-    const bool sony = key.brand == input::PadBrand::PlayStation;
+    const bool sony = key.brand == input::PadBrand::PlayStation || key.brand == input::PadBrand::Generic; // (L3 on most others)
     const char* name = way >= 0 ? (left ? "L" : "R") : sony ? (left ? "L3" : "R3") : (left ? "LS" : "RS");
     Plate plate(way >= 0 ? h * 1.5f : h, h);
     const float middle = way >= 0 ? (h - plate.width()) * 0.5f : 0;

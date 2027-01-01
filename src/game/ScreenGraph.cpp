@@ -1872,7 +1872,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const InputCode code = action != f.actions.end() ? f.bindings->actionCode((size_t)(action - f.actions.begin()))
                                                          : f.bindings->codeOf(name);
         if (input::isPad(code)) {
-            out[0] = f.padBrand == input::PadBrand::PlayStation ? 4 : 3;
+            out[0] = 3 + (int)f.padBrand;
             out[1] = code - input::kPadFirst + 1;
         } else if (code >= input::kMouseLeft && code <= input::kMouseForward && code != 3) { // (3 is no button)
             out[0] = 2;

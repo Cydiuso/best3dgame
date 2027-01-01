@@ -18,7 +18,8 @@ multilingual: the English text stands in the source and is the key, every furthe
    (`std::filesystem`, `std::chrono`, `std::thread`, Vulkan without platform extensions).
    Platform code only where there is no other way – then encapsulated (`core/System`, `platform/Window*`,
    `net/Socket`) and with `#ifdef _WIN32` both branches complete. No new dependencies without asking;
-   under Linux there are so far only SDL3, FreeType, fontconfig; plus stb_image (third_party/stb, one header file,
+   under Linux there are so far only SDL3, FreeType, fontconfig, under Windows SDL3 for the gamepads alone (zlib licence,
+   FetchContent, platform/Gamepads); plus stb_image (third_party/stb, one header file,
    public domain) for reading image files and Jolt Physics (MIT, loaded via CMake FetchContent v5.5.0, in b3d_common:
    physics of felled trunks, world/LogPhysics) and Luau (MIT, FetchContent 0.751, only VM and compiler, in b3d_common:
    scripts of projects, logic/Script).

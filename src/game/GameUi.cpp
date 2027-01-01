@@ -720,8 +720,13 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                x + half + gap * 2);
         cy += sh + gap;
     }
-    if (ScreenSettings::Shown of; setting("vibration", &of, 0))
-        if (const int d = ui_.choice(of.label, of.value, x, cy, w, bh, of.position, of.count)) setting("vibration", nullptr, d);
+    // The gamepad: how strongly it vibrates, and what its buttons look like in the pictures of them
+    const float padW = (w - gap * 2) * 0.5f;
+    for (int i = 0; i < 2; ++i) {
+        const char* key = i ? "button_pictures" : "vibration";
+        if (ScreenSettings::Shown of; setting(key, &of, 0))
+            if (const int d = ui_.choice(of.label, of.value, x + (float)i * (padW + gap * 2), cy, padW, bh, of.position, of.count)) setting(key, nullptr, d);
+    }
     cy += bh + 10 * s;
     const std::vector<int> sections = keySections(); // (also says which commands are used)
     const std::span<const Bindings::Row> rows = bindings_.rows();
@@ -1534,6 +1539,14 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
     if (key == "vibration")
         return levels(tr("Gamepad vibration"), vibration_ > 0 ? std::format("{} %", vibration_) : std::string(tr("off")),
                       optionSteps(Option::Vibration), [&](int d) { cycleVibration(d); });
+    if (key == "button_pictures") { // (a gamepad does not always say what is printed on it)
+        static constexpr const char* kNames[] = {trKey("automatic##buttons"), "Xbox", "PlayStation", "Nintendo", trKey("by place##buttons")};
+        Input& input = window_.input();
+        return levels(tr("Button pictures"), tr(kNames[input.padPictures()]), optionSteps(Option::PadPictures), [&](int d) {
+            input.choosePadPictures(input.padPictures() + d);
+            saveSettings();
+        });
+    }
     if (key == "minimap_turns" && ((screen_ == Screen::Playing && !screenGraph_.mayShow(ScreenGraph::Map)) ||
                                    (screen_ != Screen::Playing && title_ && !titleGraph_.mayShow(ScreenGraph::Map)))) return false;
     if (key == "minimap_turns")

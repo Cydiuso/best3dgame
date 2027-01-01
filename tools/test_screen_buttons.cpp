@@ -575,8 +575,12 @@ void keyPictures() {
     for (int code = 1; code < 0x200; ++code) // every one is drawn, at any size
         for (const float scale : {0.5f, 1.0f, 3.3f}) {
             if (!input::isPad((InputCode)code) && keyCapText((InputCode)code).empty() && code > 8) continue;
-            const float width = Overlay::textWidth(keyPicture((InputCode)code), scale), line = Overlay::lineHeight(scale);
-            check(width > line * 0.6f && width < line * 6, "a picture has a width of its own");
+            for (int brand = 0; brand < (input::isPad((InputCode)code) ? input::kPadBrands : 1); ++brand) {
+                const std::string picture = keyPicture((InputCode)code, (input::PadBrand)brand);
+                const float width = Overlay::textWidth(picture, scale), line = Overlay::lineHeight(scale);
+                check(width > line * 0.6f && width < line * 6, "a picture has a width of its own");
+                check(!input::isPad((InputCode)code) || (!keyWords(picture).empty() && keyWords(picture) != "?" && keyWords(picture).size() < 24), "and words for the logs");
+            }
         }
     check(Overlay::textWidth("Jump " + cross + " now") > Overlay::textWidth("Jump  now") + 10, "a text counts it");
     Overlay overlay;
@@ -616,6 +620,12 @@ flow 1 "out" 2
     input.setPadBrand(input::PadBrand::PlayStation);
     input.onPadButton(input::kPadY, true);
     check(shown() == "Cross: jump Circle back {button nothing}", "the buttons of the gamepad in use");
+    input.setPadBrand(input::PadBrand::Nintendo);
+    check(shown() == "B: jump A back {button nothing}", "Nintendo has A and B the other way round");
+    input.setPadBrand(input::PadBrand::Generic);
+    check(shown() == "Lower button: jump Right button back {button nothing}", "an unknown one is named by its places");
+    input.choosePadPictures(1 + (int)input::PadBrand::Xbox);
+    check(shown() == "Pad A: jump Pad B back {button nothing}", "the player has the last word");
 }
 
 // Another window in front, and the cursor of the system (platform/Window.h; no window is shown)

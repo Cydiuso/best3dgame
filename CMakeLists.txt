@@ -15,6 +15,7 @@ if(NOT Vulkan_GLSLC_EXECUTABLE)
   message(FATAL_ERROR "glslc not found - is the Vulkan SDK (Windows) or shaderc (Linux) installed?")
 endif()
 
+set(SDL_VERSION_TAG release-3.4.18) # (Windows and Android build it from source, Linux brings its own)
 if(ANDROID)
   # Android (android/, build-android.bat): window, sound and touch via SDL3, font via FreeType – the same
   # libraries as under Linux, built here from source (fixed versions, downloaded when configuring the first time).
@@ -25,7 +26,7 @@ if(ANDROID)
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
   FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG        release-3.4.18
+    GIT_TAG        ${SDL_VERSION_TAG}
     GIT_SHALLOW    TRUE)
   foreach(feature ZLIB BZIP2 PNG HARFBUZZ BROTLI)
     set(FT_DISABLE_${feature} ON CACHE BOOL "" FORCE)
@@ -35,7 +36,20 @@ if(ANDROID)
     GIT_TAG        VER-2-14-3
     GIT_SHALLOW    TRUE)
   FetchContent_MakeAvailable(SDL3 freetype)
-elseif(NOT WIN32)
+elseif(WIN32)
+  # Windows has its own window and sound here; SDL (zlib licence) only does the gamepads (platform/Gamepads): those of the
+  # Xbox, the PlayStation, the Switch and generic ones. Linked into the programs, without its other parts
+  include(FetchContent)
+  foreach(part AUDIO VIDEO GPU RENDER CAMERA HAPTIC SENSOR DIALOG TRAY POWER OPENVR OFFSCREEN TEST_LIBRARY INSTALL SHARED)
+    set(SDL_${part} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG        ${SDL_VERSION_TAG}
+    GIT_SHALLOW    TRUE)
+  FetchContent_MakeAvailable(SDL3)
+else()
   # Window and input via SDL3 (X11/Wayland), font via FreeType + fontconfig
   find_package(SDL3 REQUIRED CONFIG)
   find_package(Freetype REQUIRED)
@@ -447,6 +461,8 @@ set(SOURCES
 
   src/platform/AudioDevice.h
   src/platform/Clock.h
+  src/platform/Gamepads.cpp
+  src/platform/Gamepads.h
   src/platform/Input.h
   src/platform/Online.cpp
   src/platform/Online.h
@@ -649,7 +665,7 @@ target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_pa
 target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
 if(WIN32)
   target_compile_definitions(b3d_client PUBLIC VK_USE_PLATFORM_WIN32_KHR)
-  target_link_libraries(b3d_client PUBLIC ole32 xinput hid dwmapi) # COM for WASAPI (sound); XInput and HID = gamepads; window on the desktop
+  target_link_libraries(b3d_client PUBLIC ole32 dwmapi SDL3::SDL3-static) # COM for WASAPI (sound); window on the desktop; gamepads
 elseif(ANDROID)
   target_link_libraries(b3d_client PUBLIC SDL3::SDL3 freetype android log)
 else()
@@ -685,6 +701,11 @@ target_link_libraries(test_model_motion PRIVATE b3d_client)
 add_executable(test_character_actions EXCLUDE_FROM_ALL tools/test_character_actions.cpp)
 apply_project_options(test_character_actions)
 target_link_libraries(test_character_actions PRIVATE b3d_client)
+
+# Gamepads of all makes, pretended by SDL: what their buttons are called, which one counts, unknown ones.
+add_executable(test_gamepads EXCLUDE_FROM_ALL tools/test_gamepads.cpp)
+apply_project_options(test_gamepads)
+target_link_libraries(test_gamepads PRIVATE b3d_client)
 
 # Rune queries, carving and placement of map layers in a screen without a graphics device.
 add_executable(test_ground_pieces EXCLUDE_FROM_ALL tools/test_ground_pieces.cpp)

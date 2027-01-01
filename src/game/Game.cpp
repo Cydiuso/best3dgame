@@ -4572,6 +4572,7 @@ void Game::loadSettings() {
         else if (line.starts_with("race=")) race_ = line.substr(5);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("vibration=")) vibration_ = line.substr(10) != "0" ? 100 : 0; // (on or off, before there were levels)
+        else if (line.starts_with("padpictures=")) window_.input().choosePadPictures(std::atoi(line.c_str() + 12));
         else if (line.starts_with("vibrationlevel=")) vibration_ = std::clamp(std::atoi(line.c_str() + 15) / 10 * 10, 0, 100);
         else if (line.starts_with("mousesens="))
             mouseSensitivity_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseSensitivity, kMaxMouseSensitivity);
@@ -4613,7 +4614,7 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << race_
-        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nvibrationlevel=" << vibration_ << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
+        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nvibrationlevel=" << vibration_ << "\npadpictures=" << window_.input().padPictures() << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
         << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\nmusicvolume=" << musicVolume_
@@ -4693,6 +4694,7 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::Volume: return {volume_ / 10, 11};
     case Option::MusicVolume: return {musicVolume_ / 10, 11};
     case Option::Vibration: return {vibration_ / 10, 11};
+    case Option::PadPictures: return {window_.input().padPictures(), input::kPadBrands + 1};
     }
     return {};
 }
@@ -5146,8 +5148,11 @@ void Game::runUiScript(int frame) {
         std::string charging;
         std::istringstream(std::string(arg.substr(7))) >> percent >> charging;
         input.setPadBattery(percent, charging == "charging");
-    } else if (verb == "pad") { // pad xbox|playstation: whose names and pictures the buttons have
-        input.setPadBrand(arg == "playstation" ? input::PadBrand::PlayStation : input::PadBrand::Xbox);
+    } else if (verb == "pad") { // pad xbox|playstation|nintendo|generic: whose names and pictures the buttons have
+        static constexpr std::string_view kMakes[] = {"xbox", "playstation", "nintendo", "generic"}; // as input::PadBrand
+        const auto make = std::ranges::find(kMakes, arg);
+        if (make == std::end(kMakes)) logInfo("UI script: unknown make of gamepad \"{}\"", arg);
+        else input.setPadBrand((input::PadBrand)(make - kMakes));
     } else if (verb == "stick") { // stick left|right X Y (-1..1, right and down positive): pushed until the next one
         std::string side;
         float x = 0, y = 0;
