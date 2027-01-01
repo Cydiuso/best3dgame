@@ -1912,6 +1912,55 @@ flow 3 "out" 4
 }
 
 // Fires, their light on the ground and in the water. 20 pixels are a metre, the ground lies at y 280 to 440, x from 560
+// Falling water of a scene in depth: what the two nodes hand on, and what they leave out
+void fallingWater() {
+    std::string text = "node 1 screen.frame 0 0\nnode 2 screen.depth_scene 0 0\nvalue 2 \"distance\" 70\nvalue 2 \"ppm\" 10\nflow 1 \"out\" 2\n";
+    int nodes = 2;
+    auto add = [&](const std::string& kind, const std::vector<std::pair<std::string, std::string>>& values) {
+        const std::string id = std::to_string(++nodes);
+        text += "node " + id + " " + kind + " 0 0\n";
+        for (const auto& [pin, value] : values) text += "value " + id + " \"" + pin + "\" " + value + "\n";
+        text += "flow " + std::to_string(nodes - 1) + " \"out\" " + id + "\n";
+    };
+    add("screen.cascade", {{"x", "30"}, {"top", "24"}, {"bottom", "7"}, {"width", "4"}, {"time", "12"}, {"gap_x", "31"}, {"gap_y", "15"}, {"gap", "1.2"}, {"foam", "\"ffffff\""}});
+    add("screen.cascade", {{"x", "50"}, {"top", "24"}, {"bottom", "7"}, {"begins", "7"}}); // (run dry)
+    add("screen.cascade", {{"x", "50"}, {"top", "7"}, {"bottom", "24"}});
+    add("screen.spray", {{"x", "30"}, {"y", "7"}, {"strength", "0.5"}});
+    add("screen.spray", {{"x", "30"}, {"y", "7"}, {"strength", "0"}});
+    const std::string few = text;
+    for (int i = 0; i < 40; ++i) add("screen.spray", {{"x", std::to_string(i)}, {"y", "7"}});
+
+    ScreenGraph::Frame frame;
+    frame.width = 1280, frame.height = 720, frame.scale = 2, frame.waitForScene = true;
+    auto falls = [&](const std::string& nodesText) {
+        ScreenStyle style;
+        style.graph = graph(nodesText);
+        ScreenGraph screen;
+        screen.load(style);
+        Overlay overlay;
+        screen.draw(frame, overlay);
+        check(overlay.flats().size() == 1 && overlay.flats()[0].relief, "a scene for the water");
+        return overlay.flats()[0].relief->cascades;
+    };
+    const std::vector<ReliefCascade> water = falls(few);
+    check(water.size() == 2 && !water[0].spray && water[1].spray, "a fall and its foot; a dry one, one that rises and a foot without water are none");
+    check(water[0].x == 30 && water[0].top == 24 && water[0].bottom == 7 && water[0].width == 4 && water[0].begins > 1000 && water[0].time == 12, "where it falls");
+    check(water[0].gap[0] == 31 && water[0].gap[1] == 15 && std::abs(water[0].gap[2] - 1.2f) < 1e-4f, "what it parts around");
+    check(water[0].foam[0] == 1 && water[0].color[0] < water[0].color[1] && water[1].flow == 0.5f, "its colors");
+    check(falls(text).size() == ReliefPicture::kMaxCascades, "no more than there is room for");
+}
+
+// The largest sheet of pictures a ground takes, and one that is too large
+void largeBrush() {
+    for (const int rows : {16, 17}) {
+        PixelGround ground;
+        ground.resize(64, 64);
+        std::istringstream brush("4 " + std::to_string(rows) + " 256 256 sheet.png");
+        ground.readLine("groundbrush", brush);
+        check(ground.brush().cols == (rows == 16 ? 4 : 0), "sheets of up to 4096 pixels a side");
+    }
+}
+
 void firesAndLight() {
     PixelGround ground;
     ground.resize(64, 64);

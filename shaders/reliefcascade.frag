@@ -67,7 +67,9 @@ vec4 sheet() {
     float torn = smoothstep(0.30, 0.62, body + 0.16 * (threads - 0.5) + 0.26 - 0.34 * smoothstep(1.0, 9.0, drop) + 0.5 * (FALL_FLOW - 1.0));
     float shown = edge * mix(0.34, 1.0, torn) * mix(0.80, 0.97, foam);
     // It comes out of the rock softly, and goes down in its own foam
-    shown *= smoothstep(-0.02, 0.22, FALL_BEGINS - vWorld.y + 0.25 * (strand.x - 0.5) * step(0.05, FALL_TOP - FALL_BEGINS));
+    // (cut off from its spring it thins out upwards, strand by strand)
+    float dry = step(0.05, FALL_TOP - FALL_BEGINS);
+    shown *= smoothstep(-0.02, mix(0.22, 2.2, dry), FALL_BEGINS - vWorld.y + dry * (2.4 * (strand.x - 0.55) + 0.8 * (broad.x - 0.5)));
     shown *= smoothstep(-0.02, 0.35, above + 0.2 * (strand.x - 0.5));
 
     // Around what stands in it: it parts in a round bow, foams on top of it and closes again below

@@ -1606,9 +1606,9 @@ std::vector<NodeDef> buildCatalog() {
                "since the explosion. Only the picture: rules and shots know nothing of it."),
         action("screen.cascade", "Draw falling water", "Screen", LogicFn::ScreenCascade,
                {{"x", "x", T::Number}, {"top", "Top", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number, 3},
-                {"z", "z", T::Number, 1.6}, {"lip", "Lip", T::Number, 0.8}, {"flow", "Flow", T::Number, 1}, {"begins", "Begins", T::Number, 1e6},
+                {"z", "z", T::Number, 1.6}, {"lip", "Lip", T::Number, 0.8}, {"flow", "Flow##water", T::Number, 1}, {"begins", "Begins", T::Number, 1e6},
                 {"time", "Time", T::Number}, {"seed", "Seed", T::Number}, {"gap_x", "Gap x", T::Number}, {"gap_y", "Gap y", T::Number},
-                {"gap", "Gap", T::Number}, {"color", "Color", T::Text, 0, "3d8f94"}, {"foam", "Foam color", T::Text, 0, "e9f6f5"},
+                {"gap", "Gap##round", T::Number}, {"color", "Color", T::Text, 0, "3d8f94"}, {"foam", "Foam color", T::Text, 0, "e9f6f5"},
                 {"opacity", "Opacity", T::Number, 1}},
                {}, "A waterfall in the scene of \"Show the ground in depth\" or \"Begin a scene in depth\", after that node (up to 32 with "
                "\"Draw foam where water lands\"): a sheet of water, Width metres wide, that leaves the rock at the height Top and lands at "
