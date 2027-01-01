@@ -1604,6 +1604,28 @@ std::vector<NodeDef> buildCatalog() {
                "Blades, leaves, strewn plants and every part of a model whose material is \"leaf\" bend away from it as it comes "
                "by, swing back and are at rest about 2 seconds later. Strength 0 to 2, weaker the farther off. Elapsed: seconds "
                "since the explosion. Only the picture: rules and shots know nothing of it."),
+        action("screen.cascade", "Draw falling water", "Screen", LogicFn::ScreenCascade,
+               {{"x", "x", T::Number}, {"top", "Top", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number, 3},
+                {"z", "z", T::Number, 1.6}, {"lip", "Lip", T::Number, 0.8}, {"flow", "Flow", T::Number, 1}, {"begins", "Begins", T::Number, 1e6},
+                {"time", "Time", T::Number}, {"seed", "Seed", T::Number}, {"gap_x", "Gap x", T::Number}, {"gap_y", "Gap y", T::Number},
+                {"gap", "Gap", T::Number}, {"color", "Color", T::Text, 0, "3d8f94"}, {"foam", "Foam color", T::Text, 0, "e9f6f5"},
+                {"opacity", "Opacity", T::Number, 1}},
+               {}, "A waterfall in the scene of \"Show the ground in depth\" or \"Begin a scene in depth\", after that node (up to 32 with "
+               "\"Draw foam where water lands\"): a sheet of water, Width metres wide, that leaves the rock at the height Top and lands at "
+               "Bottom, both in metres of the map, z metres in front of its plane. It is lit by sun, sky and lamps, lies before all "
+               "figures and models behind it and is hidden by the rock before it, so boulders stand out of it. Lip: metres it comes forward "
+               "out of the rock at its top. Flow: how much water, 1 = a full sheet, towards 0 it is torn into strands and gone. Begins: only below this "
+               "height is there water - let it sink from Top to Bottom with about 6 m/s and the fall runs dry; let Bottom sink from Top down and a "
+               "new one comes. Time in seconds, always going on. Gap x, Gap y and Gap (radius in m, 0 = none): something round the "
+               "water parts around and closes again below. Only the picture: it makes no sound, and where it lands is for the rune to find "
+               "out (\"Probe pixel ground\")."),
+        action("screen.spray", "Draw foam where water lands", "Screen", LogicFn::ScreenSpray,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number, 1.7}, {"width", "Width", T::Number, 3},
+                {"strength", "Strength", T::Number, 1}, {"time", "Time", T::Number}, {"seed", "Seed", T::Number},
+                {"foam", "Foam color", T::Text, 0, "e9f6f5"}, {"opacity", "Opacity", T::Number, 1}},
+               {}, "The foot of a waterfall, or a wave that breaks on a rock: foam boils up over Width metres and soft clouds of mist rise "
+               "from it and drift off with the wind of the scene. x and y are metres of the map, z towards the viewer. After \"Draw falling water\", "
+               "so that it lies before it. Strength 0 to 1 fades it in and out. Time in seconds, always going on."),
         action("screen.sway_ground_piece", "Sway a loose piece", "Screen", LogicFn::ScreenSwayPiece,
                {{"piece", "Piece", T::Number, 1}, {"angle", "Angle", T::Number}, {"right", "Right", T::Number}, {"up", "Up", T::Number}},
                {}, "In every picture while it lasts: the loose piece of the ground with this number is shown turned about its centre of mass "

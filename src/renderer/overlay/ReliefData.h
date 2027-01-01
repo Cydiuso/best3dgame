@@ -89,6 +89,20 @@ inline const std::vector<uint32_t>& reliefNoise() {
     return values;
 }
 
+// Falling water in the scene (nodes "Draw falling water" and "Draw foam where water lands"): drawn after everything else, lit, hidden
+// by what stands before it (shaders/reliefcascade.glsl). m and s; colors linear
+struct ReliefCascade {
+    float x = 0, top = 0, bottom = 0; // where it leaves the rock and where it lands; spray: only x, top
+    float begins = 0;                 // below the top: it runs dry, above this height no water is left
+    float width = 3, z = 1.6f, lip = 0.8f;
+    float flow = 1;                   // how much water, or how strong the spray is
+    float gap[3] = {0, 0, 0};         // it parts around something round: middle, radius (0: nothing)
+    float seed = 0, time = 0;
+    float color[3] = {0.05f, 0.27f, 0.30f}, foam[3] = {0.82f, 0.92f, 0.92f};
+    float opacity = 1;
+    bool  spray = false;
+};
+
 struct ReliefPicture {
     std::vector<std::shared_ptr<const ReliefMesh>> meshes;
     std::vector<ReliefLoose> loose; // as meshes; become instances when what grows on them is known (game/ScreenGraph)
@@ -115,6 +129,8 @@ struct ReliefPicture {
     static constexpr float  kShockSeconds = 2.5f; // after the front has passed nothing moves any more
     std::vector<Shock> shocks;
     std::vector<ReliefInstance> instances;
+    static constexpr size_t kMaxCascades = 32;
+    std::vector<ReliefCascade> cascades;
     // Another ground is taking the place of this one (game/ScreenGraph): hold = the picture drawn last stays as it is until
     // the new one is built; after it, fade goes from 0 (only that old picture) to 1 (only the new one)
     bool  hold = false;

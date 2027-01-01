@@ -50,7 +50,7 @@ public:
     // for each level), so it may run on any thread: it reads only what init() made
     struct Pipelines {
         VkPipeline pipeline = VK_NULL_HANDLE, model = VK_NULL_HANDLE, seen = VK_NULL_HANDLE, shade = VK_NULL_HANDLE;
-        VkPipeline bright = VK_NULL_HANDLE, gather = VK_NULL_HANDLE;
+        VkPipeline bright = VK_NULL_HANDLE, gather = VK_NULL_HANDLE, cascade = VK_NULL_HANDLE;
     };
     Pipelines build(VkDevice device, const PictureQuality& quality) const;
     static void destroy(VkDevice device, Pipelines& pipelines);
@@ -149,6 +149,7 @@ private:
     uint32_t              shadowSize_ = 0; // pixels per edge of the depth image of the sun
     VkPipeline            seenPipeline_ = VK_NULL_HANDLE, shadePipeline_ = VK_NULL_HANDLE;
     VkPipeline            brightPipeline_ = VK_NULL_HANDLE, gatherPipeline_ = VK_NULL_HANDLE, glowPipeline_ = VK_NULL_HANDLE;
+    VkPipeline            cascadePipeline_ = VK_NULL_HANDLE; // falling water
     VkPipelineLayout      glowLayout_ = VK_NULL_HANDLE;
     void uploadNoise(const VulkanContext& ctx, VkCommandBuffer cmd); // the first time
     VkImage               noise_ = VK_NULL_HANDLE; // reliefNoise

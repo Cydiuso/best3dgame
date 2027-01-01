@@ -2129,6 +2129,26 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         scene_->shocks.push_back(shock);
         break;
     }
+    case LogicFn::ScreenCascade: { // x, top, bottom, width, z, lip, flow, begins, time, seed, gap x, gap y, gap, color, foam, opacity
+        if (!scene_ || scene_->cascades.size() >= ReliefPicture::kMaxCascades) break;
+        ReliefCascade fall{.x = number(in[0], -65536, 65536), .top = number(in[1], -65536, 65536), .bottom = number(in[2], -65536, 65536),
+                           .begins = number(in[7], -65536, 1e6), .width = number(in[3], 0, 200), .z = number(in[4], -4096, 4096),
+                           .lip = number(in[5], 0, 20), .flow = number(in[6], 0, 1.5), .seed = number(in[9], 0, 64), .time = number(in[8], 0, 1e6)};
+        fall.gap[0] = number(in[10], -65536, 65536), fall.gap[1] = number(in[11], -65536, 65536), fall.gap[2] = number(in[12], 0, 200);
+        linearColor(in[13], fall.color), linearColor(in[14], fall.foam);
+        fall.opacity = number(in[15], 0, 1);
+        if (fall.width > 0 && fall.flow > 0 && fall.opacity > 0 && std::min(fall.begins, fall.top) > fall.bottom) scene_->cascades.push_back(fall);
+        break;
+    }
+    case LogicFn::ScreenSpray: { // x, y, z, width, strength, time, seed, foam, opacity
+        if (!scene_ || scene_->cascades.size() >= ReliefPicture::kMaxCascades) break;
+        ReliefCascade foam{.x = number(in[0], -65536, 65536), .top = number(in[1], -65536, 65536), .width = number(in[3], 0, 200),
+                           .z = number(in[2], -4096, 4096), .flow = number(in[4], 0, 1), .seed = number(in[6], 0, 64), .time = number(in[5], 0, 1e6)};
+        linearColor(in[7], foam.foam);
+        foam.opacity = number(in[8], 0, 1), foam.spray = true;
+        if (foam.width > 0 && foam.flow > 0 && foam.opacity > 0) scene_->cascades.push_back(foam);
+        break;
+    }
     case LogicFn::ScreenDepthPoint: { // x, y, z -> x, y, scale
         out[0] = out[1] = out[2] = 0;
         if (!scene_) break;
@@ -2257,12 +2277,17 @@ const ReliefModel* ScreenGraph::modelOf(const Frame& f, double text, std::span<c
     return &known->second;
 }
 
-bool ScreenGraph::tint(ReliefInstance& shown, double color, double glow, double opacity) const {
+// A color of the rune (the number of its text) as linear light: r, g, b
+void ScreenGraph::linearColor(double color, float* to) const {
     const uint32_t rgb = color >= 0 && color < (double)colors_.size() ? colors_[(size_t)color] : 0xFFFFFFu;
     for (int i = 0; i < 3; ++i) {
         const float c = (float)(rgb >> (16 - 8 * i) & 255) / 255.0f;
-        shown.tint[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        to[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
     }
+}
+
+bool ScreenGraph::tint(ReliefInstance& shown, double color, double glow, double opacity) const {
+    linearColor(color, shown.tint);
     shown.tint[3] = number(opacity, 0, 1);
     shown.glow = number(glow, 0, 8);
     return shown.tint[3] > 0;
