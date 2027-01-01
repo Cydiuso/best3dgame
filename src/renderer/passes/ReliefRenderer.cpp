@@ -28,6 +28,12 @@ const uint32_t kFragSpv[] = {
 const uint32_t kModelFragSpv[] = {
 #include "relief.frag.model.inc"
 };
+const uint32_t kCascadeVertSpv[] = {
+#include "reliefcascade.vert.inc"
+};
+const uint32_t kCascadeFragSpv[] = {
+#include "reliefcascade.frag.inc"
+};
 const uint32_t kShadeFragSpv[] = {
 #include "reliefshade.frag.inc"
 };
@@ -85,6 +91,8 @@ struct GlowConstants {
     float srgbTarget, pad[3];
 };
 constexpr VkShaderStageFlags kBothStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+// must match reliefcascade.vert: patches of a sheet of falling water, puffs of foam and of mist at its foot
+constexpr uint32_t kCascadeAcross = 10, kCascadeDown = 36, kFoamPuffs = 16, kMistPuffs = 9;
 
 void put(float (&to)[4], const Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; }
 
@@ -153,6 +161,25 @@ void endImage(VkCommandBuffer cmd, VkImage image) {
     barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+}
+
+// Sheets and spray of falling water (reliefcascade.vert makes their corners itself)
+void drawCascades(VkCommandBuffer cmd, VkPipelineLayout layout, const std::vector<ReliefCascade>& cascades) {
+    for (const ReliefCascade& c : cascades) {
+        PieceConstants pc{.rows = {{c.x, c.top, c.bottom, std::min(c.begins, c.top)}, {c.width, c.z, c.lip, c.flow}, {c.gap[0], c.gap[1], c.gap[2], c.seed}},
+                          .tint = {c.color[0], c.color[1], c.color[2], c.opacity},
+                          .cell = {c.foam[0], c.foam[1], c.foam[2], c.time}};
+        pc.more[0] = c.spray ? 1.0f : 0.0f;
+        const auto draw = [&](uint32_t vertices, uint32_t instances) {
+            vkCmdPushConstants(cmd, layout, kBothStages, 0, sizeof pc, &pc);
+            vkCmdDraw(cmd, vertices, instances, 0, 0);
+        };
+        if (c.spray) {
+            draw(6, kFoamPuffs);
+            pc.more[1] = 1;
+            draw(6, kMistPuffs);
+        } else draw(6 * kCascadeAcross * kCascadeDown, 1);
+    }
 }
 
 } // namespace
@@ -306,6 +333,16 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
         .premultipliedAlpha = true,
         .shaderVariant = levels | (quality.detail == 1 ? 0 : quality.detail), // (their shadows get by with fewer lookups)
     });
+    made.cascade = createGraphicsPipeline(device, {
+        .vertexSpirv = kCascadeVertSpv,
+        .fragmentSpirv = kCascadeFragSpv,
+        .layout = layout_,
+        .target = {.color = kPictureFormat, .depth = depthFormat_, .samples = samples},
+        .depthTest = true, // (behind rock and figures, but it hides nothing that is drawn after it)
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
+        .shaderVariant = levels | quality.detail,
+    });
     if (quality.occlusion) {
         made.seen = createGraphicsPipeline(device, {
             .vertexSpirv = kVertSpv,
@@ -335,14 +372,14 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
 }
 
 void ReliefRenderer::destroy(VkDevice device, Pipelines& p) {
-    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather, &p.skinned}) vkDestroyPipeline(device, *one, nullptr);
+    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather, &p.skinned, &p.cascade}) vkDestroyPipeline(device, *one, nullptr);
     p = {};
 }
 
 void ReliefRenderer::install(Pipelines& made) {
-    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_, skinnedPipeline_};
+    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_, skinnedPipeline_, cascadePipeline_};
     pipeline_ = made.pipeline, modelPipeline_ = made.model, seenPipeline_ = made.seen, shadePipeline_ = made.shade;
-    brightPipeline_ = made.bright, gatherPipeline_ = made.gather, skinnedPipeline_ = made.skinned;
+    brightPipeline_ = made.bright, gatherPipeline_ = made.gather, skinnedPipeline_ = made.skinned, cascadePipeline_ = made.cascade;
     made = old; // (for the caller to destroy)
     sampleCount_ = samplesOf(quality_);
     logInfo("Ground in depth: {} samples per pixel, shadows {}, surfaces {}{}{}{}", (int)sampleCount_,
@@ -474,7 +511,7 @@ void ReliefRenderer::destroy(VkDevice device) {
     destroyBuffer(device, noiseStaging_);
     noise_ = VK_NULL_HANDLE, noiseView_ = VK_NULL_HANDLE, noiseMemory_ = VK_NULL_HANDLE;
     noiseReady_ = false;
-    for (VkPipeline* p : {&pipeline_, &skinnedPipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &glowPipeline_}) {
+    for (VkPipeline* p : {&pipeline_, &skinnedPipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &cascadePipeline_, &glowPipeline_}) {
         vkDestroyPipeline(device, *p, nullptr);
         *p = VK_NULL_HANDLE;
     }
@@ -803,7 +840,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
 
     // A ground that stands still (nothing in it moves: a small picture of a map) keeps the picture drawn last
     uint64_t still = 0;
-    if (look.instances.empty()) {
+    if (look.instances.empty() && look.cascades.empty()) {
         still = 1469598103934665603ull;
         const auto mix = [&](uint64_t value) { still = (still ^ value) * 1099511628211ull, still ^= still >> 29; };
         for (const std::byte b : std::as_bytes(std::span(&block, 1))) mix((uint64_t)b);
@@ -1005,6 +1042,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         drawInstances(false, false, true);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, modelPipeline_);
         drawInstances(false, false, false);
+    }
+    if (!look.cascades.empty()) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, cascadePipeline_);
+        drawCascades(cmd, layout_, look.cascades);
     }
     vkCmdEndRendering(cmd);
     barrier(cmd, t.picture.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,

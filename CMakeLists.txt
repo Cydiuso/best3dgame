@@ -55,6 +55,7 @@ set(SHADERS
   hud.vert     hud.frag
   flat.vert    flat.frag    flatlight.frag  flatisland.frag
   relief.vert  relief.frag  reliefshade.frag  reliefglow.frag  reliefcopy.frag
+  reliefcascade.vert  reliefcascade.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag  fogvolume.vert  fogvolume.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
@@ -78,6 +79,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefrock.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefskin.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/reliefcascade.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl

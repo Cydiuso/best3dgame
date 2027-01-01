@@ -1363,6 +1363,14 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                `screen.ground_shock` (ReliefPicture::shocks, up to 16) is the pressure of an explosion: relief.vert bends whatever
                has a weight for the wind (ReliefVertex::normal w: blades, leaves, material "leaf") away from it as its front
                comes by and lets it swing to rest. It follows from place and elapsed time alone, nothing is kept or sent.
+               `screen.cascade` and `screen.spray` (ReliefPicture::cascades, up to 32 together) are falling water and the foam and mist
+               where it lands: after all bodies one draw each, without a mesh - reliefcascade.vert makes a sheet of rows and columns and
+               a few soft clouds from the number of the vertex. Its pattern is measured in the time the water has been on its way
+               (`travelled` in reliefcascade.glsl), so strands run down with it, get longer as it falls faster and never jump.
+               It reads depth but writes none, takes sun, shadow and lamps like the rock, and costs by its area (a sheet 4 m wide and 14 m high with its foot
+               0.2 ms at 2256 x 1504 on an integrated GPU of a desktop). Where it lands says the rune, by asking the ground.
+               Everything in the scene may stand up to 4 m in front of the plane (kFront in passes/ReliefRenderer.cpp): what stands
+               nearer to the eye is cut off.
                `screen.ground_debris` after `screen.ground_relief` throws solid pieces instead of flat ones: lumps that keep
                the material of the place they came from, and the triangles of models in clusters.
                An island of 640 000 triangles costs about 3.6 ms at 2256 x 1504 on an integrated GPU (Radeon 890M, 4x MSAA)

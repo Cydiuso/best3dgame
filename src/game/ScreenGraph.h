@@ -669,6 +669,7 @@ private:
     const ReliefModel* modelOf(const Frame& f, double text, std::span<const std::string> texts); // null: there is none
     void       beginDepthScene(const Frame& f, const double* in);
     void       drawSceneBody(const Frame& f, const double* in, double* out, std::span<const std::string> texts);
+    void       linearColor(double color, float* to) const; // the color of a text as r, g, b in linear light
     bool       tint(ReliefInstance& shown, double color, double glow, double opacity) const; // false: not to be seen
     void       drawModel(const Frame& f, const double* in, std::span<const std::string> texts);
     bool                       drewDebris_ = false;
