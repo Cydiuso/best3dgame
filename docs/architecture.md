@@ -387,7 +387,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                piece are always seen together, on a line that loses packets as well; what is missing is asked for after 60 ms
                (GroundRequestMsg::parts; at most 32 messages per player and tick answer it). In a chunk rows like the one above do not travel, and a quarter of a second after a
                change the revisions go out once more.
-               `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
+               `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames and 4096 pixels a side.
                Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit
                describes four consecutive pixels, most significant bit first, padded with zeros on the right.
                Generate these bits from the sheet alpha so headless servers can stamp the same silhouette.

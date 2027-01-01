@@ -28,6 +28,7 @@ public:
     static constexpr float kPixel = 1.0f / kPixelsPerMeter; // m
     static constexpr int   kChunk = 64;           // pixels per side of a chunk (its carved bits: 64 x 64 = 512 B)
     static constexpr int   kMaxWidth = 4096, kMaxHeight = 2304; // pixels (512 x 288 m, or 256 x 144 m at 16 per m)
+    static constexpr int   kBrushSide = 4096;     // pixels a sheet of pictures for the ground is wide and high at most
     static constexpr int   kMaxMaterials = 15;
     static constexpr float kNone = -std::numeric_limits<float>::max(); // surfaceBelow: nothing there
 

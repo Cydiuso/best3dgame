@@ -892,7 +892,7 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         Brush b;
         if (rest >> b.cols >> b.rows >> b.w >> b.h && std::getline(rest >> std::ws, b.image) &&
             b.cols > 0 && b.rows > 0 && b.cols <= 255 / b.rows && b.w > 0 && b.h > 0 &&
-            b.w <= 2048 / b.cols && b.h <= 2048 / b.rows) {
+            b.w <= kBrushSide / b.cols && b.h <= kBrushSide / b.rows) {
             b.mask.resize((size_t)(b.cols * b.rows * b.w * b.h));
             brush_ = std::make_shared<Brush>(std::move(b));
             brushRow_ = 0;
