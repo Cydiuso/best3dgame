@@ -271,6 +271,7 @@ void body() {
     // ... also when the rules clear and dress the place it comes from
     g.outline(box(9, 4.5f, 13, 14), false, 0, 1), g.skinOutline(box(9, 4.5f, 13, 14), 3, 1);
     relief.update(g, look, none, true);
+    std::printf("%zu of %zu stones, %zu pieces\n", stones(), fell, relief.loose().size());
     check(stones() * 10 > fell * 9, "whatever happens where it was"); // (at its edge a corner may look to what stood beside it)
 
     // A closed tower is dark inside, and dark again after its upper part has fallen onto the rest
