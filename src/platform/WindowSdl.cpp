@@ -287,11 +287,11 @@ bool Window::processMessages() {
         }
     }
     // The battery of the gamepad used last (SDL knows it from the events of the device: asking costs nothing much)
-    if (now >= batteryNext_) {
+    if (padLast_ && now >= batteryNext_) {
         batteryNext_ = now + 5000;
         int  percent = -1;
         bool charging = false;
-        if (SDL_Gamepad* pad = padLast_ ? SDL_GetGamepadFromID(padLast_) : nullptr) {
+        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(padLast_)) {
             const SDL_PowerState power = SDL_GetGamepadPowerInfo(pad, &percent);
             charging = power == SDL_POWERSTATE_CHARGING;
             if (power != SDL_POWERSTATE_ON_BATTERY && power != SDL_POWERSTATE_CHARGED && !charging) percent = -1;
@@ -618,7 +618,7 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (SDL_Gamepad* pad = SDL_GetGamepadFromID(event.gdevice.which)) SDL_CloseGamepad(pad);
         input_.onPadGone();
-        if (padLast_ == event.gdevice.which) padLast_ = 0, batteryNext_ = 0;
+        if (padLast_ == event.gdevice.which) padLast_ = 0, input_.setPadBattery(-1);
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:

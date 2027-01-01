@@ -730,8 +730,10 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == GIDC_REMOVAL && sonyPad_ && reinterpret_cast<void*>(lp) == sonyPad_) { // switched off or out of reach
             sonyPad_ = nullptr;
             sonyModel_ = playstation::Model::None;
-            input_.onPadGone();
-            input_.setPadBattery(-1);
+            if (padIndex_ < 0) { // (else one of the Xbox is in use)
+                input_.onPadGone();
+                input_.setPadBattery(-1);
+            }
         }
         return 0;
     case WM_LBUTTONDOWN:
