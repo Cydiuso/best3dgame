@@ -103,9 +103,16 @@ void main() {
 
     float burnt = 0.0;
 #ifndef MODELS
-    for (int i = 0; i < int(relief.extent.y); ++i) {
-        vec4 s = relief.scorched[i];
-        burnt = max(burnt, s.w * (1.0 - smoothstep(0.45, 1.1, length(vWorld.xy - s.xy) / max(s.z, 0.01))));
+    ivec2 spot = ivec2(floor((vWorld.xy - relief.scorchGrid.xy) * relief.scorchGrid.zw));
+    if (relief.extent.y > 0.0 && all(greaterThanEqual(spot, ivec2(0))) && spot.x < 8 && spot.y < 7) {
+        uvec4 two = relief.scorchCells[(spot.y * 8 + spot.x) >> 1];
+        uvec2 reached = (spot.x & 1) == 0 ? two.xy : two.zw;
+        while ((reached.x | reached.y) != 0u) { // (only the places that reach this one: a long match leaves four dozen)
+            int i = reached.x != 0u ? findLSB(reached.x) : 32 + findLSB(reached.y);
+            if (reached.x != 0u) reached.x &= reached.x - 1u; else reached.y &= reached.y - 1u;
+            vec4 s = relief.scorched[i];
+            burnt = max(burnt, s.w * (1.0 - smoothstep(0.45, 1.1, length(vWorld.xy - s.xy) / max(s.z, 0.01))));
+        }
     }
 #endif
 

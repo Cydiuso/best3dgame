@@ -559,7 +559,7 @@ private:
     FrameResources   frames_[kFramesInFlight];
     // GPU timestamps per frame slot: start, then after every section (gpuMark) – only set between render passes, within
     // a pass they are not meaningful on phone GPUs (tiles)
-    static constexpr uint32_t kMaxGpuMarks = 16;
+    static constexpr uint32_t kMaxGpuMarks = 24;
     struct GpuSection {
         const char* name;
         double      totalMs;

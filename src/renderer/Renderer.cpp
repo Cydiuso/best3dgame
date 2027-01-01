@@ -97,6 +97,7 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     hud_.init(ctx_);
     hud_.createPipelines(device, {.color = swapchain_.format()}); // into the swapchain image: no MSAA, no depth
     flat_.init(ctx_);
+    flat_.timeWith([this](VkCommandBuffer cmd, const char* name) { gpuMark(cmd, name); });
     flat_.createPipelines(device, {.color = swapchain_.format()});
     createFrameResources();
 }
@@ -744,7 +745,7 @@ void Renderer::removeOverlayWindow(int index) {
 }
 
 void Renderer::prepareOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {
-    hud_.upload(ctx_, frameIndex_, overlay, target);
+    hud_.upload(ctx_, frameIndex_, overlay, extent, target);
     const bool maps = flat_.prepare(ctx_, cmd, frameIndex_, overlay, target, extent, hud_.spritesView(), hud_.sampler());
     if (maps && target == 0) gpuMark(cmd, "Light 2D"); // (the light images; the main window's are timed)
 }
@@ -756,6 +757,7 @@ void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overl
     const std::span<const Overlay::Clip> clips = overlay.clips();
     const VkRect2D whole{.extent = extent};
     VkRect2D now = whole; // the scissor
+    const FlatRenderer::Behind ground = flat_.behind(target, extent); // (what lies behind it is not worked out where it hides it)
     // Its quads up to here, in pieces where the clip changes (a list that scrolls: whole pixels)
     auto quadsTo = [&](size_t to) {
         while (from < to) {
@@ -771,7 +773,8 @@ void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overl
             }
             const size_t end = clip < clips.size() ? std::min(clips[clip].at, to) : to;
             if (!clips.empty()) vkCmdSetScissor(cmd, 0, 1, &now);
-            hud_.draw(cmd, extent, target, from, end - from);
+            hud_.draw(cmd, extent, target, from, end - from,
+                      ground.at >= 0 && index <= (size_t)ground.at ? HudRenderer::Behind{ground.picture, ground.smaller} : HudRenderer::Behind{});
             from = end;
         }
     };
@@ -793,7 +796,7 @@ void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overl
         const size_t to = std::clamp(layer.at, from, overlay.quads().size());
         quadsTo(to);
         flat_.draw(cmd, extent, target, index++); // (leaves the scissor at the whole picture)
-        if (target == 0) gpuMark(cmd, "Map 2D");
+        if (target == 0) gpuMark(cmd, (int)index <= ground.at ? "Sky 2D" : "Map 2D"); // (what lies behind a ground in depth)
     }
     if (captureInto) grab();
     quadsTo(overlay.quads().size());

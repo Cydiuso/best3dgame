@@ -18,6 +18,9 @@ class VulkanContext;
 // All rectangles read from the font atlas (gray-level texture, see Font.h): characters their coverage, plain rectangles
 // a white block – so one pipeline and one draw call are enough (one more per map in 2D that lies between them: the
 // FlatRenderer draws its picture, Renderer::recordOverlay).
+// Where large pictures lie over each other (the sky of a screen rune: clouds, washes of color), drawing one after the other
+// would read and write the whole screen for each of them, and on a GPU without memory of its own that is what a picture costs.
+// Such a run of quads is worked out in one go instead (join, hudjoined.frag), with the same result.
 class HudRenderer {
 public:
     void init(const VulkanContext& ctx); // atlas texture, sampler, descriptor set; createPipelines afterwards
@@ -51,9 +54,15 @@ public:
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
     static constexpr int kMaxTargets = 5;
     // The quads of the overlay into the buffer of the target: once per frame and target, before its first draw
-    void upload(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, int target = 0);
+    void upload(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, VkExtent2D screen, int target = 0);
     // Draws the quads first .. first + count of what upload took, in their order
-    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count);
+    // behind: they lie behind a ground in depth, whose picture (a set with one image) hides much of them - a run of large
+    // ones is not worked out there. smaller: that picture has fewer pixels than the screen
+    struct Behind {
+        VkDescriptorSet picture = VK_NULL_HANDLE;
+        bool            smaller = false;
+    };
+    void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count, const Behind& behind = {});
 
     // The sprite atlas (the FlatRenderer draws the pictures of a map in 2D from it; uploadSprites may replace it)
     VkImageView spritesView() const { return spritesView_; }
@@ -72,6 +81,20 @@ public:
     static_assert(sizeof(Instance) == 56, "Instance must be tightly packed (hud.vert)");
 
 private:
+    // Runs of large quads that are worked out in one go: the screen in tiles, each with a list of the quads that touch it
+    struct Run {
+        size_t   first = 0, count = 0;   // quads of the overlay
+        uint32_t firstTile = 0, tiles = 0;
+    };
+    struct Picture { // must match hudjoined.frag
+        float across[4], down[4], uv[4], color[4], footprint[4];
+    };
+    struct Tile { // must match hudjoined.vert
+        uint32_t x, y, w, h, first, count;
+    };
+    void join(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, VkExtent2D screen, int target);
+    void drawQuads(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count);
+
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       set_ = VK_NULL_HANDLE;
@@ -98,6 +121,22 @@ private:
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
+    VkDescriptorSetLayout joinedLayout_ = VK_NULL_HANDLE, pictureLayout_ = VK_NULL_HANDLE; // sets 1 and 2 (Behind::picture)
+    VkPipelineLayout      joinedPipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline            joinedPipeline_ = VK_NULL_HANDLE, joinedBehindPipeline_ = VK_NULL_HANDLE;
+    std::vector<Run>      runs_[kMaxTargets];
+    std::vector<Picture>  pictures_; // these reused
+    std::vector<uint32_t> list_;
+    std::vector<Tile>     tiles_;
+    std::vector<std::byte> joined_;
+    std::vector<size_t>   cuts_;
+    struct Box { float x0, y0, x1, y1; }; // px, around a quad
+    std::vector<Box>      boxes_;
+    DynamicBuffer         joinedBuffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                         DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                         DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT}};
+    VkDescriptorSet       joinedSets_[kMaxTargets][DynamicBuffer::kMaxSlots] = {}; // one per frame on its way
+    VkDescriptorSet       joinedNow_[kMaxTargets] = {};
     DynamicBuffer         fontStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     DynamicBuffer         imageStaging_{VK_BUFFER_USAGE_TRANSFER_SRC_BIT};
     std::span<const uint32_t> queuedImages_; // the whole atlas of queueImageRows, and which rows of it wait

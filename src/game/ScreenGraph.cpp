@@ -13,6 +13,7 @@
 #include <iterator>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #include "core/Log.h"
 #include "platform/Clock.h"
@@ -2606,17 +2607,22 @@ void ScreenSprites::releaseAtlas() const {
     if (!state_ || !state_->files || state_->atlas.empty()) return;
     State& st = *state_;
     std::lock_guard lock(st.mutex);
+    std::vector<std::vector<uint32_t>> gone;
     for (size_t i = 0; i < st.sprites.size(); ++i) {
         State::Source& source = st.sources[i];
         const Sprite& sprite = st.sprites[i].second;
         if (source.look) continue;
-        if (!source.wanted) std::vector<uint32_t>().swap(source.kept);
+        if (!source.wanted) {
+            if (!source.kept.empty()) gone.push_back(std::exchange(source.kept, {}));
+        }
         else if (source.kept.empty()) {
             source.kept.resize((size_t)sprite.width * (size_t)sprite.height);
             st.copyFromAtlas(sprite, source.kept.data());
         }
     }
-    std::vector<uint32_t>().swap(st.atlas);
+    gone.push_back(std::exchange(st.atlas, {}));
+    // (giving back a quarter of a gigabyte takes the system 25 ms, and a match has just begun: not in this picture)
+    std::thread([gone = std::move(gone)] {}).detach();
 }
 
 void ScreenSprites::keep(std::span<const std::string> names) const {

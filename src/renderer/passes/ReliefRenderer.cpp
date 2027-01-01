@@ -51,6 +51,7 @@ constexpr VkFormat kPictureFormat = VK_FORMAT_R8G8B8A8_SRGB; // (samples are ave
 constexpr float    kFront = 4.0f;                            // m in front of the plane: nothing stands nearer to the eye
 constexpr int      kMaxScorched = 48;
 constexpr int      kLampCols = 24, kLampRows = 14;           // cells over all lamps of a picture
+constexpr int      kScorchCols = 8, kScorchRows = 7;         // and over all its burnt places
 static_assert(FlatLayer::kMaxLights <= 64);                  // (two words of bits)
 constexpr VkFormat kShadeFormat = VK_FORMAT_R16G16_SFLOAT;
 constexpr VkFormat kGlowFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -76,9 +77,11 @@ struct ReliefBlock {
     float    lampGrid[4];
     uint32_t lampCells[kLampRows][kLampCols][2]; // bits of the lamps that reach into a cell
     float lampReach[FlatLayer::kMaxLights][ReliefPicture::kLampWays];
+    float    scorchGrid[4];
+    uint32_t scorchCells[kScorchRows][kScorchCols][2]; // bits of the burnt places
 };
 static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16 +
-                                     16 + kLampCols * kLampRows * 8 + FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4);
+                                     16 + kLampCols * kLampRows * 8 + FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4 + 16 + kScorchCols * kScorchRows * 8);
 static_assert(sizeof(ReliefBlock) <= 16384); // (what every GPU takes)
 
 // must match the push constants Piece of relief.glsl
@@ -101,11 +104,43 @@ constexpr uint32_t kCascadeAcross = 10, kCascadeDown = 36, kFoamPuffs = 16, kMis
 
 void put(float (&to)[4], const Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; }
 
-// Notes for each cell of a grid over the first `count` lamps which of them reach into it: a pixel only asks those. A lamp
-// in a room reaches as far as its walls (and the soft edge of relief.frag)
+// Notes for each cell of a grid over these boxes (left, bottom, right, top; m) which of them reach into it: a pixel only asks
+// those. grid: its lower left corner, cells per m
+template <int kRows, int kCols>
+void sortIntoCells(const float (*boxes)[4], int count, float (&grid)[4], uint32_t (&cells)[kRows][kCols][2]) {
+    float left = 1e9f, bottom = 1e9f, right = -1e9f, top = -1e9f;
+    for (int i = 0; i < count; ++i) {
+        left = std::min(left, boxes[i][0]), right = std::max(right, boxes[i][2]);
+        bottom = std::min(bottom, boxes[i][1]), top = std::max(top, boxes[i][3]);
+    }
+    const float perX = kCols / std::max(right - left, 0.01f), perY = kRows / std::max(top - bottom, 0.01f);
+    put(grid, {left, bottom, perX}, perY);
+    for (int i = 0; i < count; ++i) {
+        const float (&b)[4] = boxes[i];
+        // (a hair wider: what is rounded here and in the shader must not cut anything off)
+        const auto cell = [](float at, int all) { return std::clamp((int)std::floor(at), 0, all - 1); };
+        const int x0 = cell((b[0] - left) * perX - 0.01f, kCols), x1 = cell((b[2] - left) * perX + 0.01f, kCols);
+        const int y0 = cell((b[1] - bottom) * perY - 0.01f, kRows), y1 = cell((b[3] - bottom) * perY + 0.01f, kRows);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) cells[y][x][i / 32] |= 1u << (i % 32);
+    }
+}
+
+// A burnt place reaches a little past its radius (relief.frag)
+void sortScorched(ReliefBlock& block, int count) {
+    if (count <= 0) return;
+    float box[kMaxScorched][4];
+    for (int i = 0; i < count; ++i) {
+        const float* p = block.scorched[i];
+        const float reach = 1.1f * std::max(p[2], 0.01f) + 0.01f;
+        box[i][0] = p[0] - reach, box[i][1] = p[1] - reach, box[i][2] = p[0] + reach, box[i][3] = p[1] + reach;
+    }
+    sortIntoCells(box, count, block.scorchGrid, block.scorchCells);
+}
+
+// The same for the lamps. One in a room reaches as far as its walls (and the soft edge of relief.frag)
 void sortLamps(ReliefBlock& block, int count) {
     if (count <= 0) return;
-    float left = 1e9f, bottom = 1e9f, right = -1e9f, top = -1e9f;
     float box[FlatLayer::kMaxLights][4]; // left, bottom, right, top
     for (int i = 0; i < count; ++i) {
         const float* p = block.lampPlace[i];
@@ -125,20 +160,8 @@ void sortLamps(ReliefBlock& block, int count) {
             for (int k = 0; k < 2; ++k) b[k] = std::max(b[k], to[k]), b[k + 2] = std::min(b[k + 2], to[k + 2]);
         }
         b[0] += p[0], b[1] += p[1], b[2] += p[0], b[3] += p[1];
-        left = std::min(left, b[0]), right = std::max(right, b[2]);
-        bottom = std::min(bottom, b[1]), top = std::max(top, b[3]);
     }
-    const float perX = kLampCols / std::max(right - left, 0.01f), perY = kLampRows / std::max(top - bottom, 0.01f);
-    put(block.lampGrid, {left, bottom, perX}, perY);
-    for (int i = 0; i < count; ++i) {
-        const float (&b)[4] = box[i];
-        // (a hair wider: what is rounded here and in the shader must not cut a light off)
-        const auto cell = [](float at, int cells) { return std::clamp((int)std::floor(at), 0, cells - 1); };
-        const int x0 = cell((b[0] - left) * perX - 0.01f, kLampCols), x1 = cell((b[2] - left) * perX + 0.01f, kLampCols);
-        const int y0 = cell((b[1] - bottom) * perY - 0.01f, kLampRows), y1 = cell((b[3] - bottom) * perY + 0.01f, kLampRows);
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1; ++x) block.lampCells[y][x][i / 32] |= 1u << (i % 32);
-    }
+    sortIntoCells(box, count, block.lampGrid, block.lampCells);
 }
 
 const VkVertexInputBindingDescription kBindings[] = {
@@ -816,6 +839,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     for (const ReliefPicture::Scorch& s : look.scorched)
         if (scorched < kMaxScorched && s.x + 2 * s.radius > left && s.x - 2 * s.radius < right && s.y + 2 * s.radius > bottom && s.y - 2 * s.radius < top)
             block.scorched[scorched][0] = s.x, block.scorched[scorched][1] = s.y, block.scorched[scorched][2] = s.radius, block.scorched[scorched++][3] = s.strength;
+    sortScorched(block, scorched);
     size_t shocks = 0;
     for (const ReliefPicture::Shock& s : look.shocks)
         if (shocks < ReliefPicture::kMaxShocks && s.x + s.reach > left - 2 && s.x - s.reach < right + 2 && s.y + s.reach > bottom - 2 && s.y - s.reach < top + 2) {
@@ -1023,6 +1047,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdEndRendering(cmd);
     barrier(cmd, shadow_.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    const auto mark = [&](const char* name) { if (timed && target == 0) timed(cmd, name); };
+    mark("sun shadows");
 
     if (quality_.occlusion) { // what the eye sees, small, and from it how open each place is
         barrier(cmd, t.seen.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
@@ -1045,6 +1071,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, both, 0, nullptr);
         vkCmdDraw(cmd, 3, 1, 0, 0);
         endImage(cmd, t.shade.image());
+        mark("joints");
     }
 
     const bool several = sampleCount_ != VK_SAMPLE_COUNT_1_BIT;
@@ -1097,6 +1124,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdEndRendering(cmd);
     barrier(cmd, t.picture.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    mark("ground in depth");
     t.drawn = true;
 
     // What no picture has shown for a while (a crater took its place, another map): no frame in flight reads it any more
@@ -1195,6 +1223,7 @@ void ReliefRenderer::prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, 
     barrier(cmd, t.glow.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             kColor, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     t.glowing = true;
+    if (timed && target == 0) timed(cmd, "glow");
 }
 
 void ReliefRenderer::drawGlow(VkCommandBuffer cmd, VkExtent2D screen, int target) {

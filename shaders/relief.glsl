@@ -29,6 +29,8 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 lampGrid;       // xy its lower left corner (m), zw cells per m: which lamps reach a place
     uvec4 lampCells[168]; // 24 x 14 cells from the lower left, two in each: the bits of their lamps
     vec4 lampReach[576]; // per lamp 64 ways, counter-clockwise from the left: m to where a wall ends its light
+    vec4 scorchGrid;     // as lampGrid, for the burnt places
+    uvec4 scorchCells[28]; // 8 x 7 cells
 } relief;
 
 // A model or a loose piece (the ground itself: unmoved)

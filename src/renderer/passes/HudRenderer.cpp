@@ -1,6 +1,7 @@
 #include "renderer/passes/HudRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <cstddef>
 #include <cstring>
@@ -23,12 +24,21 @@ const uint32_t kVertSpv[] = {
 const uint32_t kFragSpv[] = {
 #include "hud.frag.inc"
 };
+const uint32_t kJoinedVertSpv[] = {
+#include "hudjoined.vert.inc"
+};
+const uint32_t kJoinedFragSpv[] = {
+#include "hudjoined.frag.inc"
+};
+const uint32_t kJoinedBehindFragSpv[] = {
+#include "hudjoined.frag.behind.inc"
+};
 
-// must match the push_constant block in hud.vert/.frag
+// must match the push_constant block in hud.vert/.frag and hudjoined.vert/.frag
 struct PushConstants {
     float screen[2];
     float srgbTarget; // 1 = the target stores sRGB, linearize colors beforehand
-    float pad_;
+    float behind; // only hudjoined.frag: the picture of the ground is as large as the screen: 1, smaller: 2
 };
 
 const VkVertexInputBindingDescription kBindings[] = {
@@ -177,12 +187,13 @@ void HudRenderer::init(const VulkanContext& ctx) {
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3};
+    constexpr uint32_t kJoinedSets = kMaxTargets * DynamicBuffer::kMaxSlots;
+    const VkDescriptorPoolSize poolSizes[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * kJoinedSets}};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = 1,
-        .poolSizeCount = 1,
-        .pPoolSizes = &poolSize,
+        .maxSets = 1 + kJoinedSets,
+        .poolSizeCount = (uint32_t)std::size(poolSizes),
+        .pPoolSizes = poolSizes,
     };
     VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &pool_));
     const VkDescriptorSetAllocateInfo setAlloc{
@@ -210,6 +221,26 @@ void HudRenderer::init(const VulkanContext& ctx) {
     vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
 
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
+
+    // The joined quads: set 1 their pictures, lists and tiles, set 2 the picture of the ground (as the sets of ReliefRenderer)
+    VkDescriptorSetLayoutBinding buffers[3];
+    for (uint32_t b = 0; b < 3; ++b)
+        buffers[b] = {.binding = b, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
+                      .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT};
+    const VkDescriptorSetLayoutCreateInfo joinedInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 3, .pBindings = buffers};
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &joinedInfo, nullptr, &joinedLayout_));
+    const VkDescriptorSetLayoutBinding picture{.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+                                               .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
+    const VkDescriptorSetLayoutCreateInfo pictureInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &picture};
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &pictureInfo, nullptr, &pictureLayout_));
+    const VkDescriptorSetLayout sets[] = {setLayout_, joinedLayout_, pictureLayout_};
+    joinedPipelineLayout_ = createPipelineLayout(device, sizeof(PushConstants), sets);
+    for (auto& slots : joinedSets_)
+        for (VkDescriptorSet& set : slots) {
+            const VkDescriptorSetAllocateInfo alloc{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = pool_, .descriptorSetCount = 1,
+                                                    .pSetLayouts = &joinedLayout_};
+            VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set));
+        }
     // The white block for rectangles, so the atlas is never read undefined
     ctx.immediateSubmit([&](VkCommandBuffer cmd) { uploadFont(ctx, cmd, 0); });
 }
@@ -448,6 +479,17 @@ void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
     });
+    GraphicsPipelineDesc joined{
+        .vertexSpirv = kJoinedVertSpv,
+        .fragmentSpirv = kJoinedFragSpv,
+        .layout = joinedPipelineLayout_,
+        .target = target,
+        .alphaBlend = true,
+        .premultipliedAlpha = true,
+    };
+    joinedPipeline_ = createGraphicsPipeline(device, joined);
+    joined.fragmentSpirv = kJoinedBehindFragSpv;
+    joinedBehindPipeline_ = createGraphicsPipeline(device, joined);
 }
 
 void HudRenderer::destroy(VkDevice device) {
@@ -457,6 +499,9 @@ void HudRenderer::destroy(VkDevice device) {
     imageStaging_.destroy(device);
     destroyPipelines(device);
     vkDestroyPipelineLayout(device, layout_, nullptr);
+    vkDestroyPipelineLayout(device, joinedPipelineLayout_, nullptr);
+    for (VkDescriptorSetLayout layout : {joinedLayout_, pictureLayout_}) vkDestroyDescriptorSetLayout(device, layout, nullptr);
+    for (DynamicBuffer& buffer : joinedBuffers_) buffer.destroy(device);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
     vkDestroySampler(device, sampler_, nullptr);
@@ -485,11 +530,12 @@ void HudRenderer::destroy(VkDevice device) {
 }
 
 void HudRenderer::destroyPipelines(VkDevice device) {
+    for (VkPipeline* pipeline : {&joinedPipeline_, &joinedBehindPipeline_}) vkDestroyPipeline(device, *pipeline, nullptr), *pipeline = VK_NULL_HANDLE;
     vkDestroyPipeline(device, pipeline_, nullptr);
     pipeline_ = VK_NULL_HANDLE;
 }
 
-void HudRenderer::upload(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, int target) {
+void HudRenderer::upload(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, VkExtent2D screen, int target) {
     instances_.clear();
     for (const OverlayQuad& q : overlay.quads()) {
         // 0xRRGGBBAA -> bytes R, G, B, A in memory
@@ -500,9 +546,126 @@ void HudRenderer::upload(const VulkanContext& ctx, int frameSlot, const Overlay&
     }
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     uploaded_[t] = buffers_[t].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
+    join(ctx, frameSlot, overlay, screen, t);
 }
 
-void HudRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count) {
+// Finds the runs of large quads that lie over each other and prepares what hudjoined.frag reads of them
+void HudRenderer::join(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, VkExtent2D screen, int target) {
+    constexpr float kWorth = 1.5f; // screens covered by a run: with less, drawing one after the other is as fast
+    constexpr uint32_t kTile = 96; // px
+    const std::span<const OverlayQuad> quads = overlay.quads();
+    std::vector<Run>& runs = runs_[target];
+    runs.clear();
+    pictures_.clear();
+    list_.clear();
+    tiles_.clear();
+    const float width = (float)screen.width, height = (float)screen.height;
+    if (screen.width == 0 || screen.height == 0) return;
+    const auto wash = [](const OverlayQuad& q) { return q.u0 >= 0 && q.u0 < 1 && q.u0 == q.u1 && q.v0 == q.v1; }; // (the white block)
+    const auto joins = [&](const OverlayQuad& q) { // a smooth sprite or plain color, upright or turned
+        return (wash(q) || (std::min(q.u0, q.u1) >= 4 && std::max(q.u0, q.u1) < 5.5f)) && q.w > 0 && q.h > 0 && q.squash == 0 && q.radius == 0;
+    };
+    const auto covered = [&](const OverlayQuad& q) {
+        return std::max(std::min(q.x + q.w, width) - std::max(q.x, 0.0f), 0.0f) * std::max(std::min(q.y + q.h, height) - std::max(q.y, 0.0f), 0.0f) / (width * height);
+    };
+    // Where something else comes between two quads: a map, the edge of a list that scrolls, the end of the picture
+    cuts_.clear();
+    for (const FlatLayer& layer : overlay.flats()) cuts_.push_back(layer.at);
+    for (const Overlay::Clip& clip : overlay.clips()) cuts_.push_back(clip.at);
+    cuts_.push_back(overlay.pictureEnd().quads);
+    std::ranges::sort(cuts_);
+    size_t cut = 0;
+    for (size_t i = 0; i < quads.size();) {
+        if (!joins(quads[i])) {
+            ++i;
+            continue;
+        }
+        while (cut < cuts_.size() && cuts_[cut] <= i) ++cut;
+        const size_t limit = cut < cuts_.size() ? std::min(cuts_[cut], quads.size()) : quads.size();
+        size_t end = i;
+        float  area = 0;
+        while (end < limit && joins(quads[end])) area += covered(quads[end++]);
+        if (area >= kWorth) runs.push_back({.first = i, .count = end - i});
+        i = end;
+    }
+    if (runs.empty()) return;
+
+    for (Run& run : runs) {
+        const uint32_t firstPicture = (uint32_t)pictures_.size();
+        boxes_.clear();
+        for (const OverlayQuad& q : quads.subspan(run.first, run.count)) {
+            // (y points down: angle turns clockwise, as in hud.vert - and back here)
+            const float c = std::cos(q.angle), s = std::sin(q.angle), x = q.x + 0.5f * q.w, y = q.y + 0.5f * q.h;
+            const float halfX = 0.5f * (std::abs(c) * q.w + std::abs(s) * q.h), halfY = 0.5f * (std::abs(s) * q.w + std::abs(c) * q.h);
+            boxes_.push_back({x - halfX, y - halfY, x + halfX, y + halfY});
+            const bool sprite = !wash(q);
+            const float du = q.u1 - q.u0, dv = q.v1 - q.v0;
+            const auto channel = [&](int shift) {
+                const float value = (float)((q.color >> shift) & 0xFF) / 255.0f;
+                return shift > 0 && srgbTarget_ ? std::pow(value, 2.2f) : value;
+            };
+            pictures_.push_back({
+                .across = {c / q.w, s / q.w, 0.5f - (x * c + y * s) / q.w, sprite ? q.fadeX : 0.0f},
+                .down = {-s / q.h, c / q.h, 0.5f - (y * c - x * s) / q.h, sprite ? 1.0f : 0.0f},
+                .uv = {q.u0 - 4, q.v0, du, dv},
+                .color = {channel(24), channel(16), channel(8), channel(0)},
+                .footprint = {(std::abs(c) + std::abs(s)) * std::abs(du) / q.w, (std::abs(c) + std::abs(s)) * std::abs(dv) / q.h, 0, 0},
+            });
+        }
+        run.firstTile = (uint32_t)tiles_.size();
+        for (uint32_t ty = 0; ty < screen.height; ty += kTile)
+            for (uint32_t tx = 0; tx < screen.width; tx += kTile) {
+                const Tile tile{tx, ty, std::min(kTile, screen.width - tx), std::min(kTile, screen.height - ty), (uint32_t)list_.size(), 0};
+                for (size_t i = 0; i < boxes_.size(); ++i)
+                    if (const Box& b = boxes_[i]; b.x1 > (float)tx && b.x0 < (float)(tx + tile.w) && b.y1 > (float)ty && b.y0 < (float)(ty + tile.h))
+                        list_.push_back(firstPicture + (uint32_t)i);
+                if (list_.size() == tile.first) continue;
+                tiles_.push_back(tile);
+                tiles_.back().count = (uint32_t)list_.size() - tile.first;
+            }
+        run.tiles = (uint32_t)tiles_.size() - run.firstTile;
+    }
+
+    // All three in one buffer, each at an offset every GPU takes
+    const std::span<const std::byte> parts[] = {std::as_bytes(std::span(pictures_)), std::as_bytes(std::span(list_)), std::as_bytes(std::span(tiles_))};
+    size_t offsets[3], bytes = 0;
+    for (int b = 0; b < 3; ++b) offsets[b] = bytes, bytes += (parts[b].size() + 255) & ~size_t(255);
+    joined_.resize(bytes);
+    for (int b = 0; b < 3; ++b) std::ranges::copy(parts[b], joined_.begin() + (ptrdiff_t)offsets[b]);
+    const VkBuffer buffer = joinedBuffers_[target].upload(ctx, frameSlot, joined_);
+    joinedNow_[target] = joinedSets_[target][frameSlot];
+    VkDescriptorBufferInfo infos[3];
+    VkWriteDescriptorSet   writes[3];
+    for (uint32_t b = 0; b < 3; ++b) {
+        infos[b] = {buffer, offsets[b], std::max<VkDeviceSize>(parts[b].size(), 16)};
+        writes[b] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = joinedNow_[target], .dstBinding = b, .descriptorCount = 1,
+                     .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &infos[b]};
+    }
+    vkUpdateDescriptorSets(ctx.device(), 3, writes, 0, nullptr);
+}
+
+void HudRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count, const Behind& behind) {
+    const int    t = std::clamp(target, 0, kMaxTargets - 1);
+    const size_t end = first + count;
+    for (const Run& run : runs_[t]) { // (a run lies whole in what is drawn at once: join)
+        if (run.first < first || run.first + run.count > end || run.tiles == 0) continue;
+        drawQuads(cmd, screen, t, first, run.first - first);
+        first = run.first + run.count;
+        const PushConstants pc{
+            .screen = {(float)screen.width, (float)screen.height},
+            .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,
+            .behind = behind.smaller ? 2.0f : 1.0f,
+        };
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, behind.picture ? joinedBehindPipeline_ : joinedPipeline_);
+        const VkDescriptorSet sets[] = {set_, joinedNow_[t], behind.picture};
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, joinedPipelineLayout_, 0, behind.picture ? 3 : 2, sets, 0, nullptr);
+        vkCmdPushConstants(cmd, joinedPipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        vkCmdDraw(cmd, 6, run.tiles, 0, run.firstTile);
+    }
+    drawQuads(cmd, screen, t, first, end - first);
+}
+
+void HudRenderer::drawQuads(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count) {
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     if (count == 0 || uploaded_[t] == VK_NULL_HANDLE) return;
     const PushConstants pc{

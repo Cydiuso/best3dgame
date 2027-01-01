@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -45,6 +46,7 @@ struct PictureQuality {
 class ReliefRenderer {
 public:
     static constexpr int      kMaxTargets = 5;    // as FlatRenderer
+    std::function<void(VkCommandBuffer, const char*)> timed; // called behind each step of the main window's picture (Renderer::gpuMark)
 
     // What of the pipelines depends on the levels. Building them takes hundreds of milliseconds (the shaders are compiled
     // for each level), so it may run on any thread: it reads only what init() made
@@ -86,6 +88,9 @@ public:
     // What prepare() made for this target, to be read by fragment shaders: as large as the screen, colours multiplied by
     // their coverage
     VkImageView pictureView(int target) const { return targets_[target].picture.view(); }
+    // The same as a descriptor set (binding 0), for what is drawn behind it; none while it gives way to another one
+    VkDescriptorSet pictureSet(int target) const { return targets_[target].drawn && targets_[target].fade >= 1 ? targets_[target].copy : VK_NULL_HANDLE; }
+    bool smaller(int target, VkExtent2D screen) const { return targets_[target].extent.width != screen.width || targets_[target].extent.height != screen.height; }
 
 private:
     struct GpuMesh {

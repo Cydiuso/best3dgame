@@ -1099,6 +1099,15 @@ void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size
     glow();
 }
 
+FlatRenderer::Behind FlatRenderer::behind(int target, VkExtent2D screen) const {
+    const int     t = std::clamp(target, 0, kMaxTargets - 1);
+    const Target& shown = targets_[t];
+    if (shown.last < 0 || !relief_.pictureSet(t)) return {};
+    const VkRect2D& clip = shown.layers[shown.glowOf].reliefClip;
+    if (clip.offset.x > 0 || clip.offset.y > 0 || clip.extent.width < screen.width || clip.extent.height < screen.height) return {}; // (cut off at a panel)
+    return {shown.glowOf, relief_.pictureSet(t), relief_.smaller(t, screen)};
+}
+
 void FlatRenderer::drawSoft(const VulkanContext& ctx, VkCommandBuffer cmd, int target, int index, VkExtent2D screen, VkExtent2D small) {
     Soft&        soft = softs_[target][index];
     const Shown& s = targets_[target].layers[index];

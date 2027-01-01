@@ -52,7 +52,7 @@ set(SHADERS
   waterfall.vert   waterfall.frag
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
-  hud.vert     hud.frag
+  hud.vert     hud.frag    hudjoined.vert  hudjoined.frag
   flat.vert    flat.frag    flatlight.frag  flatisland.frag
   relief.vert  relief.frag  reliefshade.frag  reliefglow.frag  reliefcopy.frag
   reliefcascade.vert  reliefcascade.frag
@@ -72,6 +72,8 @@ set(RAY_SHADOW_SHADERS terrain.frag water.frag waterfall.frag character.frag too
 set(CASTER_SHADERS tree.vert props.vert relief.vert)
 # Fragment shaders for models a screen rune places (-DMODELS, <name>.model.inc)
 set(MODEL_SHADERS relief.frag)
+# Fragment shaders for what lies behind a ground in depth (-DBEHIND, <name>.behind.inc)
+set(BEHIND_SHADERS hudjoined.frag)
 # Files pulled in via #include (change -> rebuild all shaders)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
@@ -132,6 +134,16 @@ foreach(shader ${CASTER_SHADERS})
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DSHADOW_CASTER ${src} -o ${out}
     DEPENDS ${src} ${SHADER_INCLUDES}
     COMMENT "glslc ${shader} (Schattenwerfer)")
+  list(APPEND SHADER_INCS ${out})
+endforeach()
+foreach(shader ${BEHIND_SHADERS})
+  set(src ${CMAKE_SOURCE_DIR}/shaders/${shader})
+  set(out ${SHADER_OUT}/${shader}.behind.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} -O -mfmt=num -DBEHIND ${src} -o ${out}
+    DEPENDS ${src} ${SHADER_INCLUDES}
+    COMMENT "glslc ${shader} (behind a ground in depth)")
   list(APPEND SHADER_INCS ${out})
 endforeach()
 foreach(shader ${MODEL_SHADERS})

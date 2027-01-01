@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <functional>
 #include <future>
 
 #include <cstddef>
@@ -40,6 +41,14 @@ public:
     static constexpr int kMaxLayers = 7; // editor, clouds, distant water, ground, two of fires, near water
 
     void init(const VulkanContext& ctx);
+    void timeWith(std::function<void(VkCommandBuffer, const char*)> mark) { relief_.timed = std::move(mark); } // (ReliefRenderer::timed)
+    // The ground in depth of this target, as prepare() left it: what the overlay draws before the layer `at` lies behind it
+    struct Behind {
+        int             at = -1; // none
+        VkDescriptorSet picture = VK_NULL_HANDLE;
+        bool            smaller = false; // it has fewer pixels than the screen
+    };
+    Behind behind(int target, VkExtent2D screen) const;
     void releaseGroundInDepth() { relief_.release(); } // (ReliefRenderer::release)
     void trimGroundInDepth(VkDevice device) { relief_.trim(device); }
     void destroy(VkDevice device);
