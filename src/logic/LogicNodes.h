@@ -378,6 +378,7 @@ enum class LogicFn : uint16_t {
     BackProbe,                // x, y -> whether there is a wall behind
     ClearCrumbs,              // area -> changed pixels
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
+    SaveCopy,                 // -> whether a copy of the world was kept (Server::saveCopy)
     // Moments of a match (Server::Moment): its ground of pixels, saved variables and random numbers
     KeepMoment,               // place
     ShowMoment,               // place -> whether there is one

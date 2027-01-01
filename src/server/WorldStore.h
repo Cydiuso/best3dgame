@@ -70,6 +70,7 @@ struct WorldInfo {
     std::string           project = "Verteidigung"; // project with the game mode (logic/Project.h, world.txt)
     bool                  projectNamed = false;     // world.txt names it (older worlds do not: the default above)
     int                   players = 0;
+    bool                  copy = false; // a copy somebody kept (Server::saveCopy): it stays as it is, whoever plays it on gets a new world
     std::string           lastPlayed; // most recent lastSeen of all players (only from list()), empty = never played
 };
 
@@ -105,6 +106,11 @@ public:
     void close();
     // Whether a server (also of another process) uses the world in this folder right now
     static bool inUse(const std::filesystem::path& dir);
+    // A name for a new world beside others that none of them has: the name itself, else "Name 2", "Name 3" ...
+    static std::string freeName(const std::filesystem::path& worldsDir, const std::string& name);
+    // Copies a saved world into a folder that does not exist yet. kept: the copy stays as it is (WorldInfo::copy)
+    static bool copyWorld(const std::filesystem::path& from, const std::filesystem::path& to, bool kept, std::string& error);
+    static bool isCopy(const std::filesystem::path& dir);
 
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }
@@ -164,6 +170,7 @@ public:
 
     // The saved variables of the rules of a world that is not open (match.txt; empty: none) - for the title screen
     static KeptValues savedVariables(const std::filesystem::path& worldDir);
+    static std::filesystem::file_time_type savedAt(const std::filesystem::path& worldDir); // when match.txt was written
 
     // Time of day and moon phase (new world: morning, full moon); world: its weather and length of day
     WorldClock loadClock(const WorldSettings& world) const;

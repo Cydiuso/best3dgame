@@ -346,6 +346,42 @@ flow 1 "out" 3
     check(at(6) == 1 && at(9) == 0 && at(10) == 1, "a picture that comes back does not take the click that brought it");
 }
 
+// A button that comes or goes before the chosen one does not move the choice (here the first one is there every other time)
+void choiceStays() {
+    ScreenStyle style;
+    style.addScript("Choice", R"(--!screen
+on("screen.frame", function(seconds, time)
+    screen.button_keys()
+    if time >= 1 and time < 2 then screen.button({ name = "More", x = -300 }) end
+    for i = 1, 3 do screen.button({ name = "One", number = i, x = -100 + 100 * i }) end
+end)
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    const auto draw = [&](double time, int x = 0) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.time = (float)time, frame.arrowX = x;
+        screen.draw(frame, overlay);
+        return screen.takePresses();
+    };
+    const auto chosen = [&](double time) {
+        draw(time);
+        screen.requestConfirm();
+        const auto pressed = draw(time);
+        check(pressed.size() == 1, "the keys stand on a button");
+        return pressed[0].number;
+    };
+    draw(0), draw(0);
+    draw(0, 1), draw(0, 1); // the first press shows where they are, the second goes on
+    check(chosen(0) == 2, "the middle one");
+    check(chosen(1) == 2, "another button has come before it");
+    check(chosen(2) == 2, "and has gone again");
+    draw(2, 1);
+    check(chosen(2) == 3, "the keys go on from there");
+}
+
 // A list of 50 buttons that scrolls, 200 high at the top left: clicks, the wheel, the keys, and what is cut off
 void scrolling() {
     ScreenStyle style;
@@ -631,6 +667,7 @@ int main() {
     values();
     appearing();
     numbered();
+    choiceStays();
     scrolling();
     loading();
     neededSettings();

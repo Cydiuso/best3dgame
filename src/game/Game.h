@@ -806,7 +806,11 @@ private:
     void drawTitleScreen();
     void startTitleWorld(const ScreenGraph::Start& start);
     double titleSaveValue(int place, std::string_view name, int entry);
-    std::map<int, std::unordered_map<std::string, double>> titleSaveValues_; // by the place in titleSaves_
+    struct SavedValues {
+        std::filesystem::file_time_type         savedAt;
+        std::unordered_map<std::string, double> values;
+    };
+    std::map<std::string, SavedValues> titleSaveValues_; // by the name of the world
     double keptValue(const std::string& project, std::string_view name, int entry);
     std::optional<std::unordered_map<std::string, double>> keptValues_; // what this computer keeps, read when first asked for
     GameFinder                                             gameFinder_;      // games in the network, while the title asks

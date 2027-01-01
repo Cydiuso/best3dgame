@@ -7,6 +7,7 @@
 #include <atomic>
 #include <charconv>
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <future>
 #include <iterator>
@@ -672,7 +673,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
     wakeKeys(frame);
-    buttons_.clear(), stepButtons_.clear();
+    buttons_.clear(), buttonNames_.clear(), stepButtons_.clear();
     defaultButton_ = -1;
     things_.clear();
     beginAreas(frame, beginTargets(0, frame));
@@ -902,6 +903,20 @@ void ScreenGraph::wakeKeys(const Frame& f) {
     pointedButton_ = -1;
 }
 
+// Buttons are counted in the order they are drawn. If one has come or gone since the last picture the choice stays on its
+// button, which now has another number. Among several of the same name it is the one nearest to where it was
+void ScreenGraph::keepChoice() {
+    if (chosenButton_.place.index != keyFocus_) return; // (something else was chosen on purpose)
+    const auto named = [&](int index) { return index >= 0 && index < (int)buttonNames_.size() && buttonNames_[(size_t)index] == chosenButton_.name; };
+    if (named(keyFocus_)) return;
+    float nearest = std::numeric_limits<float>::max();
+    for (const WidgetPlace& b : buttons_) {
+        if (!named(b.index)) continue;
+        const float away = std::hypot(b.x - chosenButton_.place.x, b.y - chosenButton_.place.y);
+        if (away < nearest) nearest = away, keyFocus_ = b.index;
+    }
+}
+
 // The arrow keys go on to another button of the HUD, for the next picture
 void ScreenGraph::moveKeyFocus(const Frame& f) {
     if (!keysAsked_ || !byKeys_) {
@@ -912,8 +927,17 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
         keyFocus_ = keysShown_ ? std::max(defaultButton_, 0) : 0;
         pointedButton_ = -1;
         keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
+        chosenButton_ = {};
         return;
     }
+    keepChoice();
+    struct Remember { // (however this ends)
+        ScreenGraph& screen;
+        ~Remember() {
+            const size_t at = (size_t)std::max(screen.keyFocus_, 0);
+            screen.chosenButton_ = at < screen.buttons_.size() ? ChosenButton{screen.buttonNames_[at], screen.buttons_[at]} : ChosenButton{};
+        }
+    } remember{*this};
     const auto known = [&] { return std::ranges::find(buttons_, keyFocus_, &WidgetPlace::index) != buttons_.end(); };
     if (!known()) keyFocus_ = 0; // (another page with fewer buttons)
     // The mouse takes over. Not under a menu, where there is no pointer (the choice is still there afterwards), and not
@@ -967,6 +991,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     // One of the things the arrow keys and a gamepad choose, like a button: Enter begins to write, once more ends it
     const int index = (int)buttons_.size();
     buttons_.push_back({x, y, w, h, index});
+    buttonNames_.push_back({vm_.callPlace(), (double)id});
     const bool chosen = byKeys_ && keysShown_ && keyFocus_ == index;
     if (chosen || focus) acceptsEnter_ = true;
     if (focus) acceptsEscape_ = true;
@@ -1352,6 +1377,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.saves.size() + 1;
         out[0] = there ? 1 : 0;
         out[1] = there ? f.saves[(size_t)in[0] - 1].players : 0;
+        out[2] = there && f.saves[(size_t)in[0] - 1].copy;
         break;
     }
     case LogicFn::ScreenFigures:
@@ -1762,6 +1788,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (!menu_) {
             const int index = (int)buttons_.size();
             buttons_.push_back({left, top, w, h, index});
+            buttonNames_.push_back({vm_.callPlace(), in[1]});
             if (pressed) keyFocus_ = index;
             if (over && !f.padUsed) pointedButton_ = index;
             if (in[11] != 0 && defaultButton_ < 0) defaultButton_ = index;

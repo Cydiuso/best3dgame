@@ -368,6 +368,25 @@ void Server::returnTo(const Moment& moment, bool withKept) {
     rng_ = moment.random;
 }
 
+std::string Server::saveCopy(std::string& error) {
+    const double now = simulationSeconds();
+    saveAll(now);
+    saveFelled(now);
+    saveClock();
+    saveMatch();
+    std::filesystem::path dir = store_.dir();
+    std::string base = pathToUtf8(dir.filename()); // ("Name 3" is the third of "Name")
+    if (const size_t end = base.find_last_not_of("0123456789"); end != std::string::npos && end > 0 && end + 1 < base.size() && base[end] == ' ')
+        base.resize(end);
+    const std::string name = WorldStore::freeName(dir.parent_path(), base);
+    if (!WorldStore::copyWorld(dir, dir.parent_path() / pathFromUtf8(name), true, error)) {
+        serverLog("ERROR keeping a copy of the world: {}", plainText(error));
+        return {};
+    }
+    serverLog("Kept a copy of the world: {}", name);
+    return name;
+}
+
 void Server::keepMoment(int place) {
     if (place >= 1 && place <= kMoments) moments_[(size_t)place - 1] = momentNow(false);
 }

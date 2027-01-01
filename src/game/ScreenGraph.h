@@ -274,6 +274,7 @@ public:
         struct Save {
             std::string name, played; // its folder's name; when it was last played (as saved, empty = never)
             int         players = 0;
+            bool        copy = false; // kept by hand (WorldInfo::copy)
         };
         std::span<const Save> saves;
         // A saved variable of the rules in the saved world at a place (from 1), by its name and entry (from 1); 0 = none.
@@ -405,7 +406,7 @@ public:
     struct Start {
         std::string world;        // its name (empty = the name of the project)
         bool        open = false; // others can join: the game hosts it
-        bool        fresh = false; // always a new world: the next free name after "world" (Game::freeWorldName)
+        bool        fresh = false; // always a new world: the next free name after "world" (WorldStore::freeName)
     };
     // A setting the player changed in the menu: the text of the program that is its key, and the step
     struct SettingStep {
@@ -702,6 +703,20 @@ private:
     float                      keysPointerX_ = -1, keysPointerY_ = -1; // the pointer when the keys were used last
     std::vector<int>           stepButtons_; // those that keep left and right for themselves
     std::vector<WidgetPlace>   buttons_; // the buttons of this picture
+    // What each of them is (its place in the rune and its number), and the one the keys stood on in the last picture: another
+    // button that comes or goes before it must not move the choice
+    struct ButtonName {
+        uint32_t node = 0;
+        double   number = 0;
+        bool     operator==(const ButtonName&) const = default;
+    };
+    std::vector<ButtonName>    buttonNames_;
+    struct ChosenButton {
+        ButtonName  name;
+        WidgetPlace place{.index = -1};
+    };
+    ChosenButton               chosenButton_;
+    void                       keepChoice();
     int                        pointedButton_ = -1; // the one the mouse was over last, since the keys were used
     void                       wakeKeys(const Frame& frame);
     void                       moveKeyFocus(const Frame& frame);

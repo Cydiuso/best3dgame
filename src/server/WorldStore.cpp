@@ -237,7 +237,64 @@ static std::string worldFileText(const WorldInfo& info) {
     for (const MatchSetting& m : s.match)
         if (!m.name.starts_with("old:")) content += std::format("setting:{}={}\n", m.name, m.value);
     content += std::format("project={}\ncreated={}\n", info.project, info.created);
+    if (info.copy) content += "copy=1\n";
     return content;
+}
+
+// Shortened so the number fits into kMaxWorldNameBytes, at a whole UTF-8 character
+std::string WorldStore::freeName(const fs::path& worldsDir, const std::string& name) {
+    const auto fit = [](std::string text, size_t bytes) {
+        if (text.size() <= bytes) return text;
+        size_t end = bytes;
+        while (end > 0 && ((unsigned char)text[end] & 0xC0) == 0x80) --end; // not inside a character
+        text.resize(end);
+        while (!text.empty() && text.back() == ' ') text.pop_back();
+        return text;
+    };
+    std::error_code ec;
+    const auto free = [&](const std::string& candidate) { return !fs::exists(worldsDir / pathFromUtf8(candidate), ec); };
+    const std::string base = fit(name, kMaxWorldNameBytes);
+    if (free(base)) return base;
+    for (int n = 2; n < 10000; ++n) {
+        const std::string suffix = std::format(" {}", n);
+        const std::string candidate = fit(base, kMaxWorldNameBytes - suffix.size()) + suffix;
+        if (free(candidate)) return candidate;
+    }
+    return base;
+}
+
+bool WorldStore::isCopy(const fs::path& dir) {
+    KeyValues values;
+    return readKeyValues(dir / "world.txt", values) && values["copy"] == "1";
+}
+
+// world.txt comes last: without it the folder is no world yet
+bool WorldStore::copyWorld(const fs::path& from, const fs::path& to, bool kept, std::string& error) {
+    std::error_code ec;
+    if (fs::exists(to, ec)) {
+        error = packText("There is already a world in {}.", pathToUtf8(to));
+        return false;
+    }
+    std::ifstream in(from / "world.txt", std::ios::binary);
+    std::string   text, line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.starts_with("copy=")) text += line + "\n";
+    }
+    if (kept) text += "copy=1\n";
+    fs::create_directories(to, ec);
+    for (fs::recursive_directory_iterator at(from, ec), end; !ec && at != end; at.increment(ec)) {
+        const fs::path name = at->path().filename();
+        const fs::path target = to / at->path().lexically_relative(from);
+        if (at->is_directory(ec)) fs::create_directories(target, ec);
+        else if (name != "server.lock" && name != "world.txt" && name.extension() != ".tmp") fs::copy_file(at->path(), target, ec);
+        if (ec) break;
+    }
+    if (ec) error = packText("The world {} could not be copied: {}", pathToUtf8(from), ec.message());
+    else if (writeFileAtomic(to / "world.txt", text, error)) return true;
+    std::error_code ignored;
+    fs::remove_all(to, ignored); // (made here, a moment ago)
+    return false;
 }
 
 bool WorldStore::saveMatchSettings(std::vector<MatchSetting> match, std::string& error) {
@@ -292,6 +349,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
             return false;
         }
         info_.created = values["created"];
+        info_.copy = values["copy"] == "1";
         info_.settings = readSettings(values);
         if (!values["project"].empty()) info_.project = values["project"];
         isNew_ = false;
@@ -873,6 +931,12 @@ WorldStore::KeptValues WorldStore::savedVariables(const fs::path& worldDir) {
     return readKeyValues(worldDir / "match.txt", v) ? variablesOf(v) : KeptValues{};
 }
 
+fs::file_time_type WorldStore::savedAt(const fs::path& worldDir) {
+    std::error_code ec;
+    const fs::file_time_type at = fs::last_write_time(worldDir / "match.txt", ec);
+    return ec ? fs::file_time_type{} : at;
+}
+
 bool WorldStore::loadMoment(int place, SavedMoment& moment) const {
     KeyValues v;
     if (!readKeyValues(info_.dir / std::format("moment{}.txt", place), v)) return false;
@@ -1027,6 +1091,7 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         parseNumber(v["seed"], info.seed);
         info.settings = readSettings(v);
         info.created = v["created"];
+        info.copy = v["copy"] == "1";
         if (!v["project"].empty()) info.project = v["project"];
         info.projectNamed = !v["project"].empty();
         for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {

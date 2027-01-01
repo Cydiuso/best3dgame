@@ -607,6 +607,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.resetGround(height);
              return ok(std::format("\"height\":{}", (float)s.ground_.height() * s.ground_.pixelSize()));
          }},
+        {"save_copy", "", "Save the world and keep a copy of it beside it that stays as it is - what the rules do with \"Save a copy of the world\"",
+         [](Server& s, std::string&, double) {
+             std::string error;
+             const std::string name = s.saveCopy(error);
+             return name.empty() ? fail(plainText(error)) : ok("\"world\":" + jsonString(name));
+         }},
         {"moment", "keep|show|forget PLACE, moment leave",
          "Remember the match under a place from 1 to 4 (its ground of pixels, the saved variables of the rules, the random "
          "numbers), show it again and go back to the present - what the rules do with \"Keep this moment\", \"Show a kept "

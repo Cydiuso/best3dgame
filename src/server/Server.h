@@ -393,6 +393,8 @@ private:
     Moment      momentNow(bool withKept) const;
     void        returnTo(const Moment& moment, bool withKept);
     void        keepMoment(int place);
+    // Saves the world and keeps a copy of it beside it, which stays as it is (WorldInfo::copy). Empty + error if it cannot
+    std::string saveCopy(std::string& error);
     bool        showMoment(int place);
     bool        leaveMoment();
     void        forgetMoments();

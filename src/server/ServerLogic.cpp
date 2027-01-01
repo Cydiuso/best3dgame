@@ -975,6 +975,11 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SceneObject:
     case LogicFn::SceneGround: askScene(fn, planScene(text(in[0])), world_.terrain(), fn == LogicFn::SceneGround ? std::string_view() : text(in[1]), in, out); break;
     case LogicFn::SceneTried: out[0] = !config_.tryScene.empty() && text(in[0]) == config_.tryScene; break;
+    case LogicFn::SaveCopy: {
+        std::string error;
+        out[0] = !saveCopy(error).empty();
+        break;
+    }
     case LogicFn::KeepMoment: keepMoment((int)in[0]); break;
     case LogicFn::ShowMoment: out[0] = showMoment((int)in[0]); break;
     case LogicFn::LeaveMoment: out[0] = leaveMoment(); break;

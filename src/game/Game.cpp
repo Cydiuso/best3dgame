@@ -101,7 +101,6 @@ std::filesystem::path hostWorldPath(const std::string& world) {
     return hostedWorldsDir() / pathFromUtf8(world);
 }
 
-std::string freeWorldName(const std::string& name); // (below, with the title screen)
 
 std::string worldDisplayName(std::filesystem::path dir) {
     dir = dir.lexically_normal();
@@ -1203,8 +1202,18 @@ void Game::startTitleWorld(const ScreenGraph::Start& start) {
             asMatch.settings.push_back({titleSettings_[i].name, titleSettings_[i].options[(size_t)titleOptions_[i]].value});
     newWorldProject_ = titleProject_; // (that exists keeps its own; --setting on the command line comes first)
     std::string name = start.world.empty() ? titleProject_ : start.world;
-    if (start.fresh) name = freeWorldName(name);
-    const std::filesystem::path dir = hostWorldPath(name);
+    if (start.fresh) name = WorldStore::freeName(hostedWorldsDir(), name);
+    std::filesystem::path dir = hostWorldPath(name);
+    if (WorldStore::isCopy(dir)) { // kept by hand: it stays as it is, a new world made from it is played
+        const std::filesystem::path own = hostWorldPath(WorldStore::freeName(hostedWorldsDir(), titleProject_));
+        std::string error;
+        if (!WorldStore::copyWorld(dir, own, false, error)) {
+            menuMessage_ = trText(error);
+            menuMessageIsError_ = true;
+            return;
+        }
+        dir = own;
+    }
     titleSavesRead_ = false; // (back on the title the list has this one too)
     const uint32_t seed = options_.seed.value_or(kLocalSeed);
     if (start.open) startHosting(dir, seed, cliWorldSettings(asMatch));
@@ -1218,29 +1227,6 @@ void Game::startWithoutTitle() {
     startTitleWorld({});
 }
 
-// A name for a new world that no saved world has: the name itself, else "Name 2", "Name 3" ... (shortened so the
-// number fits into kMaxWorldNameBytes, at a whole UTF-8 character)
-namespace {
-std::string freeWorldName(const std::string& name) {
-    auto fit = [](std::string text, size_t bytes) {
-        if (text.size() <= bytes) return text;
-        size_t end = bytes;
-        while (end > 0 && ((unsigned char)text[end] & 0xC0) == 0x80) --end; // not inside a character
-        text.resize(end);
-        while (!text.empty() && text.back() == ' ') text.pop_back();
-        return text;
-    };
-    const std::string base = fit(name, kMaxWorldNameBytes);
-    if (!std::filesystem::exists(hostWorldPath(base))) return base;
-    for (int n = 2; n < 10000; ++n) {
-        const std::string suffix = std::format(" {}", n);
-        const std::string candidate = fit(base, kMaxWorldNameBytes - suffix.size()) + suffix;
-        if (!std::filesystem::exists(hostWorldPath(candidate))) return candidate;
-    }
-    return base;
-}
-} // namespace
-
 void Game::readTitleSaves() {
     titleSavesRead_ = true;
     titleSaves_.clear();
@@ -1248,8 +1234,9 @@ void Game::readTitleSaves() {
     std::ranges::stable_sort(worlds, std::ranges::greater{}, &WorldInfo::lastPlayed);
     for (const WorldInfo& info : worlds)
         if (info.projectNamed && info.project == titleProject_) // (an older world without one is no save of it)
-            titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
-    titleSaveValues_.clear();
+            titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players, info.copy});
+    // (what has been read stays as long as its file is the same: dozens of saved matches take a while)
+    std::erase_if(titleSaveValues_, [](const auto& world) { return WorldStore::savedAt(hostWorldPath(world.first)) != world.second.savedAt; });
     keptValues_.reset();
 }
 
@@ -1274,11 +1261,14 @@ double Game::keptValue(const std::string& project, std::string_view name, int en
 double Game::titleSaveValue(int place, std::string_view name, int entry) {
     if (place == 0) return keptValue(titleProject_, name, entry);
     if (place < 1 || place > (int)titleSaves_.size()) return 0;
-    auto [world, fresh] = titleSaveValues_.try_emplace(place);
-    if (fresh)
-        for (auto& [key, value] : WorldStore::savedVariables(hostWorldPath(titleSaves_[(size_t)place - 1].name)))
-            world->second.emplace(std::move(key), value);
-    return entryOf(world->second, name, entry);
+    const std::string& saved = titleSaves_[(size_t)place - 1].name;
+    auto [world, fresh] = titleSaveValues_.try_emplace(saved);
+    if (fresh) {
+        const std::filesystem::path dir = hostWorldPath(saved);
+        world->second.savedAt = WorldStore::savedAt(dir);
+        for (auto& [key, value] : WorldStore::savedVariables(dir)) world->second.values.emplace(std::move(key), value);
+    }
+    return entryOf(world->second.values, name, entry);
 }
 
 // Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune),

@@ -501,6 +501,10 @@ std::vector<NodeDef> buildCatalog() {
                "editor. Every pixel comes to the same place in metres, where that scene has none is air. The map needs "
                "groundfill and a ground large enough; its materials and its size stay. Stamped pictures go. \"Restore pixel "
                "ground\" brings back that of the map."),
+        action("match.save_copy", "Save a copy of the world", "Match", LogicFn::SaveCopy, {}, {{"saved", "Saved", T::Bool}},
+               "Saves the world of this match and keeps a copy of it that stays as it is: for a button \"Save\". The title screen lists "
+               "it among the saved worlds (\"Saved world\": kept by hand); whoever plays it on gets a new world made from it. Writes "
+               "files, so do it when a player asks for it. Saved: false if they could not be written."),
         action("match.keep_moment", "Keep this moment", "Match", LogicFn::KeepMoment, {{"place", "Place", T::Number, 1}}, {},
                "Remembers the match as it is now under a place from 1 to 4: what was dug or built in its ground of pixels, the "
                "variables that are saved with the match, and its random numbers. Players, enemies and objects are not part of it. "
@@ -1780,9 +1784,10 @@ std::vector<NodeDef> buildCatalog() {
               "\"Saved world\" says more of each, \"Draw text\" with {save} and a place writes its name, "
               "{save_played} when it was last played."),
         value("screen.save", "Saved world", "Menu", LogicFn::ScreenSave, {{"place", "Place", T::Number, 1}},
-              {{"exists", "There is one", T::Bool}, {"players", "Players", T::Number}},
+              {{"exists", "There is one", T::Bool}, {"players", "Players", T::Number}, {"copy", "Kept by hand", T::Bool}},
               "The saved world of this project at this place of the list (from 1; the one played last comes first): "
-              "whether there is one and how many players it knows. {save} with the place as its number writes its "
+              "whether there is one, how many players it knows and whether it is a copy of \"Save a copy of the world\", which "
+              "stays as it is when it is played on. {save} with the place as its number writes its "
               "name (also as the text of a button: its number is the place)."),
         action("screen.continue_world", "Continue a world", "Menu", LogicFn::ScreenContinueWorld,
                {{"place", "Place", T::Number, 1}, {"open", "Others can join", T::Bool, 0}}, {},

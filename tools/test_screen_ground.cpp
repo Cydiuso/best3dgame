@@ -165,6 +165,28 @@ void fineGrid() {
     fs::remove_all(path);
 }
 
+// A world that is kept by hand, and the one played on from it
+void copies() {
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-copies-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::string error;
+    WorldStore store;
+    check(store.open(path / "Game", 42, {}, error, "Cannons"), "open a world");
+    check(store.saveMatch({.variables = {{"Turn", 7}}}, error), "save its match");
+    std::ofstream(path / "Game" / "players" / "one.txt") << "name=One\nlastSeen=2027-01-01 10:00:00\n";
+    check(WorldStore::freeName(path, "Game") == "Game 2" && WorldStore::freeName(path, "Other") == "Other", "a free name");
+    check(WorldStore::copyWorld(path / "Game", path / "Game 2", true, error), "copy a world that is being played");
+    check(!fs::exists(path / "Game 2" / "server.lock") && WorldStore::isCopy(path / "Game 2") && !WorldStore::isCopy(path / "Game"), "only the copy is one");
+    check(!WorldStore::copyWorld(path / "Game", path / "Game 2", true, error), "nothing is written over");
+    check(WorldStore::copyWorld(path / "Game 2", path / "Game 3", false, error) && !WorldStore::isCopy(path / "Game 3"), "played on it is an ordinary one");
+    const auto worlds = WorldStore::list(path);
+    check(worlds.size() == 3 && worlds[1].copy && !worlds[2].copy && worlds[2].seed == 42 && worlds[2].project == "Cannons" && worlds[2].players == 1, "listed");
+    const auto values = WorldStore::savedVariables(path / "Game 3");
+    check(values.size() == 1 && values[0].first == "Turn" && values[0].second == 7, "with its match");
+    store.close();
+    fs::remove_all(path);
+}
+
 void detailedPrint() {
     PixelGround ground;
     ground.resize(16, 16);
@@ -2710,6 +2732,7 @@ void seaWaves() {
 } // namespace
 
 int main() {
+    copies();
     seaWaves();
     surface();
     fineGrid();
