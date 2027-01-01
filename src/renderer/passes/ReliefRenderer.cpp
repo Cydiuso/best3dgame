@@ -742,7 +742,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
                              VkExtent2D screen, float scale) {
     Target& t = targets_[target];
     t.drawn = t.glowing = false;
-    if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || (layer.relief->meshes.empty() && layer.relief->instances.empty()) || screen.width == 0 || screen.height == 0) return false;
+    if (!layer.relief || layer.quads.empty() || layer.relief->groundWidth <= 0 || (layer.relief->meshes.empty() && layer.relief->instances.empty() && layer.relief->cascades.empty()) || screen.width == 0 || screen.height == 0) return false;
     SlowPart part("drawing: making the ground in depth ready");
     if (!ready_) init(ctx);
     if (!noiseReady_) uploadNoise(ctx, cmd);

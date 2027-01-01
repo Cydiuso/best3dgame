@@ -965,7 +965,10 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::LoadGround: {
         const Scene* plan = planScene(text(in[0]));
         out[0] = plan && !plan->ground.empty() && !ground_.empty();
-        if (out[0] && ground_.take(plan->ground, &groundChanged_) > 0) groundSave_ = true;
+        if (out[0]) { // (a ground may be as before and only have lost its skins)
+            const size_t before = groundChanged_.size();
+            if (ground_.take(plan->ground, &groundChanged_) > 0 || groundChanged_.size() != before) groundSave_ = true;
+        }
         break;
     }
     case LogicFn::SceneCount:

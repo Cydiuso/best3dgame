@@ -75,6 +75,12 @@ void simplify(PixelGround::SkinChunk& chunk) {
 }
 } // namespace
 
+// Whether a loose piece or a layer comes from this pixel of the map: it reads its skin there, also after the pixel has become air
+bool PixelGround::lentSkin(int col, int row) const {
+    const auto has = [&](const GroundLayer& l) { return l.mask && l.mask->at(col, row); };
+    return std::ranges::any_of(layers_, has) || std::ranges::any_of(pieces_, [&](const GroundPiece& p) { return std::ranges::any_of(p.layers, has); });
+}
+
 template <class F> int PixelGround::dress(std::span<const Span> spans, std::vector<int>* changed, F&& fn) {
     if (empty() || spans.empty()) return 0;
     skins_.resize((size_t)chunkCount()), skinRevisions_.resize((size_t)chunkCount());
@@ -109,11 +115,13 @@ int PixelGround::skinOutline(std::span<const OutlinePoint> points, int skin, uin
     std::vector<Span> spans;
     outlineSpans(points, 0, 0, [&](int c, int first, int last) { spans.push_back({c, first, last}); });
     const uint8_t to = (uint8_t)(skin | (skin && (seed & 1) ? kArranged : 0));
-    return dress(spans, changed, [&](uint8_t was, int c, int r) { return (uint8_t)((was & kBackBits) | (solid(c, r) ? to : 0)); });
+    return dress(spans, changed, [&](uint8_t was, int c, int r) {
+        return solid(c, r) ? (uint8_t)((was & kBackBits) | to) : lentSkin(c, r) ? was : (uint8_t)(was & kBackBits);
+    });
 }
 
 void PixelGround::skinsOfAir(std::span<const Span> spans, std::vector<int>* changed) {
-    if (!skins_.empty()) dress(spans, changed, [&](uint8_t was, int c, int r) { return solid(c, r) ? was : (uint8_t)(was & kBackBits); });
+    if (!skins_.empty()) dress(spans, changed, [&](uint8_t was, int c, int r) { return solid(c, r) || !(was & ~kBackBits) || lentSkin(c, r) ? was : (uint8_t)(was & kBackBits); });
 }
 
 int PixelGround::backOutline(std::span<const OutlinePoint> points, bool fill, int skin, float roughness, uint32_t seed, std::vector<int>* changed) {

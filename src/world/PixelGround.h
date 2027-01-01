@@ -354,6 +354,7 @@ private:
     struct Span { int col, first, last; };
     template <class F> int dress(std::span<const Span> spans, std::vector<int>* changed, F&& fn);
     void clearSkins(std::vector<int>* changed);
+    bool lentSkin(int col, int row) const; // a loose piece or a layer comes from there and reads it
     void skinsOfAir(std::span<const Span> spans, std::vector<int>* changed); // ... is none there any more
     bool bringSkins(const PixelGround& kept, std::vector<int>* changed);
     std::vector<std::shared_ptr<const SkinChunk>> skins_; // per chunk; empty: the rules gave none

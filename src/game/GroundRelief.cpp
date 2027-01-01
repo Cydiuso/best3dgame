@@ -155,7 +155,7 @@ Mask looseMask(const LooseTile& t, float pixel, float left, float top, int c0, i
     return m;
 }
 
-// Another number for other skins of the ground (without the wall behind it, which no loose piece has)
+// Another number for other skins of the ground; of the wall behind, which no loose piece has, only where there is one
 uint64_t skinState(const PixelGround& ground) {
     uint64_t h = 0;
     for (int i = 0; ground.skinned() && i < ground.chunkCount(); ++i)
@@ -163,7 +163,9 @@ uint64_t skinState(const PixelGround& ground) {
             for (size_t k = 0; k < chunk->size(); k += 8) {
                 uint64_t bytes = 0;
                 std::memcpy(&bytes, chunk->data() + k, 8);
-                h = (h ^ (bytes & 0x8787878787878787ull)) * 1099511628211ull, h ^= h >> 31;
+                const uint64_t behind = bytes & 0x7878787878787878ull; // (bits 3-6: 0 none, 15 a hole)
+                const uint64_t is = (behind + 0x7878787878787878ull) & ~(behind + 0x0808080808080808ull) & 0x8080808080808080ull;
+                h = (h ^ ((bytes & 0x8787878787878787ull) | is >> 4)) * 1099511628211ull, h ^= h >> 31;
             }
     return h;
 }
@@ -432,6 +434,14 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 }
             return h | 1;
         };
+        // (what stands on a floor that was built needs no rock under it)
+        const auto onFloor = [&](const GroundStamp& p) { return ground.skin(p.x + std::abs((int)p.width) / 2, p.y + p.height) != 0; };
+        const auto shownRows = [&](Cover& c, int first, int end) { // what its picture shows there belongs to the model
+            const int wide = std::abs((int)c.stamp.width);
+            for (int r = std::max(first, 0); r < end; ++r)
+                for (int x = 0; x < wide; ++x)
+                    c.own[(size_t)r * (size_t)wide + (size_t)x] = ground.brush().mask[(size_t)ground.brush().sample(c.stamp, x, r)] != 0;
+        };
         const std::shared_ptr<const Covers> before = covers_;
         if (!look_.models.empty() && !ground.brush().mask.empty()) {
             if (stamps_ != ground.prints()) {
@@ -461,11 +471,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                         arriving_ = motion != nullptr;
                         continue;
                     }
-                    // (what stands on a floor that was built needs no rock under it)
-                    const int stands = ground.skin(p.x + wide / 2, p.y + p.height) ? 0 : foot;
-                    for (int r = 0; r < p.height - stands; ++r)
-                        for (int c = 0; c < wide; ++c)
-                            cover.own[(size_t)r * (size_t)wide + (size_t)c] = ground.brush().mask[(size_t)ground.brush().sample(p, c, r)] != 0;
+                    cover.foot = onFloor(p) ? 0 : foot;
+                    shownRows(cover, 0, p.height - cover.foot);
                     covers->push_back(std::move(cover));
                 }
                 covers_ = std::move(covers);
@@ -478,6 +485,8 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 const uint64_t     state = stateOf(there, p.x, p.y, p.x + std::abs((int)p.width), p.y + p.height);
                 if ((*covers_)[i].seen == state) continue;
                 if (!next) next = std::make_shared<Covers>(*covers_); // (the builders may still read the old one)
+                // (who joins gets the pictures before the skins: the floor is known only now)
+                if (Cover& c = (*next)[i]; c.foot > 0 && onFloor(p)) shownRows(c, p.height - std::exchange(c.foot, 0), p.height), ++c.version;
                 // (rock over a tree was there before the tree; over what is built it may have come down later, and it
                 // must not turn a post into rock)
                 if (!(look_.built > 0 && p.frame >= look_.built)) (*next)[i].version += findRock(ground, *next, (*next)[i]);

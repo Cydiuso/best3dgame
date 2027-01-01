@@ -85,6 +85,7 @@ public:
         std::vector<uint8_t> own;         // per pixel of its cell: 1 = shown by the model, 0 = rock (or nothing)
         uint64_t             seen = 0;    // state of the ground there when own was last looked at
         uint32_t             version = 0; // counts the changes of own
+        int                  foot = 0;    // so many rows of its foot are rock
     };
     using Covers = std::vector<Cover>;
 

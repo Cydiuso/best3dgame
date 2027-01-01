@@ -260,10 +260,18 @@ void body() {
     g.carve(10.7f, 6, 1.6f), g.carve(11.8f, 8.5f, 0.8f);
     check(g.loosen(0.5f, 0.1f, {}).pieces >= 1, "the upper part of the wall comes loose");
     relief.update(g, look, none, true);
-    size_t stones = 0;
-    for (const ReliefLoose& l : relief.loose())
-        for (const ReliefVertex& v : l.mesh->vertices) stones += kind(v) == ReliefVertex::Skin + 1;
-    check(stones > 50, "as masonry");
+    const auto stones = [&] {
+        size_t n = 0;
+        for (const ReliefLoose& l : relief.loose())
+            for (const ReliefVertex& v : l.mesh->vertices) n += kind(v) == ReliefVertex::Skin + 1;
+        return n;
+    };
+    const size_t fell = stones();
+    check(fell > 50, "as masonry");
+    // ... also when the rules clear and dress the place it comes from
+    g.outline(box(9, 4.5f, 13, 14), false, 0, 1), g.skinOutline(box(9, 4.5f, 13, 14), 3, 1);
+    relief.update(g, look, none, true);
+    check(stones() == fell, "whatever happens where it was");
 
     // A closed tower is dark inside, and dark again after its upper part has fallen onto the rest
     PixelGround tower = map();
