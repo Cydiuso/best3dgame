@@ -17,7 +17,8 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 haze;         // rgb what lies far behind fades into, w how much
     vec4 turnX, turnY, turnZ; // rows: the scene turned before the eye; w: x, y of the point it turns about, 1 = it is turned
     vec4 eyePlace;     // xyz: where the eye is in the scene (m)
-    vec4 shape;        // x: how much of the depth image of the sun 4 m are, y: how far around a place its light is taken away (m)
+    vec4 shape;        // x: how much of the depth image of the sun 4 m are, y: how far around a place its light is taken away (m),
+                       // z: how much darker what is built gets behind the plane, 0..1
     vec4 scorched[48]; // x, y, radius (m), strength
     vec4 lampPlace[36]; // x, y (m), reach (m), strength
     vec4 lampColor[36];  // w: 1 = it is hemmed in (lampReach)

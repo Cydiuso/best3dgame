@@ -2090,7 +2090,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
                                         // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
                                         // color; models, their height; time, wind, brightness, saturation; lean,
-                                        // strata, edges, shore; built
+                                        // strata, edges, shore; built; the wall behind: distance, shade, light, dim
         FlatLayer* land = overlay_->groundFlat();
         if (!f.groundBody || !f.terrain || f.terrain->empty() || !land || land->relief || scene_) break;
         // Set by hand while the game runs (or computed): steps, so the smallest change does not build it anew each frame
@@ -2116,7 +2116,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             // (without a skin in the ground nothing of this changes anything: no body is built anew for it)
             shape.backDistance = step(in[33], 1, 5);
             picture->skinned = true;
-            picture->backShade = number(in[34], 0, 1), picture->insideLight = linear(in[35]);
+            picture->backShade = number(in[34], 0, 1), picture->insideLight = linear(in[35]), picture->backDim = number(in[36], 0, 1);
             picture->skins[0] = {.rock = linear(in[7]), .rockLow = linear(in[8]), .groove = linear(in[9]), .wet = linear(in[10]), .coverColor = linear(in[11]), .coverDry = linear(in[12])};
             picture->skins[0].edges = number(in[30], 0, 2);
             for (size_t i = 1; i < skins_.size(); ++i) {

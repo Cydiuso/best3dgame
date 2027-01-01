@@ -136,6 +136,7 @@ struct ReliefPicture {
     std::array<ReliefSkin, kReliefSkins> skins;
     float backShade = 0.6f;               // 0..1: how dark it is in front of the wall behind, far from every window
     Vec3  insideLight;                    // linear: what is left there
+    float backDim = 0;                    // 0..1: how much darker what is built gets behind the plane
     // How far the light of each lamp of the layer gets in the plane (m), all around, counter-clockwise from the left: it ends at
     // walls and floors. Empty: no lamp is hemmed in (a ground without skins)
     static constexpr int kLampWays = 64;

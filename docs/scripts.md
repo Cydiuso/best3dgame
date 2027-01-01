@@ -132,7 +132,8 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   screen.ground_skin({ skin = 1, pattern = "courses", block_width = 1.5, block_height = .7, rock = 0x9a8f7c, rock_low = 0x6f675c })
   screen.ground_skin({ skin = 2, pattern = "planks", block_width = 1.3, block_height = .3, rock = 0x8a5f38, rock_low = 0x5c3d24 })
   screen.light({ x = 46, y = 21, radius = 7, strength = 1.5, color = "ffa04c" }) -- its light ends at walls and floors
-  screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, ... })
+  screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, back_dim = .8, ... })
+  -- (back_dim: the back of floors and the wall behind get darker, so what one stands on, in the plane, is what is bright)
   ```
 
   Patterns: `courses`, `planks`, `tiles`, `plaster`, `rock`.

@@ -833,6 +833,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     sortLamps(block, lamps);
     if (look.skinned) {
         put(block.indoors, look.insideLight, look.backShade);
+        block.shape[2] = look.backDim;
         for (size_t i = 0; i < look.skins.size(); ++i) {
             const ReliefSkin& s = look.skins[i];
             ReliefBlock::Skin& to = block.skins[i];

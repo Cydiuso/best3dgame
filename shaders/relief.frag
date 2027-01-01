@@ -226,6 +226,13 @@ void main() {
     // A low sun draws a bright seam around what stands against it
     float low = 1.0 - abs(2.0 * relief.sunDirection.w - 1.0);
     color += relief.sunColor.rgb * graze * low * 0.16 * lit * smoothstep(-0.35, 0.35, facing) * sky;
+#ifndef MODELS
+    // Of walls and floors only what stands in the plane is ground to stand on: the back of a floor and the wall behind step back
+    if (kSkins && vKind >= kSkin) {
+        float back = smoothstep(0.25, 1.6, -vWorld.z);
+        color *= mix(vec3(1.0), mix(vec3(1.10), vec3(0.47, 0.53, 0.63), back), relief.shape.z);
+    }
+#endif
     // The air: what lies far behind the plane is a little paler
     float behind = clamp(-vWorld.z / max(relief.extent.x, 0.1), 0.0, 1.0);
     float thick = relief.haze.w * behind * behind;

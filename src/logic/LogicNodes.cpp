@@ -1565,7 +1565,7 @@ std::vector<NodeDef> buildCatalog() {
                 {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1},
                 {"shore", "Shore of the plants", T::Number, -10000}, {"built", "Built from picture", T::Number},
                 {"back_distance", "Distance of the wall behind", T::Number, 2.6}, {"back_shade", "Darkness inside", T::Number, 0.7},
-                {"inside_light", "Light inside", T::Number, 0x6E5E50}},
+                {"inside_light", "Light inside", T::Number, 0x6E5E50}, {"back_dim", "Darker behind the plane", T::Number}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
@@ -1583,7 +1583,8 @@ std::vector<NodeDef> buildCatalog() {
                "picture on (0 = none) are built during a match and stay their model, whatever comes to lie on them. "
                "The wall behind (\"Wall behind the ground by outline\") stands at its Distance behind the plane (1 to 5 metres). In front of it one is indoors: the sun "
                "comes in only through its holes and windows and those of the roof, it gets dark by Darkness inside (0 to 1) the farther one is "
-               "from them, and Light inside is the color of the faint light that is left. "
+               "from them, and Light inside is the color of the faint light that is left. Darker behind the plane (0 to 1) lets the back of floors "
+               "and the wall behind step back, by day too: what one can stand on is what is bright. "
                "Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
                "The shape of the body is Depth, Bulge, Stone width, Roughness, Slant of the stones, Overhang, Blades, Blade height "
                "and color, Leaves and their color, Models, Model height, Built from picture and Distance of the wall behind: another value there builds all of it anew in the "
