@@ -234,9 +234,10 @@ public:
     // --- Skins and the wall behind (a match; world/GroundSkins.cpp) ---
     // How the ground looks where the rules have built something of it: a skin 1 .. 7 per pixel (0: the rock of the map), and a
     // wall BEHIND the ground that carries nothing and stands in nobody's way, with a skin of its own. Both belong to the place,
-    // whatever is dug there or falls from it: a loose piece keeps the skin of the pixels of the map it is made of (GroundLayer)
+    // whatever is dug there or falls from it: a loose piece keeps the skin of the pixels of the map it is made of (GroundLayer),
+    // and air with a skin is where something built was torn away. Only outline() cuts cleanly and takes the skin along
     static constexpr int kSkins = 7;
-    // What lies inside the closed line gets this skin; the later one counts. seed: one of two arrangements of its stones.
+    // What is solid inside the closed line gets this skin, air none; the later one counts. seed: one of two arrangements of its stones.
     // Returns how many pixels changed
     int  skinOutline(std::span<const OutlinePoint> points, int skin, uint32_t seed, std::vector<int>* changed = nullptr);
     // Builds the wall behind inside the line, or cuts a hole into it (fill false: a window, an arch)
@@ -352,6 +353,7 @@ private:
     struct Span { int col, first, last; };
     template <class F> int dress(std::span<const Span> spans, std::vector<int>* changed, F&& fn);
     void clearSkins(std::vector<int>* changed);
+    void skinsOfAir(std::span<const Span> spans, std::vector<int>* changed); // ... is none there any more
     bool bringSkins(const PixelGround& kept, std::vector<int>* changed);
     std::vector<std::shared_ptr<const SkinChunk>> skins_; // per chunk; empty: the rules gave none
     std::vector<uint32_t> skinRevisions_;

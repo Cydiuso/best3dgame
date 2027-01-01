@@ -489,8 +489,8 @@ struct GroundMsg {
     std::vector<Chunk>    chunks;
     std::vector<GroundStamp> prints; // full list on the first revision page, including empty
 };
-// Bytes a chunk takes in a GroundMsg (the server fills a message up to kGroundChunkBytes); count: GroundMsg::count
-size_t groundChunkBytes(const GroundMsg::Chunk& chunk, int count);
+// Bytes a chunk takes in a GroundMsg (the server fills a message up to kGroundChunkBytes); count: GroundMsg::count, for those of skins
+size_t groundChunkBytes(const GroundMsg::Chunk& chunk, int count = 1 << 30);
 
 // Values of templates that are other ones than in the content the clients downloaded: changed while the match runs
 // (Server::changeTemplates). Every client gets all changes since the start in their order, so one that joins later has

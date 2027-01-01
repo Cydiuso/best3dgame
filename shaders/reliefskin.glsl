@@ -69,7 +69,7 @@ Surface courses(vec2 q, vec2 pixel, Skin skin, vec2 size, int arrangement, float
     float joint = 1.0 - smoothstep(-0.55 * px, 0.55 * px + 0.012, edge);
     float round1 = 0.05 + 0.05 * more.y, fall = clamp(1.0 - edge / round1, 0.0, 1.0);
     s.slope = towards * (-1.15 * fall * fall * clamp(round1 / px * 0.6, 0.0, 1.0)) * (1.0 - joint);
-    s.slope += ((own.yz - 0.5) * 0.26 + (wave.zw - 0.5) * 0.44 + (small.yz - 0.5) * 0.30 * smoothstep(0.09, 0.03, px)) * (0.35 + rough) * (1.0 - joint);
+    s.slope += ((own.yz - 0.5) * 0.26 + (wave.zw - 0.5) * 0.40 + (small.yz - 0.5) * 0.15 * smoothstep(0.09, 0.03, px)) * (0.35 + rough) * (1.0 - joint);
     s.slope *= mix(1.0, 0.62, soft);
 
     // Each stone another tone between both colors, a few much darker, a few pale; lighter towards its upper edge
@@ -82,8 +82,8 @@ Surface courses(vec2 q, vec2 pixel, Skin skin, vec2 size, int arrangement, float
     // Strokes of the brush along the block
     if (kDetail > 0) {
         vec4 strokes = noises(vec3(q.x * 1.1, q.y * 8.5, own.z * 60.0));
-        float hatch = smoothstep(0.50, 0.78, strokes.x) - smoothstep(0.52, 0.82, strokes.y);
-        color *= 1.0 + 0.20 * hatch * mix(1.0, 0.7, soft);
+        float hatch = smoothstep(0.55, 0.66, strokes.x) - smoothstep(0.56, 0.68, strokes.y);
+        color *= 1.0 + 0.15 * hatch * mix(1.0, 0.7, soft);
         // Its worn edges are pale, most of all the upper ones, as if drawn with a dry brush
         float wide = 0.014 + 0.050 * strokes.z * strokes.z, up = 0.45 + 0.55 * clamp(towards.y * 1.2 + 0.25, 0.0, 1.0);
         float pale = (1.0 - smoothstep(wide * 0.5, wide + px, edge)) * (1.0 - joint) * smoothstep(0.30, 0.70, 0.5 * strokes.w + 0.5 * wave.y);
@@ -92,8 +92,8 @@ Surface courses(vec2 q, vec2 pixel, Skin skin, vec2 size, int arrangement, float
     if (kDetail > 1) { // pores and chips of the chisel
         float near = smoothstep(0.055, 0.015, px);
         vec4  fine = noises(vec3(q * 15.0, own.x * 30.0));
-        color *= 1.0 + near * (0.22 * (fine.x - 0.5) - 0.26 * smoothstep(0.70, 0.80, fine.y));
-        s.slope += (fine.zw - 0.5) * 0.26 * near * (1.0 - joint);
+        color *= 1.0 + near * (0.10 * (fine.x - 0.5) - 0.22 * smoothstep(0.73, 0.77, fine.y) + 0.12 * smoothstep(0.74, 0.78, fine.z));
+        s.slope += (fine.zw - 0.5) * 0.18 * near * (1.0 - joint);
     }
     float deep = 1.0 - smoothstep(0.0, 0.13, edge);
     color *= 1.0 - 0.26 * deep * deep;
@@ -313,7 +313,7 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
         float edge = c.g * 0.5, width = 0.020 + 0.06 * runs.z * runs.z, line = 1.0 - smoothstep(width * 0.5, width + pixel.x, edge);
         color *= 1.0 + 0.55 * skin.groove.w * line * (1.0 - torn) * smoothstep(0.25, 0.65, broad.y);
     }
-    if (behind) color = mix(color, vec3(dot(color, vec3(0.30, 0.55, 0.15))), 0.14) * 0.80;
+    if (behind) color = mix(color, vec3(dot(color, vec3(0.30, 0.55, 0.15))), 0.08) * 0.88;
     float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
     color = max(mix(vec3(grey), color, skin.rockLow.w), 0.0) * skin.rock.w;
     // By night towards blue violet, as the rock (not where a lamp stands beside it: that is light, this is paint)

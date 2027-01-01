@@ -551,6 +551,7 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 const auto mask = [&](int c, int r, int w, int h, int reach) {
                     Mask m = looseMask(t, pixel, left, top, c - reach, r - reach, w + 2 * reach, h + 2 * reach);
                     m.readSkins(*ground, 0x87); // (the skin of the place it comes from, without the wall behind that)
+                    m.markTorn({});
                     return m;
                 };
                 if (t.print < 0) return same->build(mask(t.col * kTile, t.row * kTile, kTile, kTile, reachOf(pixel)), look, looks, t.col, t.row);

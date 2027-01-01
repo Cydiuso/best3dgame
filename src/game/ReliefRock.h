@@ -47,6 +47,7 @@ struct Mask {
 
     uint8_t skinAt(int c, int r) const { return at(skins, c, r) ? skins[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] : (uint8_t)0; }
     void    readSkins(const PixelGround& g, uint8_t bits); // bits: of skinByte those that count here
+    void    markTorn(const std::vector<uint8_t>& elsewhere); // air with a skin, and where pieces lie (elsewhere)
 
 private:
     bool at(const std::vector<uint8_t>& of, int c, int r) const {

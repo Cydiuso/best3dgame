@@ -422,8 +422,8 @@ std::vector<NodeDef> buildCatalog() {
                "All solid ground inside the points of \"Point of an outline\" looks like this skin from now on: 1 to 7, 0 = the rock of "
                "the map again. What a skin looks like says the screen with \"Look of a skin of the ground\" - walls of hewn stone, floors "
                "of timber. Only the look: nothing becomes solid or goes. The later of two areas counts. It belongs to the place, "
-               "whatever is dug there; a loose piece keeps its look. Outline a floor as you filled it: its boards follow the "
-               "edges of the area. Seed: one of two arrangements of the stones (even, odd)."),
+               "whatever is dug there, which shows as torn open; only \"Shape ground by outline\" cuts cleanly. A loose piece keeps its look. "
+               "Outline a floor as you filled it: its boards follow the edges of the area. Seed: one of two arrangements of the stones (even, odd)."),
         action("match.back_outline", "Wall behind the ground by outline", "Match", LogicFn::BackOutline,
                {{"fill", "Fill", T::Bool, 1}, {"skin", "Skin", T::Number, 1}, {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
                {{"pixels", "Pixels", T::Number}},

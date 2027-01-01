@@ -67,6 +67,7 @@ struct GameOptions {
     int         testWidth = 1280, testHeight = 720; // initial window size in frame-limited tests
     std::string screenshotPath;   // save the image of the last frame (only with maxFrames)
     int         screenshotFrom = 0; // > 0: every frame from this one on (screenshotPath with the number of the frame)
+    int         screenshotEvery = 1; // ... or only every so manyth
     bool        hasSpawn = false; // --pos given
     float       spawnX = 0, spawnZ = 0;
     float       spawnY = -1e9f;   // --pos X Z Y: the feet start no lower (a floor of a map; they fall from there)

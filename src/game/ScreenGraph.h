@@ -649,6 +649,7 @@ private:
     ReliefStrewer              strewer_;
     struct Sway { int piece = 0; float angle = 0, right = 0, up = 0; }; // radians, m
     std::vector<Sway>          sways_; // of this picture
+    void hemLamps(const Frame& f);  // ... and how far the lamps of the picture shine between the walls of what is built
     void strewOver(const Frame& f); // what grows on the body, then its loose parts where they are now
     bool                       strewn_ = false; // the plants of this picture stand already (what is thrown takes them along)
     SceneBodies                sceneBodies_;

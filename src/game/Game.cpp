@@ -715,7 +715,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     updateProjectPicture();
     if (minimized) return true;
     if (!options_.screenshotPath.empty() && options_.screenshotFrom > 0 && frames_ + 1 >= options_.screenshotFrom &&
-        frames_ + 1 <= options_.maxFrames) { // (a sequence: one file per frame, the number before the extension)
+        frames_ + 1 <= options_.maxFrames && (frames_ + 1 - options_.screenshotFrom) % std::max(options_.screenshotEvery, 1) == 0) { // (a sequence: one file per frame, the number before the extension)
         const std::string& path = options_.screenshotPath;
         const size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
         const size_t at = dot == std::string::npos || (slash != std::string::npos && dot < slash) ? path.size() : dot;

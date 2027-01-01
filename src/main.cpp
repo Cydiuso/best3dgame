@@ -117,6 +117,7 @@
 //                         frame, so the same commands give the same images
 //   --screenshot-from N   with --screenshot: save every frame from frame N on, FILE with the number of the frame
 //                         before its extension (shot.bmp -> shot_0300.bmp): a motion as a sequence of stills
+//   --screenshot-every N  with --screenshot-from: only every Nth of them (one run through several views)
 //   --pos X Z [Y]         start position in meters (online: a request to the server); Y: drop from this height
 //                         (a floor of a map above the ground; local only)
 //   --view YAW PITCH      view direction at the start in degrees
@@ -170,6 +171,8 @@ int runGame(const std::vector<std::string>& args) {
             options.screenshotPath = arg(++i);
         } else if (strcmp(a, "--screenshot-from") == 0) {
             options.screenshotFrom = atoi(arg(++i));
+        } else if (strcmp(a, "--screenshot-every") == 0) {
+            options.screenshotEvery = atoi(arg(++i));
         } else if (strcmp(a, "--fps") == 0) {
             options.performance = true;
         } else if (strcmp(a, "--bot") == 0) {

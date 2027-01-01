@@ -226,8 +226,16 @@ struct Plan {
         for (int j = 0; j < nodes; ++j)
             for (int i = 0; i < nodes; ++i) {
                 const size_t at = (size_t)(j * nodes + i);
-                if (edge[at] < -0.6f) continue;
                 const int c = c0 + i * perCell, r = r0 + j * perCell;
+                if (edge[at] < -0.42f) { // (rock may stand out this far into a hole, what is built does not)
+                    const Vec3  to = room[at] > 0 && edge[at] > -2.6f ? slopeOf(edge, left + (float)i * kCell, top - (float)j * kCell, kCell) : Vec3{};
+                    const float steep = length(to);
+                    if (steep > 0.2f) {
+                        const float pixels = (0.15f - edge[at]) / (steep * m.pixel);
+                        if (built(look, nearestSkin(m, c + (int)std::lround(to.x * pixels), r - (int)std::lround(to.y * pixels)) & 7)) room[at] = 0;
+                    }
+                    continue;
+                }
                 skin[at] = nearestSkin(m, c, r);
                 if (!built(look, skin[at] & 7)) continue;
                 stone[at] = 1, room[at] = 0;
@@ -944,7 +952,6 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
                 if (p.own[(size_t)(r - p.stamp.y) * (size_t)wide + (size_t)(c - p.stamp.x)])
                     rock[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] = 0;
     }
-    readSkins(g, 0xFF);
     std::vector<uint8_t> elsewhere; // where a layer lies, which has a body of its own
     for (const GroundLayer& l : g.layers()) {
         const GroundMask& m = *l.mask;
@@ -957,7 +964,11 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
                     elsewhere[i] = 1, rock[i] = 0;
                 }
     }
-    if (!whole) return;
+    readSkins(g, 0xFF);
+    if (!whole) {
+        markTorn(elsewhere);
+        return;
+    }
     std::vector<uint8_t> gone(solid.size());
     bool any = false;
     for (int r = std::max(-r0, 0); r < std::min(height, g.height() - r0); ++r)
@@ -967,6 +978,16 @@ Mask::Mask(const PixelGround& g, const GroundRelief::Covers& covers, const Groun
             any |= gone[i] != 0;
         }
     if (any) broken = std::move(gone);
+    markTorn(elsewhere);
+}
+
+// What was built and is gone was torn away, for everybody who ever sees it: digging leaves the skin of what it takes
+void Mask::markTorn(const std::vector<uint8_t>& elsewhere) {
+    for (size_t i = 0; i < skins.size(); ++i) {
+        if (!(skins[i] & 7) || (solid[i] && (elsewhere.empty() || !elsewhere[i]))) continue;
+        if (broken.empty()) broken.assign(solid.size(), 0);
+        broken[i] = 1;
+    }
 }
 
 Mask::Mask(const PixelGround& g, int shrink, float floor) : pixel(1.0f / 16), left(g.left / (float)shrink), top(g.top() / (float)shrink) {
@@ -1077,7 +1098,11 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
     // In every cell the surface passes one corner of the mesh, where the faces that meet there cut each other
     const int side = last - first;
     auto cellIndex = [&](int i, int j, int k) { return (size_t)(((j - first) * side + (i - first)) * layers + k); };
-    struct Corner { Vec3 at, out; int first = -1; }; // out: the middle of the normals; first: of its vertices (one per part)
+    struct Corner {
+        Vec3 at, out;      // out: the middle of the normals
+        bool seam = false; // rock and what is built, or two skins, meet here: no carpet lifts one of them off the other
+        int  first = -1;   // of its vertices (one per part)
+    };
     struct Copy { int part, next; uint32_t vertex; int kind; };
     std::vector<int>    cornerOfCell((size_t)(side * side * layers), -1);
     std::vector<Corner> corners;
@@ -1116,7 +1141,8 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
                 at.y = std::clamp(at.y, worldY((float)j + 1), worldY((float)j));
                 at.z = std::clamp(at.z, worldZ((float)k), worldZ((float)k + 1));
                 cornerOfCell[cellIndex(i, j, k)] = (int)corners.size();
-                corners.push_back({at, dot(out, out) > 1e-6f ? normalize(out) : met[0]->n});
+                const bool seam = std::any_of(met + 1, met + count, [&](const Hit* h) { return h->kind != met[0]->kind; });
+                corners.push_back({at, dot(out, out) > 1e-6f ? normalize(out) : met[0]->n, seam});
             }
 
     // How much of the light around reaches a place: near by what the lattice says, further out by the plan
@@ -1179,11 +1205,12 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
             // Moss and grass: on top, under the open sky, in patches, and hanging a hand's breadth over the front
             const float roof = plan.back.empty() ? 0.0f : std::max(smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 0.4f)), smoothstep(-0.3f, 0.1f, plan.at(plan.back, p.x, p.y + 1.6f)));
             const float patch = smoothstep(0.62f - 0.62f * skin.cover, 0.80f - 0.62f * skin.cover, noise3({p.x * 0.42f + 3.7f, p.y * 0.35f, p.z * 0.30f + 20.5f}));
-            const float rim = std::max(smoothstep(0.42f, 0.72f, upwards) * (above < 1.0f ? 1.0f : 0.0f), (1 - smoothstep(0.10f, 0.45f, above)) * smoothstep(-0.5f, 0.1f, upwards));
+            const float rim = std::max(smoothstep(0.42f, 0.72f, upwards) * (above < 1.0f ? 1.0f : 0.0f),
+                                       (1 - smoothstep(0.10f, 0.45f, above)) * smoothstep(-0.5f, 0.1f, upwards) * smoothstep(0.15f, 0.5f, out.z));
             const float moss = ofBack(part) ? 0.0f : rim * patch * std::min(skin.cover * 3, 1.0f) * (1 - roof) * (1 - smoothstep(0.15f, 0.6f, torn));
             const float cut = ofBack(part) ? (part >= kBackCut ? 1.0f : 0.0f) : onEdge(part) ? torn : 0.55f * torn * (part >= kStep && part < kBackFace ? 1.0f : 0.0f);
             const Timber beam = skin.pattern == Pattern::Planks ? timberAt(m, p) : Timber{};
-            p = p + out * (0.10f * smoothstep(0.35f, 0.8f, moss) * smoothstep(0.1f, 0.5f, p.z));
+            if (!corners[(size_t)corner].seam) p = p + out * (0.10f * smoothstep(0.35f, 0.8f, moss) * smoothstep(0.1f, 0.5f, p.z));
             ReliefVertex v = vertexOf(p, normalize(n + (out - n) * (0.6f * smoothstep(0.35f, 0.8f, moss))), 0, 0, (ReliefVertex::Kind)kind, light,
                                       rough ? (block ? block->angle : 0.18f) : (float)(Plan::nearestSkin(m, (int)std::floor((p.x - m.left) / m.pixel), (int)std::floor((m.top - p.y) / m.pixel)) >> 3),
                                       block ? block->random : 0.5f);
@@ -1200,7 +1227,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
         }
         // The carpet lies on the rock, thick in front, not in the plane itself: there the balls stand
         const float thick = std::min(0.12f + 0.32f * look.overhang, 0.45f) * smoothstep(0.35f, 0.8f, grows) * smoothstep(0.1f, 0.5f, p.z);
-        p = p + out * thick;
+        if (!corners[(size_t)corner].seam) p = p + out * thick;
         // (soft and round, where the rock below has flat faces)
         ReliefVertex v = vertexOf(p, normalize(n + (out - n) * (0.85f * smoothstep(0.35f, 0.8f, grows))), 0, 0, ReliefVertex::Rock, light, block ? block->angle : 0.18f, block ? block->random : 0.5f);
         v.color[0] = unorm(torn > 0.01f && grows < 0.02f ? 0.5f - 0.5f * torn : 0.5f + 0.5f * grows);

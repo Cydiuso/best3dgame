@@ -319,7 +319,7 @@ def picture(args, project, out, label):
             command += ['--try-scene', args.scene] if args.scene else []
             command += ['--ui', steps] if steps else []
         if args.film:
-            command += ['--screenshot-from', str(args.film[0])]
+            command += ['--screenshot-from', str(args.film[0]), '--screenshot-every', str(args.film[1])]
             command[command.index('--frames')+1] = str(args.film[0] + args.film[1] * args.film[2])
         start = time.monotonic()
         command += args.flags.split() if args.flags else []
@@ -340,7 +340,7 @@ def picture(args, project, out, label):
         target = out/f'{args.name}.png'
         target.unlink(missing_ok=True) # (never an old picture for a new one)
         if args.film and pictures:
-            contact_sheet(pictures[::args.film[1]][:args.film[2]], target, crop=args.crop)
+            contact_sheet(pictures[:args.film[2]], target, crop=args.crop)
         elif pictures:
             with Image.open(pictures[-1]) as image:
                 image.convert('RGB').save(target)

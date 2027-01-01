@@ -122,6 +122,10 @@ struct ReliefPicture {
     std::array<ReliefSkin, kReliefSkins> skins;
     float backShade = 0.6f;               // 0..1: how dark it is in front of the wall behind, far from every window
     Vec3  insideLight;                    // linear: what is left there
+    // How far the light of each lamp of the layer gets in the plane (m), all around, counter-clockwise from the left: it ends at
+    // walls and floors. Empty: no lamp is hemmed in (a ground without skins)
+    static constexpr int kLampWays = 64;
+    std::vector<std::array<float, kLampWays>> lampReach;
     Vec3  air{-1, -1, -1};               // linear: what far things fade into (that of the water behind the ground); < 0: a blue haze
     float brightness = 1, saturation = 1; // of the light of sun and sky; of all its colors (0 = grey)
     struct Scorch { float x, y, radius, strength; };

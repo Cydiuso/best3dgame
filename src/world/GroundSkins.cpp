@@ -83,7 +83,7 @@ template <class F> int PixelGround::dress(std::span<const Span> spans, std::vect
     Area a{width_, height_, 0, 0};
     for (const Span& s : spans)
         for (int r = s.first; r <= s.last; ++r) {
-            const uint8_t was = skinByte(s.col, r), now = fn(was);
+            const uint8_t was = skinByte(s.col, r), now = fn(was, s.col, r);
             const size_t  chunk = (size_t)(r / kChunk * chunkCols() + s.col / kChunk), at = (size_t)(r % kChunk) * kChunk + (size_t)(s.col % kChunk);
             if (now == was) continue; // (each pixel lies in one span at most: what was read is what there is)
             if (!made[chunk]) made[chunk] = skins_[chunk] ? std::make_shared<SkinChunk>(*skins_[chunk]) : std::make_shared<SkinChunk>();
@@ -109,7 +109,11 @@ int PixelGround::skinOutline(std::span<const OutlinePoint> points, int skin, uin
     std::vector<Span> spans;
     outlineSpans(points, 0, 0, [&](int c, int first, int last) { spans.push_back({c, first, last}); });
     const uint8_t to = (uint8_t)(skin | (skin && (seed & 1) ? kArranged : 0));
-    return dress(spans, changed, [&](uint8_t was) { return (uint8_t)((was & kBackBits) | to); });
+    return dress(spans, changed, [&](uint8_t was, int c, int r) { return (uint8_t)((was & kBackBits) | (solid(c, r) ? to : 0)); });
+}
+
+void PixelGround::skinsOfAir(std::span<const Span> spans, std::vector<int>* changed) {
+    if (!skins_.empty()) dress(spans, changed, [&](uint8_t was, int c, int r) { return solid(c, r) ? was : (uint8_t)(was & kBackBits); });
 }
 
 int PixelGround::backOutline(std::span<const OutlinePoint> points, bool fill, int skin, float roughness, uint32_t seed, std::vector<int>* changed) {
@@ -117,7 +121,7 @@ int PixelGround::backOutline(std::span<const OutlinePoint> points, bool fill, in
     std::vector<Span> spans;
     outlineSpans(points, roughness, seed, [&](int c, int first, int last) { spans.push_back({c, first, last}); });
     const uint8_t to = (uint8_t)(fill ? (skin + 1) << 3 : 0);
-    return dress(spans, changed, [&](uint8_t was) { return (uint8_t)((was & ~kBackBits) | to); });
+    return dress(spans, changed, [&](uint8_t was, int, int) { return (uint8_t)((was & ~kBackBits) | to); });
 }
 
 int PixelGround::carveBack(float x, float y, float radius, float roughness, uint32_t seed, std::vector<int>* changed) {
@@ -138,7 +142,7 @@ int PixelGround::carveBack(float x, float y, float radius, float roughness, uint
             if (!spans.empty() && spans.back().col == c && spans.back().last == r - 1) spans.back().last = r;
             else spans.push_back({c, r, r});
         }
-    return dress(spans, changed, [](uint8_t was) { return (uint8_t)((was & ~kBackBits) | kBroken << 3); });
+    return dress(spans, changed, [](uint8_t was, int, int) { return (uint8_t)((was & ~kBackBits) | kBroken << 3); });
 }
 
 void PixelGround::clearSkins(std::vector<int>* changed) {

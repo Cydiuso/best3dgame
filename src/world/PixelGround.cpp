@@ -441,7 +441,6 @@ void PixelGround::outlineSpans(std::span<const OutlinePoint> given, float roughn
 }
 
 int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float roughness, uint32_t seed, std::vector<int>* changed) {
-    struct Span { int col, first, last; };
     std::vector<Span> spans;
     int c0 = width_, c1 = -1, r0 = height_, r1 = -1;
     outlineSpans(given, roughness, seed, [&](int c, int first, int last) {
@@ -456,6 +455,7 @@ int PixelGround::outline(std::span<const OutlinePoint> given, bool fill, float r
         if (fill) paintedOver(s.col, s.first, s.last);
     }
     if (count) changedArea(c0, r0, c1, r1, changed);
+    if (!fill) skinsOfAir(spans, changed);
     return count;
 }
 

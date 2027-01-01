@@ -64,8 +64,10 @@ struct ReliefBlock {
     struct Skin {
         float rock[4], rockLow[4], groove[4], wet[4], cover[4], coverDry[4], size[4];
     } skins[kReliefSkins];
+    float lampReach[FlatLayer::kMaxLights][ReliefPicture::kLampWays];
 };
-static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16);
+static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16 +
+                                     FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4);
 
 // must match the push constants Piece of relief.glsl
 struct PieceConstants {
@@ -735,7 +737,9 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     for (int i = 0; i < lamps; ++i) {
         const FlatLight& lamp = layer.lights[(size_t)i];
         put(block.lampPlace[i], {(lamp.x * scale - originX) / ppm, (originY - lamp.y * scale) / ppm, lamp.radius * scale / ppm}, lamp.strength);
-        put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, 0);
+        const bool hemmed = (size_t)i < look.lampReach.size();
+        put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, hemmed ? 1.0f : 0.0f);
+        if (hemmed) std::ranges::copy(look.lampReach[(size_t)i], block.lampReach[i]);
     }
     if (look.skinned) {
         put(block.indoors, look.insideLight, look.backShade);

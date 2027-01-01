@@ -698,6 +698,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     if (FlatLayer* land = overlay.groundFlat(); land && land->relief && frame.releaseGround) frame.releaseGround();
     // (once per picture: a second time it would find no kinds of plants and say that nothing is on its way)
     if (scene_ && !strewn_) strewOver(frame);
+    hemLamps(frame);
     softenGroundChange(frame);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
@@ -705,6 +706,26 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = screen_ = nullptr;
     overlay_ = nullptr;
+}
+
+void ScreenGraph::hemLamps(const Frame& f) {
+    constexpr float kStep = 0.14f, kFree = 0.9f; // m; a lamp may hang at a wall: so far it looks for its room
+    const FlatLayer* land = groundPicture_ && groundPicture_->skinned && f.terrain ? overlay_->groundFlat() : nullptr;
+    if (!land || land->relief != groundPicture_ || land->quads.empty()) return;
+    const FlatQuad&    q = land->quads.front();
+    const GroundPlace  at{*f.terrain, q.x, q.y, q.w, q.h};
+    groundPicture_->lampReach.resize(land->lights.size());
+    for (size_t i = 0; i < land->lights.size(); ++i) {
+        const FlatLight& lamp = land->lights[i];
+        const float x = at.worldX(lamp.x), y = at.worldY(lamp.y), most = lamp.radius / at.ppm();
+        for (int way = 0; way < ReliefPicture::kLampWays; ++way) {
+            const float angle = ((float)way / ReliefPicture::kLampWays - 0.5f) * 6.2831853f, dx = std::cos(angle), dy = std::sin(angle);
+            float away = 0;
+            while (away < kFree && f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
+            while (away < most && !f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
+            groundPicture_->lampReach[i][(size_t)way] = away;
+        }
+    }
 }
 
 void ScreenGraph::strewOver(const Frame& f) {
