@@ -50,6 +50,8 @@ const uint32_t kCopyFragSpv[] = {
 constexpr VkFormat kPictureFormat = VK_FORMAT_R8G8B8A8_SRGB; // (samples are averaged in linear light)
 constexpr float    kFront = 4.0f;                            // m in front of the plane: nothing stands nearer to the eye
 constexpr int      kMaxScorched = 48;
+constexpr int      kLampCols = 24, kLampRows = 14;           // cells over all lamps of a picture
+static_assert(FlatLayer::kMaxLights <= 64);                  // (two words of bits)
 constexpr VkFormat kShadeFormat = VK_FORMAT_R16G16_SFLOAT;
 constexpr VkFormat kGlowFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 constexpr uint32_t kGlowLevels = 5;
@@ -71,10 +73,13 @@ struct ReliefBlock {
     struct Skin {
         float rock[4], rockLow[4], groove[4], wet[4], cover[4], coverDry[4], size[4];
     } skins[kReliefSkins];
+    float    lampGrid[4];
+    uint32_t lampCells[kLampRows][kLampCols][2]; // bits of the lamps that reach into a cell
     float lampReach[FlatLayer::kMaxLights][ReliefPicture::kLampWays];
 };
 static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16 +
-                                     FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4);
+                                     16 + kLampCols * kLampRows * 8 + FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4);
+static_assert(sizeof(ReliefBlock) <= 16384); // (what every GPU takes)
 
 // must match the push constants Piece of relief.glsl
 struct PieceConstants {
@@ -95,6 +100,46 @@ constexpr VkShaderStageFlags kBothStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADE
 constexpr uint32_t kCascadeAcross = 10, kCascadeDown = 36, kFoamPuffs = 16, kMistPuffs = 9;
 
 void put(float (&to)[4], const Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; }
+
+// Notes for each cell of a grid over the first `count` lamps which of them reach into it: a pixel only asks those. A lamp
+// in a room reaches as far as its walls (and the soft edge of relief.frag)
+void sortLamps(ReliefBlock& block, int count) {
+    if (count <= 0) return;
+    float left = 1e9f, bottom = 1e9f, right = -1e9f, top = -1e9f;
+    float box[FlatLayer::kMaxLights][4]; // left, bottom, right, top
+    for (int i = 0; i < count; ++i) {
+        const float* p = block.lampPlace[i];
+        float (&b)[4] = box[i];
+        b[0] = b[1] = -p[2], b[2] = b[3] = p[2];
+        if (block.lampColor[i][3] > 0) {
+            constexpr int kWays = ReliefPicture::kLampWays;
+            constexpr float kSoftEdge = 1.25f + 0.1f;
+            float to[4] = {0, 0, 0, 0};
+            for (int way = 0; way < kWays; ++way) {
+                // (between two ways the longer one counts)
+                const float* reach = block.lampReach[i];
+                const float away = std::max({reach[(way + kWays - 1) % kWays], reach[way], reach[(way + 1) % kWays]}) + kSoftEdge;
+                const float angle = ((float)way / kWays - 0.5f) * 6.2831853f, x = std::cos(angle) * away, y = std::sin(angle) * away;
+                to[0] = std::min(to[0], x), to[1] = std::min(to[1], y), to[2] = std::max(to[2], x), to[3] = std::max(to[3], y);
+            }
+            for (int k = 0; k < 2; ++k) b[k] = std::max(b[k], to[k]), b[k + 2] = std::min(b[k + 2], to[k + 2]);
+        }
+        b[0] += p[0], b[1] += p[1], b[2] += p[0], b[3] += p[1];
+        left = std::min(left, b[0]), right = std::max(right, b[2]);
+        bottom = std::min(bottom, b[1]), top = std::max(top, b[3]);
+    }
+    const float perX = kLampCols / std::max(right - left, 0.01f), perY = kLampRows / std::max(top - bottom, 0.01f);
+    put(block.lampGrid, {left, bottom, perX}, perY);
+    for (int i = 0; i < count; ++i) {
+        const float (&b)[4] = box[i];
+        // (a hair wider: what is rounded here and in the shader must not cut a light off)
+        const auto cell = [](float at, int cells) { return std::clamp((int)std::floor(at), 0, cells - 1); };
+        const int x0 = cell((b[0] - left) * perX - 0.01f, kLampCols), x1 = cell((b[2] - left) * perX + 0.01f, kLampCols);
+        const int y0 = cell((b[1] - bottom) * perY - 0.01f, kLampRows), y1 = cell((b[3] - bottom) * perY + 0.01f, kLampRows);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) block.lampCells[y][x][i / 32] |= 1u << (i % 32);
+    }
+}
 
 const VkVertexInputBindingDescription kBindings[] = {
     {.binding = 0, .stride = (uint32_t)sizeof(ReliefVertex), .inputRate = VK_VERTEX_INPUT_RATE_VERTEX},
@@ -785,6 +830,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, hemmed ? 1.0f : 0.0f);
         if (hemmed) std::ranges::copy(look.lampReach[(size_t)i], block.lampReach[i]);
     }
+    sortLamps(block, lamps);
     if (look.skinned) {
         put(block.indoors, look.insideLight, look.backShade);
         for (size_t i = 0; i < look.skins.size(); ++i) {

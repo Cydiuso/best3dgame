@@ -86,7 +86,7 @@ struct FlatLayer {
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16, BlendTiles = 32 };
-    static constexpr int kMaxLights = 24;
+    static constexpr int kMaxLights = 36; // (relief.glsl, flat.glsl)
 
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
     float  viewX = 0, viewY = 0, viewW = 0, viewH = 0; // the rectangle of the screen it is clipped to (pixels)

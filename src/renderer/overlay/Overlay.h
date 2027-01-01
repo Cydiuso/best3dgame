@@ -120,6 +120,7 @@ public:
         return nullptr;
     }
     std::span<const FlatLayer> flats() const { return {flats_.data(), flatCount_}; }
+    std::span<FlatLayer>       flatsToChange() { return {flats_.data(), flatCount_}; }
 
     // Only what lies in this rectangle of the picture shows of everything drawn from now on (a list that scrolls), until
     // the next one or noClip(). Every change costs a draw call: one per list, not one per row

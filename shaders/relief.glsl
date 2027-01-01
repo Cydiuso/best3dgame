@@ -19,13 +19,15 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 eyePlace;     // xyz: where the eye is in the scene (m)
     vec4 shape;        // x: how much of the depth image of the sun 4 m are, y: how far around a place its light is taken away (m)
     vec4 scorched[48]; // x, y, radius (m), strength
-    vec4 lampPlace[24]; // x, y (m), reach (m), strength
-    vec4 lampColor[24];  // w: 1 = it is hemmed in (lampReach)
+    vec4 lampPlace[36]; // x, y (m), reach (m), strength
+    vec4 lampColor[36];  // w: 1 = it is hemmed in (lampReach)
     vec4 shockPlace[16]; // x, y, reach (m), strength; the first without strength ends the list
     vec4 shockTime[16];  // x: s since it went off, y: how fast its front runs (m/s)
     vec4 indoors;        // rgb the faint light in front of the wall behind, w how dark it is there by day
     Skin skins[8];       // what the rules have built of the ground
-    vec4 lampReach[384]; // per lamp 64 ways, counter-clockwise from the left: m to where a wall ends its light
+    vec4 lampGrid;       // xy its lower left corner (m), zw cells per m: which lamps reach a place
+    uvec4 lampCells[168]; // 24 x 14 cells from the lower left, two in each: the bits of their lamps
+    vec4 lampReach[576]; // per lamp 64 ways, counter-clockwise from the left: m to where a wall ends its light
 } relief;
 
 // A model or a loose piece (the ground itself: unmoved)
