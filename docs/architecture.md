@@ -1315,7 +1315,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                own distance field; how dark a room is (ReliefVertex::normal w) spreads from its openings through the plan
                (spreadDaylight), pieces that came to rest count as walls. The sun would shine in from the open front, so each tile
                begins with triangles only the shadow map draws (ReliefMesh::unseen): the front of the house, with the windows of the
-               wall behind. Lamps end at walls: ScreenGraph::hemLamps measures 64 ways around each, only while there are skins.
+               wall behind. `back_dim` darkens what is built with its depth behind the plane, so what one stands on is the bright part.
+               Lamps end at walls: ScreenGraph::hemLamps measures 64 ways around each, only while there are skins.
                Without skins none of this runs, and the body and picture are the same to the last bit (test_ground_skins; pictures compared).
                `screen.model` places a model file of the project in that scene (game/ReliefModels, ReliefPicture::instances): one
                draw each into the same picture and the shadow map, moved by push constants, so hundreds of small ones are

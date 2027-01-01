@@ -229,8 +229,9 @@ void main() {
 #ifndef MODELS
     // Of walls and floors only what stands in the plane is ground to stand on: the back of a floor and the wall behind step back
     if (kSkins && vKind >= kSkin) {
-        float back = smoothstep(0.25, 1.6, -vWorld.z);
-        color *= mix(vec3(1.0), mix(vec3(1.10), vec3(0.47, 0.53, 0.63), back), relief.shape.z);
+        // (by night the lamps hang at the wall behind, so the plane needs more to stay the brighter one)
+        float back = smoothstep(0.25, 1.6, -vWorld.z), dusk = 1.0 - relief.sunDirection.w;
+        color *= mix(vec3(1.0), mix(vec3(1.10 + 0.45 * dusk), vec3(0.47, 0.53, 0.63) * (1.0 - 0.28 * dusk), back), relief.shape.z);
     }
 #endif
     // The air: what lies far behind the plane is a little paler
