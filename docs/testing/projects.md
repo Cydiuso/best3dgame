@@ -146,10 +146,12 @@ bad line. Its rules do one thing at a time - set `A`, `B`, `C` and then `Do` by 
 
 Masonry (skins of the ground and the wall behind it): `tools/testprojects/masonry` builds a small castle. `View` 1 to 5 chooses the
 place (all, hall, tower, far away, foot of the tower), `Night` 1 lights the lamps, `Turn` the degrees the eye turns, `Break` 1 blows the foot
-of the tower away - its upper part falls, its floors stay bare, its fragments are stone and timber:
+of the tower away - its upper part falls, its floors stay bare, its fragments are stone and timber, `Metal` 1 builds the same castle of plates,
+gratings, pipes and tiles:
 
 ```sh
 python tools/dev.py shot hall --project tools/testprojects/masonry --ui "server variable View 2; server variable Night 1; wait 200" --frames 220
+python tools/dev.py shot steel --project tools/testprojects/masonry --ui "server variable Metal 1; server variable View 2; wait 200" --frames 220
 python tools/dev.py shot fall --project tools/testprojects/masonry --ui "server variable View 5; wait 120; server variable Break 1" --film 125 15 9
 python tools/dev.py online net --project tools/testprojects/masonry   # who joins later sees the same (Break there with the API: variable Break 1)
 ```

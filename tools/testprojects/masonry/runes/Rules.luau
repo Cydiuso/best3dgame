@@ -3,6 +3,7 @@ var "View"  { value = 1, show = true } -- of runes/Look.luau
 var "Night" { value = 0, show = true }
 var "Turn"  { value = 0, show = true } -- degrees
 var "Break" { value = 0, show = true }
+var "Metal" { value = 0, show = true } -- 1: of plates, gratings and pipes instead of stone and timber
 
 local F = 14
 
