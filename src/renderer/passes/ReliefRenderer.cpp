@@ -566,6 +566,7 @@ void ReliefRenderer::destroy(VkDevice device) {
     for (Target& t : targets_) {
         t.samples.destroy(device);
         t.depth.destroy(device);
+        t.depthOne.destroy(device);
         t.picture.destroy(device);
         t.old.destroy(device);
         dropExtras(device, t);
@@ -591,23 +592,38 @@ void ReliefRenderer::destroy(VkDevice device) {
 }
 
 void ReliefRenderer::resize(const VulkanContext& ctx, Target& t, VkExtent2D extent) {
-    if (t.extent.width == extent.width && t.extent.height == extent.height) return;
+    if (t.extent.width == extent.width && t.extent.height == extent.height && !t.anew) return;
     VkDevice device = ctx.device();
+    t.anew = false;
     if (t.extent.width) VK_CHECK(vkDeviceWaitIdle(device)); // (another size of the window: frames in flight still read it)
     t.samples.destroy(device);
     t.depth.destroy(device);
+    t.depthOne.destroy(device);
     t.picture.destroy(device);
     t.old.destroy(device);
+    if (&t == targets_) motionPicture_.depth = VK_NULL_HANDLE;
     t.hasPicture = t.held = t.hasOld = false;
     if (sampleCount_ != VK_SAMPLE_COUNT_1_BIT)
         t.samples.create(ctx, kPictureFormat, extent, sampleCount_,
                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    const bool keeps = motion_ && &t == targets_, several = sampleCount_ != VK_SAMPLE_COUNT_1_BIT;
     t.depth.create(ctx, depthFormat_, extent, sampleCount_,
-                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                       (VkImageUsageFlags)(keeps && !several ? VK_IMAGE_USAGE_SAMPLED_BIT : VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT),
+                   VK_IMAGE_ASPECT_DEPTH_BIT);
+    if (keeps && several)
+        t.depthOne.create(ctx, depthFormat_, extent, VK_SAMPLE_COUNT_1_BIT,
+                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     t.extent = extent;
     t.still = 0;
     dropExtras(device, t);
     createPicture(ctx, t);
+}
+
+void ReliefRenderer::setMotion(bool on) {
+    if (on == motion_) return;
+    motion_ = on;
+    targets_[0].anew = true; // (by the next picture)
 }
 
 void ReliefRenderer::createPicture(const VulkanContext& ctx, Target& t) {
@@ -731,7 +747,7 @@ void ReliefRenderer::trim(VkDevice device) {
     for (auto& [at, buffer] : staged_) destroyBuffer(device, buffer);
     staged_.clear();
     for (Target& t : targets_) {
-        for (AttachmentImage* image : {&t.samples, &t.depth, &t.picture, &t.old}) image->destroy(device);
+        for (AttachmentImage* image : {&t.samples, &t.depth, &t.depthOne, &t.picture, &t.old}) image->destroy(device);
         dropExtras(device, t);
         t.extent = {}; // (resize makes them anew)
     }
@@ -772,6 +788,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     resize(ctx, t, screen);
     part.next("drawing: new pictures of models");
     ++pictures_;
+    const bool motion = motion_ && target == 0; // motion vectors are made of this picture
+    if (motion) motionPicture_.same = true;     // (until it is drawn)
     const ReliefPicture& look = *layer.relief;
     const FlatQuad&      quad = layer.quads.front();
     const ReliefView view(look, quad.x * scale, quad.y * scale, quad.w * scale);
@@ -800,7 +818,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     part.next("drawing: the ground in depth");
 
     ReliefBlock block{};
-    put(block.place, {originX, originY, ppm}, look.distance);
+    const PixelOffset offset = motion ? jitter_ : PixelOffset{};
+    put(block.place, {originX + offset.x, originY + offset.y, ppm}, look.distance);
     block.eye[0] = look.eyeX, block.eye[1] = look.eyeY, block.eye[2] = (float)screen.width, block.eye[3] = (float)screen.height;
     // The light of the hour: from left to right over the sky and a good part from the front, so the face of the rock
     // has light and its ledges throw shadows
@@ -1013,6 +1032,15 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
                 bound = &mesh;
             }
             vkCmdDrawIndexed(cmd, count, 1, one.first, 0, 0);
+            if (!motion || shadows || casters) continue;
+            MotionObject moved{.kind = mesh.number << 32 | one.first, .stride = sizeof(ReliefVertex), .first = one.first, .count = count};
+            for (int k = 0; k < 3; ++k)
+                for (int c = 0; c < 4; ++c) moved.place.m[c * 4 + k] = one.place[k][c];
+            moved.place.m[15] = 1;
+            const GpuMesh& gpu = meshOf(ctx, mesh);
+            moved.vertices = moved.indices = gpu.piece.buffer;
+            moved.vertexOffset = gpu.piece.offset, moved.indexOffset = gpu.piece.offset + gpu.vertexBytes;
+            motionPicture_.objects.push_back(moved);
         }
     };
     auto area = [&](VkExtent2D extent) {
@@ -1081,7 +1109,7 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             barrier(cmd, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     barrier(cmd, t.depth.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-            kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, kDepthStages, kDepthAccess);
+            kDepthStages | (motion ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_NONE), VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, kDepthStages, kDepthAccess);
     const VkRenderingAttachmentInfo picture{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = several ? t.samples.view() : t.picture.view(),
@@ -1092,12 +1120,29 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = several ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE,
     };
+    const AttachmentImage& kept = several ? t.depthOne : t.depth; // (with motion vectors)
+    if (motion) {
+        motionPicture_.depth = kept.view();
+        motionPicture_.extent = screen;
+        motionPicture_.viewProj = view.viewProj((float)screen.width, (float)screen.height, block.extent[3]);
+        motionPicture_.farStands = true;
+        motionPicture_.same = false;
+        motionPicture_.objects.clear();
+        if (several)
+            barrier(cmd, kept.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | kDepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    kDepthStages | color, kDepthAccess | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT); // (resolves run in the stage of the colors)
+    }
+    const bool resolves = motion && several;
     const VkRenderingAttachmentInfo depth{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = t.depth.view(),
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        .resolveMode = resolves ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_NONE,
+        .resolveImageView = resolves ? kept.view() : VK_NULL_HANDLE,
+        .resolveImageLayout = resolves ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
-        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .storeOp = motion && !several ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE,
         .clearValue = {.depthStencil = {.depth = 0.0f}}, // (reversed: 0 = far away)
     };
     const VkRenderingInfo pass{
@@ -1124,6 +1169,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     vkCmdEndRendering(cmd);
     barrier(cmd, t.picture.image(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             color, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    if (motion)
+        barrier(cmd, kept.image(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, MotionVectors::kDepthLayout,
+                kDepthStages | color, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | kDepthStages, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
     mark("ground in depth");
     t.drawn = true;
 

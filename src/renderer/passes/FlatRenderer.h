@@ -51,6 +51,8 @@ public:
     Behind behind(int target, VkExtent2D screen) const;
     void releaseGroundInDepth() { relief_.release(); } // (ReliefRenderer::release)
     void trimGroundInDepth(VkDevice device) { relief_.trim(device); }
+    ReliefRenderer&       groundInDepth() { return relief_; } // (motion vectors of its picture)
+    const ReliefRenderer& groundInDepth() const { return relief_; }
     void destroy(VkDevice device);
     // The pipeline depends on the target and is recreated when it changes
     void createPipelines(VkDevice device, const TargetFormat& target);

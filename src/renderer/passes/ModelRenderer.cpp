@@ -537,6 +537,12 @@ void ModelRenderer::bindBuffers(VkCommandBuffer cmd, const GpuModel& model) cons
     vkCmdBindIndexBuffer(cmd, model.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
 }
 
+ModelRenderer::Geometry ModelRenderer::geometry(ModelId id) const {
+    if (!has(id)) return {};
+    const GpuModel& m = models_[(size_t)id];
+    return {m.vertices.buffer, m.indices.buffer, (uint32_t)sizeof(ModelVertex), m.shadowIndexCount};
+}
+
 void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool visibleOnly) const {
     if (!instanceBuffer_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);

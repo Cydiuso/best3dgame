@@ -19,6 +19,7 @@
 #include "renderer/passes/CloudRenderer.h"
 #include "renderer/passes/LightShaftRenderer.h"
 #include "renderer/passes/FlatRenderer.h"
+#include "renderer/passes/MotionVectors.h"
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/passes/AmbientOcclusion.h"
 #include "renderer/passes/PostProcess.h"
@@ -326,6 +327,27 @@ public:
     // Debug: 0 normal, 1 only ambient occlusion, 2 only bloom
     void setPostView(int view) { postView_ = view; }
 
+    // Motion vectors for a temporal upscaler (FSR, DLSS; passes/MotionVectors.h): made for the picture of the main window, a
+    // scene in 3D or the ground in depth of a game in 2D. Off at first; on they cost about one pass over the picture, and in
+    // 3D the scene copy. show: in place of the picture
+    void setMotionVectors(bool on, bool show = false);
+    // The scene moved by less than a pixel, another way in every picture (upscalerJitter); only with motion vectors
+    void setJitter(PixelOffset offset) { jitter_ = offset, flat_.groundInDepth().setJitter(offset); }
+    // The next picture shows another place or another time: nothing of the ones before may be used
+    void cutMotion() { motion_.cut(); }
+    // What an upscaler asks for, of the picture recorded last; motion is empty if there are none. All images can be read by
+    // shaders (the depth in MotionVectors::kDepthLayout, the others in SHADER_READ_ONLY_OPTIMAL)
+    struct UpscalerInput {
+        VkImageView color = VK_NULL_HANDLE;  // linear, before the post-processing (2D: multiplied by its coverage)
+        VkImageView depth = VK_NULL_HANDLE;  // reversed: 1 = near
+        VkImageView motion = VK_NULL_HANDLE; // before - now, share of the picture, without the offset
+        VkExtent2D  size{}, output{};        // of these images; of the picture to be made
+        PixelOffset offset;
+        float       zNear = 0, zFar = 0, fovY = 0; // m, m, radians (3D)
+        bool        reset = true;            // start anew: nothing to do with the picture before
+    };
+    const UpscalerInput& upscalerInput() const { return upscaler_; }
+
     // Render resolution in percent: the scene is computed smaller (pixel work drops with the square) and scaled up to
     // the window and sharpened at the end; the UI stays at full resolution.
     // kAutoRenderScale (0) = automatic: so much that the scene has about kAutoScenePixels (large window -> fewer
@@ -520,6 +542,19 @@ private:
     bool             ambientOcclusion_ = true;
     bool             colorGrading_ = true;
     int              postView_ = 0;  // setPostView
+    MotionVectors    motion_;        // setMotionVectors
+    bool             motionOn_ = false, motionShown_ = false;
+    PixelOffset      jitter_;
+    Vec3             motionEye_;     // of the picture before: a leap is a cut
+    enum class MotionOf : uint8_t { Nothing, Scene, Flat };
+    MotionOf         motionOf_ = MotionOf::Nothing; // what the picture before was: another one is a cut
+    void startMotion(MotionOf of) {
+        if (of != motionOf_) motion_.cut();
+        motionOf_ = of;
+    }
+    UpscalerInput    upscaler_;
+    void recordSceneMotion(VkCommandBuffer cmd, const FrameData& frame, std::span<const ModelInstance> placed);
+    void recordFlatMotion(VkCommandBuffer cmd);
     ReflectionProbe  probe_;
     PlanarReflection planar_;
     bool             mirrorThisFrame_ = false; // planar reflection drawn in this frame (FrameLight.mirror)

@@ -439,6 +439,7 @@ void Renderer::destroy() {
         hud_.destroyPipelines(device);
         hud_.destroy(device);
         flat_.destroy(device);
+        motion_.destroy(device);
         if (sceneReady_) destroyScene();
         swapchain_.destroy();
     }
@@ -742,6 +743,17 @@ void Renderer::removeOverlayWindow(int index) {
     vkDestroySurfaceKHR(ctx_.instance(), gone.surface, nullptr);
     overlayWindows_[(size_t)index].reset();
     if (screenshotWindow_ == index) screenshotWindow_ = -1;
+}
+
+void Renderer::setMotionVectors(bool on, bool show) {
+    motionShown_ = on && show;
+    if (on == motionOn_) return;
+    motionOn_ = on;
+    flat_.groundInDepth().setMotion(on);
+    upscaler_ = {};
+    if (on) return;
+    VK_CHECK(vkDeviceWaitIdle(ctx_.device())); // (frames in flight may still write them)
+    motion_.destroy(ctx_.device());
 }
 
 void Renderer::prepareOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {

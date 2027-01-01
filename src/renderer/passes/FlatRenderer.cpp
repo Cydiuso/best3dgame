@@ -641,6 +641,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
                            int target, VkExtent2D screen, VkImageView sprites, VkSampler sampler) {
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     Target& shown = targets_[t];
+    relief_.begin(t);
     const std::span<const FlatLayer> layers = overlay.flats();
     int  covered = 0; // the layers before it lie behind a ground in depth
     int  coast = -1;  // the ground the near water stands around

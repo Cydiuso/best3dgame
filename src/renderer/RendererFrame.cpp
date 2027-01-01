@@ -97,8 +97,8 @@ void Renderer::prepareSceneCopy(VkCommandBuffer cmd) {
             .to = SceneCopy::kDepthLayout,
             .srcStage = resolveStages,
             .srcAccess = resolveWrites,
-            .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .dstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | depthStages, // (MotionVectors also tests against it)
+            .dstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
             .aspect = VK_IMAGE_ASPECT_DEPTH_BIT,
         });
         // The second pass loads MSAA color and depth again
@@ -180,6 +180,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     SceneConstants scene{
         .viewProj = frame.camera.projection(sceneAspect()) * frame.camera.view(),
     };
+    if (motionOn_) scene.viewProj = shiftedClip(scene.viewProj, 2 * jitter_.x / (float)extent.width, 2 * jitter_.y / (float)extent.height);
     toArray(frame.camera.position, frame.time, scene.cameraPosTime);
     toArray(env.horizonColor, frame.camera.zNear, scene.fogColor);
     toArray(normalize(env.sunDirection), 0.0f, scene.sunDir); // w: see below (scene copy valid)
@@ -210,8 +211,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Ambient occlusion reads the depth of the opaque things
     const bool occlusion = !studio && ambientOcclusion_;
     const bool reflections = !studio && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||
-                                         decals || fog || clouds || shafts || occlusion);
+                                         decals || fog || clouds || shafts || occlusion || motionOn_);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // copy valid in this frame (particle.frag)
+    upscaler_ = {};                              // (recordSceneMotion)
+    if (!reflections) startMotion(MotionOf::Nothing);
 
     // Shadow scene of this frame (figures move) – before rendering
     treeMotions_.set(trees_.treeCount(), frame.treeMotions);
@@ -367,6 +370,12 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         gpuMark(cmd, "scene");
         prepareSceneCopy(cmd);
         gpuMark(cmd, "copy"); // only layout transitions left (without MSAA) or nothing
+        if (motionOn_) { // (own layout: the sets and constants of the scene are bound again)
+            recordSceneMotion(cmd, frame, placed);
+            vkCmdPushConstants(cmd, sceneLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof scene, &scene);
+            bindFrameSets(cmd);
+            gpuMark(cmd, "motion");
+        }
         // Compute occlusion and clouds between the passes into their small images (they read the depth of the copy)
         if (occlusion) {
             ao_.record(cmd, frame.camera, sceneAspect());
@@ -419,6 +428,42 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     finishCommands(cmd, imageIndex);
 }
 
+// Motion vectors of the scene in 3D, between its two passes: they need the finished depth of what is opaque
+void Renderer::recordSceneMotion(VkCommandBuffer cmd, const FrameData& frame, std::span<const ModelInstance> placed) {
+    startMotion(MotionOf::Scene);
+    constexpr float kLeap = 10.0f; // m in one picture: nobody flies that fast
+    if (length(frame.camera.position - motionEye_) > kLeap) motion_.cut();
+    motionEye_ = frame.camera.position;
+    MotionPicture picture{.depth = sceneCopy_.depth().view(), .extent = sceneExtent_,
+                          .viewProj = frame.camera.projection(sceneAspect()) * frame.camera.view()};
+    for (const ModelInstance& one : placed) {
+        const ModelRenderer::Geometry mesh = models_.geometry(one.model);
+        if (!mesh.indexCount || one.sky || !drawn(kSkipFigures)) continue;
+        MotionObject moved{.kind = (uint64_t)one.model, .vertices = mesh.vertices, .indices = mesh.indices, .stride = mesh.stride, .count = mesh.indexCount};
+        const Quat turn = modelRotation(one);
+        const Vec3 axes[4] = {rotate(turn, {one.scale, 0, 0}), rotate(turn, {0, one.scale, 0}), rotate(turn, {0, 0, one.scale}), one.position};
+        for (int c = 0; c < 4; ++c) moved.place.m[c * 4] = axes[c].x, moved.place.m[c * 4 + 1] = axes[c].y, moved.place.m[c * 4 + 2] = axes[c].z;
+        moved.place.m[15] = 1;
+        picture.objects.push_back(moved);
+    }
+    motion_.record(ctx_, cmd, frameIndex_, depthFormat_, picture, jitter_);
+    upscaler_ = {.color = hdr_.view(), .depth = picture.depth, .motion = motion_.view(), .size = sceneExtent_, .output = sceneArea().extent,
+                 .offset = jitter_, .zNear = frame.camera.zNear, .zFar = frame.camera.zFar, .fovY = radians(frame.camera.fovYDegrees),
+                 .reset = motion_.reset()};
+}
+
+// ... and of the ground in depth of a game in 2D, after prepareOverlay
+void Renderer::recordFlatMotion(VkCommandBuffer cmd) {
+    upscaler_ = {};
+    const MotionPicture* picture = flat_.groundInDepth().motionPicture();
+    startMotion(picture ? MotionOf::Flat : MotionOf::Nothing);
+    if (!picture) return;
+    motion_.record(ctx_, cmd, frameIndex_, flat_.groundInDepth().depthFormat(), *picture, jitter_);
+    upscaler_ = {.color = flat_.groundInDepth().pictureView(0), .depth = picture->depth, .motion = motion_.view(), .size = picture->extent,
+                 .output = swapchain_.extent(), .offset = jitter_, .reset = motion_.reset()};
+    gpuMark(cmd, "motion");
+}
+
 void Renderer::finishCommands(VkCommandBuffer cmd, uint32_t imageIndex) {
     VkImage image = swapchain_.image(imageIndex);
     const bool wanted = (!screenshotPath_.empty() && screenshotWindow_ < 0) || (captureRequested_ && captureUi_);
@@ -465,6 +510,7 @@ void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .pColorAttachments = &color,
     };
     if (frame.overlay) prepareOverlay(cmd, extent, *frame.overlay, 0);
+    if (motionOn_) recordFlatMotion(cmd);
     vkCmdBeginRendering(cmd, &info);
     const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
     const VkRect2D scissor{.extent = extent};
@@ -472,6 +518,7 @@ void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const 
     vkCmdSetScissor(cmd, 0, 1, &scissor);
     if (frame.overlay)
         recordOverlay(cmd, extent, *frame.overlay, 0, captureRequested_ && !captureUi_ && captureSlot_ < 0 ? &info : nullptr, swapchain_.image(imageIndex));
+    if (motionShown_ && upscaler_.motion) motion_.show(ctx_, cmd, frameIndex_, swapchain_.format(), extent);
     vkCmdEndRendering(cmd);
 }
 
@@ -560,5 +607,6 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     const bool capture = captureRequested_ && !captureUi_ && captureSlot_ < 0;
     if (frame.overlay && drawn(kSkipHud)) recordOverlay(cmd, extent, *frame.overlay, 0, capture ? &info : nullptr, image);
     else if (capture) recordOverlay(cmd, extent, Overlay{}, 0, &info, image);
+    if (motionShown_ && upscaler_.motion) motion_.show(ctx_, cmd, frameIndex_, swapchain_.format(), extent);
     vkCmdEndRendering(cmd);
 }

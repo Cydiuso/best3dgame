@@ -271,3 +271,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   shifts it to the button after it. Runes draw such a button last; the choice could stay with node and number instead.
 - `test_templates` ("who joins later sees it fall") fails now and then on Linux: with 15 % of the packets lost the second player
   can need longer to join than the piece falls. Let the piece fall further or let that player join again.
+- **Temporal upscaling (FSR, DLSS)**: prepared, not built in. `Renderer::setMotionVectors` makes the motion vectors and
+  `upscalerInput` hands out everything they ask for; `upscalerJitter` gives the offsets. What is left: the library itself (a new
+  dependency: ask first) between scene and post-processing, mipmaps of the textures sharper by log2(size / output), a mask for
+  what has no motion (water, particles, glass, plants in the wind, figures bent by the CPU), and for a game in 2D the sky and the sea
+  behind the ground in depth, which are drawn on their own.

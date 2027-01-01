@@ -82,6 +82,11 @@ $B/best3dgame "${L[@]}" --frames 120 --novsync --stop-npcs --time 14 --cam 700 4
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
 # one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
 $B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
+# Motion vectors for an upscaler (passes/MotionVectors.h; none is built in): --motion-vectors 1 makes them (GPU section
+# "motion"), 2 shows them in place of the picture: 128 = stands, 4 steps of red to the right and of green down per pixel moved
+# since the picture before. --jitter X Y moves the scene by that share of a pixel. Check: pictures of --frames N-1 and N without, N with 2;
+# the first one moved by the vectors gives the second (without a server: --alone --cam ... --cam-turn DEG; with one the runs
+# may be a picture apart). Mathematics: test_motion
 # --pos X Z Y: the feet start at height Y at least (a floor of a map of shapes; also online and with --match), e.g.
 # up a staircase: --pos 4.95 4.95 0.1 --view 135 0 --walk
 # Editing color tables: --grading-export FOLDER writes the built-in ones per mood as strips (1024x32:

@@ -48,6 +48,12 @@ public:
     // Replace models from index first on (index = GPU slot; empty ones are not drawn), the ones before stay – so the
     // models of a project come behind the fixed ones without reloading those. Waits for the GPU.
     void upload(const VulkanContext& ctx, std::span<const ModelDraw> models, size_t first = 0);
+    // Its opaque triangles, to draw them once more elsewhere (motion vectors)
+    struct Geometry {
+        VkBuffer vertices = VK_NULL_HANDLE, indices = VK_NULL_HANDLE;
+        uint32_t stride = 0, indexCount = 0;
+    };
+    Geometry geometry(ModelId id) const;
     bool has(ModelId id) const { return (size_t)id < models_.size() && models_[(size_t)id].indexCount > 0; }
     // The materials of the surfaces (index = SurfaceMesh::Part::material); replaces those before, images that stay
     // are not loaded again. Waits for the GPU

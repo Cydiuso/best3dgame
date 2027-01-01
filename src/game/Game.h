@@ -114,6 +114,8 @@ struct GameOptions {
     int         bloom = -1;        // --bloom 0|1: bloom off/on instead of the saved setting
     int         ssao = -1;         // --ssao 0|1: ambient occlusion off/on instead of the saved one
     int         grading = -1;      // --grading 0|1: color grading off/on instead of the saved one
+    int         motionVectors = 0; // --motion-vectors 0|1|2: off / made / shown (Renderer::setMotionVectors)
+    float       jitterX = 0, jitterY = 0; // --jitter: share of a pixel
     int         postView = 0;      // --post-view 0|1|2: image normal / only ambient occlusion / only bloom
     std::string gradingExport;     // --grading-export FOLDER: save the color tables per mood as strips
     int         maxFps = 0;        // --max-fps: the limit of pictures per second also in a test run (0: none there)

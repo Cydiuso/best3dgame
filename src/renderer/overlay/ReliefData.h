@@ -189,6 +189,28 @@ struct ReliefView {
         const Vec3 d = Vec3{eyeX, eyeY, distance} - pivot;
         return pivot + rows[0] * d.x + rows[1] * d.y + rows[2] * d.z;
     }
+    // The same as a matrix from the scene into the clip space of a picture of this size, as shaders/relief.vert does it (depth
+    // reversed). front: how near the eye something may be to be drawn still (m in front of the plane)
+    Mat4 viewProj(float width, float height, float front) const {
+        // (row, offset) . (p, 1) of the point turned about the pivot
+        const auto turnedRow = [&](int axis, float (&out)[4]) {
+            const float about = axis == 0 ? pivot.x : axis == 1 ? pivot.y : pivot.z;
+            out[0] = rows[axis].x, out[1] = rows[axis].y, out[2] = rows[axis].z, out[3] = about - dot(rows[axis], pivot);
+        };
+        float x[4], y[4], z[4];
+        turnedRow(0, x), turnedRow(1, y), turnedRow(2, z);
+        const float middleX = (originX + eyeX * ppm) / width * 2 - 1, middleY = (originY - eyeY * ppm) / height * 2 - 1;
+        const float wide = ppm / width * 2, high = ppm / height * 2;
+        Mat4 m;
+        for (int c = 0; c < 4; ++c) {
+            const float one = c == 3 ? 1.0f : 0.0f, away = one - z[c] / distance;
+            m.m[c * 4] = middleX * away + (x[c] - eyeX * one) * wide;
+            m.m[c * 4 + 1] = middleY * away + (eyeY * one - y[c]) * high;
+            m.m[c * 4 + 2] = (distance - front) / distance * one;
+            m.m[c * 4 + 3] = away;
+        }
+        return m;
+    }
     // Screen pixels; z: how much larger things are there than in the plane (0: behind the eye)
     Vec3 screen(const Vec3& p) const {
         const Vec3  q = turned(p);

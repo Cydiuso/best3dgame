@@ -77,6 +77,7 @@ set(SHADERS
   post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag  terrainshadow.frag
   grasscontact.vert  grasscontact.frag
   outline.frag
+  motion.frag  motionobject.vert  motionobject.frag  motionshow.frag
 )
 # These also exist with ray-traced shadows (-DRAY_SHADOWS, <name>.rt.inc) and with shadow maps
 # (-DMAP_SHADOWS, <name>.sm.inc)
@@ -92,6 +93,7 @@ set(BEHIND_SHADERS hudjoined.frag)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
   ${CMAKE_SOURCE_DIR}/shaders/flat.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/motion.glsl
   ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefrock.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefskin.glsl
@@ -508,6 +510,9 @@ set(SOURCES
   src/renderer/passes/PostProcess.h
   src/renderer/passes/AmbientOcclusion.cpp
   src/renderer/passes/AmbientOcclusion.h
+  src/renderer/passes/MotionVectors.cpp
+  src/renderer/passes/MotionVectors.h
+  src/renderer/MotionHistory.h
   src/renderer/passes/OutlineRenderer.cpp
   src/renderer/passes/OutlineRenderer.h
   src/renderer/OutlineData.h
@@ -697,6 +702,11 @@ target_link_libraries(test_humanoid PRIVATE b3d_client)
 add_executable(test_model_motion EXCLUDE_FROM_ALL tools/test_model_motion.cpp)
 apply_project_options(test_model_motion)
 target_link_libraries(test_model_motion PRIVATE b3d_client)
+
+# Motion vectors: matrices, which thing was which in the picture before, without Vulkan.
+add_executable(test_motion EXCLUDE_FROM_ALL tools/test_motion.cpp)
+apply_project_options(test_motion)
+target_link_libraries(test_motion PRIVATE b3d_client)
 
 # Character bindings and input/snapshot round trips without a window.
 add_executable(test_character_actions EXCLUDE_FROM_ALL tools/test_character_actions.cpp)

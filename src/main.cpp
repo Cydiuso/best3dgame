@@ -97,6 +97,9 @@
 //   --ssao 0|1            ambient occlusion off/on for this start
 //   --grading 0|1         color grading (LUT) off/on for this start
 //   --post-view 0|1|2     image normal, only ambient occlusion, only bloom (also debug panel "Bild")
+//   --motion-vectors 0|1|2  motion vectors for an upscaler: off, made, shown in place of the picture (128 = stands, 4 steps
+//                         of red to the right and of green down per pixel moved since the picture before)
+//   --jitter X Y          with motion vectors: the scene moved by this share of a pixel (-0.5..0.5)
 //   --grading-export FOLDER  save the built-in color tables (grading.bmp, grading-golden-hour.bmp, grading-night.bmp)
 //                         as strips (edit them, put them into textures/ next to the program)
 //   --time HOURS          start at this time of day (e.g. 22.5 = 22:30; day 6 am - 8 pm = 15 min, night 5 min)
@@ -394,6 +397,11 @@ int runGame(const std::vector<std::string>& args) {
             options.grading = atoi(arg(++i));
         } else if (strcmp(a, "--post-view") == 0) {
             options.postView = atoi(arg(++i));
+        } else if (strcmp(a, "--motion-vectors") == 0) {
+            options.motionVectors = atoi(arg(++i));
+        } else if (strcmp(a, "--jitter") == 0) {
+            options.jitterX = (float)atof(arg(++i));
+            options.jitterY = (float)atof(arg(++i));
         } else if (strcmp(a, "--grading-export") == 0) {
             options.gradingExport = arg(++i);
         } else if (strcmp(a, "--cloud-quality") == 0) {

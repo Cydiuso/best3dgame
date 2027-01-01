@@ -10,6 +10,7 @@
 #include "renderer/overlay/FlatLayer.h"
 #include "renderer/overlay/ReliefData.h"
 #include "renderer/passes/ModelRenderer.h"
+#include "renderer/passes/MotionVectors.h"
 #include "renderer/vulkan/AttachmentImage.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/DynamicBuffer.h"
@@ -85,6 +86,13 @@ public:
     };
     void prepareGlow(const VulkanContext& ctx, VkCommandBuffer cmd, int target, const Shine& shine);
     void drawGlow(VkCommandBuffer cmd, VkExtent2D screen, int target);
+    void begin(int target) { targets_[target].drawn = false; } // a new picture of this target: perhaps without a ground in depth
+    // Keep the depth of the picture of the main window for motion vectors (MotionVectors), and its offset inside the pixel
+    void setMotion(bool on);
+    void setJitter(PixelOffset offset) { jitter_ = offset; }
+    // What they are made from, after prepare(); null: nothing was drawn
+    const MotionPicture* motionPicture() const { return motion_ && targets_[0].drawn && motionPicture_.depth ? &motionPicture_ : nullptr; }
+    VkFormat depthFormat() const { return depthFormat_; }
     // What prepare() made for this target, to be read by fragment shaders: as large as the screen, colours multiplied by
     // their coverage
     VkImageView pictureView(int target) const { return targets_[target].picture.view(); }
@@ -101,6 +109,8 @@ private:
     struct Target {
         uint64_t still = 0; // what its picture was drawn from, if nothing in it moved (0: something did)
         AttachmentImage samples, depth, picture;
+        AttachmentImage depthOne;     // setMotion: the depth of one sample of each pixel (without several: depth itself is kept)
+        bool            anew = false; // its images are to be made again, as large as they are
         AttachmentImage old; // the picture of the ground that goes (ReliefPicture::hold, fade)
         VkDescriptorSet oldCopy = VK_NULL_HANDLE;
         bool            hasPicture = false, held = false, hasOld = false;
@@ -176,5 +186,8 @@ private:
     std::unordered_map<uint64_t, GpuMesh> meshes_;
     std::unordered_map<uint64_t, GpuPicture> images_; // by ModelTexture::id
     uint64_t              pictures_ = 0;
+    bool                  motion_ = false;
+    PixelOffset           jitter_;
+    MotionPicture         motionPicture_;
     std::vector<std::pair<uint64_t, GpuBuffer>> staged_; // pixels on their way to the GPU, with the picture they left in
 };

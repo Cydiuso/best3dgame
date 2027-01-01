@@ -326,6 +326,10 @@ bool Game::begin(const GameOptions& options) {
         if (!options.drawSkip.empty()) renderer_.setDrawSkip(options.drawSkip);
         postView_ = std::clamp(options.postView, 0, 2);
         renderer_.setPostView(postView_);
+        if (options.motionVectors > 0) {
+            renderer_.setMotionVectors(true, options.motionVectors > 1);
+            renderer_.setJitter({std::clamp(options.jitterX, -0.5f, 0.5f), std::clamp(options.jitterY, -0.5f, 0.5f)});
+        }
         if (!options.gradingExport.empty()) { // per mood grading*.bmp into the folder (as textures/ expects them)
             const std::filesystem::path dir = pathFromUtf8(options.gradingExport);
             std::error_code ec;

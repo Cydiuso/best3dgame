@@ -2427,6 +2427,12 @@ When hosted the server runs in a second thread: server code must not share globa
   own camera; Game sets it per frame, 1 outside of play): the scene targets are window/N large, post.frag samples the
   HDR image with a nearest sampler (PostProcess::nearestSampler_) and sharpening is off, so every pixel of the picture
   is N x N window pixels; the HUD stays sharp. Changing it waits for the GPU and recreates the targets. Model viewer: background cleared with alpha 0, stays raw.
+  passes/MotionVectors (off; Renderer::setMotionVectors, --motion-vectors): where every pixel was in the picture before, for a
+  temporal upscaler (FSR, DLSS - none is built in). First the whole picture from its depth (clipToBefore: clip space of this
+  picture -> of the one before), then the models that have moved once more with both of their places. Things have no number
+  of their own in the lists of a picture: MotionHistory finds which one it was (same mesh, near in the list, nearest). Made
+  between the two passes of the scene (which it asks for) or, in a game in 2D, from the ground in depth, whose projection
+  ReliefView::viewProj gives as a matrix. `upscalerInput` hands out colour, depth, motion, sizes and offset.
   passes/OutlineRenderer (editor: outline of the selection, FrameData::outline = OutlineData.h): the chosen objects are
   drawn once more from the camera into a depth image of their own with the depth-only pipelines of the shadow maps
   (Renderer::recordOutlineMask; trees TreePass::Outline, parts of the dynamic mesh, models), outline.frag colors the
