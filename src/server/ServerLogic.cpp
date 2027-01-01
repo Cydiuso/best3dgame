@@ -898,6 +898,25 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (out[0] > 0 || (in[0] != 0 && !ground_.prints().empty())) groundSave_ = true;
         groundOutline_.clear();
         break;
+    case LogicFn::SkinOutline:
+        if (std::isfinite(in[0]) && std::isfinite(in[1]))
+            out[0] = ground_.skinOutline(groundOutline_, (int)std::clamp(in[0], -1., 99.), (uint32_t)std::clamp(in[1], 0., 4294967295.), &groundChanged_);
+        if (out[0] > 0) groundSave_ = true;
+        groundOutline_.clear();
+        break;
+    case LogicFn::BackOutline:
+        if (std::isfinite(in[1]) && std::isfinite(in[3]))
+            out[0] = ground_.backOutline(groundOutline_, in[0] != 0, (int)std::clamp(in[1], -1., 99.), (float)in[2],
+                                         (uint32_t)std::clamp(in[3], 0., 4294967295.), &groundChanged_);
+        if (out[0] > 0) groundSave_ = true;
+        groundOutline_.clear();
+        break;
+    case LogicFn::CarveBack:
+        if (std::isfinite(in[4]))
+            out[0] = ground_.carveBack((float)in[0], (float)in[1], (float)in[2], (float)in[3], (uint32_t)std::clamp(in[4], 0., 4294967295.), &groundChanged_);
+        if (out[0] > 0) groundSave_ = true;
+        break;
+    case LogicFn::BackProbe: out[0] = std::abs(in[0]) < 1e6 && std::abs(in[1]) < 1e6 && ground_.backAt((float)in[0], (float)in[1]); break;
     case LogicFn::ClearCrumbs:
         out[0] = ground_.clearCrumbs((float)in[0], &groundChanged_);
         if (out[0] > 0) groundSave_ = true;

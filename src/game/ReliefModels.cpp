@@ -388,7 +388,8 @@ namespace {
 constexpr float kStep = 1.0f / 120; // s, of the flight: the same at every frame rate
 
 // An angular lump: the hull of a few random points on a flattened ball, each face with its own flat normal
-void addChunk(ReliefMesh& mesh, const Vec3& at, const Vec3& half, bool grown, Random& rng) {
+// kind: ReliefVertex::Rock or a skin
+void addChunk(ReliefMesh& mesh, const Vec3& at, const Vec3& half, bool grown, Random& rng, int kind) {
     constexpr int kPoints = 11;
     Vec3 points[kPoints];
     for (int i = 0; i < kPoints; ++i) { // evenly around (golden angle), then pushed about
@@ -416,8 +417,8 @@ void addChunk(ReliefMesh& mesh, const Vec3& at, const Vec3& half, bool grown, Ra
                 const auto  first = (uint32_t)mesh.vertices.size();
                 const auto  corner = [&](const Vec3& p, float edge) {
                     mesh.vertices.push_back({at + p, {snorm(n.x), snorm(n.y), snorm(n.z), 0},
-                                             {(uint8_t)(grown && n.y > 0.35f ? 235 : 50), unorm(edge / 0.5f), 255, unorm(0.5f + p.y / half.y * 0.5f)},
-                                             {ReliefVertex::Rock, 255, random, random}});
+                                             {(uint8_t)(grown && n.y > 0.35f ? 235 : kind == ReliefVertex::Rock ? 50 : 0), unorm(edge / 0.5f), 255, unorm(0.5f + p.y / half.y * 0.5f)},
+                                             {(uint8_t)kind, 255, random, random}});
                 };
                 for (const int i : {a, b, c}) corner(points[i], 0);
                 corner(middle, 2.4f * size / around); // (more than the circle inside: the pale edges of a small lump are narrow)
@@ -517,7 +518,10 @@ void ReliefDebris::sample(const ReliefPicture& scene, const PixelGround& ground,
             })) continue;
         Piece p = thrown(at, grade, width * 0.5f);
         const int c = before_.colOf(x), up = before_.rowOf(y + 0.9f);
-        addChunk(*mesh, at, half, !before_.solid(c, up), rng); // (with its turf if it lay at the top)
+        const int skin = ground.skin(c, before_.rowOf(y)), kind = skin ? ReliefVertex::Skin + skin : ReliefVertex::Rock;
+        // (with its turf if it lay at the top; timber in splinters)
+        const bool wood = scene.skinned && scene.skins[(size_t)skin].pattern == ReliefSkin::Planks;
+        addChunk(*mesh, at, wood ? Vec3{half.x * 1.5f, half.y * 0.45f, half.z * 0.5f} : half, !skin && !before_.solid(c, up), rng, kind);
         p.count = (uint32_t)mesh->indices.size() - p.first;
         pieces_.push_back(p);
     }

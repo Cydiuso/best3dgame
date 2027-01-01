@@ -8,6 +8,7 @@
 // (game/FlatView FlatGroundLook: the pictures of its materials, an edge where it meets the air).
 // Shared by server and client (b3d_common): the same collision in the prediction and on the server.
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -230,6 +231,40 @@ public:
     // new revision (and is in changed). Another map or another height (setHeight first): nothing happens. Returns how many
     // chunks differed, and one more if loose pieces or layers did
     int  bringBack(const PixelGround& kept, std::vector<int>* changed = nullptr);
+    // --- Skins and the wall behind (a match; world/GroundSkins.cpp) ---
+    // How the ground looks where the rules have built something of it: a skin 1 .. 7 per pixel (0: the rock of the map), and a
+    // wall BEHIND the ground that carries nothing and stands in nobody's way, with a skin of its own. Both belong to the place,
+    // whatever is dug there or falls from it: a loose piece keeps the skin of the pixels of the map it is made of (GroundLayer)
+    static constexpr int kSkins = 7;
+    // What lies inside the closed line gets this skin; the later one counts. seed: one of two arrangements of its stones.
+    // Returns how many pixels changed
+    int  skinOutline(std::span<const OutlinePoint> points, int skin, uint32_t seed, std::vector<int>* changed = nullptr);
+    // Builds the wall behind inside the line, or cuts a hole into it (fill false: a window, an arch)
+    int  backOutline(std::span<const OutlinePoint> points, bool fill, int skin, float roughness, uint32_t seed, std::vector<int>* changed = nullptr);
+    // A ragged hole in the wall behind (m; roughness: how far its edge strays)
+    int  carveBack(float x, float y, float radius, float roughness, uint32_t seed, std::vector<int>* changed = nullptr);
+    int  skin(int col, int row) const { return skinByte(col, row) & 7; }          // 0 outside
+    int  back(int col, int row) const { return backOf(skinByte(col, row)); } // the skin of the wall behind; -1: none
+    bool backAt(float x, float y) const { return back(colOf(x), rowOf(y)) >= 0; }
+    // Both of them as one number: bits 0-2 the skin, 3-6 the skin of the wall behind + 1 (kBroken: a hole that was broken into it), 7
+    // the arrangement
+    static constexpr int kBroken = 15;
+    static int backOf(uint8_t byte) { return (byte >> 3 & 15) == kBroken ? -1 : (byte >> 3 & 15) - 1; }
+    uint8_t skinByte(int col, int row) const {
+        if (col < 0 || row < 0 || col >= width_ || row >= height_ || skins_.empty()) return 0;
+        const auto& chunk = skins_[(size_t)(row / kChunk * chunkCols() + col / kChunk)];
+        return chunk ? (*chunk)[(size_t)(row % kChunk) * kChunk + (size_t)(col % kChunk)] : 0;
+    }
+    bool skinned() const { return !skins_.empty(); } // whether the rules have ever given it any (since it began anew)
+    // For the network and the save they are chunks like those of what was dug: number chunkCount() + chunk, with a revision of
+    // their own (`changed` gets these numbers too). Packed (at most kSkinBytes; empty: nothing there)
+    static constexpr size_t kSkinBytes = 1000;
+    std::vector<uint8_t> packSkins(int chunk) const;
+    bool setSkins(int chunk, std::span<const uint8_t> packed, uint32_t revision); // false: that is no chunk of skins
+    // The chunk itself, shared by copies of the ground until one of them changes it (null: nothing there)
+    using SkinChunk = std::array<uint8_t, (size_t)kChunk * kChunk>;
+    std::shared_ptr<const SkinChunk> skinChunk(int chunk) const { return chunk >= 0 && chunk < (int)skins_.size() ? skins_[(size_t)chunk] : nullptr; }
+
     // The solid pixels of another ground in place of all that is here, each at its place in the world (m); where that one
     // has none there is air. Kept as what differs from the map (dug or filled, fillMaterial), so it goes to the players
     // and into the save like any other change; pictures and cracks go, the materials stay those of this map. Every chunk
@@ -248,7 +283,7 @@ public:
     int  chunkCount() const { return chunkCols() * chunkRows(); }
     std::span<const uint64_t> chunkBits(int chunk) const;
     std::span<const uint64_t> chunkCracks(int chunk) const; // its cracked pixels the same way
-    uint32_t revision(int chunk) const;
+    uint32_t revision(int chunk) const; // also of a chunk of skins: chunkCount() + chunk
     // A chunk as the server has it (client: GroundMsg; loading a saved match); cracks may be empty (none)
     void setChunk(int chunk, std::span<const uint64_t> bits, std::span<const uint64_t> cracks, uint32_t revision);
 
@@ -313,6 +348,13 @@ private:
     void loseInk(int c0, int r0, int c1, int r1);     // what was dug there belongs to no picture any more
     void paintedOver(int col, int first, int last);   // what was filled there (rows) neither
     int brushRow_ = 0;
+    // Skins: fn(byte) gives the new one for the pixels of the spans; notes what changed
+    struct Span { int col, first, last; };
+    template <class F> int dress(std::span<const Span> spans, std::vector<int>* changed, F&& fn);
+    void clearSkins(std::vector<int>* changed);
+    bool bringSkins(const PixelGround& kept, std::vector<int>* changed);
+    std::vector<std::shared_ptr<const SkinChunk>> skins_; // per chunk; empty: the rules gave none
+    std::vector<uint32_t> skinRevisions_;
     void changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed);
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
     bool shape(int c, int r, bool fill); // one pixel of a stamped shape

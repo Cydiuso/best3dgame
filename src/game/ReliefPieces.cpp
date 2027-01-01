@@ -238,7 +238,8 @@ std::vector<LooseTile> ReliefPieces::plan(const PixelGround& ground, const Groun
                 else {
                     const int wide = std::abs((int)s.width);
                     c.own.resize((size_t)wide * s.height);
-                    for (int r = 0; r < s.height - foot; ++r)
+                    const int stands = ground.skin(s.x + wide / 2, s.y + s.height) ? 0 : foot;
+                    for (int r = 0; r < s.height - stands; ++r)
                         for (int x = 0; x < wide; ++x)
                             c.own[(size_t)r * (size_t)wide + (size_t)x] = ground.brush().mask[(size_t)ground.brush().sample(s, x, r)] != 0;
                 }

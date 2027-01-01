@@ -34,6 +34,7 @@ struct Mask {
     std::vector<uint8_t> rock;                   // per pixel: 1 = rock (not what the model of a picture stands for)
     std::vector<uint8_t> solid;                  // per pixel: 1 = solid at all
     std::vector<uint8_t> broken;                 // per pixel: 1 = was solid when the island was first seen; empty: none
+    std::vector<uint8_t> skins;                  // per pixel: PixelGround::skinByte; empty: it is all rock
 
     Mask() = default;
     // All of the ground on a scale of 1 : shrink, without anything below `floor` (m): its pixels are as large as before, so
@@ -44,10 +45,13 @@ struct Mask {
     bool isRock(int c, int r) const { return at(rock, c, r); }
     bool isSolid(int c, int r) const { return at(solid, c, r); }
 
+    uint8_t skinAt(int c, int r) const { return at(skins, c, r) ? skins[(size_t)(r - r0) * (size_t)width + (size_t)(c - c0)] : (uint8_t)0; }
+    void    readSkins(const PixelGround& g, uint8_t bits); // bits: of skinByte those that count here
+
 private:
     bool at(const std::vector<uint8_t>& of, int c, int r) const {
         c -= c0, r -= r0;
-        return c >= 0 && r >= 0 && c < width && r < height && of[(size_t)r * (size_t)width + (size_t)c];
+        return !of.empty() && c >= 0 && r >= 0 && c < width && r < height && of[(size_t)r * (size_t)width + (size_t)c];
     }
 };
 

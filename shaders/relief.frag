@@ -10,7 +10,7 @@ layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec4 vColor;
 layout(location = 3) in vec3 vExtra;
 layout(location = 4) flat in int vKind;
-layout(location = 5) in vec3 vRest;
+layout(location = 5) in vec4 vRest;
 
 layout(set = 0, binding = 1) uniform sampler2DShadow uShadow;
 layout(set = 0, binding = 2) uniform sampler3D uNoise; // reliefNoise of ReliefData.h, repeating
@@ -23,7 +23,7 @@ layout(set = 1, binding = 0) uniform sampler2D uImage; // colors multiplied by t
 
 layout(location = 0) out vec4 outColor;
 
-const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3, kGloss = 4, kMetal = 5, kGlow = 6, kImage = 7;
+const int kRock = 0, kPlant = 1, kModel = 2, kFoliage = 3, kGloss = 4, kMetal = 5, kGlow = 6, kImage = 7, kSkin = 16; // (kSkin: and above)
 
 // The graphics levels (GraphicsPipelineDesc::shaderVariant, ReliefRenderer::levels): bits 0-3 how rich the surfaces are, 4-7 the
 // shadows (0 none, 1 and 2 an edge of one width, 3 a softer one, 4 sharp at the foot and wider the farther off what throws them),
@@ -34,6 +34,9 @@ const bool kShade = ((kLevels >> 8) & 1) != 0;
 const int  kSamples = (kLevels >> 9) & 7;
 
 #include "reliefrock.glsl"
+#ifndef MODELS
+#include "reliefskin.glsl"
+#endif
 
 float sunlight(vec3 p, vec3 n) {
     vec4 s = relief.shadow * vec4(p + n * relief.sunColor.w * 1.6, 1.0);
@@ -122,7 +125,9 @@ void main() {
     gl_SampleMask[0] = foot >= 1.0 ? ~0 : (1 << int(foot * float(kSamples) + grain)) - 1;
 #else
     if (vKind == kRock) {
-        albedo = rockAlbedo(vRest, vColor, vExtra, burnt, n, sky, wax);
+        albedo = rockAlbedo(vRest.xyz, vColor, vExtra, burnt, n, sky, wax);
+    } else if (vKind >= kSkin) {
+        albedo = skinAlbedo(vRest.xyz, vKind, vColor, vExtra, burnt, n, sky, wax);
     } else {
         if (vKind == kPlant && burnt > 0.25 + 0.5 * vExtra.z) discard;
         albedo = linear(vColor.rgb);
@@ -150,9 +155,15 @@ void main() {
         light *= mix(0.60, 1.0, open);
         around *= mix(vec3(open), vec3(1.0), vec3(0.10, 0.13, 0.24)); // (what is left in the joints is blue)
     }
+#ifndef MODELS
+    // Indoors the light of the sky comes in through the windows only; what is left far from them has a color of its own
+    float indoors = vRest.w * relief.indoors.w;
+    around *= 1.0 - indoors;
+    light += relief.indoors.rgb * (vRest.w * (0.75 + 0.25 * n.y) * (0.35 + 0.65 * open));
+#endif
     light += around * (0.30 + 0.70 * sky);
 #ifndef MODELS
-    if (vKind == kRock) { // painted light: warm where it falls, cool and deep where it does not
+    if (vKind == kRock || vKind >= kSkin) { // painted light: warm where it falls, cool and deep where it does not
         float shade = 1.0 - clamp(direct * lit * 1.3, 0.0, 1.0), under = smoothstep(0.15, -0.75, n.y);
         vec3 warm = kDetail > 1 ? vec3(1.19, 1.07, 0.92) : vec3(1.10, 1.04, 0.95), cool = kDetail > 1 ? vec3(0.70, 0.79, 1.06) : vec3(0.76, 0.83, 1.06);
         light *= mix(warm, cool, shade) * (1.0 - 0.28 * under);

@@ -574,6 +574,28 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              const int gone = s.carveGround(x, y, radius);
              return ok(std::format("\"pixels\":{}", gone));
          }},
+        {"carve_back", "X Y [RADIUS]",
+         "A map with a ground of pixels: break a ragged hole into the wall behind it (m; radius 1 if not given) - what \"Break the "
+         "wall behind\" does",
+         [](Server& s, std::string& args, double) {
+             float x = 0, y = 0, radius = 1;
+             if (!number(args, x) || !number(args, y)) return fail("Specify X Y.");
+             number(args, radius);
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             const int gone = s.ground_.carveBack(x, y, radius, 0.3f, s.tick_, &s.groundChanged_);
+             if (gone > 0) s.groundSave_ = true;
+             return ok(std::format("\"pixels\":{}", gone));
+         }},
+        {"ground_at", "X Y",
+         "A map with a ground of pixels: what is at this point (m) - solid, the skin it looks like (0: rock), whether a wall stands behind "
+         "it and the skin of that",
+         [](Server& s, std::string& args, double) {
+             float x = 0, y = 0;
+             if (!number(args, x) || !number(args, y) || !(std::abs(x) < 1e6f && std::abs(y) < 1e6f)) return fail("Specify X Y.");
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             const int col = s.ground_.colOf(x), row = s.ground_.rowOf(y), back = s.ground_.back(col, row);
+             return ok(std::format("\"solid\":{},\"skin\":{},\"back\":{},\"back_skin\":{}", s.ground_.solid(col, row), s.ground_.skin(col, row), back >= 0, std::max(back, 0)));
+         }},
         {"reset_ground", "[HEIGHT]",
          "A map with a ground of pixels: as the map has it, nothing dug or filled any more; with HEIGHT it reaches so many metres "
          "up from its lower edge from now on (0 or left out: as high as the map) - what \"Restore pixel ground\" does",

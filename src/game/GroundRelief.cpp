@@ -5,6 +5,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -38,13 +39,14 @@ bool findRock(const PixelGround& g, const GroundRelief::Covers& covers, GroundRe
     };
     bool found = false;
     for (int c = 0; c < wide; ++c) {
-        bool under = g.solid(p.stamp.x + c, p.stamp.y - 1) && !drawn(p.stamp.x + c, p.stamp.y - 1);
+        // (a ceiling that was built is no rock the picture was put into: a pillar reaches up to it)
+        bool under = g.solid(p.stamp.x + c, p.stamp.y - 1) && !drawn(p.stamp.x + c, p.stamp.y - 1) && !g.skin(p.stamp.x + c, p.stamp.y - 1);
         for (int r = 0; r < p.stamp.height; ++r) {
             uint8_t& own = p.own[(size_t)r * (size_t)wide + (size_t)c];
             if (!g.solid(p.stamp.x + c, p.stamp.y + r)) under = false;
             else if (own) {
                 if (under) own = 0, found = true;
-            } else if (!under) under = !drawn(p.stamp.x + c, p.stamp.y + r);
+            } else if (!under) under = !drawn(p.stamp.x + c, p.stamp.y + r) && !g.skin(p.stamp.x + c, p.stamp.y + r);
         }
     }
     return found;
@@ -112,6 +114,11 @@ public:
                 mix(bits);
             }
         }
+        for (size_t i = 0; i + 8 <= m.skins.size(); i += 8) { // (a tile is a multiple of 8 pixels wide)
+            uint64_t bytes = 0;
+            std::memcpy(&bytes, m.skins.data() + i, 8);
+            mix(bytes);
+        }
         {
             const std::scoped_lock lock(mutex_);
             if (const auto known = tiles_.find(h); known != tiles_.end())
@@ -146,6 +153,19 @@ Mask looseMask(const LooseTile& t, float pixel, float left, float top, int c0, i
     bytes(t.masks->solid, m.solid);
     if (!bytes(t.masks->torn, m.broken)) m.broken.clear();
     return m;
+}
+
+// Another number for other skins of the ground (without the wall behind it, which no loose piece has)
+uint64_t skinState(const PixelGround& ground) {
+    uint64_t h = 0;
+    for (int i = 0; ground.skinned() && i < ground.chunkCount(); ++i)
+        if (const auto chunk = ground.skinChunk(i))
+            for (size_t k = 0; k < chunk->size(); k += 8) {
+                uint64_t bytes = 0;
+                std::memcpy(&bytes, chunk->data() + k, 8);
+                h = (h ^ (bytes & 0x8787878787878787ull)) * 1099511628211ull, h ^= h >> 31;
+            }
+    return h;
 }
 
 } // namespace
@@ -193,7 +213,7 @@ void GroundRelief::clear() {
     arriving_ = false;
     meshes_.clear();
     stamps_.clear();
-    whole_.reset(), held_.clear(), solid_.clear(), making_ = 0;
+    whole_.reset(), held_.clear(), solid_.clear(), skins_.clear(), making_ = 0;
     covers_ = std::make_shared<const Covers>();
     snapshot_.reset();
     models_.clear();
@@ -229,6 +249,7 @@ bool GroundRelief::planLoose(const PixelGround& ground, const Covers& before) {
     std::vector<Loose::Body> next;
     next.reserve(plan.size());
     size_t from = 0;
+    const uint64_t skins = plan.empty() ? 0 : skinState(ground);
     for (LooseTile& t : plan) {
         Loose::Body b;
         // (in the same order as last time, most of them)
@@ -239,7 +260,7 @@ bool GroundRelief::planLoose(const PixelGround& ground, const Covers& before) {
                 from = from + k + 1;
                 break;
             }
-        b.tile.wanted = (t.wanted ^ lookCount_ * 1099511628211ull) | 1;
+        b.tile.wanted = (t.wanted ^ lookCount_ * 1099511628211ull ^ skins) | 1;
         b.what = std::move(t);
         next.push_back(std::move(b));
     }
@@ -378,6 +399,22 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                 there[i] = (there[i] ^ row ^ row >> 29) * 1099511628211ull, held[i] = (held[i] ^ own ^ own >> 29) * 1099511628211ull;
             }
         begun |= remember(ground, held, base);
+        if (ground.skinned()) { // (the chunks are kept: one that is the same has the same numbers in it)
+            skins_.resize(held.size());
+            for (size_t i = 0; i < held.size(); ++i) {
+                auto chunk = ground.skinChunk((int)i);
+                if (chunk != skins_[i].first) {
+                    uint64_t h = 0;
+                    for (size_t k = 0; chunk && k < chunk->size(); k += 8) {
+                        uint64_t bytes = 0;
+                        std::memcpy(&bytes, chunk->data() + k, 8);
+                        h = (h ^ bytes) * 1099511628211ull, h ^= h >> 31;
+                    }
+                    skins_[i] = {std::move(chunk), h};
+                }
+                held[i] = (held[i] ^ skins_[i].second) * 1099511628211ull;
+            }
+        } else skins_.clear();
         for (size_t i = 0; i < held.size(); ++i) // (what was torn away shows in the rock beside it)
             for (int r = 0; r < PixelGround::kChunk; ++r) held[i] = (held[i] ^ whole_->rows[i * PixelGround::kChunk + (size_t)r]) * 1099511628211ull;
         // (only what a tile or picture sees of the chunks around it counts)
@@ -423,7 +460,9 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
                         arriving_ = motion != nullptr;
                         continue;
                     }
-                    for (int r = 0; r < p.height - foot; ++r)
+                    // (what stands on a floor that was built needs no rock under it)
+                    const int stands = ground.skin(p.x + wide / 2, p.y + p.height) ? 0 : foot;
+                    for (int r = 0; r < p.height - stands; ++r)
                         for (int c = 0; c < wide; ++c)
                             cover.own[(size_t)r * (size_t)wide + (size_t)c] = ground.brush().mask[(size_t)ground.brush().sample(p, c, r)] != 0;
                     covers->push_back(std::move(cover));
@@ -508,9 +547,11 @@ const std::vector<std::shared_ptr<const ReliefMesh>>& GroundRelief::update(const
         pass(loose_->bodies.size(), [&](size_t i) -> Tile& { return loose_->bodies[i].tile; }, [&](size_t i) {
             const LooseTile& t = loose_->bodies[i].what;
             return [t, look = look_, model = t.print >= 0 ? modelOf(t.stamp) : nullptr, same = loose_->same, looks = lookCount_,
-                    pixel = ground.pixelSize(), left = ground.left, top = ground.top()]() -> std::shared_ptr<const ReliefMesh> {
+                    pixel = ground.pixelSize(), left = ground.left, top = ground.top(), ground = snapshot_]() -> std::shared_ptr<const ReliefMesh> {
                 const auto mask = [&](int c, int r, int w, int h, int reach) {
-                    return looseMask(t, pixel, left, top, c - reach, r - reach, w + 2 * reach, h + 2 * reach);
+                    Mask m = looseMask(t, pixel, left, top, c - reach, r - reach, w + 2 * reach, h + 2 * reach);
+                    m.readSkins(*ground, 0x87); // (the skin of the place it comes from, without the wall behind that)
+                    return m;
                 };
                 if (t.print < 0) return same->build(mask(t.col * kTile, t.row * kTile, kTile, kTile, reachOf(pixel)), look, looks, t.col, t.row);
                 if (!model) return std::make_shared<const ReliefMesh>();

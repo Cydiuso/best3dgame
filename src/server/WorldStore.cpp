@@ -527,26 +527,36 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
 // cracked pixels, "cracks INDEX ROW ..." after it.
 // Its loose pieces (world/GroundPieces.h): "piece NUMBER RIGHT DOWN" (how far it has moved), after it its layers "rock DX DY MASK"
 // (GroundMask::pack as hexadecimal numbers), "crack MASK", its pictures "pieceprint X Y WIDTH HEIGHT FRAME ORDER" and "pieceink RUN ...";
-// "look DX DY MASK": a layer of a piece that is ground again
+// "look DX DY MASK": a layer of a piece that is ground again. "skins INDEX REVISION BYTES": the skins of a chunk and the wall behind it
+// (PixelGround::packSkins as hexadecimal numbers)
 namespace {
-void addMask(std::string& out, const GroundMask& mask) {
-    std::vector<uint8_t> bytes;
-    mask.pack(bytes);
+void addBytes(std::string& out, const std::vector<uint8_t>& bytes) {
     out += ' ';
     for (const uint8_t b : bytes) out += "0123456789abcdef"[b >> 4], out += "0123456789abcdef"[b & 15];
     out += '\n';
 }
 
-std::shared_ptr<const GroundMask> readMask(std::istream& in) { // null: that is none
+void addMask(std::string& out, const GroundMask& mask) {
+    std::vector<uint8_t> bytes;
+    mask.pack(bytes);
+    addBytes(out, bytes);
+}
+
+bool readBytes(std::istream& in, std::vector<uint8_t>& bytes) {
     std::string word;
-    if (!(in >> word) || word.size() % 2) return nullptr;
-    std::vector<uint8_t> bytes(word.size() / 2);
+    if (!(in >> word) || word.size() % 2) return false;
+    bytes.resize(word.size() / 2);
     for (size_t i = 0; i < bytes.size(); ++i) {
         const auto [end, wrong] = std::from_chars(word.data() + 2 * i, word.data() + 2 * i + 2, bytes[i], 16);
-        if (wrong != std::errc{} || end != word.data() + 2 * i + 2) return nullptr;
+        if (wrong != std::errc{} || end != word.data() + 2 * i + 2) return false;
     }
+    return true;
+}
+
+std::shared_ptr<const GroundMask> readMask(std::istream& in) { // null: that is none
+    std::vector<uint8_t> bytes;
     GroundMask mask;
-    return GroundMask::unpack(bytes, mask) ? std::make_shared<const GroundMask>(std::move(mask)) : nullptr;
+    return readBytes(in, bytes) && GroundMask::unpack(bytes, mask) ? std::make_shared<const GroundMask>(std::move(mask)) : nullptr;
 }
 
 bool readRows(std::istream& in, std::vector<uint64_t>& rows) {
@@ -650,6 +660,11 @@ int readGround(std::istream& in, PixelGround& ground) {
                 target->setChunk(index, rows, {}, revision);
                 ++set;
             }
+        } else if (key == "skins" && target == &ground) {
+            int index = -1;
+            uint32_t revision = 0;
+            std::vector<uint8_t> bytes;
+            if (ls >> index >> revision && readBytes(ls, bytes)) ground.setSkins(index, bytes, revision);
         } else if (key == "cracks" && target) { // (after the line "chunk" of the same chunk)
             int index = -1;
             ls >> index;
@@ -732,6 +747,8 @@ std::string groundText(const PixelGround& ground) {
         addRows(out, cracks);
         out += "\n";
     }
+    for (int c = 0; c < ground.chunkCount(); ++c)
+        if (ground.skinChunk(c)) out += std::format("skins {} {}", c, ground.revision(ground.chunkCount() + c)), addBytes(out, ground.packSkins(c));
     for (const GroundPiece& p : ground.pieces()) {
         out += std::format("piece {} {} {}\n", p.slot, p.right, p.down);
         for (const GroundLayer& l : p.layers) out += std::format("rock {} {}", l.dx, l.dy), addMask(out, *l.mask);

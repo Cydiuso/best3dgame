@@ -8,6 +8,7 @@
 // its place on the screen exactly, so figures, shots and buttons drawn in 2D fit it, and only what lies in front or
 // behind moves with the view.
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -19,10 +20,11 @@
 
 struct ReliefVertex {
     // Gloss: lacquer, Metal: polished, Glow: shines by itself, Image: lacquer with a picture
-    enum Kind : uint8_t { Rock = 0, Plant = 1, Model = 2, Foliage = 3, Gloss = 4, Metal = 5, Glow = 6, Image = 7 };
+    // Skin: what the rules have built (PixelGround::skin), + its number 0 .. 7, + Behind: the wall behind, + Upright: timber that stands
+    enum Kind : uint8_t { Rock = 0, Plant = 1, Model = 2, Foliage = 3, Gloss = 4, Metal = 5, Glow = 6, Image = 7, Skin = 16, Behind = 8, Upright = 32 };
     Vec3    position;  // m
-    int8_t  normal[4]; // -127..127; w: how far the wind moves it (0..127)
-    uint8_t color[4];  // plants and models: sRGB; rock: see shaders/reliefrock.glsl;
+    int8_t  normal[4]; // -127..127; w: how far the wind moves it (0..127); rock and skins: how dark it is there indoors
+    uint8_t color[4];  // plants and models: sRGB; rock: see shaders/reliefrock.glsl, skins: shaders/reliefskin.glsl;
                        // Image: the place in the picture, u and v with 16 bits each (its light is in extra[2])
     uint8_t extra[4];  // Kind, light of the sky that reaches it (0..255), height along a blade (rock: angle of its stone), a random number
 };
@@ -43,6 +45,7 @@ struct ReliefMesh {
     std::vector<ReliefVertex> vertices;
     std::vector<uint32_t>     indices;
     uint32_t                  casters = 0; // so many of them, from the first, throw shadows (blades and leaves do not)
+    uint32_t                  unseen = 0;  // so many of those, from the first, do nothing else: the front of a house, which one looks through
     Vec3                      lo, hi;     // box around it (m)
     uint64_t                  number = 0; // no other mesh of the program has the same
 };
@@ -89,6 +92,16 @@ inline const std::vector<uint32_t>& reliefNoise() {
     return values;
 }
 
+// How a skin of the ground looks (node "Look of a skin of the ground"); colors linear
+struct ReliefSkin {
+    enum Pattern : uint8_t { Rock, Courses, Planks, Tiles, Plaster };
+    Pattern pattern = Rock;
+    float   blockWidth = 1.5f, blockHeight = 0.7f; // m
+    float   roughness = 0.6f, edges = 1, brightness = 1, saturation = 1, cover = 0.5f, variety = 0.5f;
+    Vec3    rock, rockLow, groove, wet, coverColor, coverDry;
+};
+constexpr int kReliefSkins = 8; // 0: the rock of the ground itself
+
 struct ReliefPicture {
     std::vector<std::shared_ptr<const ReliefMesh>> meshes;
     std::vector<ReliefLoose> loose; // as meshes; become instances when what grows on them is known (game/ScreenGraph)
@@ -105,6 +118,10 @@ struct ReliefPicture {
     float depth = 5;                      // m: how far it reaches back
     float groundLeft = 0, groundTop = 0, groundWidth = 0; // m: where the ground lies in the plane (the first quad of its layer)
     float time = 0, wind = 0;             // s; -1..1
+    bool  skinned = false;                // it has skins or a wall behind: all of these
+    std::array<ReliefSkin, kReliefSkins> skins;
+    float backShade = 0.6f;               // 0..1: how dark it is in front of the wall behind, far from every window
+    Vec3  insideLight;                    // linear: what is left there
     Vec3  air{-1, -1, -1};               // linear: what far things fade into (that of the water behind the ground); < 0: a blue haze
     float brightness = 1, saturation = 1; // of the light of sun and sky; of all its colors (0 = grey)
     struct Scorch { float x, y, radius, strength; };

@@ -1,4 +1,5 @@
 #include "net/Protocol.h"
+#include "world/PixelGround.h"
 
 #include <algorithm>
 #include <bit>
@@ -25,8 +26,9 @@ static_assert(5 + 4 + 2 * 3 + 2 + kFelledPerMsg * 2 + 1 + kDamagedPerMsg * 3 + 1
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 // GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 2 x (8 + 512) B)
 // always fits into kGroundChunkBytes
-static_assert(kGroundRevisionsPerMsg <= 255 && 5 + 4 * 2 + 4 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
-static_assert(5 + 4 * 2 + 4 + 1 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (16 + 64 * 8) <= kGroundChunkBytes);
+static_assert(kGroundRevisionsPerMsg <= 255 && 5 + 4 * 2 + 4 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 + 1 <= kMaxPacketSize);
+static_assert(5 + 4 * 2 + 4 + 1 + 1 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (16 + 64 * 8) <= kGroundChunkBytes);
+static_assert(2 + 4 + 2 + PixelGround::kSkinBytes <= (size_t)kGroundChunkBytes);
 static_assert(5 + 2 + kGroundRequestChunks * 2 + kGroundRequestParts * 6 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 2 + 4 + 1 + 4 + 1 + kMaxGroundPieces * 12 + 1 + kGroundPieceBytes <= kMaxPacketSize); // GroundPiecesMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 2) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
@@ -754,6 +756,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u16(m.height);
                 w.u16(m.state);
                 w.u32((m.pieces & 0x7FFFFFFFu) | (uint32_t)m.noPieces << 31);
+                w.u8((uint8_t)m.skinned);
                 w.u16(m.first);
                 const size_t revisions = std::min<size_t>(m.revisions.size(), kGroundRevisionsPerMsg);
                 w.u8((uint8_t)revisions);
@@ -777,13 +780,18 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 }
                 // (the chunks as long as they fit - the server fills a message only so far, this is the guard)
                 size_t chunks = 0, bytes = 0;
-                while (chunks < m.chunks.size() && chunks < 255 && bytes + groundChunkBytes(m.chunks[chunks]) <= kGroundChunkBytes)
-                    bytes += groundChunkBytes(m.chunks[chunks++]);
+                while (chunks < m.chunks.size() && chunks < 255 && bytes + groundChunkBytes(m.chunks[chunks], m.count) <= kGroundChunkBytes)
+                    bytes += groundChunkBytes(m.chunks[chunks++], m.count);
                 w.u8((uint8_t)chunks);
                 for (size_t i = 0; i < chunks; ++i) {
                     const GroundMsg::Chunk& c = m.chunks[i];
                     w.u16(c.index);
                     w.u32(c.revision);
+                    if (c.index >= m.count) {
+                        w.u16((uint16_t)c.skins.size());
+                        w.bytes(c.skins);
+                        continue;
+                    }
                     for (const std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
                         const auto [used, same] = groundRows(*plane);
                         w.u32((uint32_t)used), w.u32((uint32_t)(used >> 32));
@@ -1200,6 +1208,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.state = r.u16();
         const uint32_t pieces = r.u32();
         m.pieces = pieces & 0x7FFFFFFFu, m.noPieces = pieces >> 31 != 0;
+        m.skinned = r.u8() != 0;
         m.first = r.u16();
         const int revisions = r.u8();
         if (revisions > kGroundRevisionsPerMsg) return std::nullopt;
@@ -1218,6 +1227,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (GroundMsg::Chunk& c : m.chunks) {
             c.index = r.u16();
             c.revision = r.u32();
+            if (c.index >= m.count) {
+                const size_t bytes = r.u16();
+                if (!r.ok() || bytes > PixelGround::kSkinBytes) return std::nullopt;
+                c.skins = r.bytes(bytes);
+                continue;
+            }
             for (std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
                 const uint64_t low = r.u32(), used = low | (uint64_t)r.u32() << 32;
                 uint64_t same = used ? r.u32() : 0;
@@ -1362,7 +1377,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
 }
 
-size_t groundChunkBytes(const GroundMsg::Chunk& chunk) {
+size_t groundChunkBytes(const GroundMsg::Chunk& chunk, int count) {
+    if (chunk.index >= count) return 2 + 4 + 2 + chunk.skins.size();
     size_t bytes = 2 + 4;
     for (const auto* plane : {&chunk.rows, &chunk.cracks}) {
         const auto [used, same] = groundRows(*plane);

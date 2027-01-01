@@ -1153,10 +1153,12 @@ void Server::sendGroundRevisions(const Client* to) {
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
     msg.state = groundState_;
-    for (int first = 0; first < ground_.chunkCount(); first += kGroundRevisionsPerMsg) {
+    msg.skinned = ground_.skinned();
+    const int count = ground_.chunkCount() * (msg.skinned ? 2 : 1);
+    for (int first = 0; first < count; first += kGroundRevisionsPerMsg) {
         msg.first = (uint16_t)first;
         msg.revisions.clear();
-        for (int c = first; c < std::min(ground_.chunkCount(), first + kGroundRevisionsPerMsg); ++c)
+        for (int c = first; c < std::min(count, first + kGroundRevisionsPerMsg); ++c)
             msg.revisions.push_back(ground_.revision(c));
         if (to) send(*to, msg);
         else sendToAll(msg);
@@ -1169,6 +1171,7 @@ void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
     msg.count = (uint16_t)ground_.chunkCount();
     msg.height = (uint16_t)ground_.height();
     msg.state = groundState_;
+    msg.skinned = ground_.skinned();
     size_t bytes = 0;
     auto flush = [&] {
         if (msg.chunks.empty()) return;
@@ -1178,14 +1181,17 @@ void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
         bytes = 0;
     };
     for (int index : chunks) {
-        if (index < 0 || index >= ground_.chunkCount()) continue;
+        if (index < 0 || index >= 2 * ground_.chunkCount()) continue;
         GroundMsg::Chunk c{.index = (uint16_t)index, .revision = ground_.revision(index)};
-        const std::span<const uint64_t> bits = ground_.chunkBits(index), cracks = ground_.chunkCracks(index);
-        std::copy(bits.begin(), bits.end(), c.rows.begin());
-        std::copy(cracks.begin(), cracks.end(), c.cracks.begin());
-        const size_t size = groundChunkBytes(c);
+        if (index >= ground_.chunkCount()) c.skins = ground_.packSkins(index - ground_.chunkCount());
+        else {
+            const std::span<const uint64_t> bits = ground_.chunkBits(index), cracks = ground_.chunkCracks(index);
+            std::copy(bits.begin(), bits.end(), c.rows.begin());
+            std::copy(cracks.begin(), cracks.end(), c.cracks.begin());
+        }
+        const size_t size = groundChunkBytes(c, msg.count);
         if (bytes + size > (size_t)kGroundChunkBytes) flush();
-        msg.chunks.push_back(c);
+        msg.chunks.push_back(std::move(c));
         bytes += size;
     }
     flush();

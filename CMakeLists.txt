@@ -77,6 +77,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/flat.glsl
   ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefrock.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/reliefskin.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl
@@ -259,6 +260,7 @@ set(COMMON_SOURCES
   src/world/PixelEdit.h
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
   src/world/GroundPieces.cpp # ... its loose pieces: what hangs on nothing falls as a whole
+  src/world/GroundSkins.cpp # ... its skins (masonry, timber) and the wall behind it
   src/world/PixelGround.h
   src/world/GroundPhysics.cpp
   src/world/GroundPhysics.h

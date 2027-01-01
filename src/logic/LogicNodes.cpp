@@ -417,6 +417,26 @@ std::vector<NodeDef> buildCatalog() {
                "Fills or cuts all the ground inside the points of \"Point of an outline\": cliffs that overhang, horns, caves. "
                "Afterwards a new outline begins. Roughness lets the edge stray by up to 2 m. Set groundfill in the scene to "
                "build in empty space. Hard terrain stays intact."),
+        action("match.skin_outline", "Skin of the ground by outline", "Match", LogicFn::SkinOutline,
+               {{"skin", "Skin", T::Number, 1}, {"seed", "Seed", T::Number}}, {{"pixels", "Pixels", T::Number}},
+               "All solid ground inside the points of \"Point of an outline\" looks like this skin from now on: 1 to 7, 0 = the rock of "
+               "the map again. What a skin looks like says the screen with \"Look of a skin of the ground\" - walls of hewn stone, floors "
+               "of timber. Only the look: nothing becomes solid or goes. The later of two areas counts. It belongs to the place, "
+               "whatever is dug there; a loose piece keeps its look. Outline a floor as you filled it: its boards follow the "
+               "edges of the area. Seed: one of two arrangements of the stones (even, odd)."),
+        action("match.back_outline", "Wall behind the ground by outline", "Match", LogicFn::BackOutline,
+               {{"fill", "Fill", T::Bool, 1}, {"skin", "Skin", T::Number, 1}, {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
+               {{"pixels", "Pixels", T::Number}},
+               "Builds a wall behind the ground of pixels inside the points of \"Point of an outline\": the back of a room. It is not "
+               "solid, everybody walks in front of it. Fill off cuts a hole into it: a window, an arch. Skin (0 to 7) is how it looks. "
+               "Roughness lets its edge stray by up to 2 m. Only \"Break the wall behind\" and a new outline change it; it is part of the match "
+               "like what was dug, and only \"Show the ground in depth\" shows it."),
+        action("match.carve_back", "Break the wall behind", "Match", LogicFn::CarveBack,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}, {"roughness", "Roughness", T::Number, 0.3}, {"seed", "Seed", T::Number}},
+               {{"pixels", "Pixels", T::Number}},
+               "Breaks a ragged hole (m) into the wall behind the ground: an explosion in a room. The ground itself stays."),
+        value("match.back_probe", "Is there a wall behind", "Match", LogicFn::BackProbe, {{"x", "x", T::Number}, {"y", "y", T::Number}},
+              {{"solid", "Solid", T::Bool}}, "Whether the wall behind the ground of pixels stands at this point (not in a window or a hole)."),
         action("match.clear_crumbs", "Clear loose crumbs of ground", "Match", LogicFn::ClearCrumbs, {{"area", "Area", T::Number, 6}},
                {{"pixels", "Pixels", T::Number}},
                "Takes away every piece of the ground of pixels that hangs together with nothing else and is smaller than this "
@@ -1274,6 +1294,8 @@ std::vector<NodeDef> buildCatalog() {
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
               "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 256 m). "
               "Frame is the brush frame there, or zero for bare ground."),
+        value("screen.back_probe", "Is there a wall behind", "Screen", LogicFn::BackProbe, {{"x", "x", T::Number}, {"y", "y", T::Number}},
+              {{"solid", "Solid", T::Bool}}, "Whether the wall behind the ground of pixels stands at this point (not in a window or a hole)."),
         value("screen.ground_size", "Size of the pixel ground", "Screen", LogicFn::GroundSize, {},
               {{"left", "Left", T::Number}, {"bottom", "Bottom", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "Where the ground of pixels begins in the play plane and how large this player has it at the moment (m) - for "
@@ -1509,6 +1531,23 @@ std::vector<NodeDef> buildCatalog() {
                "Cover picture bases draws the surface strip across the foot of supported pictures. "
                "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
+        action("screen.ground_skin", "Look of a skin of the ground", "Screen", LogicFn::ScreenGroundSkin,
+               {{"skin", "Skin", T::Number, 1}, {"pattern", "Pattern", T::Text, 0, "courses"}, {"block_width", "Block width", T::Number, 1.5},
+                {"block_height", "Block height", T::Number, 0.7}, {"rock", "Stone color", T::Number, 0x9A8F7E},
+                {"rock_low", "Second stone color", T::Number, 0x7C7468}, {"groove", "Joint color", T::Number, 0x3E362F},
+                {"wet", "Wet color", T::Number, -1}, {"cover", "Cover color", T::Number, -1}, {"cover_dry", "Dry cover color", T::Number, -1},
+                {"roughness", "Roughness", T::Number, 0.6}, {"edges", "Pale edges", T::Number, 1}, {"brightness", "Brightness", T::Number, 1},
+                {"saturation", "Saturation", T::Number, 1}, {"cover_share", "Cover", T::Number, 0.5}, {"blades", "Blades", T::Number, -1},
+                {"leaves", "Leaves", T::Number, -1}, {"variety", "Variety", T::Number, 0.5}},
+               {}, "Before \"Show the ground in depth\", in every picture: what the ground looks like where the rules gave it this skin (1 to 7, "
+               "\"Skin of the ground by outline\"), and the wall behind it with this skin. Patterns: courses (hewn blocks in rows, Block width "
+               "and Block height in metres, each of another length), planks (timber: a floor of boards on joists, a post where it is higher than "
+               "wide; Block width is the distance of the joists, Block height the width of a board), tiles (a roof: Block width and "
+               "Block height of a tile), plaster (a smooth wall, its stones show in places), rock (as the rest of the ground, in these colors). "
+               "A skin without this node looks like rock. The stones are painted between both stone colors, Variety 0 to 1 says "
+               "how much they differ; Roughness 0 to 1: how worn and uneven they are. What grows lies only on edges under the open sky: Cover 0 "
+               "to 1 how much of them it takes, Blades and Leaves per square metre. Colors are numbers (0xRRGGBB); -1 (also Blades and Leaves) = "
+               "those of \"Show the ground in depth\". Another Pattern, size, Roughness, Cover, Blades or Leaves builds the ground anew, the rest changes at once."),
         action("screen.ground_relief", "Show the ground in depth", "Screen", LogicFn::ScreenGroundRelief,
                {{"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number}, {"distance", "Distance", T::Number, 60},
                 {"depth", "Depth", T::Number, 5}, {"bulge", "Bulge", T::Number, 1.2}, {"plates", "Stone width", T::Number, 1.6},
@@ -1523,7 +1562,9 @@ std::vector<NodeDef> buildCatalog() {
                 {"model_height", "Model height", T::Number}, {"time", "Time", T::Number}, {"wind", "Wind", T::Number}, {"brightness", "Brightness", T::Number, 1},
                 {"saturation", "Saturation", T::Number, 1},
                 {"lean", "Slant of the stones", T::Number, 32}, {"strata", "Rock layers", T::Number}, {"edges", "Pale edges", T::Number, 1},
-                {"shore", "Shore of the plants", T::Number, -10000}, {"built", "Built from picture", T::Number}},
+                {"shore", "Shore of the plants", T::Number, -10000}, {"built", "Built from picture", T::Number},
+                {"back_distance", "Distance of the wall behind", T::Number, 2.6}, {"back_shade", "Darkness inside", T::Number, 0.6},
+                {"inside_light", "Light inside", T::Number, 0x2A2A38}},
                {}, "Call right after Draw pixel ground: the ground becomes a solid body with depth, light and shadows instead of "
                "a painted picture. What lies in the plane of the map keeps its place on the screen, so everything drawn in 2D "
                "still fits it. Eye x and y: the point of the map the eye looks at (metres); Distance, Depth (behind the plane), "
@@ -1538,9 +1579,13 @@ std::vector<NodeDef> buildCatalog() {
                "model for each printed picture, # stands for its number; Model height is that of a whole picture cell in "
                "metres. A template of the project must name the files; they are shown in the colors of their corners, without "
                "images. Rock over a printed picture was there first and shows in its place; pictures with a number from Built from "
-               "picture on (0 = none) are built during a match and stay their model, whatever comes to lie on them. Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
+               "picture on (0 = none) are built during a match and stay their model, whatever comes to lie on them. "
+               "The wall behind (\"Wall behind the ground by outline\") stands at its Distance behind the plane (1 to 5 metres). In front of it one is indoors: the sun "
+               "comes in only through its holes and windows and those of the roof, it gets dark by Darkness inside (0 to 1) the farther one is "
+               "from them, and Light inside is the color of the faint light that is left. "
+               "Wind -1 to 1. Brightness (0 to 3) is that of sun and sky, Saturation (0 = grey, 1 = as chosen, to 2) of all its colors. "
                "The shape of the body is Depth, Bulge, Stone width, Roughness, Slant of the stones, Overhang, Blades, Blade height "
-               "and color, Leaves and their color, Models, Model height and Built from picture: another value there builds all of it anew in the "
+               "and color, Leaves and their color, Models, Model height, Built from picture and Distance of the wall behind: another value there builds all of it anew in the "
                "background (the old one stays until then, at most twice a second). The other values change at once."),
         action("screen.depth_scene", "Begin a scene in depth", "Screen", LogicFn::ScreenDepthScene,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number, 10},

@@ -13,6 +13,7 @@
 // shown until the new ones are done (a few hundredths of a second). Another look or a mostly new ground builds all of it
 // in the background and takes the place of the old body as a whole, never half of each.
 
+#include <array>
 #include <chrono>
 #include <functional>
 #include <future>
@@ -43,6 +44,14 @@ public:
         uint32_t bladeColor = 0x6FA82E, leafColor = 0x4E8A2C; // sRGB
         std::string models;            // file of the model of a printed picture, "#" stands for its number; empty: none
         float modelHeight = 0;         // m, height of the cell the models were made for (0: as large as they are)
+        // What the rules have built of the ground (PixelGround::skin): its shape and what grows on it. All rock: nothing of it
+        struct Skin {
+            ReliefSkin::Pattern pattern = ReliefSkin::Rock;
+            float blockWidth = 1.5f, blockHeight = 0.7f, roughness = 0.6f, cover = 0.5f, blades = 0, leaves = 0;
+            bool operator==(const Skin&) const = default;
+        };
+        std::array<Skin, kReliefSkins> skins{};
+        float backDistance = 2.6f;     // m: the wall behind stands so far behind the plane
         int   built = 0;               // pictures from this number on are built during a match: whatever comes to lie on
                                        // one, it stays its model (0: none)
         bool operator==(const Look&) const = default;
@@ -122,6 +131,7 @@ private:
     std::shared_ptr<const PixelGround> snapshot_; // the ground they read, while there is something to build
     std::shared_ptr<const Whole> whole_;          // read by the builders
     std::vector<uint64_t> held_;                  // hash of what the chunks held when whole_ was last looked at
+    std::vector<std::pair<std::shared_ptr<const PixelGround::SkinChunk>, uint64_t>> skins_; // per chunk, with its hash (empty: none)
     std::vector<uint64_t> solid_;                 // what is solid now, as Whole::rows
     int      making_ = 0;                         // calls left in which what goes was never there
     size_t   turnover_ = 0;                       // pixels that came or went while making_

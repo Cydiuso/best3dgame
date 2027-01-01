@@ -1,4 +1,5 @@
-// The ground of pixels of a map in 2D: what it is made of, collision queries, carving, chunks (see PixelGround.h)
+// The ground of pixels of a map in 2D: what it is made of, collision queries, carving, chunks (see PixelGround.h;
+// its loose pieces: GroundPieces.cpp, its skins and the wall behind it: GroundSkins.cpp)
 #include "world/PixelGround.h"
 #include "math/Noise.h"
 
@@ -22,6 +23,7 @@ void PixelGround::resize(int width, int height) {
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
     mapBits_ = std::make_shared<MapBits>();
     clearPieces();
+    skins_.clear(), skinRevisions_.clear();
     carved_.assign((size_t)chunkCount() * kChunk, 0);
     cracked_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
@@ -36,6 +38,7 @@ void PixelGround::setHeight(int height) {
     height_ = height;
     prints_.clear();
     inks_.clear();
+    skins_.clear(), skinRevisions_.clear();
     carved_.assign((size_t)chunkCount() * kChunk, 0);
     cracked_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
@@ -684,6 +687,7 @@ void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* 
 
 void PixelGround::uncarveAll(std::vector<int>* changed) {
     clearPieces();
+    clearSkins(changed);
     prints_.clear();
     inks_.clear();
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
@@ -722,6 +726,7 @@ int PixelGround::bringBack(const PixelGround& kept, std::vector<int>* changed) {
         setPieces(kept.pieces_, kept.layers_, pieceState_ + 1);
         ++different;
     }
+    different += bringSkins(kept, changed);
     setPrints(kept.prints_);
     if (prints_ == kept.prints_) inks_ = kept.inks_;
     return different;
@@ -731,6 +736,7 @@ int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
     if (empty()) return 0;
     setPrints({});
     clearPieces();
+    clearSkins(changed);
     std::vector<int> from((size_t)width_); // the column of the other ground at each of ours (outside: air)
     for (int c = 0; c < width_; ++c) from[(size_t)c] = other.empty() ? -1 : other.colOf(left + ((float)c + 0.5f) * pixelSize());
     int  count = 0;
@@ -765,6 +771,7 @@ int PixelGround::take(const PixelGround& other, std::vector<int>* changed) {
 
 bool PixelGround::carved() const {
     auto any = [](const std::vector<uint64_t>& v) { return std::any_of(v.begin(), v.end(), [](uint64_t w) { return w != 0; }); };
+    if (std::ranges::any_of(skins_, [](const auto& chunk) { return chunk != nullptr; })) return true;
     return !prints_.empty() || !pieces_.empty() || !layers_.empty() || any(carved_) || any(cracked_);
 }
 
@@ -779,6 +786,7 @@ std::span<const uint64_t> PixelGround::chunkCracks(int chunk) const {
 }
 
 uint32_t PixelGround::revision(int chunk) const {
+    if (chunk >= chunkCount() && chunk - chunkCount() < (int)skinRevisions_.size()) return skinRevisions_[(size_t)(chunk - chunkCount())];
     return chunk >= 0 && chunk < chunkCount() ? revisions_[(size_t)chunk] : 0;
 }
 

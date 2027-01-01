@@ -15,7 +15,7 @@ layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec4 vColor;
 layout(location = 3) out vec3 vExtra;     // light of the sky, height along a blade, random
 layout(location = 4) flat out int vKind;
-layout(location = 5) out vec3 vRest;      // where it lies in its body: the pattern of the rock sticks to a piece of it
+layout(location = 5) out vec4 vRest;      // where it lies in its body: the pattern of the rock sticks to a piece of it; w: how dark it is there indoors
 #endif
 
 // Where the pressure of explosions moves what the wind can move (p in the scene, before the eye is turned): the front runs
@@ -42,7 +42,9 @@ vec3 shaken(vec3 p) {
 
 void main() {
     vec3 p = inPosition;
-    if (inNormal.w > 0.0) { // gusts run over the ground with the wind, between them it only trembles
+    int  kind = int(inExtra.x * 255.0 + 0.5);
+    bool stone = kind == 0 || kind >= 16; // (ReliefVertex::Rock, Skin)
+    if (inNormal.w > 0.0 && !stone) { // gusts run over the ground with the wind, between them it only trembles
         float t = relief.skyColor.w, wind = relief.groundColor.w;
         float gust = sin(p.x * 0.45 - t * 2.1 * sign(wind + 1e-4) + p.z * 0.3) * 0.5 + 0.5;
         float tremble = sin(t * 3.7 + p.x * 3.1 + inExtra.w * 6.28) * 0.35 + sin(t * 5.3 + p.y * 2.3 + inExtra.w * 17.0) * 0.2;
@@ -51,7 +53,7 @@ void main() {
     }
     vec3 n = inNormal.xyz;
 #ifndef SHADOW_CASTER
-    vRest = p;
+    vRest = vec4(p, stone ? inNormal.w : 0.0);
 #endif
     if (piece.more.y > 0.0) {
         // (the normal by the cross products of the axes: also right for what is pressed flat or mirrored)
@@ -62,7 +64,7 @@ void main() {
         n = n / max(length(n), 1e-9);
         p = vec3(dot(piece.rowX, vec4(p, 1.0)), dot(piece.rowY, vec4(p, 1.0)), dot(piece.rowZ, vec4(p, 1.0)));
     }
-    if (inNormal.w > 0.0 && relief.shockPlace[0].w > 0.0) p = shaken(p);
+    if (inNormal.w > 0.0 && !stone && relief.shockPlace[0].w > 0.0) p = shaken(p);
 #ifdef SHADOW_CASTER
     gl_Position = relief.shadow * vec4(p, 1.0);
 #else
@@ -70,7 +72,7 @@ void main() {
     vNormal = n;
     vColor = inColor;
     vExtra = inExtra.yzw;
-    vKind = int(inExtra.x * 255.0 + 0.5);
+    vKind = kind;
     if (relief.turnZ.w > 0.0) { // the eye goes around a point of the plane
         vec3 pivot = vec3(relief.turnX.w, relief.turnY.w, 0.0), d = p - pivot;
         p = pivot + vec3(dot(relief.turnX.xyz, d), dot(relief.turnY.xyz, d), dot(relief.turnZ.xyz, d));

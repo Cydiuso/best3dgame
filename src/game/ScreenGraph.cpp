@@ -678,7 +678,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = strewn_ = false;
     modelsShown_ = 0;
-    scorched_.clear(), sways_.clear();
+    scorched_.clear(), sways_.clear(), skins_ = {};
     groundPicture_.reset();
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
@@ -1843,6 +1843,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = hit.frame;
         break;
     }
+    case LogicFn::BackProbe:
+        out[0] = f.terrain && std::abs(in[0]) < 1e6 && std::abs(in[1]) < 1e6 && f.terrain->backAt((float)in[0], (float)in[1]);
+        break;
     case LogicFn::GroundSize:
         out[0] = out[1] = out[2] = out[3] = 0;
         if (!f.terrain) break;
@@ -2045,6 +2048,16 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
+    case LogicFn::ScreenGroundSkin: { // skin, pattern, block size, colors, ... (used by the next one)
+        const int which = (int)number(in[0], 0, 99);
+        if (which < 1 || which >= kReliefSkins) break;
+        SkinLook& to = skins_[(size_t)which].emplace();
+        std::copy_n(in, to.in.size(), to.in.begin());
+        const std::string& pattern = in[1] >= 0 && in[1] < (double)texts.size() ? texts[(size_t)in[1]] : std::string();
+        to.pattern = pattern == "courses" ? ReliefSkin::Courses : pattern == "planks" ? ReliefSkin::Planks : pattern == "tiles" ? ReliefSkin::Tiles
+                   : pattern == "plaster" ? ReliefSkin::Plaster : ReliefSkin::Rock;
+        break;
+    }
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
                                         // cover, dry; low, high, waterline; overhang, blades, height, color, leaves,
                                         // color; models, their height; time, wind, brightness, saturation; lean,
@@ -2070,6 +2083,31 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             return Vec3{channel(16), channel(8), channel(0)};
         };
         auto picture = std::make_shared<ReliefPicture>();
+        if (f.terrain->skinned()) {
+            // (without a skin in the ground nothing of this changes anything: no body is built anew for it)
+            shape.backDistance = step(in[33], 1, 5);
+            picture->skinned = true;
+            picture->backShade = number(in[34], 0, 1), picture->insideLight = linear(in[35]);
+            picture->skins[0] = {.rock = linear(in[7]), .rockLow = linear(in[8]), .groove = linear(in[9]), .wet = linear(in[10]), .coverColor = linear(in[11]), .coverDry = linear(in[12])};
+            picture->skins[0].edges = number(in[30], 0, 2);
+            for (size_t i = 1; i < skins_.size(); ++i) {
+                ReliefSkin& skin = picture->skins[i] = picture->skins[0];
+                GroundRelief::Look::Skin& body = shape.skins[i];
+                body.blades = shape.blades, body.leaves = shape.leaves;
+                if (!skins_[i]) continue;
+                const auto& own = skins_[i]->in; // skin, pattern, block width, height, rock, rock_low, groove, wet, cover, cover_dry, roughness,
+                                                 // edges, brightness, saturation, cover_share, blades, leaves, variety
+                skin.pattern = body.pattern = skins_[i]->pattern;
+                skin.blockWidth = body.blockWidth = std::max(step(own[2], 0.2, 8), 0.2f), skin.blockHeight = body.blockHeight = std::max(step(own[3], 0.1, 4), 0.1f);
+                for (const auto& [color, value] : {std::pair{&skin.rock, own[4]}, {&skin.rockLow, own[5]}, {&skin.groove, own[6]}, {&skin.wet, own[7]}, {&skin.coverColor, own[8]}, {&skin.coverDry, own[9]}})
+                    if (value >= 0) *color = linear(value);
+                skin.roughness = body.roughness = step(own[10], 0, 1), skin.edges = number(own[11], 0, 2);
+                skin.brightness = number(own[12], 0, 3), skin.saturation = number(own[13], 0, 2);
+                skin.cover = body.cover = step(own[14], 0, 1), skin.variety = number(own[17], 0, 1);
+                if (own[15] >= 0) body.blades = step(own[15] * plants_, 0, 200);
+                if (own[16] >= 0) body.leaves = step(own[16] * plants_, 0, 100);
+            }
+        }
         picture->meshes = f.groundBody(shape);
         if (f.groundLoose) picture->loose = f.groundLoose();
         if (picture->meshes.empty() && picture->loose.empty()) break; // (the painted ground stays)

@@ -672,6 +672,11 @@ private:
     void       drawModel(const Frame& f, const double* in, std::span<const std::string> texts);
     bool                       drewDebris_ = false;
     std::vector<GroundScorch>  scorched_; // burnt places for the pixel ground of this picture
+    struct SkinLook { // of a skin of the ground (node "Look of a skin of the ground"), as the script gave it
+        std::array<double, 20> in;
+        ReliefSkin::Pattern    pattern = ReliefSkin::Rock;
+    };
+    std::array<std::optional<SkinLook>, kReliefSkins> skins_; // for this picture
     const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
     std::optional<int>         chosenFigure_, shownFigure_, craft_, chosenRace_, chosenSide_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white

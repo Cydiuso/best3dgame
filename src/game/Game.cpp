@@ -2062,8 +2062,14 @@ bool Game::anyoneDigs() const {
 
 void Game::useGround(const GroundMsg& msg) {
     if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
+    // (the chunks behind those of the pixels are their skins and the wall behind)
+    const size_t all = (size_t)ground_.chunkCount() * (msg.skinned || groundTold_.size() > (size_t)ground_.chunkCount() ? 2 : 1);
     for (const GroundMsg::Chunk& c : msg.chunks) {
         if ((int32_t)(c.revision - ground_.revision(c.index)) < 0) continue; // (overtaken by a newer one)
+        if (c.index >= ground_.chunkCount()) {
+            ground_.setSkins(c.index - ground_.chunkCount(), c.skins, c.revision);
+            continue;
+        }
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
         const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);
         if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512 && anyoneDigs())
@@ -2084,7 +2090,8 @@ void Game::useGround(const GroundMsg& msg) {
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
         groundPieces_.placed(ground_, c.index, msg.pieces);
     }
-    groundTold_.resize((size_t)ground_.chunkCount());
+    groundTold_.resize(all);
+    if (!groundGoal_.empty() && groundGoal_.size() < all) groundGoal_.resize(all);
     for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundTold_.size(); ++i) groundTold_[msg.first + i] = msg.revisions[i];
     if (!groundGoal_.empty()) // (what the loading screen waits for)
         for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundGoal_.size(); ++i)
@@ -2092,7 +2099,7 @@ void Game::useGround(const GroundMsg& msg) {
     GroundRequestMsg want;
     for (size_t i = 0; i < msg.revisions.size(); ++i) {
         const int index = msg.first + (int)i;
-        if (index < ground_.chunkCount() && ground_.revision(index) != msg.revisions[i])
+        if (index < (int)all && ground_.revision(index) != msg.revisions[i])
             want.chunks.push_back((uint16_t)index);
         if (want.chunks.size() == (size_t)kGroundRequestChunks) {
             net_.requestGround(want);

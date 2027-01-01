@@ -60,8 +60,12 @@ struct ReliefBlock {
     float lampPlace[FlatLayer::kMaxLights][4];
     float lampColor[FlatLayer::kMaxLights][4];
     float shockPlace[ReliefPicture::kMaxShocks][4], shockTime[ReliefPicture::kMaxShocks][4];
+    float indoors[4]; // rgb, w: how dark (0 without skins)
+    struct Skin {
+        float rock[4], rockLow[4], groove[4], wet[4], cover[4], coverDry[4], size[4];
+    } skins[kReliefSkins];
 };
-static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16);
+static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16);
 
 // must match the push constants Piece of relief.glsl
 struct PieceConstants {
@@ -733,6 +737,15 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         put(block.lampPlace[i], {(lamp.x * scale - originX) / ppm, (originY - lamp.y * scale) / ppm, lamp.radius * scale / ppm}, lamp.strength);
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, 0);
     }
+    if (look.skinned) {
+        put(block.indoors, look.insideLight, look.backShade);
+        for (size_t i = 0; i < look.skins.size(); ++i) {
+            const ReliefSkin& s = look.skins[i];
+            ReliefBlock::Skin& to = block.skins[i];
+            put(to.rock, s.rock, s.brightness), put(to.rockLow, s.rockLow, s.saturation), put(to.groove, s.groove, s.edges), put(to.wet, s.wet, s.roughness);
+            put(to.cover, s.coverColor, s.cover), put(to.coverDry, s.coverDry, (float)s.pattern), put(to.size, {s.blockWidth, s.blockHeight, s.variety}, 0);
+        }
+    }
     // (turned, a side of the scene comes towards the eye)
     put(block.extent, {look.depth, (float)scorched, (float)lamps}, look.open ? std::clamp(look.front, 0.5f, look.distance * 0.9f) : turned ? std::max(kFront, look.distance * 0.8f) : kFront);
     put(block.turn[0], view.rows[0], look.pivotX);
@@ -837,7 +850,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
             const GpuMesh& gpu = meshOf(ctx, *mesh);
             vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.piece.buffer, &gpu.piece.offset);
             vkCmdBindIndexBuffer(cmd, gpu.piece.buffer, gpu.piece.offset + gpu.vertexBytes, VK_INDEX_TYPE_UINT32);
-            if (const uint32_t count = casters ? mesh->casters : gpu.indexCount) vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+            const uint32_t first = shadows ? 0 : mesh->unseen; // (the front of a house only throws its shadow)
+            if (const uint32_t count = casters ? mesh->casters : gpu.indexCount; count > first) vkCmdDrawIndexed(cmd, count - first, 1, first, 0, 0);
         }
     };
     // Models and pieces, one draw each. rock: only the pieces of the rock (they are drawn like the ground), else the others;

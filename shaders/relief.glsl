@@ -1,4 +1,8 @@
 // Shared by relief.vert and relief.frag: what a ground in depth is drawn with (ReliefRenderer.cpp ReliefBlock, std140)
+struct Skin { // linear; w: brightness, saturation, pale edges, roughness, cover, pattern (ReliefSkin::Pattern)
+    vec4 rock, rockLow, groove, wet, cover, coverDry;
+    vec4 size;       // m: width and height of a block; z variety
+};
 layout(std140, set = 0, binding = 0) uniform Relief {
     mat4 shadow;       // world -> depth image of the sun
     vec4 place;        // xy: screen pixels of the point 0, 0 of the play plane, z: pixels per m, w: distance of the eye (m)
@@ -19,6 +23,8 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 lampColor[24];
     vec4 shockPlace[16]; // x, y, reach (m), strength; the first without strength ends the list
     vec4 shockTime[16];  // x: s since it went off, y: how fast its front runs (m/s)
+    vec4 indoors;        // rgb the faint light in front of the wall behind, w how dark it is there by day
+    Skin skins[8];       // what the rules have built of the ground
 } relief;
 
 // A model or a loose piece (the ground itself: unmoved)

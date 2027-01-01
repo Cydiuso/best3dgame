@@ -372,6 +372,10 @@ enum class LogicFn : uint16_t {
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     OutlinePoint,             // x, y, corner -> points so far
     FillOutline,              // fill, roughness, seed -> changed pixels
+    SkinOutline,              // skin, seed -> changed pixels
+    BackOutline,              // fill, skin, roughness, seed -> changed pixels
+    CarveBack,                // x, y, radius, roughness, seed -> changed pixels
+    BackProbe,                // x, y -> whether there is a wall behind
     ClearCrumbs,              // area -> changed pixels
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     // Moments of a match (Server::Moment): its ground of pixels, saved variables and random numbers
@@ -391,6 +395,7 @@ enum class LogicFn : uint16_t {
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane
+    ScreenGroundSkin,         // skin, pattern, block size, colors, ...: how a skin of the ground in depth looks
     ScreenGroundRelief,       // eye, shape, colors, plants, models of the pixel ground in depth
     ScreenModel,              // a model of the project in the scene of the ground in depth
     ScreenGroundCamera,       // the eye turned about a point of the play plane
