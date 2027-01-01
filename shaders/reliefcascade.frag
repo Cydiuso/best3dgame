@@ -24,14 +24,15 @@ vec4 noises(vec3 p) {
     return textureLod(uNoise, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0);
 }
 
+const vec2 kSpread[6] = vec2[](vec2(1.0, 0.2), vec2(-0.9, 0.5), vec2(0.3, -1.0), vec2(-0.4, -0.3), vec2(0.2, 1.0), vec2(0.5, 0.1));
 float sunlight(vec3 p) {
     vec4 s = relief.shadow * vec4(p, 1.0);
     vec2 uv = s.xy * 0.5 + 0.5;
     if (kShadows == 0 || any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))) || s.z > 1.0) return 1.0;
-    vec2 texel = 2.5 / vec2(textureSize(uShadow, 0));
+    vec2 texel = 7.0 / vec2(textureSize(uShadow, 0)); // (water scatters: no sharp shadow lies on it, and none is black)
     float lit = 0.0;
-    for (int i = 0; i < 4; ++i) lit += texture(uShadow, vec3(uv + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * texel, s.z - 0.0012));
-    return lit * 0.25;
+    for (int i = 0; i < 6; ++i) lit += texture(uShadow, vec3(uv + kSpread[i] * texel, s.z - 0.0012));
+    return 0.42 + 0.58 * lit / 6.0;
 }
 
 // Light that falls on water and foam, soft as on snow: n its side, through: what comes from behind
@@ -65,7 +66,7 @@ vec4 sheet() {
     float side = 1.0 - abs(across), fray = 0.12 + 0.34 * smoothstep(0.0, 9.0, drop);
     float edge = smoothstep(0.0, 0.14 + fray * 0.5, side - fray * (0.85 * broad.z + 0.35 * strand.w - 0.35));
     float torn = smoothstep(0.30, 0.62, body + 0.16 * (threads - 0.5) + 0.26 - 0.34 * smoothstep(1.0, 9.0, drop) + 0.5 * (FALL_FLOW - 1.0));
-    float shown = edge * mix(0.34, 1.0, torn) * mix(0.80, 0.97, foam);
+    float shown = edge * mix(0.40, 1.0, torn) * mix(0.80, 0.97, foam);
     // It comes out of the rock softly, and goes down in its own foam
     // (cut off from its spring it thins out upwards, strand by strand)
     float dry = step(0.05, FALL_TOP - FALL_BEGINS);
@@ -87,7 +88,7 @@ vec4 sheet() {
     // Glass: the deep color, the sky on its bend, darker folds between the strands
     vec3 glass = piece.tint.rgb * (0.55 + 0.75 * strand.x + 0.25 * broad.w);
     vec3 water = lit(glass, n, sun, 0.5) + relief.skyColor.rgb * relief.rock.w * (0.10 + 0.34 * bend);
-    vec3 strands = lit(FALL_FOAM * (0.60 + 0.24 * smoothstep(0.25, 0.8, strand.x) + 0.16 * threads), n, sun, 0.35);
+    vec3 strands = lit(FALL_FOAM * (0.72 + 0.22 * smoothstep(0.25, 0.8, strand.x) + 0.14 * threads), n, sun, 0.35);
     // (in the light of a low sun or the moon the bend glints, softly)
     vec3 h = normalize(relief.sunDirection.xyz + normalize(relief.eyePlace.xyz - vWorld));
     water += relief.sunColor.rgb * (0.16 * sun * pow(max(dot(n, h), 0.0), 18.0) * (1.0 - foam));
@@ -103,8 +104,8 @@ vec4 spray() {
     float soft = 1.0 - smoothstep(mist ? 0.05 : 0.25, 1.0, r + 0.55 * (0.5 - dense));
     vec3 n = normalize(vec3(at.x * 0.7 + cloud.z - 0.5, at.y * 0.8 + 0.25, 0.9));
     float sun = sunlight(vWorld + vec3(0.0, 0.0, 0.3));
-    vec3 color = lit(FALL_FOAM * (mist ? 0.72 : 0.70 + 0.16 * dense), n, sun, 0.45);
-    return vec4(color, soft * vShown * FALL_FLOW * (mist ? 0.30 : 0.82));
+    vec3 color = lit(FALL_FOAM * (mist ? 0.84 : 0.84 + 0.20 * dense), n, sun, 0.45);
+    return vec4(color, soft * vShown * FALL_FLOW * (mist ? 0.24 : 0.95));
 }
 
 void main() {

@@ -47,9 +47,9 @@ void spray(out vec3 p) {
         p.z = FALL_Z + 0.15 + 0.35 * now.w;
         vShown = smoothstep(0.0, 0.22, age) * (1.0 - smoothstep(0.35, 1.0, age));
     } else {
-        size = vec2(0.55, 0.34) * big * (0.55 + 0.75 * sqrt(age)) * (0.75 + 0.5 * now.y);
+        size = vec2(0.66, 0.46) * big * (0.55 + 0.75 * sqrt(age)) * (0.75 + 0.5 * now.y);
         p.x = FALL_X + aside * (0.40 + 0.34 * age) * FALL_WIDTH;
-        p.y = FALL_TOP + 0.08 + size.y * 0.45 + 0.26 * big * sin(3.14159 * min(age * 1.25, 1.0)) * (1.0 - 0.6 * abs(aside)) * (0.5 + now.z);
+        p.y = FALL_TOP + 0.10 + size.y * 0.60 + 0.26 * big * sin(3.14159 * min(age * 1.25, 1.0)) * (1.0 - 0.6 * abs(aside)) * (0.5 + now.z);
         p.z = FALL_Z + 0.10 + 0.30 * now.w;
         vShown = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.45, 1.0, age));
     }
