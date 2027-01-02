@@ -369,3 +369,15 @@ end)
   do no more than its runes.
 - A rule costs a few microseconds. Reading a variable is a call into the engine: in long loops keep a value that is
   needed several times in a local.
+
+## Where the time goes
+
+A screen rune runs anew for every picture, so it pays to know what it costs. With the variable
+`B3D_SCRIPT_PROFILE=N` in the environment, game and server tell at their end, per script program, what its runs after the
+first N (of the handler that runs most often: pictures, ticks) cost on average: the time and the steps (loop rounds,
+calls, returns) of each function of the script without what it calls, the time and number of the calls of each function
+of the engine, and what the script allocates. A function is named by its script and the line of its head. The times are
+comparable with each other, not with a run without the variable: looking costs time itself. `B3D_SCRIPT_TIME=N` tells
+only what a run costs as a whole and what it allocates, and costs next to nothing.
+
+    B3D_SCRIPT_PROFILE=300 build/linux-Release/best3dgame --project P --alone --frames 900 ...

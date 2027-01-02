@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <map>
 #include <unordered_set>
 
 #include "Luau/Ast.h"
@@ -240,7 +241,8 @@ bool parse(std::string_view source, SourceReader& reader, ScriptErrors errors, s
 }
 
 void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
-    size_t& memory = *(size_t*)used;
+    ScriptHeap& heap = *(ScriptHeap*)used;
+    size_t& memory = heap.used;
     if (newSize == 0) {
         std::free(block);
         memory -= oldSize;
@@ -248,10 +250,98 @@ void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
     }
     if (newSize > oldSize && memory + (newSize - oldSize) > kScriptMemory) return nullptr;
     void* now = std::realloc(block, newSize);
-    if (now) memory = memory - oldSize + newSize;
+    if (now) {
+        memory = memory - oldSize + newSize;
+        if (newSize > oldSize) heap.grown += newSize - oldSize;
+    }
     return now;
 }
 
+// Where the time of a script goes, for who writes one (docs/scripts.md "Where the time goes"): with the variable
+// B3D_SCRIPT_PROFILE=N in the environment, the time a program spends after its first N frames (events) is told when it
+// ends - by function of the script (without what it calls), by function of the engine, and what it allocates
+} // namespace
+
+struct ScriptProfile {
+    using Clock = std::chrono::steady_clock;
+    struct Part {
+        std::string name;
+        uint64_t    steps = 0; // loop rounds, calls and returns
+        double      seconds = 0;
+    };
+    std::map<std::pair<const void*, int>, Part> functions; // of the script, by chunk and line of the head
+    std::map<int, Part>                         engine;    // by LogicFn
+    Clock::time_point                           last{};    // until here the time is counted
+    double           seconds = 0;
+    size_t           allocated = 0;
+    int              skip = 0, events = 0; // events: runs of the handler that ran most often
+    std::vector<int> runs;                 // by handler
+
+    // The frames to skip, -1: nothing is asked for. B3D_SCRIPT_TIME=N measures only the runs as a whole (next to no cost)
+    static bool detailed() {
+        static const bool yes = std::getenv("B3D_SCRIPT_PROFILE") != nullptr;
+        return yes;
+    }
+    static int asked() {
+        static const char* const text = std::getenv(detailed() ? "B3D_SCRIPT_PROFILE" : "B3D_SCRIPT_TIME");
+        return text ? std::max(std::atoi(text), 0) : -1;
+    }
+    bool counting() const { return events > skip; }
+
+    // The time since the last look was spent in the function that runs now: Luau stops at the end of a stretch of code
+    void look(lua_State* L, bool step) {
+        if (!detailed()) return;
+        const Clock::time_point now = Clock::now();
+        lua_Debug at{};
+        // (inside a function of the engine the time until now was that of who called it)
+        int level = 0;
+        const bool told = counting() && last != Clock::time_point{} && lua_getinfo(L, level, "s", &at);
+        if (told && at.what[0] == 'C') level = 1;
+        if (told && (level == 0 || lua_getinfo(L, level, "s", &at))) {
+            Part& part = functions[{at.source, at.linedefined}];
+            if (part.name.empty()) {
+                lua_getinfo(L, level, "n", &at);
+                part.name = std::format("{}:{} {}", at.short_src, at.linedefined, at.name ? at.name : "");
+            }
+            part.steps += step;
+            part.seconds += std::chrono::duration<double>(now - last).count();
+        }
+        last = Clock::now(); // (what the look itself costs is nobody's)
+    }
+
+    void called(int fn, const char* name, Clock::time_point began) {
+        if (!detailed() || !counting()) return;
+        last = Clock::now();
+        Part& part = engine[fn];
+        if (part.name.empty()) part.name = name ? name : "?";
+        ++part.steps;
+        part.seconds += std::chrono::duration<double>(last - began).count();
+    }
+
+    void report(const std::string& script) const {
+        const int frames = events - skip;
+        if (frames <= 0) return;
+        double inScript = 0, inEngine = 0;
+        for (const auto& [key, part] : functions) inScript += part.seconds;
+        for (const auto& [key, part] : engine) inEngine += part.seconds;
+        logInfo("Script profile of \"{}\": {} events, per event {:.3f} ms, {:.3f} ms in the script, {:.3f} ms in the engine, {:.1f} KB allocated",
+                script, frames, seconds * 1000 / frames, inScript * 1000 / frames, inEngine * 1000 / frames, allocated / 1024.0 / frames);
+        for (const auto* table : {"script", "engine"}) {
+            std::vector<const Part*> parts;
+            if (std::string_view(table) == "script")
+                for (const auto& [key, part] : functions) parts.push_back(&part);
+            else
+                for (const auto& [key, part] : engine) parts.push_back(&part);
+            std::ranges::sort(parts, std::greater{}, &Part::seconds);
+            if (parts.size() > 60) parts.resize(60);
+            for (const Part* part : parts)
+                logInfo("  {} {:8.4f} ms {:9.1f} {}  {}", table, part->seconds * 1000 / frames, (double)part->steps / frames,
+                        table[0] == 's' ? "steps" : "calls", part->name);
+        }
+    }
+};
+
+namespace {
 // The script and the line that run right now (inside a C function: of its caller), line 0 = none
 struct Position {
     std::string path;
@@ -287,7 +377,7 @@ struct ScriptApi {
 
     // --- Values ---
     static double textNumber(State& s, std::string_view text) { // -1 = it has none
-        const auto it = s.textNumbers_.find(std::string(text));
+        const auto it = s.textNumbers_.find(text);
         if (it != s.textNumbers_.end()) return it->second;
         if (!s.newTexts_ || text.size() > kDeclaredText || s.newTexts_->size() >= kDeclaredTexts) return -1; // (not in kScriptMemory)
         s.newTexts_->emplace_back(text);
@@ -373,7 +463,7 @@ struct ScriptApi {
     }
 
     // --- Functions of the engine: one per node of the catalog (the node is the upvalue) ---
-    static const State::Native& nativeOf(lua_State* L) { return *(const State::Native*)lua_tolightuserdata(L, lua_upvalueindex(1)); }
+    static State::Native& nativeOf(lua_State* L) { return *(State::Native*)lua_tolightuserdata(L, lua_upvalueindex(1)); }
 
     // Something of the game is done or asked; meanwhile the call can be told from others (callPlace)
     static void callHost(lua_State* L, State& s, LogicFn fn, const double* in, double* out) {
@@ -388,50 +478,74 @@ struct ScriptApi {
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
                             fn == LogicFn::ScreenModel || fn == LogicFn::ScreenSceneModel;
         const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        if (s.profile_) s.profile_->look(L, false);
+        const auto began = s.profile_ ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
+        if (s.profile_) {
+            lua_Debug at{};
+            lua_getinfo(L, 0, "n", &at);
+            s.profile_->called((int)fn, at.name, began);
+        }
         LogicSteps* steps = s.running_.steps;
         if (builds && steps && steps->looked != std::chrono::steady_clock::time_point{})
             steps->looked += std::chrono::steady_clock::now() - before;
         s.calling_ = nullptr;
     }
 
-    // The values of a call into registers: in their order, or by name in one table
-    static void readInputs(lua_State* L, State& s, const State::Native& native, double* in) {
+    // The values of a call into registers: in their order, or by name in one table. A call by name is what a screen makes
+    // hundreds of times a picture (models, images): what the table holds is read in one go, the rest comes from defaults
+    static void readInputs(lua_State* L, State& s, State::Native& native, double* in) {
         const NodeDef& def = *native.def;
-        const int inputs = (int)def.in.size();
-        if (lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TTABLE) { // by name: every value to its place
-            luaL_checkstack(L, inputs + 4, def.key);
-            for (int i = 0; i < inputs; ++i) lua_pushnil(L);
-            for (lua_pushnil(L); lua_next(L, 1) != 0;) {
+        const size_t   inputs = def.in.size();
+        auto readPin = [&](size_t i, int index) {
+            if (const std::string problem = read(s, L, index, def.in[i].type, in + native.cells[i]); !problem.empty())
+                luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, def.in[i].key, problem.c_str());
+        };
+        uint64_t given = 0; // bit = input
+        if (lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TTABLE) {
+            for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {
                 const char* key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
                 const auto  pin = std::ranges::find(native.keys, key);
                 if (!key || pin == native.keys.end()) luaL_error(L, "\"%s\" has no value \"%s\"", def.key, key ? key : "?");
-                lua_replace(L, 2 + (int)(pin - native.keys.begin()));
+                const size_t i = (size_t)(pin - native.keys.begin());
+                readPin(i, lua_gettop(L));
+                given |= 1ull << i;
             }
-            lua_remove(L, 1);
+        } else {
+            if (lua_gettop(L) > (int)inputs)
+                luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)inputs, lua_gettop(L));
+            for (size_t i = 0; i < inputs; ++i)
+                if (!lua_isnoneornil(L, (int)i + 1)) {
+                    readPin(i, (int)i + 1);
+                    given |= 1ull << i;
+                }
         }
-        if (lua_gettop(L) > (int)def.in.size())
-            luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
-        int cell = 0;
-        for (size_t i = 0; i < def.in.size(); ++i) {
-            const PinDef& pin = def.in[i];
-            if (!lua_isnoneornil(L, (int)i + 1)) {
-                if (const std::string problem = read(s, L, (int)i + 1, pin.type, in + cell); !problem.empty())
-                    luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, pin.key, problem.c_str());
-            } else { // left out: what the pin has by itself
-                in[cell] = pin.type == PinType::Text    ? textNumber(s, pin.text)
-                           : isProjectName(pin.type) ? numberOf(s, L, pin.type, pin.text)
-                                                       : pin.value;
-                if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && in[cell] < 0))
-                    luaL_error(L, "%s, value %d (%s): %s is missing", def.key, (int)i + 1, pin.key, kindWord(pin.type));
-            }
-            cell += pinSlots(pin.type);
+        for (size_t i = 0; i < inputs; ++i)
+            if (!(given & (1ull << i))) leftOut(L, s, native, i, in + native.cells[i]);
+    }
+
+    // What an input has by itself
+    static void leftOut(lua_State* L, State& s, State::Native& native, size_t i, double* out) {
+        const PinDef& pin = native.def->in[i];
+        const size_t  cell = (size_t)native.cells[i];
+        const int     slots = pinSlots(pin.type);
+        if (const double known = native.defaults[cell]; !std::isnan(known)) {
+            for (int k = 0; k < slots; ++k) out[k] = native.defaults[cell + (size_t)k];
+            return;
         }
+        out[0] = pin.type == PinType::Text    ? textNumber(s, pin.text)
+                 : isProjectName(pin.type) ? numberOf(s, L, pin.type, pin.text)
+                                           : pin.value;
+        for (int k = 1; k < slots; ++k) out[k] = 0;
+        if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && out[0] < 0))
+            luaL_error(L, "%s, value %d (%s): %s is missing", native.def->key, (int)i + 1, pin.key, kindWord(pin.type));
+        if (!isProjectName(pin.type) && !(pin.type == PinType::Text && out[0] < 0))
+            for (int k = 0; k < slots; ++k) native.defaults[cell + (size_t)k] = out[k];
     }
 
     static int callNode(lua_State* L) {
         State&               s = of(L);
-        const State::Native& native = nativeOf(L);
+        State::Native&       native = nativeOf(L);
         const NodeDef&       def = *native.def;
         needsEvent(L, s, def.key);
         double in[kMaxCells] = {}, out[kMaxCells] = {};
@@ -446,11 +560,36 @@ struct ScriptApi {
         return (int)def.out.size();
     }
 
+    // "screen.value" and "screen.entry": what a screen asks for thousands of times a picture. The same as callNode does,
+    // without the way through the pins of the node; whatever is unusual goes that way, with its messages
+    static int callEntry(lua_State* L) {
+        State&               s = of(L);
+        State::Native&       native = nativeOf(L);
+        const LogicFn        fn = (LogicFn)native.def->code;
+        const int            given = lua_gettop(L);
+        needsEvent(L, s, native.def->key);
+        if (given >= 1 && given <= (int)native.def->in.size() && lua_type(L, 1) == LUA_TSTRING &&
+            (given < 2 || lua_type(L, 2) == LUA_TNUMBER)) {
+            size_t      size = 0;
+            const char* name = lua_tolstring(L, 1, &size);
+            const auto  text = s.textNumbers_.find(std::string_view(name, size));
+            const double index = given < 2 ? 1.0 : lua_tonumber(L, 2);
+            if (text != s.textNumbers_.end() && std::isfinite(index)) {
+                const double in[2] = {text->second, index};
+                double       out[1] = {};
+                callHost(L, s, fn, in, out);
+                lua_pushnumber(L, out[0]);
+                return 1;
+            }
+        }
+        return callNode(L);
+    }
+
     // An area to draw in (logic/ScreenLayout.h): screen.grid({ count = 3 }, function(number, width, height) ... end) - the
     // function runs inside of it, for a grid once per cell
     static int callLayout(lua_State* L) {
         State&               s = of(L);
-        const State::Native& native = nativeOf(L);
+        State::Native&       native = nativeOf(L);
         const NodeDef&       def = *native.def;
         needsEvent(L, s, def.key);
         const int last = lua_gettop(L);
@@ -459,7 +598,7 @@ struct ScriptApi {
         lua_pushcfunction(L, readLayout, def.key); // (its values alone on a stack of their own)
         lua_insert(L, 2);
         double in[kMaxCells] = {}, out[kMaxCells] = {};
-        const std::pair<const State::Native*, double*> to{&native, in};
+        const std::pair<State::Native*, double*> to{&native, in};
         lua_pushlightuserdata(L, (void*)&to);
         lua_insert(L, 3);
         lua_call(L, last, 0);
@@ -484,7 +623,7 @@ struct ScriptApi {
         return 0;
     }
     static int readLayout(lua_State* L) {
-        const auto& to = *(const std::pair<const State::Native*, double*>*)lua_tolightuserdata(L, 1);
+        const auto& to = *(const std::pair<State::Native*, double*>*)lua_tolightuserdata(L, 1);
         lua_remove(L, 1);
         readInputs(L, of(L), *to.first, to.second);
         return 0;
@@ -1035,6 +1174,7 @@ struct ScriptApi {
         State&      s = of(L);
         LogicSteps* steps = s.running_.steps;
         if (gc >= 0 || !steps) return;
+        if (s.profile_) s.profile_->look(L, true);
         bool over = --steps->left < 0;
         if (!over && (steps->left & 15) == 0) { // (the clock is only asked in long events)
             const auto now = std::chrono::steady_clock::now();
@@ -1143,15 +1283,21 @@ uint32_t ScriptState::callPlace() const {
 }
 
 ScriptState::~ScriptState() {
+    if (profile_ && code_) profile_->report(code_->chunks.empty() ? std::string("?") : code_->chunks[0].path);
     if (L_) lua_close(L_);
 }
 
 void ScriptState::open() {
     for (size_t i = 0; i < texts_.size(); ++i) textNumbers_.try_emplace(texts_[i], (double)i);
     for (size_t i = 0; i < variables_.size(); ++i) variableNumbers_.try_emplace(code_->names[i], (int)i);
-    lua_State* L = L_ = lua_newstate(allocate, &memory_);
+    lua_State* L = L_ = lua_newstate(allocate, &heap_);
     if (!L) fatal("Out of memory");
     lua_gc(L, LUA_GCSETGOAL, 140); // (garbage counts for the limit of the memory: collect it earlier than usual)
+    if (!declaring_ && ScriptProfile::asked() >= 0) {
+        profile_ = std::make_unique<ScriptProfile>();
+        profile_->skip = ScriptProfile::asked();
+        profile_->runs.resize(1);
+    }
     lua_callbacks(L)->userdata = this;
     lua_callbacks(L)->interrupt = ScriptApi::interrupt;
     lua_callbacks(L)->useratom = ScriptApi::atom;
@@ -1207,7 +1353,11 @@ void ScriptState::open() {
             } else {
                 Native& native = *natives_.emplace_back(std::make_unique<Native>());
                 native.def = &def;
-                for (const PinDef& pin : def.in) {
+                if (def.in.size() > 64) fatal("Script: the node {} has too many pins", key);
+                for (int cell = 0; const PinDef& pin : def.in) {
+                    native.cells.push_back(cell);
+                    cell += pinSlots(pin.type);
+                    native.defaults.insert(native.defaults.end(), (size_t)pinSlots(pin.type), std::nan(""));
                     lua_pushstring(L, pin.key);
                     native.keys.push_back(lua_tostring(L, -1));
                     lua_ref(L, -1); // (kept, so its address stays)
@@ -1217,7 +1367,9 @@ void ScriptState::open() {
             }
             lua_pushcclosure(L, def.kind == NodeKind::Table    ? ScriptApi::callTable
                                  : def.kind == NodeKind::Layout ? ScriptApi::callLayout
-                                                                : ScriptApi::callNode, def.key, 1);
+                                 : def.native && ((LogicFn)def.code == LogicFn::ScreenValue || (LogicFn)def.code == LogicFn::ScreenEntry)
+                                     ? ScriptApi::callEntry
+                                     : ScriptApi::callNode, def.key, 1);
             lua_setfield(L, -3, name.c_str());
         }
         lua_pop(L, 2);
@@ -1370,6 +1522,24 @@ bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, Logic
     printedNow_ = 0;
     abort_.clear();
     abortWhy_.clear();
+    struct Timed { // (what the profile says about a run as a whole)
+        ScriptState& s;
+        ScriptProfile::Clock::time_point began = ScriptProfile::Clock::now();
+        size_t grown = s.heap_.grown;
+        ~Timed() {
+            if (!s.profile_) return;
+            if (s.profile_->counting()) {
+                s.profile_->seconds += std::chrono::duration<double>(ScriptProfile::Clock::now() - began).count();
+                s.profile_->allocated += s.heap_.grown - grown;
+            }
+        }
+    };
+    if (profile_) {
+        if ((size_t)rule >= profile_->runs.size()) profile_->runs.resize((size_t)rule + 1);
+        profile_->events = std::max(profile_->events, ++profile_->runs[(size_t)rule]);
+        profile_->last = ScriptProfile::Clock::now();
+    }
+    const Timed timed{*this};
     const Rule& r = rules_[(size_t)rule];
     const bool  done = protectedCall(r.function, 0, {&vm, &host, &steps, vm.registers_.data()},
                                      [&](lua_State* L) {
