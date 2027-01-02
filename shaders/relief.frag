@@ -36,6 +36,7 @@ const int  kSamples = (kLevels >> 9) & 7;
 const bool kSkins = false;
 const bool kWalled = true;  // (what stands in a room is lit by the lamps of that room alone, where there are walls)
 #else
+const bool kCraft = ((kLevels >> 13) & 1) != 0; // ... one of the patterns of reliefcraft.glsl is among it
 const bool kSkins = ((kLevels >> 12) & 1) != 0; // the rules have built something: a ground without that pays nothing for it
 const bool kWalled = kSkins;
 #endif
@@ -225,6 +226,9 @@ void main() {
         color += seen * gloss * (0.045 + 0.55 * edge) + mix(vec3(1.0), albedo, metal) * relief.sunColor.rgb * spot * (0.30 + 0.35 * metal);
     }
     color += albedo * own * 1.6;
+#ifndef MODELS
+    if (kCraft) color += gGlow * (1.0 - burnt);
+#endif
     // Gloss of wet rock, and a rim of sky light on what turns away
     vec3 h = normalize(l + view);
     color += relief.sunColor.rgb * lit * wax * pow(max(dot(n, h), 0.0), 40.0) * 0.5;

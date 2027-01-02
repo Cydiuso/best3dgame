@@ -386,8 +386,8 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
             .shaderVariant = levels | quality.detail | skins << 12,
         });
     };
-    // (both at once: each takes a tenth of a second and more)
-    auto skinned = std::async(std::launch::async, ground, 1);
+    // (all at once: each takes a tenth of a second and more)
+    auto skinned = std::async(std::launch::async, ground, 1), crafted = std::async(std::launch::async, ground, 3);
     made.pipeline = ground(0);
     made.model = createGraphicsPipeline(device, {
         .vertexSpirv = kVertSpv,
@@ -435,19 +435,19 @@ ReliefRenderer::Pipelines ReliefRenderer::build(VkDevice device, const PictureQu
         step.shaderVariant = quality.shafts > 1 ? 3 : 1;
         made.gather = createGraphicsPipeline(device, step);
     }
-    made.skinned = skinned.get();
+    made.skinned = skinned.get(), made.crafted = crafted.get();
     return made;
 }
 
 void ReliefRenderer::destroy(VkDevice device, Pipelines& p) {
-    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather, &p.skinned, &p.cascade}) vkDestroyPipeline(device, *one, nullptr);
+    for (VkPipeline* one : {&p.pipeline, &p.model, &p.seen, &p.shade, &p.bright, &p.gather, &p.skinned, &p.crafted, &p.cascade}) vkDestroyPipeline(device, *one, nullptr);
     p = {};
 }
 
 void ReliefRenderer::install(Pipelines& made) {
-    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_, skinnedPipeline_, cascadePipeline_};
+    Pipelines old{pipeline_, modelPipeline_, seenPipeline_, shadePipeline_, brightPipeline_, gatherPipeline_, skinnedPipeline_, craftedPipeline_, cascadePipeline_};
     pipeline_ = made.pipeline, modelPipeline_ = made.model, seenPipeline_ = made.seen, shadePipeline_ = made.shade;
-    brightPipeline_ = made.bright, gatherPipeline_ = made.gather, skinnedPipeline_ = made.skinned, cascadePipeline_ = made.cascade;
+    brightPipeline_ = made.bright, gatherPipeline_ = made.gather, skinnedPipeline_ = made.skinned, craftedPipeline_ = made.crafted, cascadePipeline_ = made.cascade;
     made = old; // (for the caller to destroy)
     sampleCount_ = samplesOf(quality_);
     logInfo("Ground in depth: {} samples per pixel, shadows {}, surfaces {}{}{}{}", (int)sampleCount_,
@@ -580,7 +580,7 @@ void ReliefRenderer::destroy(VkDevice device) {
     destroyBuffer(device, noiseStaging_);
     noise_ = VK_NULL_HANDLE, noiseView_ = VK_NULL_HANDLE, noiseMemory_ = VK_NULL_HANDLE;
     noiseReady_ = false;
-    for (VkPipeline* p : {&pipeline_, &skinnedPipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &cascadePipeline_, &glowPipeline_}) {
+    for (VkPipeline* p : {&pipeline_, &skinnedPipeline_, &craftedPipeline_, &shadowPipeline_, &copyPipeline_, &modelPipeline_, &seenPipeline_, &shadePipeline_, &brightPipeline_, &gatherPipeline_, &cascadePipeline_, &glowPipeline_}) {
         vkDestroyPipeline(device, *p, nullptr);
         *p = VK_NULL_HANDLE;
     }
@@ -1155,7 +1155,8 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
     };
     vkCmdBeginRendering(cmd, &pass);
     area(screen);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, look.skinned ? skinnedPipeline_ : pipeline_);
+    const bool crafted = look.skinned && std::ranges::any_of(look.skins, [](const ReliefSkin& s) { return s.pattern >= ReliefSkin::Cardboard; });
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, crafted ? craftedPipeline_ : look.skinned ? skinnedPipeline_ : pipeline_);
     drawMeshes(false, false);
     if (!look.instances.empty()) {
         drawInstances(false, false, true);

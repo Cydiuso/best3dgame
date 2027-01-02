@@ -150,6 +150,39 @@ Stone plateAt(float x, float y, float wide, float high, float uneven, int arrang
     s.left *= wide, s.right *= wide, s.low *= high, s.high *= high;
     return s;
 }
+// The brick with studs at a place: rows of one height, in them bricks as long as whole studs, two share a cell.
+// must match brickAt of reliefcraft.glsl
+float studPitch(const GroundRelief::Look::Skin& skin) { return std::max(skin.blockHeight, 0.2f) / 1.2f; } // m, from stud to stud
+Stone brickAt(float x, float y, float wide, float high) {
+    const float pitch = high / 1.2f, count = 2 * std::max(std::floor(wide / pitch + 0.5f), 2.0f);
+    Stone s;
+    s.row = (int)std::floor(y / high);
+    const float shift = std::floor(drawn(s.row, 3, 51)[0] * count), u = x / pitch + shift, pair = std::floor(u / count);
+    const float split = std::floor(count * (0.28f + 0.44f * drawn((int)pair, s.row, 63)[0]) + 0.5f);
+    const bool  second = u - pair * count >= split;
+    s.column = (int)pair * 2 + second;
+    s.left = (pair * count + (second ? split : 0) - shift) * pitch, s.right = (pair * count + (second ? count : split) - shift) * pitch;
+    s.low = (float)s.row * high, s.high = (float)(s.row + 1) * high;
+    return s;
+}
+// A field of a board, a window: all of one size
+Stone fieldAt(float x, float y, float wide, float high) {
+    Stone s;
+    s.column = (int)std::floor(x / wide), s.row = (int)std::floor(y / high);
+    s.left = (float)s.column * wide, s.right = s.left + wide, s.low = (float)s.row * high, s.high = s.low + high;
+    return s;
+}
+// Soft sheets, of which nothing is missing around a wound: they only bend (m, at its edge; towards the eye)
+float sheetBend(Pattern pattern) { return pattern == Pattern::Cardboard ? 0.20f : pattern == Pattern::Paper ? 0.12f : pattern == Pattern::Felt ? -0.14f : 0.0f; }
+// How deep the lumps are in what was torn open (m; bars and hoses are cut off)
+float lumpsOf(Pattern pattern) {
+    switch (pattern) {
+    case Pattern::Grating: case Pattern::Casing: case Pattern::Cardboard: case Pattern::Paper: return 0.10f;
+    case Pattern::Studs: case Pattern::Felt: return 0.16f;
+    case Pattern::Blocks: case Pattern::Board: case Pattern::Glazing: return 0.28f;
+    default: return 0.40f;
+    }
+}
 bool clad(const GroundRelief::Look::Skin& skin) { return skin.pattern == Pattern::Panels && std::min(skin.blockWidth, skin.blockHeight) >= 0.8f; } // (kTileSize of reliefskin.glsl)
 // A beam, floor or post as a whole: the shader wants to know where in it a place lies
 bool beamed(Pattern pattern) { return pattern == Pattern::Planks || pattern == Pattern::Grating || pattern == Pattern::Casing; }
@@ -606,6 +639,9 @@ public:
         return r;
     }
 
+    // Whether the front there is a soft sheet: it has no steps
+    bool bends(const Vec3& p) const { return !plan_.skin.empty() && sheetBend(look_.skins[plan_.skin[plan_.nodeNear(p.x, p.y)] & 7].pattern) != 0; }
+
     // The side of a step in the front of a wall, seen along an axis of the lattice: the front itself has no such faces
     static int stepTowards(int side) { return kStep + side; }
 
@@ -621,10 +657,17 @@ private:
         if (skin.pattern == Pattern::Tiles) return 0.15f + std::min(std::max(at.edge, 0.0f) * 0.55f, 0.75f); // (a roof is round or has its hips)
         if (at.broken < 0.03f || beamed(skin.pattern)) return kWallFront;
         if (clad(skin)) return plateFront(p, at, skin, plan_.skin[node] >> 3);
+        if (const float bend = sheetBend(skin.pattern); bend != 0) return kWallFront + bend * at.broken * at.broken;
         // Around a crater whole stones are missing in the front, others sit loose
-        const Stone stone = stoneAt(p.x, p.y, skin.blockWidth, skin.blockHeight, plan_.skin[node] >> 3);
+        const Stone stone = skin.pattern == Pattern::Studs ? brickAt(p.x, p.y, std::max(skin.blockWidth, 0.3f), std::max(skin.blockHeight, 0.2f))
+                          : skin.pattern == Pattern::Board ? fieldAt(p.x, p.y, std::max(skin.blockWidth, 0.25f), std::max(skin.blockHeight, 0.25f))
+                          : skin.pattern == Pattern::Glazing ? fieldAt(p.x, p.y, std::max(skin.blockWidth, 0.5f), std::max(skin.blockHeight, 1.0f))
+                          : skin.pattern == Pattern::Blocks ? stoneAt(p.x, p.y, std::max(skin.blockWidth, 0.3f), std::max(skin.blockHeight, 0.15f), plan_.skin[node] >> 3)
+                                                            : stoneAt(p.x, p.y, skin.blockWidth, skin.blockHeight, plan_.skin[node] >> 3);
         const float torn = plan_.at(plan_.broken, (stone.left + stone.right) / 2, (stone.low + stone.high) / 2);
         const std::array<float, 4> own = drawn(stone.column, stone.row, 41);
+        // (the shader of what is crafted tells from the depth whether one is missing: those that hold sit firmly)
+        if (skin.pattern >= Pattern::Cardboard) return kWallFront - (own[0] < torn * 1.5f - 0.25f ? 0.20f + 0.22f * own[1] : 0.0f);
         return kWallFront - (own[0] < torn * 1.5f - 0.25f ? 0.16f + 0.42f * own[1] : 0.07f * own[1] * torn);
     }
     // Around a crater plates are missing, and those that hold are bent away from the wall towards it
@@ -640,10 +683,10 @@ private:
         float f = at.edge;
         if (p.z > kLip) f -= (p.z - kLip) * 0.30f;
         if (which) *which = kSides + sideOf(plan_.slope(p.x, p.y, 0.15f));
-        if (at.broken > 0.02f && f < 0.6f && f > -0.4f) { // torn open: what the wall is filled with, in lumps (bars and hoses: cut off)
+        if (at.broken > 0.02f && f < 0.6f && f > -0.4f) { // torn open: what the wall is filled with, in lumps
             const Pattern pattern = look_.skins[plan_.skin[plan_.nodeNear(p.x, p.y)] & 7].pattern;
             const Dish d = dishAt(p, 0.95f);
-            f -= (pattern == Pattern::Grating || pattern == Pattern::Casing ? 0.10f : 0.40f) * smoothstep(0.02f, 0.5f, at.broken) * std::max(1 - d.away, 0.0f) * lerp(0.35f, 1.0f, smoothstep(0.05f, 0.50f, std::abs(p.z + 0.05f)));
+            f -= lumpsOf(pattern) * smoothstep(0.02f, 0.5f, at.broken) * std::max(1 - d.away, 0.0f) * lerp(0.35f, 1.0f, smoothstep(0.05f, 0.50f, std::abs(p.z + 0.05f)));
             if (which && at.broken > 0.25f) *which = d.part;
         }
         if (const float front = at.front - p.z; front < f) {
@@ -687,8 +730,8 @@ private:
         if (part == kFront || part == kBackFace) {
             const Place at = placeOf(p);
             const GroundRelief::Look::Skin* skin = part == kBackFace || plan_.skin.empty() ? nullptr : &look_.skins[plan_.skin[plan_.nodeNear(p.x, p.y)] & 7];
-            if (skin && clad(*skin) && at.broken > 0.03f && at.front > kWallFront) {
-                const Vec3 to = plan_.slopeOf(plan_.broken, p.x, p.y, 0.2f) * (-2 * (at.front - kWallFront) / at.broken); // (of plateFront)
+            if (skin && (clad(*skin) || sheetBend(skin->pattern) != 0) && at.broken > 0.03f && std::abs(at.front - kWallFront) > 1e-4f && (at.front > kWallFront || !clad(*skin))) {
+                const Vec3 to = plan_.slopeOf(plan_.broken, p.x, p.y, 0.2f) * (-2 * (at.front - kWallFront) / at.broken); // (of plateFront and sheetBend)
                 return normalize(Vec3{to.x, to.y, 1});
             }
             if (part == kBackFace || plan_.skin.empty() || look_.skins[plan_.skin[plan_.nodeNear(p.x, p.y)] & 7].pattern != Pattern::Tiles) return {0, 0, 1};
@@ -1080,6 +1123,63 @@ void Mask::readSkins(const PixelGround& g, uint8_t bits) {
 
 int reachOf(float pixel) { return (kAround + 2) * std::max(1, (int)std::lround(kCell / pixel)); }
 
+// Bricks have studs wherever their upper side is level and free: in rows from the front to the back, from a tile those that stand in it.
+// light: how much of it reaches a place that looks up
+static void addStuds(ReliefMesh& mesh, const Mask& m, const Plan& plan, const GroundRelief::Look& look, int col, int row, auto&& light) {
+    for (int skin = 1; skin < kReliefSkins; ++skin) {
+        const GroundRelief::Look::Skin& of = look.skins[(size_t)skin];
+        if (of.pattern != Pattern::Studs || m.skins.empty()) continue;
+        const float pitch = studPitch(of), radius = 0.30f * pitch, high = 0.22f * pitch;
+        const int   reach = (int)std::ceil(0.42f * pitch / m.pixel), free = (int)std::ceil(0.45f / m.pixel);
+        const auto  solid = [&](int c, int r) { return m.isRock(c, r); };
+        const int   from = (int)std::floor((m.left + (float)col * m.pixel) / pitch) - 1, to = (int)std::ceil((m.left + (float)(col + kTile) * m.pixel) / pitch) + 1;
+        for (int n = from; n <= to; ++n) {
+            const float x = ((float)n + 0.5f) * pitch;
+            const int   c = (int)std::floor((x - m.left) / m.pixel);
+            if (c < col || c >= col + kTile) continue;
+            for (int r = row; r < row + kTile; ++r) {
+                if (!solid(c, r) || solid(c, r - 1) || (m.skinAt(c, r) & 7) != skin) continue;
+                if ((m.skinAt(c, r + reach) & 7) != skin) continue; // (only the last of it lies over the edge of another skin)
+                bool level = true;
+                for (int i = -reach; i <= reach && level; ++i) level = solid(c + i, r + 1) && !solid(c + i, r - 2);
+                for (int i = 2; i <= free && level; ++i) level = !solid(c, r - i);
+                const float y = m.top - (float)r * m.pixel;
+                if (!level || plan.at(plan.broken, x, y) > 0.25f) continue;
+                const bool  room = !plan.back.empty() && plan.at(plan.back, x, y + 0.3f) > -0.2f;
+                const float last = room ? -look.backDistance + radius : -look.depth * 0.85f + radius;
+                for (int k = 0; k < 4; ++k) { // (those further back are hidden by these)
+                    const float z = (0.5f - (float)k) * pitch;
+                    if (z < last) break;
+                    const Vec3  foot{x, y - 0.04f, z};
+                    const int   sides = k ? 10 : 16;
+                    const float open = light({x, y + high, z}), dark = plan.dark.empty() ? 0.0f : plan.at(plan.dark, x, y + 0.35f) * smoothstep(0.72f, -0.2f, z);
+                    const auto  corner = [&](const Vec3& p, const Vec3& normal, float middle, float up) {
+                        ReliefVertex v = vertexOf(p, normal, 0, 0, (ReliefVertex::Kind)(ReliefVertex::Skin + skin), open, 0, 1);
+                        v.normal[3] = snorm(dark);
+                        v.color[0] = 128, v.color[1] = unorm(middle), v.color[2] = unorm(up), v.color[3] = 0; // (reliefcraft.glsl)
+                        mesh.vertices.push_back(v);
+                    };
+                    const uint32_t first = (uint32_t)mesh.vertices.size();
+                    corner({x, y + high, z}, {0, 1, 0}, 1, 1);
+                    for (int i = 0; i < sides; ++i) {
+                        const float a = (float)i * 6.2831853f / (float)sides;
+                        const Vec3  out{std::cos(a), 0, std::sin(a)};
+                        corner(Vec3{x, y + high, z} + out * (radius * 0.97f), {0, 1, 0}, 0, 1);
+                        corner(Vec3{x, y + high * 0.94f, z} + out * radius, out, 0, 1), corner(foot + out * radius, out, 0, 0);
+                    }
+                    for (uint32_t i = 0; i < (uint32_t)sides; ++i) {
+                        const uint32_t a = first + 1 + 3 * i, b = first + 1 + 3 * ((i + 1) % (uint32_t)sides);
+                        for (const uint32_t q : {first, b, a, a, b, b + 1, a, b + 1, a + 1}) mesh.indices.push_back(q);
+                        const float turn = ((float)i + 0.5f) * 6.2831853f / (float)sides;
+                        if (std::sin(turn) > -0.25f) // (what looks away from the eye is never seen)
+                            for (const uint32_t q : {a + 1, b + 1, b + 2, a + 1, b + 2, a + 2}) mesh.indices.push_back(q);
+                    }
+                }
+            }
+        }
+    }
+}
+
 std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::Look& look, int tileCol, int tileRow) {
     auto mesh = std::make_shared<ReliefMesh>();
     const int perCell = std::max(1, (int)std::lround(kCell / m.pixel)), cells = kTile / perCell;
@@ -1146,7 +1246,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
                     Hit hit;
                     hit.at = from + (to - from) * ((lo + hi) / 2);
                     rock.value(hit.at, &hit.part);
-                    if (hit.part == kFront && axis < 2) // (up to down: the rows of the lattice run downwards)
+                    if (hit.part == kFront && axis < 2 && !rock.bends(hit.at)) // (up to down: the rows of the lattice run downwards)
                         hit.part = Rock::stepTowards(axis == 0 ? (here ? Right : Left) : here ? Down : Up);
                     hit.n = rock.normal(hit.at, hit.part);
                     hit.kind = m.skins.empty() ? (int)ReliefVertex::Rock : kindOf(hit.at, hit.part);
@@ -1270,7 +1370,7 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
                                        (1 - smoothstep(0.10f, 0.45f, above)) * smoothstep(-0.5f, 0.1f, upwards) * smoothstep(0.15f, 0.5f, out.z));
             const float moss = ofBack(part) ? 0.0f : rim * patch * std::min(skin.cover * 3, 1.0f) * (1 - roof) * (1 - smoothstep(0.15f, 0.6f, torn));
             const float cut = ofBack(part) ? (part >= kBackCut ? 1.0f : 0.0f) : onEdge(part) ? torn : 0.55f * torn * (part >= kStep && part < kBackFace ? 1.0f : 0.0f);
-            const bool   whole = beamed(skin.pattern), metal = whole ? skin.pattern != Pattern::Planks : skin.pattern == Pattern::Panels;
+            const bool   whole = beamed(skin.pattern), metal = skin.pattern >= Pattern::Panels; // (and all that is crafted: told the same)
             const Timber beam = whole ? timberAt(m, p, skin.pattern == Pattern::Casing, metal ? kind & 7 : -1) : Timber{};
             if (!corners[(size_t)corner].seam) p = p + out * (0.10f * smoothstep(0.35f, 0.8f, moss) * smoothstep(0.1f, 0.5f, p.z));
             float under = above; // (a plate: beside an upright edge half of the nodes asked lie in the air, where nothing is over them)
@@ -1372,6 +1472,8 @@ std::shared_ptr<const ReliefMesh> buildTile(const Mask& m, const GroundRelief::L
         else
             for (int q : {1, 2, 3, 1, 3, 0}) mesh->indices.push_back(s.v[q]);
     }
+
+    addStuds(*mesh, m, plan, look, col, row, [&](const Vec3& p) { return openness(p, {0, 1, 0}); });
 
     // Blades, strands and leaves, strewn over the triangles they grow on
     const size_t rockIndices = mesh->indices.size();

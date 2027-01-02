@@ -338,6 +338,62 @@ void metal() {
     check(count(late.update(g, look, none, true), missing) == gone, "the same plates for everybody");
 }
 
+// What is made by hand or in a factory: studs only where the top is level and free, whole bricks and fields that are missing,
+// soft sheets that bend without a step; whatever the pattern, the body is finite and the same for everybody
+void crafted() {
+    const auto none = [](const std::string&) { return ModelData{}; };
+    const auto kind = [](const ReliefVertex& v) { return (int)v.extra[0]; };
+    static_assert(std::size(ReliefSkin::kPatterns) == ReliefSkin::Felt + 1, "every pattern has a name");
+    check(std::string_view(ReliefSkin::kPatterns[ReliefSkin::Studs]) == "studs" && std::string_view(ReliefSkin::kPatterns[ReliefSkin::Glazing]) == "glazing", "in the same order");
+
+    GroundRelief::Look look;
+    for (auto& skin : look.skins) skin.pattern = ReliefSkin::Plaster, skin.cover = 0;
+    look.skins[1].pattern = ReliefSkin::Studs, look.skins[1].blockWidth = 2.4f, look.skins[1].blockHeight = 1.2f; // a stud per metre, .22 m high
+    PixelGround g = map();
+    for (const auto& [at, skin] : {std::pair{box(6, 4, 16, 10), 1}, {box(12, 10, 16, 13), 2}, {box(20, 4, 30, 10), 1}, {box(24, 10.25f, 30, 12), 2}}) g.outline(at, true, 0, 1), g.skinOutline(at, skin, 1);
+    GroundRelief relief, late;
+    const auto stud = [&](float from, float to) { // the middles of their tops
+        return [&, from, to](const ReliefVertex& v) {
+            return kind(v) == ReliefVertex::Skin + 1 && v.normal[1] > 120 && v.color[1] == 255 && v.color[2] == 255 && std::abs(v.position.y - 10.22f) < 0.08f && v.position.x > from && v.position.x < to;
+        };
+    };
+    const auto whole = relief.update(g, look, none, true);
+    const size_t studs = count(whole, stud(6, 12));
+    std::printf("%zu studs\n", studs);
+    check(studs >= 8 && studs <= 24, "studs on the free top, a few one behind the other");
+    check(!count(whole, stud(12, 16)) && !count(whole, stud(24.5f, 29.5f)), "none under a wall or a low ceiling");
+    check(count(whole, stud(20, 24)) > 2, "but beside it");
+    g.carve(8, 10, 1.3f);
+    const auto& torn = relief.update(g, look, none, true);
+    check(!count(torn, stud(7, 9)) && count(torn, stud(10, 12)), "a wound takes its studs along");
+    check(count(late.update(g, look, none, true), stud(6, 12)) == count(torn, stud(6, 12)), "and everybody sees the same");
+
+    // The front round a hole: bricks, fields, blocks and floors are missing in one piece, soft sheets bend
+    for (int p = ReliefSkin::Cardboard; p <= ReliefSkin::Felt; ++p) {
+        GroundRelief::Look one;
+        for (auto& skin : one.skins) skin.cover = 0;
+        one.skins[1].pattern = (ReliefSkin::Pattern)p, one.skins[1].blockWidth = 1.5f, one.skins[1].blockHeight = 1.2f;
+        PixelGround wall = map();
+        wall.outline(box(8, 4, 30, 15), true, 0, 1), wall.skinOutline(box(8, 4, 30, 15), 1, 1);
+        wall.backOutline(box(30, 4, 38, 14), true, 1, 0, 1);
+        GroundRelief here, there;
+        const auto front = [&](const ReliefVertex& v) { return kind(v) == ReliefVertex::Skin + 1 && v.normal[2] > 90 && v.position.y > 6 && v.position.y < 14; };
+        const auto before = here.update(wall, one, none, true);
+        check(count(before, front) > 200 && !count(before, [&](const ReliefVertex& v) { return front(v) && std::abs(v.position.z - 0.75f) > 0.02f; }), "a flat front");
+        wall.carve(18, 10, 2), wall.carveBack(34, 9, 1.5f, 0.3f, 1);
+        const auto& after = here.update(wall, one, none, true);
+        size_t moved = 0;
+        for (const auto& mesh : after)
+            for (const ReliefVertex& v : mesh->vertices) {
+                check(std::isfinite(v.position.x) && std::isfinite(v.position.y) && std::isfinite(v.position.z), "finite places");
+                moved += front(v) && std::abs(v.position.z - 0.75f) > 0.03f;
+            }
+        std::printf("%s: %zu corners moved\n", ReliefSkin::kPatterns[p], moved);
+        check(moved > 5, "a wound shows in its body");
+        check(count(there.update(wall, one, none, true), front) == count(after, front), "the same body for everybody");
+    }
+}
+
 // The nodes of the screen: the wall behind is asked for, a skin reaches the picture, its look comes from the node before
 void screen() {
     ScreenStyle style;
@@ -357,6 +413,12 @@ node 6 screen.ground_skin 600 300
 value 6 "skin" 2
 value 6 "pattern" "grating"
 value 6 "rim" 11036986
+node 7 screen.ground_skin 600 600
+value 7 "skin" 3
+value 7 "pattern" "glazing"
+node 8 screen.ground_skin 600 900
+value 8 "skin" 4
+value 8 "pattern" "gold"
 node 4 screen.ground_relief 900 0
 value 4 "back_distance" 3
 value 4 "back_shade" 0.5
@@ -368,7 +430,9 @@ value 5 "strength" 1
 flow 1 "out" 2
 flow 2 "out" 3
 flow 3 "out" 6
-flow 6 "out" 4
+flow 6 "out" 7
+flow 7 "out" 8
+flow 8 "out" 4
 flow 4 "out" 5
 )");
     std::string line, error;
@@ -396,6 +460,7 @@ flow 4 "out" 5
     const ReliefPicture& picture = *overlay.flats()[0].relief;
     check(picture.skinned && picture.skins[1].pattern == ReliefSkin::Courses && picture.skins[1].blockWidth == 2 && picture.skins[1].rock.x == 1 && picture.skins[1].rock.y == 0, "the look of the skin");
     check(picture.skins[2].pattern == ReliefSkin::Grating && picture.skins[2].rim == 11036986 && picture.skins[1].rim == -1 && asked.skins[2].pattern == ReliefSkin::Grating, "its painted edge");
+    check(picture.skins[3].pattern == ReliefSkin::Glazing && picture.skins[4].pattern == ReliefSkin::Rock, "a name nobody knows is rock");
     check(asked.skins[1].pattern == ReliefSkin::Courses && asked.backDistance == 3 && picture.backShade == 0.5f, "also in its shape");
     check(picture.lampReach.size() == 1, "a lamp between walls");
     const auto& reach = picture.lampReach[0]; // counter-clockwise from the left: 0 left, 16 down, 32 right, 48 up
@@ -410,6 +475,7 @@ int main() {
     keptAndSaved();
     body();
     metal();
+    crafted();
     screen();
     std::puts("Ground skins OK");
 }

@@ -2152,9 +2152,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         SkinLook& to = skins_[(size_t)which].emplace();
         std::copy_n(in, to.in.size(), to.in.begin());
         const std::string& pattern = in[1] >= 0 && in[1] < (double)texts.size() ? texts[(size_t)in[1]] : std::string();
-        to.pattern = pattern == "courses" ? ReliefSkin::Courses : pattern == "planks" ? ReliefSkin::Planks : pattern == "tiles" ? ReliefSkin::Tiles
-                   : pattern == "plaster" ? ReliefSkin::Plaster : pattern == "panels" ? ReliefSkin::Panels : pattern == "grating" ? ReliefSkin::Grating
-                   : pattern == "casing" ? ReliefSkin::Casing : ReliefSkin::Rock;
+        const auto named = std::ranges::find(ReliefSkin::kPatterns, pattern);
+        to.pattern = named == std::end(ReliefSkin::kPatterns) ? ReliefSkin::Rock : (ReliefSkin::Pattern)(named - std::begin(ReliefSkin::kPatterns));
         break;
     }
     case LogicFn::ScreenGroundRelief: { // eye x, y, distance; depth, bulge, plates, roughness; colors rock, low, groove, wet,
