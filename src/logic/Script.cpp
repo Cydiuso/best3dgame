@@ -287,10 +287,14 @@ struct ScriptProfile {
     void look(lua_State* L, bool step) {
         const Clock::time_point now = Clock::now();
         lua_Debug at{};
-        if (counting() && last != Clock::time_point{} && lua_getinfo(L, 0, "s", &at)) {
+        // (inside a function of the engine the time until now was that of who called it)
+        int level = 0;
+        const bool told = counting() && last != Clock::time_point{} && lua_getinfo(L, level, "s", &at);
+        if (told && at.what[0] == 'C') level = 1;
+        if (told && (level == 0 || lua_getinfo(L, level, "s", &at))) {
             Part& part = functions[{at.source, at.linedefined}];
             if (part.name.empty()) {
-                lua_getinfo(L, 0, "n", &at);
+                lua_getinfo(L, level, "n", &at);
                 part.name = std::format("{}:{} {}", at.short_src, at.linedefined, at.name ? at.name : "");
             }
             part.steps += step;
