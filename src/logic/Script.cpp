@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <map>
 #include <unordered_set>
 
 #include "Luau/Ast.h"
@@ -240,7 +241,8 @@ bool parse(std::string_view source, SourceReader& reader, ScriptErrors errors, s
 }
 
 void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
-    size_t& memory = *(size_t*)used;
+    ScriptState::Heap& heap = *(ScriptState::Heap*)used;
+    size_t& memory = heap.used;
     if (newSize == 0) {
         std::free(block);
         memory -= oldSize;
@@ -248,10 +250,88 @@ void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
     }
     if (newSize > oldSize && memory + (newSize - oldSize) > kScriptMemory) return nullptr;
     void* now = std::realloc(block, newSize);
-    if (now) memory = memory - oldSize + newSize;
+    if (now) {
+        memory = memory - oldSize + newSize;
+        if (newSize > oldSize) heap.grown += newSize - oldSize;
+    }
     return now;
 }
 
+// Where the time of a script goes, for who writes one (docs/scripts.md "Where the time goes"): with the variable
+// B3D_SCRIPT_PROFILE=N in the environment, the time a program spends after its first N frames (events) is told when it
+// ends - by function of the script (without what it calls), by function of the engine, and what it allocates
+} // namespace
+
+struct ScriptProfile {
+    using Clock = std::chrono::steady_clock;
+    struct Part {
+        std::string name;
+        uint64_t    steps = 0; // loop rounds, calls and returns
+        double      seconds = 0;
+    };
+    std::map<std::pair<const void*, int>, Part> functions; // of the script, by chunk and line of the head
+    std::map<int, Part>                         engine;    // by LogicFn
+    Clock::time_point                           last{};    // until here the time is counted
+    double           seconds = 0;
+    size_t           allocated = 0;
+    int              skip = 0, events = 0; // events: runs of the handler that ran most often
+    std::vector<int> runs;                 // by handler
+
+    static int asked() {
+        static const char* const text = std::getenv("B3D_SCRIPT_PROFILE");
+        return text ? std::max(std::atoi(text), 0) : -1;
+    }
+    bool counting() const { return events > skip; }
+
+    // The time since the last look was spent in the function that runs now: Luau stops at the end of a stretch of code
+    void look(lua_State* L, bool step) {
+        const Clock::time_point now = Clock::now();
+        lua_Debug at{};
+        if (counting() && last != Clock::time_point{} && lua_getinfo(L, 0, "s", &at)) {
+            Part& part = functions[{at.source, at.linedefined}];
+            if (part.name.empty()) {
+                lua_getinfo(L, 0, "n", &at);
+                part.name = std::format("{}:{} {}", at.short_src, at.linedefined, at.name ? at.name : "");
+            }
+            part.steps += step;
+            part.seconds += std::chrono::duration<double>(now - last).count();
+        }
+        last = Clock::now(); // (what the look itself costs is nobody's)
+    }
+
+    void called(int fn, const char* name, Clock::time_point began) {
+        last = Clock::now();
+        if (!counting()) return;
+        Part& part = engine[fn];
+        if (part.name.empty()) part.name = name ? name : "?";
+        ++part.steps;
+        part.seconds += std::chrono::duration<double>(last - began).count();
+    }
+
+    void report(const std::string& script) const {
+        const int frames = events - skip;
+        if (frames <= 0) return;
+        double inScript = 0, inEngine = 0;
+        for (const auto& [key, part] : functions) inScript += part.seconds;
+        for (const auto& [key, part] : engine) inEngine += part.seconds;
+        logInfo("Script profile of \"{}\": {} events, per event {:.3f} ms, {:.3f} ms in the script, {:.3f} ms in the engine, {:.1f} KB allocated",
+                script, frames, seconds * 1000 / frames, inScript * 1000 / frames, inEngine * 1000 / frames, allocated / 1024.0 / frames);
+        for (const auto* table : {"script", "engine"}) {
+            std::vector<const Part*> parts;
+            if (std::string_view(table) == "script")
+                for (const auto& [key, part] : functions) parts.push_back(&part);
+            else
+                for (const auto& [key, part] : engine) parts.push_back(&part);
+            std::ranges::sort(parts, std::greater{}, &Part::seconds);
+            if (parts.size() > 60) parts.resize(60);
+            for (const Part* part : parts)
+                logInfo("  {} {:8.4f} ms {:9.1f} {}  {}", table, part->seconds * 1000 / frames, (double)part->steps / frames,
+                        table[0] == 's' ? "steps" : "calls", part->name);
+        }
+    }
+};
+
+namespace {
 // The script and the line that run right now (inside a C function: of its caller), line 0 = none
 struct Position {
     std::string path;
@@ -388,7 +468,14 @@ struct ScriptApi {
                             fn == LogicFn::ScreenGround || fn == LogicFn::ScreenGroundRelief || fn == LogicFn::ScreenGroundScatter ||
                             fn == LogicFn::ScreenModel || fn == LogicFn::ScreenSceneModel;
         const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        if (s.profile_) s.profile_->look(L, false);
+        const auto began = s.profile_ ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
+        if (s.profile_) {
+            lua_Debug at{};
+            lua_getinfo(L, 0, "n", &at);
+            s.profile_->called((int)fn, at.name, began);
+        }
         LogicSteps* steps = s.running_.steps;
         if (builds && steps && steps->looked != std::chrono::steady_clock::time_point{})
             steps->looked += std::chrono::steady_clock::now() - before;
@@ -1035,6 +1122,7 @@ struct ScriptApi {
         State&      s = of(L);
         LogicSteps* steps = s.running_.steps;
         if (gc >= 0 || !steps) return;
+        if (s.profile_) s.profile_->look(L, true);
         bool over = --steps->left < 0;
         if (!over && (steps->left & 15) == 0) { // (the clock is only asked in long events)
             const auto now = std::chrono::steady_clock::now();
@@ -1143,15 +1231,21 @@ uint32_t ScriptState::callPlace() const {
 }
 
 ScriptState::~ScriptState() {
+    if (profile_ && code_) profile_->report(code_->chunks.empty() ? std::string("?") : code_->chunks[0].path);
     if (L_) lua_close(L_);
 }
 
 void ScriptState::open() {
     for (size_t i = 0; i < texts_.size(); ++i) textNumbers_.try_emplace(texts_[i], (double)i);
     for (size_t i = 0; i < variables_.size(); ++i) variableNumbers_.try_emplace(code_->names[i], (int)i);
-    lua_State* L = L_ = lua_newstate(allocate, &memory_);
+    lua_State* L = L_ = lua_newstate(allocate, &heap_);
     if (!L) fatal("Out of memory");
     lua_gc(L, LUA_GCSETGOAL, 140); // (garbage counts for the limit of the memory: collect it earlier than usual)
+    if (!declaring_ && ScriptProfile::asked() >= 0) {
+        profile_ = std::make_unique<ScriptProfile>();
+        profile_->skip = ScriptProfile::asked();
+        profile_->runs.resize(1);
+    }
     lua_callbacks(L)->userdata = this;
     lua_callbacks(L)->interrupt = ScriptApi::interrupt;
     lua_callbacks(L)->useratom = ScriptApi::atom;
@@ -1370,6 +1464,24 @@ bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, Logic
     printedNow_ = 0;
     abort_.clear();
     abortWhy_.clear();
+    struct Timed { // (what the profile says about a run as a whole)
+        ScriptState& s;
+        ScriptProfile::Clock::time_point began = ScriptProfile::Clock::now();
+        size_t grown = s.heap_.grown;
+        ~Timed() {
+            if (!s.profile_) return;
+            if (s.profile_->counting()) {
+                s.profile_->seconds += std::chrono::duration<double>(ScriptProfile::Clock::now() - began).count();
+                s.profile_->allocated += s.heap_.grown - grown;
+            }
+        }
+    };
+    if (profile_) {
+        if ((size_t)rule >= profile_->runs.size()) profile_->runs.resize((size_t)rule + 1);
+        profile_->events = std::max(profile_->events, ++profile_->runs[(size_t)rule]);
+        profile_->last = ScriptProfile::Clock::now();
+    }
+    const Timed timed{*this};
     const Rule& r = rules_[(size_t)rule];
     const bool  done = protectedCall(r.function, 0, {&vm, &host, &steps, vm.registers_.data()},
                                      [&](lua_State* L) {

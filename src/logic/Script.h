@@ -101,6 +101,8 @@ std::string scriptPath(std::string_view script, std::string_view path);
 // Names another rune in call("PATH" and use "PATH"; true: there was something to change
 bool renameInScript(std::string& source, std::string_view before, std::string_view after);
 
+struct ScriptProfile; // where the time goes (Script.cpp)
+
 // What becomes one program
 struct ScriptSet {
     struct Source {
@@ -210,7 +212,11 @@ private:
     std::vector<Chunk>                chunks_; // as ScriptCode::chunks
     lua_State*                        L_ = nullptr;
     lua_State*                        calling_ = nullptr; // inside LogicHost::logicCall of a function of the script
-    size_t                            memory_ = 0;
+    struct Heap { // of the Luau state, bytes
+        size_t used = 0, grown = 0;   // grown: all that was ever added
+    };
+    Heap                              heap_;
+    std::unique_ptr<ScriptProfile>    profile_; // only with B3D_SCRIPT_PROFILE
     bool                              declaring_ = false, loaded_ = false, importing_ = false;
     Running                           running_;
     int                               printedNow_ = 0, printed_ = 0; // lines of print: in this event, in all
