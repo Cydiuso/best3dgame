@@ -43,10 +43,12 @@ struct FlatLighting {
     float voidColor[3] = {0x28 / 255.0f, 0x30 / 255.0f, 0x48 / 255.0f}; // sRGB, below the level: what a pit fades into
 };
 
-// A lamp (a torch, a lantern): screen position and radius in pixels, colour in linear light
+// A lamp (a torch, a lantern): screen position and radius in pixels, colour in linear light. A tube of light: x, y is
+// its middle and halfX, halfY reach from there to one end; the radius counts from the nearest point of it
 struct FlatLight {
     float x, y, radius, strength;
     float color[3];
+    float halfX = 0, halfY = 0;
 };
 
 // The colours of a ground of pixels (game/FlatView FlatGroundLook): an image of its own on the GPU, one texel per
@@ -86,7 +88,7 @@ struct FlatLayer {
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16, BlendTiles = 32 };
-    static constexpr int kMaxLights = 36; // (relief.glsl, flat.glsl)
+    static constexpr int kMaxLights = 64; // (relief.glsl, flat.glsl)
 
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
     float  viewX = 0, viewY = 0, viewW = 0, viewH = 0; // the rectangle of the screen it is clipped to (pixels)
@@ -190,9 +192,10 @@ struct FlatLayer {
     }
     // As addLight, but with no place left the two lights closest to each other become one between them that reaches as
     // far as both did: nothing goes dark. (Their radius weighs, not the strength: it may flicker)
-    void addOrJoinLight(float x, float y, float radius, const float color[3], float strength) {
+    void addOrJoinLight(float x, float y, float radius, const float color[3], float strength, float halfX = 0,
+                        float halfY = 0) {
         if (radius <= 0 || strength <= 0) return;
-        lights.push_back({x, y, radius, strength, {color[0], color[1], color[2]}});
+        lights.push_back({x, y, radius, strength, {color[0], color[1], color[2]}, halfX, halfY});
         if (lights.size() <= (size_t)kMaxLights) return;
         size_t first = 0, second = 1;
         float  closest = -1;
@@ -207,7 +210,10 @@ struct FlatLayer {
         one.x += (two.x - one.x) * share;
         one.y += (two.y - one.y) * share;
         for (int i = 0; i < 3; ++i) one.color[i] += (two.color[i] - one.color[i]) * share;
-        one.radius = std::max(one.radius, two.radius) + std::sqrt(closest) / 2;
+        // (a tube that is joined becomes a round light that reaches past its ends)
+        one.radius = std::max(one.radius + std::hypot(one.halfX, one.halfY), two.radius + std::hypot(two.halfX, two.halfY)) +
+                     std::sqrt(closest) / 2;
+        one.halfX = one.halfY = 0;
         one.strength = std::max(one.strength, two.strength) + 0.35f * std::min(one.strength, two.strength);
         lights.erase(lights.begin() + (std::ptrdiff_t)second);
     }

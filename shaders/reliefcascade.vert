@@ -64,7 +64,9 @@ void main() {
     vWorld = p;
     vLamps = vec3(0.0);
     for (int i = 0; i < int(relief.extent.z); ++i) {
-        float reach = length(vec3(relief.lampPlace[i].xy, 0.9) - p) / max(relief.lampPlace[i].z, 0.01);
+        vec2 h = lampHalf(i);
+        float t = dot(h, h) > 0.0 ? clamp(dot(p.xy - relief.lampPlace[i].xy, h) / dot(h, h), -1.0, 1.0) : 0.0;
+        float reach = length(vec3(relief.lampPlace[i].xy + h * t, 0.9) - p) / max(relief.lampPlace[i].z, 0.01);
         if (reach < 1.0) vLamps += relief.lampColor[i].rgb * (relief.lampPlace[i].w * (1.0 - reach) * (1.0 - reach) * 1.3);
     }
     if (relief.turnZ.w > 0.0) { // as in relief.vert

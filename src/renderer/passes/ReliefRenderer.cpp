@@ -76,12 +76,15 @@ struct ReliefBlock {
     } skins[kReliefSkins];
     float    lampGrid[4];
     uint32_t lampCells[kLampRows][kLampCols][2]; // bits of the lamps that reach into a cell
-    float lampReach[FlatLayer::kMaxLights][ReliefPicture::kLampWays];
+    uint32_t lampReach[FlatLayer::kMaxLights][ReliefPicture::kLampWays / 2]; // two in each, 1/256 m (packReach)
+    // Per lamp, four in a vector: from the middle of a tube of light to one end, x and y in 1/256 m (packLine), 0 no tube
+    uint32_t lampLine[(FlatLayer::kMaxLights + 3) / 4][4];
     float    scorchGrid[4];
     uint32_t scorchCells[kScorchRows][kScorchCols][2]; // bits of the burnt places
 };
 static_assert(sizeof(ReliefBlock) == 64 + 20 * 16 + (kMaxScorched + 2 * FlatLayer::kMaxLights + 2 * ReliefPicture::kMaxShocks) * 16 + 16 + kReliefSkins * 7 * 16 +
-                                     16 + kLampCols * kLampRows * 8 + FlatLayer::kMaxLights * ReliefPicture::kLampWays * 4 + 16 + kScorchCols * kScorchRows * 8);
+                                     16 + kLampCols * kLampRows * 8 + FlatLayer::kMaxLights * ReliefPicture::kLampWays * 2 + 16 + kScorchCols * kScorchRows * 8 +
+                                     (FlatLayer::kMaxLights + 3) / 4 * 16);
 static_assert(sizeof(ReliefBlock) <= 16384); // (what every GPU takes)
 
 // must match the push constants Piece of relief.glsl
@@ -138,6 +141,20 @@ void sortScorched(ReliefBlock& block, int count) {
     sortIntoCells(box, count, block.scorchGrid, block.scorchCells);
 }
 
+// Two lengths (m) of lampReach: unsigned 16 bit numbers in 1/256 m (relief.glsl lampWay)
+uint32_t packReach(float low, float high) {
+    const auto part = [](float v) { return (uint32_t)std::lround(std::clamp(v, 0.0f, 255.0f) * 256.0f); };
+    return part(low) | part(high) << 16;
+}
+
+float unpackReach(const uint32_t* reach, int way) { return (float)((reach[way / 2] >> (way % 2 * 16)) & 0xFFFF) / 256.0f; }
+
+// x, y (m) of lampLine: two signed 16 bit numbers in 1/256 m (relief.glsl lampLine)
+uint32_t packLine(float x, float y) {
+    const auto part = [](float v) { return (uint32_t)(uint16_t)(int16_t)std::lround(std::clamp(v, -127.0f, 127.0f) * 256.0f); };
+    return part(x) | part(y) << 16;
+}
+
 // The same for the lamps. One in a room reaches as far as its walls (and the soft edge of relief.frag)
 void sortLamps(ReliefBlock& block, int count) {
     if (count <= 0) return;
@@ -146,14 +163,25 @@ void sortLamps(ReliefBlock& block, int count) {
         const float* p = block.lampPlace[i];
         float (&b)[4] = box[i];
         b[0] = b[1] = -p[2], b[2] = b[3] = p[2];
-        if (block.lampColor[i][3] > 0) {
+        const uint32_t line = block.lampLine[i / 4][i % 4];
+        const float halfX = std::abs((int16_t)(line & 0xFFFF) / 256.0f), halfY = std::abs((int16_t)(line >> 16) / 256.0f);
+        if (halfX > 0 || halfY > 0) { // a tube: its box grown by how far it gets (hemmed: the farthest of its places)
+            float most = p[2];
+            if (block.lampColor[i][3] > 0) {
+                float farthest = 0;
+                for (int way = 0; way < ReliefPicture::kLampWays; ++way) farthest = std::max(farthest, unpackReach(block.lampReach[i], way));
+                most = std::min(most, farthest + 1.35f);
+            }
+            b[0] = -halfX - most, b[1] = -halfY - most, b[2] = halfX + most, b[3] = halfY + most;
+        } else if (block.lampColor[i][3] > 0) {
             constexpr int kWays = ReliefPicture::kLampWays;
             constexpr float kSoftEdge = 1.25f + 0.1f;
             float to[4] = {0, 0, 0, 0};
             for (int way = 0; way < kWays; ++way) {
                 // (between two ways the longer one counts)
-                const float* reach = block.lampReach[i];
-                const float away = std::max({reach[(way + kWays - 1) % kWays], reach[way], reach[(way + 1) % kWays]}) + kSoftEdge;
+                const uint32_t* reach = block.lampReach[i];
+                const float away = std::max({unpackReach(reach, (way + kWays - 1) % kWays), unpackReach(reach, way),
+                                             unpackReach(reach, (way + 1) % kWays)}) + kSoftEdge;
                 const float angle = ((float)way / kWays - 0.5f) * 6.2831853f, x = std::cos(angle) * away, y = std::sin(angle) * away;
                 to[0] = std::min(to[0], x), to[1] = std::min(to[1], y), to[2] = std::max(to[2], x), to[3] = std::max(to[3], y);
             }
@@ -871,7 +899,10 @@ bool ReliefRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int 
         put(block.lampPlace[i], {(lamp.x * scale - originX) / ppm, (originY - lamp.y * scale) / ppm, lamp.radius * scale / ppm}, lamp.strength);
         const bool hemmed = (size_t)i < look.lampReach.size();
         put(block.lampColor[i], {lamp.color[0], lamp.color[1], lamp.color[2]}, hemmed ? 1.0f : 0.0f);
-        if (hemmed) std::ranges::copy(look.lampReach[(size_t)i], block.lampReach[i]);
+        block.lampLine[i / 4][i % 4] = packLine(lamp.halfX * scale / ppm, -lamp.halfY * scale / ppm);
+        if (hemmed)
+            for (int way = 0; way < ReliefPicture::kLampWays; way += 2)
+                block.lampReach[i][way / 2] = packReach(look.lampReach[(size_t)i][(size_t)way], look.lampReach[(size_t)i][(size_t)way + 1]);
     }
     sortLamps(block, lamps);
     if (look.skinned) {

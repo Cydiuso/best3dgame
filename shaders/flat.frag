@@ -699,7 +699,7 @@ vec4 ocean(out vec3 glow) {
     if (front) {
         for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
             Lamp lamp = layer.lamps[i];
-            vec2 at = vUv + (lamp.place.xy - gl_FragCoord.xy) / pixelsPerUnit; // units
+            vec2 at = vUv + (lampAt(lamp.place, lamp.line, gl_FragCoord.xy) - gl_FragCoord.xy) / pixelsPerUnit; // units
             vec3 to = vec3(at.x / ppm, eye - at.y / ppm, shoreAway) - vec3(vUv.x * away / kSeaFocal, wave.x, away);
             if (to.y <= 0.0) continue;
             float far = length(to) * ppm * pixelsPerUnit / lamp.place.z; // in radii
@@ -962,7 +962,7 @@ vec4 reliefGround(float span, bool blendTiles) {
     vec3 add = vec3(0);
     for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
         Lamp lamp = layer.lamps[i];
-        vec2 delta = (lamp.place.xy - gl_FragCoord.xy) / lamp.place.z;
+        vec2 delta = (lampAt(lamp.place, lamp.line, gl_FragCoord.xy) - gl_FragCoord.xy) / lamp.place.z;
         float falloff = max(0.0, 1.0 - length(delta));
         if (falloff <= 0.0) continue;
         vec3 direction = normalize(vec3(delta.x, -delta.y, 0.28));
@@ -1022,7 +1022,7 @@ void main() {
         vec3 shone = vec3(0);
         for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
             Lamp lamp = layer.lamps[i];
-            float glow = max(0.0, 1.0 - length(lamp.place.xy - gl_FragCoord.xy) / lamp.place.z);
+            float glow = max(0.0, 1.0 - length(lampAt(lamp.place, lamp.line, gl_FragCoord.xy) - gl_FragCoord.xy) / lamp.place.z);
             shone += lamp.color.rgb * (lamp.place.w * glow * glow);
         }
         rgb += (rgb + 0.15) * 0.57 * shone;

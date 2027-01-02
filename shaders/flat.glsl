@@ -7,6 +7,7 @@ const float kPicturePixels = 8.0; // a picture has 8 pixels per m (FlatView::kPi
 struct Lamp {
     vec4 place; // xy: screen pixels, z: radius (pixels), w: strength
     vec4 color; // rgb, linear light
+    vec4 line;  // xy: from the middle of a tube of light to one end (screen pixels), else 0
 };
 layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  origin;       // xy: screen pixels of the plane's origin, z: screen pixels per m, w: number of lamps
@@ -30,9 +31,15 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  cave;         // rgb (sRGB), strength of the glow of the water under a roof of rock
     vec4  look;         // x: diameter of the sun or moon (units), y: foam at the shore, z: curls of the clouds, w: stars
     vec4  seaLost[6];   // the slopes (variance) each level of the waves no longer shows: 8 levels of 3 tiles, one after another
-    Lamp  lamps[36];
+    Lamp  lamps[64];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
 } layer;
+
+// The place of a lamp nearest to a point of the screen: its own, or on a tube of light the nearest of it
+vec2 lampAt(vec4 place, vec4 line, vec2 point) {
+    float long2 = dot(line.xy, line.xy);
+    return long2 > 0.0 ? place.xy + line.xy * clamp(dot(point - place.xy, line.xy) / long2, -1.0, 1.0) : place.xy;
+}
 
 // Share of the light of the sky that reaches a point y m high: it fades out with the depth below the ground
 float skyOpen(float y) {

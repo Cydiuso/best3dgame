@@ -66,15 +66,19 @@ struct GroundPlace {
     float worldY(float y) const { return ground.top() - (y - top) * (ground.top() - ground.bottom) / h; }
 };
 
-// A light at x, y (m) on the ground of this layer
-void lightGround(FlatLayer& layer, const GroundPlace& at, float x, float y, float radius, uint32_t rgb, float strength) {
+// A light at x, y (m) on the ground of this layer; alongX, alongY (m): a tube of light from there so far
+void lightGround(FlatLayer& layer, const GroundPlace& at, float x, float y, float radius, uint32_t rgb, float strength,
+                 float alongX = 0, float alongY = 0) {
     const float light[] = {(float)(rgb >> 16) / 255, (float)((rgb >> 8) & 255) / 255, (float)(rgb & 255) / 255};
-    const float px = at.screenX(x), py = at.screenY(y), r = radius * at.ppm();
+    const float px = at.screenX(x + alongX / 2), py = at.screenY(y + alongY / 2), r = radius * at.ppm();
+    const float halfX = at.screenX(x + alongX) - px, halfY = at.screenY(y + alongY) - py;
+    const float wide = r + std::abs(halfX), high = r + std::abs(halfY);
     if (strength <= 0 || r < 1) return;
     // One that reaches nothing of the picture takes no place
-    if (px + r < layer.viewX || px - r > layer.viewX + layer.viewW || py + r < layer.viewY || py - r > layer.viewY + layer.viewH)
+    if (px + wide < layer.viewX || px - wide > layer.viewX + layer.viewW || py + high < layer.viewY ||
+        py - high > layer.viewY + layer.viewH)
         return;
-    layer.addOrJoinLight(px, py, r, light, strength);
+    layer.addOrJoinLight(px, py, r, light, strength, halfX, halfY);
 }
 
 // A fire in this rectangle (flat.frag: fireStrip has the same three numbers). It is cut into upright strips. Each knows
@@ -726,14 +730,37 @@ void ScreenGraph::hemLamps(const Frame& f) {
     for (size_t i = 0; i < land->lights.size(); ++i) {
         const FlatLight& lamp = land->lights[i];
         const float x = at.worldX(lamp.x), y = at.worldY(lamp.y), most = lamp.radius / at.ppm();
-        for (int way = 0; way < ReliefPicture::kLampWays; ++way) {
-            const float angle = ((float)way / ReliefPicture::kLampWays - 0.5f) * 6.2831853f, dx = std::cos(angle), dy = std::sin(angle);
+        // How far the light gets from px, py (m) towards dx, dy
+        const auto free = [&](float px, float py, float dx, float dy) {
             float away = 0;
-            while (away < kFree && f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
-            while (away < most && !f.terrain->solidAt(x + dx * away, y + dy * away)) away += kStep;
-            groundPicture_->lampReach[i][(size_t)way] = away;
-            if (dy > 0.5f && away >= most) shutIn[i] = 0;
+            while (away < kFree && f.terrain->solidAt(px + dx * away, py + dy * away)) away += kStep;
+            while (away < most && !f.terrain->solidAt(px + dx * away, py + dy * away)) away += kStep;
+            return away;
+        };
+        const float halfX = at.worldX(lamp.x + lamp.halfX) - x, halfY = at.worldY(lamp.y + lamp.halfY) - y;
+        const float half = std::hypot(halfX, halfY);
+        if (half <= 0) {
+            for (int way = 0; way < ReliefPicture::kLampWays; ++way) {
+                const float angle = ((float)way / ReliefPicture::kLampWays - 0.5f) * 6.2831853f, dx = std::cos(angle), dy = std::sin(angle);
+                const float away = free(x, y, dx, dy);
+                groundPicture_->lampReach[i][(size_t)way] = away;
+                if (dy > 0.5f && away >= most) shutIn[i] = 0;
+            }
+            continue;
         }
+        // A tube: places along it from one end to the other, each to both sides of it (first to its left, seen from the
+        // first end: relief.frag)
+        constexpr int kAlong = ReliefPicture::kLampWays / 2;
+        const float   leftX = -halfY / half, leftY = halfX / half;
+        for (int k = 0; k < kAlong; ++k) {
+            const float t = 2.0f * (float)k / (kAlong - 1) - 1, px = x + halfX * t, py = y + halfY * t;
+            for (int side = 0; side < 2; ++side) {
+                const float sign = side == 0 ? 1.0f : -1.0f, away = free(px, py, leftX * sign, leftY * sign);
+                groundPicture_->lampReach[i][(size_t)(side * kAlong + k)] = away;
+                if (leftY * sign > 0.5f && away >= most) shutIn[i] = 0;
+            }
+        }
+        if (std::abs(halfY) > std::abs(halfX) && free(x + std::abs(halfX), y + std::abs(halfY), 0, 1) >= most) shutIn[i] = 0;
     }
     // The near water got the lights there were when it was drawn: what burns in a room is no mirror image on it, and costs nothing there
     for (FlatLayer& water : overlay_->flatsToChange()) {
@@ -2062,12 +2089,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (burnt.radius > 0 && burnt.strength > 0 && scorched_.size() < kMaxScorches) scorched_.push_back(burnt);
         break;
     }
-    case LogicFn::ScreenLight: { // x, y, radius, strength, color
+    case LogicFn::ScreenLight: { // x, y, radius, strength, color, along x, along y
         FlatLayer* land = overlay_->groundFlat();
         if (!land || land->ground.fillScale <= 0 || !f.terrain || f.terrain->empty()) break;
         const FlatQuad& q = land->quads.front();
         lightGround(*land, {*f.terrain, q.x, q.y, q.w, q.h}, number(in[0], -65536, 65536), number(in[1], -65536, 65536),
-                    number(in[2], 0, 1024), color(in[4]), number(in[3], 0, 8));
+                    number(in[2], 0, 1024), color(in[4]), number(in[3], 0, 8), number(in[5], -256, 256), number(in[6], -256, 256));
         break;
     }
     case LogicFn::ScreenFire: { // x, y, width, height, anchor, time, strength, seed, wind, image, columns, rows, rate

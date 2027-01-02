@@ -136,6 +136,7 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   screen.ground_skin({ skin = 5, pattern = "studs", block_width = 2.4, block_height = 1.1, rock = 0xa9473a, rock_low = 0x8f3c38, groove = 0x3a1414,
       rim = 0xb56a3a, roughness = .1, cover_share = 0, blades = 0, leaves = 0 })
   screen.light({ x = 46, y = 21, radius = 7, strength = 1.5, color = "ffa04c" }) -- its light ends at walls and floors
+  screen.light({ x = 40, y = 24, along_x = 8, radius = 3.5, strength = 2, color = "ff3090" }) -- a tube from x 40 to 48
   screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, back_dim = .8, ... })
   -- (back_dim: the back of floors and the wall behind get darker, so what one stands on, in the plane, is what is bright)
   ```

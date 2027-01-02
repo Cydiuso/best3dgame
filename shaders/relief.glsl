@@ -20,18 +20,27 @@ layout(std140, set = 0, binding = 0) uniform Relief {
     vec4 shape;        // x: how much of the depth image of the sun 4 m are, y: how far around a place its light is taken away (m),
                        // z: how much darker what is built gets behind the plane, 0..1
     vec4 scorched[48]; // x, y, radius (m), strength
-    vec4 lampPlace[36]; // x, y (m), reach (m), strength
-    vec4 lampColor[36];  // w: 1 = it is hemmed in (lampReach)
+    vec4 lampPlace[64]; // x, y (m), reach (m), strength
+    vec4 lampColor[64];  // w: 1 = it is hemmed in (lampReach)
     vec4 shockPlace[16]; // x, y, reach (m), strength; the first without strength ends the list
     vec4 shockTime[16];  // x: s since it went off, y: how fast its front runs (m/s)
     vec4 indoors;        // rgb the faint light in front of the wall behind, w how dark it is there by day
     Skin skins[8];       // what the rules have built of the ground
     vec4 lampGrid;       // xy its lower left corner (m), zw cells per m: which lamps reach a place
     uvec4 lampCells[168]; // 24 x 14 cells from the lower left, two in each: the bits of their lamps
-    vec4 lampReach[576]; // per lamp 64 ways, counter-clockwise from the left: m to where a wall ends its light
+    uvec4 lampReach[512]; // per lamp 64 ways, counter-clockwise from the left: m to where a wall ends its light.
+                         // A tube: 32 places along it to its left, then 32 to its right
+    uvec4 lampLine[16];  // per lamp, four in a vector: from the middle of a tube of light to one end (lampHalf), 0 no tube
     vec4 scorchGrid;     // as lampGrid, for the burnt places
     uvec4 scorchCells[28]; // 8 x 7 cells
 } relief;
+// How far lamp i gets into way a (0..63) before a wall ends its light (m): unsigned 16 bit numbers in 1/256 m
+float lampWay(int i, int a) {
+    uint two = relief.lampReach[i * 8 + (a >> 3)][(a >> 1) & 3];
+    return float((a & 1) == 0 ? two & 0xFFFFu : two >> 16) / 256.0;
+}
+// Half the way along a tube of light (m), 0 for a round lamp: two signed 16 bit numbers in 1/256 m
+vec2 lampHalf(int i) { return unpackSnorm2x16(relief.lampLine[i >> 2][i & 3]) * (32767.0 / 256.0); }
 
 // A model or a loose piece (the ground itself: unmoved)
 layout(push_constant) uniform Piece {

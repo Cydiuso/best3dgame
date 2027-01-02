@@ -1512,10 +1512,12 @@ std::vector<NodeDef> buildCatalog() {
                "strength 0 to 1. Up to 64 places; one that stays the same costs next to nothing."),
         action("screen.light", "Light the ground", "Screen", LogicFn::ScreenLight,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 6},
-                {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"}}, {},
+                {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"},
+                {"along_x", "Along x", T::Number}, {"along_y", "Along y", T::Number}}, {},
                "A light on the pixel ground, for this picture. Run it after Draw pixel ground (with a Fill scale) and "
                "before the foreground water, which mirrors it. Position and radius in metres of the map, strength 0 "
-               "to 8. Beyond 36 lights the nearest ones become one. Between what is built (\"Skin of the ground by outline\") it "
+               "to 8. Beyond 64 lights the nearest ones become one. Along x, y (metres): the light is a tube from x, y this "
+               "far, as bright all along it - one light for a neon tube or a strip of lamps. Between what is built (\"Skin of the ground by outline\") it "
                "shines only as far as walls and floors let it."),
         action("screen.fire", "Draw fire", "Screen", LogicFn::ScreenFire,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},

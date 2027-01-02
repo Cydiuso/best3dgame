@@ -130,7 +130,7 @@ void main() {
     float weight = 0.0;
     int count = int(layer.origin.w + 0.5);
     for (int i = 0; i < count; ++i) {
-        vec2 d = pos - layer.lamps[i].place.xy;
+        vec2 d = pos - lampAt(layer.lamps[i].place, layer.lamps[i].line, pos);
         float r = layer.lamps[i].place.z, q = dot(d, d) / (r * r);
         if (q >= 1.0) continue;
         vec3 toLight = normalize(vec3(-d.x, d.y, r * 0.4)); // (screen y points down, the plane's up)

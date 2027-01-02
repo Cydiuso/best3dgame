@@ -2032,13 +2032,18 @@ void firesAndLight() {
     const auto& lights = overlay.flats()[0].lights;
     check(lights.size() == 1 && lights[0].x == 600 && lights[0].y == 360 && lights[0].radius == 60 &&
           lights[0].strength == 2 && lights[0].color[2] == 128 / 255.0f, "light in metres of the map, only on a drawn ground");
+    draw({land, "screen.light x 1 y 4 radius 3 along_x 2"});
+    const auto& tube = overlay.flats()[0].lights;
+    check(tube.size() == 1 && tube[0].x == 600 && tube[0].halfX == 20 && tube[0].halfY == 0, "a tube of light: its middle and the way to one end");
+    draw({"screen.light x 2 y 4", land, "screen.light x 2 y 4 radius 3 strength 2 color \"ff0080\"", "screen.light x 3 y 4 strength 0",
+          "screen.water front 1 ppm 10 waterline 90 shimmer 1.5", "screen.water ppm 10 waterline 90 shimmer 1.5"});
     const FlatLayer& near_ = overlay.flats()[1];
     check(near_.lights.size() == 1 && near_.lights[0].x == 600 && near_.shimmer == 1.5f, "the near water mirrors the lights");
     check(near_.quads[0].y == 360 + 180 - 5 * 20, "the shimmer reaches five metres up");
     check(overlay.flats()[2].lights.empty() && overlay.flats()[2].shimmer == 0, "the far water does neither");
 
     std::vector<std::string> many{land};
-    for (int i = 0; i < FlatLayer::kMaxLights + 8; ++i) many.push_back("screen.light x " + std::to_string(0.5 * (i % (FlatLayer::kMaxLights / 2))) + " y 4 radius 2");
+    for (int i = 0; i < FlatLayer::kMaxLights + 8; ++i) many.push_back("screen.light x " + std::to_string(0.25 * (i % (FlatLayer::kMaxLights / 2))) + " y 4 radius 2");
     draw(many);
     check(overlay.flats()[0].lights.size() == (size_t)FlatLayer::kMaxLights, "lights are bounded");
     float strongest = 0;

@@ -815,8 +815,11 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             lamp.place[2] = from.radius;
             lamp.place[3] = from.strength;
             std::copy(from.color, from.color + 3, lamp.color);
-            if (soft) // (in the pixels it is drawn with)
+            lamp.line[0] = from.halfX, lamp.line[1] = from.halfY;
+            if (soft) { // (in the pixels it is drawn with)
                 for (int c = 0; c < 3; ++c) lamp.place[c] *= scale;
+                lamp.line[0] *= scale, lamp.line[1] *= scale;
+            }
         }
         const size_t maskBytes = masked ? words * sizeof(uint32_t) : sizeof(uint32_t); // (never an empty array)
         data_.assign(sizeof head + 2 * maskBytes, std::byte{0});

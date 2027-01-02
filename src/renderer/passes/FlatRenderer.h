@@ -96,9 +96,10 @@ public:
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
+            float line[4];       // xy: from the middle of a tube of light to one end (pixels), else 0
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 1536, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 3456, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

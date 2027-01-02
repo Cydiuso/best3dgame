@@ -199,15 +199,25 @@ void main() {
     while ((near.x | near.y) != 0u) { // (only the lamps that reach this place: a castle has three dozen)
         int i = near.x != 0u ? findLSB(near.x) : 32 + findLSB(near.y);
         if (near.x != 0u) near.x &= near.x - 1u; else near.y &= near.y - 1u;
-        vec3 to = vec3(relief.lampPlace[i].xy, 0.9) - vWorld;
+        vec2 half1 = lampHalf(i), from = vWorld.xy - relief.lampPlace[i].xy;
+        float long2 = dot(half1, half1), t = long2 > 0.0 ? clamp(dot(from, half1) / long2, -1.0, 1.0) : 0.0; // nearest of a tube
+        vec3 to = vec3(relief.lampPlace[i].xy + half1 * t, 0.9) - vWorld;
         if (kWalled && relief.lampColor[i].w > 0.0) to.z *= 0.5; // (in a room it hangs nearer to the wall behind)
         float reach = length(to) / max(relief.lampPlace[i].z, 0.01);
         if (reach >= 1.0) continue;
         float fall = (1.0 - reach) * (1.0 - reach);
         if (kWalled && relief.lampColor[i].w > 0.0) { // (walls and floors catch it: they shine themselves, what lies behind stays dark)
-            float way = (atan(-to.y, -to.x) * 0.15915494 + 0.5) * 64.0;
-            int   a = int(way) & 63, b = (a + 1) & 63;
-            float end = mix(relief.lampReach[i * 16 + (a >> 2)][a & 3], relief.lampReach[i * 16 + (b >> 2)][b & 3], fract(way));
+            float way;
+            int   a, b;
+            if (long2 > 0.0) {
+                way = (t * 0.5 + 0.5) * 31.0;
+                int side = half1.x * from.y - half1.y * from.x >= 0.0 ? 0 : 32;
+                a = side + min(int(way), 31), b = side + min(int(way) + 1, 31);
+            } else {
+                way = (atan(-to.y, -to.x) * 0.15915494 + 0.5) * 64.0;
+                a = int(way) & 63, b = (a + 1) & 63;
+            }
+            float end = mix(lampWay(i, a), lampWay(i, b), fract(way));
             fall *= 1.0 - smoothstep(end + 0.25, end + 1.25, length(to.xy));
         }
         light += relief.lampColor[i].rgb * (relief.lampPlace[i].w * fall * 1.6 * (0.25 + 0.75 * max(dot(n, normalize(to)), 0.0)));
