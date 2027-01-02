@@ -228,6 +228,13 @@ data 2 "value" 3 "number"
     check(score() == 12, "half an update shows nothing");
     sent({.update = 3, .part = 0, .parts = 2, .full = true});
     check(score() == 0, "all values without it: it is gone");
+
+    // As many lists as there may be, in packets that fit; one more is not sent
+    ScreenMsg many{.update = 4, .full = true};
+    for (int i = 0; i <= kMaxScreenLists; ++i) many.lists.push_back({.name = std::to_string(i), .entries = {(float)i, 2}});
+    const auto read = decodeServerMessage(encode(many));
+    check(read && std::get<ScreenMsg>(*read).lists.size() == (size_t)kMaxScreenLists && std::get<ScreenMsg>(*read).lists.back().name == std::to_string(kMaxScreenLists - 1),
+          "the most lists");
 }
 
 // A click belongs to what stood there before it: the second button appears when the first is clicked, at its place
