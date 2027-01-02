@@ -27,7 +27,7 @@
 // event may run at most kLogicBudget instructions (protection against endless loops).
 
 // (about a millisecond at the very most: enough for a rule that walks over dozens of figures several times)
-constexpr int kLogicBudget = 100000;
+constexpr int kLogicBudget = 150000;
 // Flows that wait for another one at the same time (custom events, loops, "Sequence", "Run a rune")
 constexpr int kLogicDepth = 128;
 
