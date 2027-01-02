@@ -1188,6 +1188,7 @@ private:
     bool                minimapTurns_ = false;   // setting: the minimap rotates along (otherwise north up)
     bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
     int                 volume_ = 70;            // master volume in percent
+    AudioDevice::Output soundOutput_;            // chosen in the options, no id = the default one of the system
     int                 musicVolume_ = 80;       // screen music, relative to the master
     int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: set the switch like this as soon as possible
     Vitality            localLife_;             // only in the local game: health of the own figure

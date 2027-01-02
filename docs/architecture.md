@@ -63,7 +63,9 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                Vibration: Input::vibrate(strong, weak, seconds) adds an effect, Input::nextVibration mixes the running
                ones (the strongest counts) once per frame and Gamepads::update hands it to the gamepad in use.
                Only while the gamepad is in use, never without the focus
-               AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
+               AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3;
+               both follow the system when another device becomes the default one or the device disappears; choose() names a
+               certain one (setting "sound_output"), replaced by the default one while it is not there
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
                (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A SoundBuffer holds

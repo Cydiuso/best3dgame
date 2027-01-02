@@ -1983,7 +1983,7 @@ std::vector<NodeDef> buildCatalog() {
                "switch): put the ones your game needs onto its options page. On the title screen \"world:NAME\" "
                "shows the setting NAME of the project for a new world, and \"Start a world\" plays what was chosen. "
                "Setting = its key: language, "
-               "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, screen_shake, vibration, minimap_turns, "
+               "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, sound_output, screen_shake, vibration, minimap_turns, "
                "mouse_sensitivity, mouse_vertical, "
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
                "occlusion, color_grading, graphics_quality (one choice that sets the others), plants; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "

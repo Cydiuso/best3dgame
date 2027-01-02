@@ -396,6 +396,7 @@ bool Game::begin(const GameOptions& options) {
     // Test runs always show the same places in the menu (before/after comparable), otherwise different ones each time
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Test runs are silent (they run alongside), except with --sound; --audio-out records instead
+    audio_.device().choose(soundOutput_.id);
     audio_.init(options.maxFrames == 0 || options.sound, options.audioOut, (float)volume_ / 100.0f);
 
 
@@ -4588,6 +4589,8 @@ void Game::loadSettings() {
         else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
         else if (line.starts_with("musicvolume=")) musicVolume_ = std::clamp(atoi(line.c_str() + 12), 0, 100);
+        else if (line.starts_with("soundoutput=")) soundOutput_.id = line.substr(12);
+        else if (line.starts_with("soundoutputname=")) soundOutput_.name = line.substr(16);
         else if (line.starts_with("monitor=")) monitor_ = line.substr(8);
         else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
         else if (line.starts_with("vsync=")) vsync_ = line.substr(6) != "0";
@@ -4630,6 +4633,7 @@ void Game::saveSettings() const {
     if (pictureSaved_) // (scale, samples, shadows, detail, water, clouds, shafts, bloom, occlusion, plants)
         out << std::format("picture={} {} {} {} {} {} {} {} {} {}\n", picture_.scale, picture_.samples, picture_.shadows, picture_.detail,
                            picture_.water, picture_.clouds, picture_.shafts, (int)picture_.bloom, (int)picture_.occlusion, picture_.plants);
+    if (!soundOutput_.id.empty()) out << "soundoutput=" << soundOutput_.id << "\nsoundoutputname=" << soundOutput_.name << "\n";
     if (!language_.empty()) out << "language=" << language_ << "\n";
     out << bindings_.settingsText(); // keys the player changed (game/Bindings.h)
 }

@@ -39,6 +39,7 @@ public:
     void init(bool useDevice, std::filesystem::path recordPath, float volume);
     void shutdown();
     void setVolume(float volume); // 0..1
+    AudioDevice& device() { return device_; } // which output plays (options page)
 
     // Every frame: listener (camera), delayed sounds, ambience. world = nullptr: no world loaded
     // hours: time of day by the sun (WorldClock::sunHours) for the ambience – birds during the day, crickets, owl and frogs at night

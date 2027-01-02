@@ -54,7 +54,8 @@ public:
     // The keys of the settings of the program (Game::setting knows each; the editor offers them in a list), besides
     // "world:NAME" for a setting of the project on its title screen
     static constexpr const char* kKeys[] = {
-        "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake", "vibration", "button_pictures",
+        "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "music_volume", "sound_output",
+        "screen_shake", "vibration", "button_pictures",
         "mouse_sensitivity", "mouse_vertical",
         "minimap_turns", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
         "light_shafts", "bloom", "occlusion", "color_grading", "graphics_quality", "plants", "ai_chat"};

@@ -97,6 +97,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
 
 void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain) {
     if (!ready_) return;
+    device_.update();
     std::erase_if(retiredSounds_, [](const auto& sound) { return sound.use_count() == 1; });
     listener_ = listener.position;
     world_ = world;

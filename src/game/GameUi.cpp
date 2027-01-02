@@ -685,7 +685,8 @@ void Game::drawOptionsPage(const MenuArea& a) {
         note(tr("VSync: no tearing, but at most as many frames as the monitor shows. Max. FPS and FPS in the "
                 "background (window without focus) save power and heat."));
     } else if (optionsTab_ == 2) {
-        settings({"volume", "music_volume"}, {});
+        settings({"volume", "music_volume", "sound_output"}, {});
+        if (const std::string on = audio_.device().playingOn(); !on.empty()) note(trf("The sound comes from: {}", on)); // (in full length)
     } else {
         drawControlsOptions(x, cy, w, a.y + a.h - m);
     }
@@ -1541,6 +1542,22 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
     if (key == "music_volume")
         return levels(tr("Music volume"), musicVolume_ > 0 ? std::format("{} %", musicVolume_) : std::string(tr("off")),
                       optionSteps(Option::MusicVolume), [&](int d) { cycleMusicVolume(d); });
+    if (key == "sound_output") { // the default one of the system, then every output there is
+        std::vector<AudioDevice::Output> all = audio_.device().outputs();
+        if (all.empty()) return false; // (no sound at all: nothing to choose)
+        const auto chosen = std::ranges::find(all, soundOutput_.id, &AudioDevice::Output::id);
+        int at = soundOutput_.id.empty() ? 0 : (int)(chosen - all.begin()) + 1;
+        const bool missing = at > (int)all.size(); // unplugged: stays chosen and plays again when it is back
+        if (missing) all.push_back({.id = soundOutput_.id, .name = trf("not connected: {}", soundOutput_.name)});
+        return levels(tr("Sound output"), at == 0 ? std::string(tr("as in the system##output")) : all[(size_t)at - 1].name,
+                      {at, (int)all.size() + 1}, [&](int d) {
+                          const int to = std::clamp(at + d, 0, (int)all.size());
+                          if (to == at) return;
+                          soundOutput_ = to == 0 ? AudioDevice::Output{} : all[(size_t)to - 1];
+                          audio_.device().choose(soundOutput_.id);
+                          saveSettings();
+                      });
+    }
     if ((key == "mouse_sensitivity" || key == "mouse_vertical") && !mouseTurnsView()) return false;
     if (key == "mouse_sensitivity" || key == "mouse_vertical") { // (the arrows of a menu row: steps of 0.05)
         const bool vertical = key == "mouse_vertical";
