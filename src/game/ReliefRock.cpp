@@ -291,6 +291,14 @@ struct Plan {
                         const float pixels = (0.15f - edge[at]) / (steep * m.pixel);
                         if (built(look, nearestSkin(m, c + (int)std::lround(to.x * pixels), r - (int)std::lround(to.y * pixels)) & 7)) room[at] = 0;
                     }
+                    // (midway between two of them there is no nearest: what is built on any side keeps the rock out of the gap)
+                    if (room[at] > 0 && steep < 0.8f && edge[at] > -2.6f) {
+                        const float reach = (0.15f - edge[at]) / m.pixel;
+                        for (int way = 0; way < 12 && room[at] > 0; ++way) {
+                            const int x = c + (int)std::lround(std::cos((float)way * kPi / 6) * reach), y = r + (int)std::lround(std::sin((float)way * kPi / 6) * reach);
+                            if (m.isRock(x, y) && built(look, m.skinAt(x, y) & 7)) room[at] = 0;
+                        }
+                    }
                     continue;
                 }
                 skin[at] = nearestSkin(m, c, r);
