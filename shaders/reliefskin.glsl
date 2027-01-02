@@ -1,5 +1,6 @@
 // What the rules have built of a ground in depth (relief.frag, kinds from ReliefVertex::Skin on): walls of hewn stone, floors of
 // timber, roofs, plaster - painted over flat faces from a few numbers of the vertices (game/ReliefRock). Needs reliefrock.glsl.
+// Cardboard, paper, bricks with studs, painted wood, boards, felt and high-rises are in reliefcraft.glsl
 //
 // vColor: r below 0.5 torn open, above 0.5 how much grows over it; g distance to the edge of its face (1 = 0.5 m); timber: g and b
 // metres to its upper and lower face (1 = 2.55 m; upright: left and right). vExtra: light of the sky, which arrangement of the
@@ -555,6 +556,8 @@ void ragged(vec3 p, vec3 n, vec2 q, vec2 pixel, Skin skin, int pattern, float to
     s.color *= 1.0 - (torn > 0.04 ? 0.25 : 0.55) * smoothstep(0.30, 1.05, near + 0.65 * (flecks.w - 0.5)) * (0.6 + 0.4 * flecks.x);
 }
 
+#include "reliefcraft.glsl"
+
 // As rockAlbedo of reliefrock.glsl, of what the rules have built
 vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n, inout float sky, out float wax) {
     Skin skin = relief.skins[kind & 7];
@@ -566,7 +569,11 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     vec3 along = side ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), across = level ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
     vec2 pixel = max(fwidth(q), vec2(1e-4));
     Surface s;
-    if (pattern == kPlanks && !behind) s = timber(p, n, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, side, arrangement);
+    float age = 1.0; // (how much the years have stained it)
+    if (kCraft && pattern >= kCardboard) {
+        Spot w = Spot(p, n, q, pixel, c, soft, torn, max(pixel.x, pixel.y), fwidth(p.z) + 1e-4, behind, level, side, !level && !side && torn < 0.04, arrangement);
+        s = crafted(w, skin, pattern, extra.z), age = skin.wet.w;
+    } else if (pattern == kPlanks && !behind) s = timber(p, n, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, side, arrangement);
     else if (pattern == kTiles) s = tiles(q, pixel, skin, arrangement);
     else if (pattern == kPlaster) s = plaster(q, pixel, skin, arrangement, soft);
     else if (pattern == kPlanks) s = boards(q.yx, pixel.yx, skin, vec2(3.4, max(skin.size.y, 0.12)), arrangement, 1.0); // (a wall of boards)
@@ -576,7 +583,8 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     else if (pattern == kGrating) s = grating(p, n, q, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, behind);
     else if (pattern == kCasing) s = casing(q, pixel, skin, c.g * 2.55, c.b * 2.55, (kind & 32) != 0, level, behind);
     else s = rubble(q * 0.45, pixel * 0.45, skin);
-    if (pattern >= kPanels && (pattern != kPanels || min(skin.size.x, skin.size.y) >= kTileSize)) ragged(p, n, q, pixel, skin, pattern, torn, behind, c, s);
+    if (kCraft && pattern >= kCardboard) {} // (they show their wounds themselves)
+    else if (pattern >= kPanels && (pattern != kPanels || min(skin.size.x, skin.size.y) >= kTileSize)) ragged(p, n, q, pixel, skin, pattern, torn, behind, c, s);
     else if (torn > 0.04 && pattern != kPlanks) {
         Surface inner = rubble(q, pixel, skin);
         float much = smoothstep(0.10, 0.34, torn);
@@ -591,7 +599,7 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     vec4 broad = noises(p * vec3(0.50, 0.62, 0.50));
     // Stains of many years, running down from the edges; cooler and warmer
     vec4 runs = noises(vec3(q.x * 1.7, q.y * 0.28, 44.5));
-    color *= 1.0 - 0.30 * smoothstep(0.52, 0.80, 0.6 * runs.x + 0.4 * broad.x);
+    color *= 1.0 - 0.30 * age * smoothstep(0.52, 0.80, 0.6 * runs.x + 0.4 * broad.x);
     color *= mix(vec3(0.95, 0.99, 1.06), vec3(1.05, 1.0, 0.93), smoothstep(0.3, 0.7, broad.w)) * (0.90 + 0.20 * broad.z);
     if (pattern != kPlanks && pattern < kGrating && !behind) { // its outline is worn and pale
         float edge = c.g * 0.5, width = 0.020 + 0.06 * runs.z * runs.z, line = 1.0 - smoothstep(width * 0.5, width + pixel.x, edge);
@@ -619,6 +627,7 @@ vec3 skinAlbedo(vec3 p, int kind, vec4 c, vec3 extra, float burnt, inout vec3 n,
     float damp = 1.0 - smoothstep(0.2, 1.4 + 1.1 * broad.x, p.y - relief.heights.z);
     color = mix(color, color * skin.wet.rgb, damp);
     wax = damp * 0.25 * smoothstep(0.35, 0.80, runs.y);
+    if (kCraft) wax = max(wax, gSheen * (1.0 - cover)), gGlow *= (1.0 - cover) * (1.0 - 0.7 * damp);
     n = normalize(n - (along * s.slope.x + across * s.slope.y) * (1.0 - 0.7 * cover));
     return color;
 }

@@ -3,7 +3,8 @@ var "View"  { value = 1, show = true } -- of runes/Look.luau
 var "Night" { value = 0, show = true }
 var "Turn"  { value = 0, show = true } -- degrees
 var "Break" { value = 0, show = true }
-var "Metal" { value = 0, show = true } -- 1: of plates, gratings and pipes instead of stone and timber
+var "Style" { value = 0, show = true } -- of what it is built: 0 stone and timber, 1 plates, gratings and pipes, 2 toys, 3 a high-rise
+var "Samples" { value = 0, show = true } -- 1: no castle but one large piece of every skin side by side, each with a hole and a wall behind
 
 local F = 14
 
@@ -72,12 +73,32 @@ local function build()
     match.carve_back(57.5, 29.5, 2.2, 0.5, 9)
 end
 
-local broken, speed = false, {}
+-- Seven pieces of 15 m: a block with a step and a hole shot through it, beside it a room with the same wall behind
+local function samples()
+    match.reset_ground()
+    solid(rect(4, 0, 124, 8), 1)
+    for skin = 1, 7 do
+        local x = 5 + (skin - 1) * 17
+        solid(rect(x, 8, x + 9, 24), skin)
+        solid(rect(x + 9, 8, x + 15.5, 13), skin)
+        solid(rect(x + 9, 22.4, x + 15.5, 24), skin)
+        back(rect(x + 8, 12, x + 15.5, 23), skin)
+        match.stamp_ground(x + 3.6, 19.5, 2, 2, false, .25, 5)
+        match.stamp_ground(x + 9.4, 24, 1.3, 1.3, false, .25, 6)
+        match.carve_back(x + 12.6, 17.6, 1.2, .4, 7)
+    end
+end
+
+local broken, shown, speed = false, 0, {}
 on("match_start", function()
     build()
     flow.start_timer("Look", .05, true)
 end)
 on("timer", { name = "Look" }, function()
+    if Samples ~= shown then
+        shown = Samples
+        if shown == 1 then samples() else match.reset_ground() build() end
+    end
     if Break == 1 and not broken then
         broken = true
         for _, x in { 73, 83 } do match.stamp_ground(x, 24, 2.6, 2.6, false, .25, 5) end

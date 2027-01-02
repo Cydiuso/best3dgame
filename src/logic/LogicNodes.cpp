@@ -1573,11 +1573,17 @@ std::vector<NodeDef> buildCatalog() {
                "wide; Block width is the distance of the joists, Block height the width of a board), tiles (a roof: Block width and "
                "Block height of a tile), plaster (a smooth wall, its stones show in places, with Roughness 0 nowhere), panels (painted plates of metal of uneven size, Block width and Block height "
                "are their mean; below 0.8 m they are wall tiles), grating (a catwalk: rails, struts every Block width, bars every Block height), casing (a "
-               "pipe or hose: ribs every Block height, clamps every Block width), rock (as the rest of the ground, in these colors). "
+               "pipe or hose: ribs every Block height, clamps every Block width), cardboard (brown board in pieces of this size, with tape "
+               "and folds), paper (coloured sheets one before the other: length of their waves and distance of their edges), studs (bricks of "
+               "plastic, with studs wherever they are open above), blocks (painted wood), board (fields of a game in both stone colors, each "
+               "begins at a multiple of its size from 0, 0; Roughness below 0.1 is printed card), felt (sewn together from pieces of this size), "
+               "glazing (the front of a high-rise: width of a window, height of a floor; by night Variety says how many are lit), "
+               "rock (as the rest of the ground, in these colors). "
                "A skin without this node looks like rock. The stones are painted between both stone colors, Variety 0 to 1 says "
                "how much they differ; Roughness 0 to 1: how worn and uneven they are. What grows lies only on edges under the open sky: Cover 0 "
                "to 1 how much of them it takes, Blades and Leaves per square metre. Rim color paints the upper edge of panels and gratings and the "
-               "clamps of a casing (-1: none). Colors are numbers (0xRRGGBB); -1 (also Blades and Leaves) = "
+               "clamps of a casing (-1: none); it is the tape of cardboard, a third color of paper, studs and blocks, the frame of a board, the "
+               "thread of felt and the light in the windows of glazing. Colors are numbers (0xRRGGBB); -1 (also Blades and Leaves) = "
                "those of \"Show the ground in depth\". Another Pattern, size, Roughness, Cover, Blades or Leaves builds the ground anew, the rest changes at once."),
         action("screen.ground_relief", "Show the ground in depth", "Screen", LogicFn::ScreenGroundRelief,
                {{"eye_x", "Eye x", T::Number}, {"eye_y", "Eye y", T::Number}, {"distance", "Distance", T::Number, 60},

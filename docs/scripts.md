@@ -133,6 +133,8 @@ their values, those for the screen below `--!screen`; in the sources they stand 
   screen.ground_skin({ skin = 2, pattern = "planks", block_width = 1.3, block_height = .3, rock = 0x8a5f38, rock_low = 0x5c3d24 })
   screen.ground_skin({ skin = 3, pattern = "panels", block_width = 2.8, block_height = 2, rock = 0x7d9aa0, rock_low = 0x4f6b75, rim = 0xa8603a })
   screen.ground_skin({ skin = 4, pattern = "grating", block_width = 1.3, block_height = .17, rock = 0x7c8b90, rock_low = 0x4f5d64, rim = 0xa8693a })
+  screen.ground_skin({ skin = 5, pattern = "studs", block_width = 2.4, block_height = 1.1, rock = 0xa9473a, rock_low = 0x8f3c38, groove = 0x3a1414,
+      rim = 0xb56a3a, roughness = .1, cover_share = 0, blades = 0, leaves = 0 })
   screen.light({ x = 46, y = 21, radius = 7, strength = 1.5, color = "ffa04c" }) -- its light ends at walls and floors
   screen.ground_relief({ back_distance = 2.6, back_shade = .7, inside_light = 0x6E5E50, back_dim = .8, ... })
   -- (back_dim: the back of floors and the wall behind get darker, so what one stands on, in the plane, is what is bright)
@@ -150,6 +152,30 @@ their values, those for the screen below `--!screen`; in the sources they stand 
 
   Where plates are torn open they bend outward with bright edges or are missing, and one sees wool between ribs of steel instead of rubble.
   All fade to their mean color from afar, and none of them costs more than `courses`.
+
+  What somebody made by hand or in a factory (give these `cover_share`, `blades` and `leaves` 0; `roughness` also says how stained they are,
+  below .2 they are clean; the light of a sunny day makes colors a good deal brighter than their numbers):
+  - `cardboard`: smooth brown board, in pieces of about `block_width` x `block_height` (4 x 3 m) with folds and a printed arrow here and there,
+    some seams taped over (the tape in the color `rim`, without one a paler brown). A wound tears off the upper sheet, so the waves of the
+    core show; cut through it is sheet, waves, sheet.
+  - `paper`: coloured sheets one before the other like the hills of a paper theatre, each lower one throws a soft shadow on the next.
+    `block_width` is the length of their waves (7 to 12 m), `block_height` the distance from edge to edge (1 to 2 m); they take tones between
+    `rock` and `rock_low`, every third or so is `rim`. Torn paper is white, sheet after sheet.
+  - `studs`: bricks of plastic in rows of `block_height` (.8 to 1.5 m), about `block_width` long, in the colors `rock`, `rock_low` and `rim` (give it
+    neighbours: with `variety` 0 they are all one). From stud to stud it is `block_height` / 1.2. Wherever the top is level and free the body
+    carries real studs (nobody bumps into them); the wall behind is a plate full of them. Ground looks best with a height of whole rows: y a
+    multiple of `block_height`. Around a wound whole bricks are missing, one looks into the hollow ones behind.
+  - `blocks`: blocks or boards of wood, each painted in one of the three colors, the grain under the paint, edges worn with `roughness`. 3 x .9 m are
+    blocks, 5 x .35 m boards. Broken: raw wood.
+  - `board`: fields of `block_width` x `block_height` in `rock` and `rock_low`, each begins at a multiple of its size from 0, 0, so begin the ground there too.
+    A frame in the color `rim` runs along its edge. `roughness` .2 and more is inlaid wood, below .1 printed card. As a wall behind it is paler.
+  - `felt`: soft pieces of about `block_width` x `block_height` sewn together, a hem along the edge, thread in the color `rim`; white wool comes out of wounds.
+  - `glazing`: the front of a high-rise with a band of windows in every floor: `block_width` is a window (1.2 to 2.4 m), `block_height` a floor (3 to 4 m,
+    they begin at multiples of it from y = 0), `groove` the color of the dark glass. By night some rooms are lit, warm (in the color `rim`) or cool, more
+    of them with `variety`; they shine themselves, but light nothing around: put a `screen.light` there. Nothing blinks. Broken: dark rooms,
+    slabs of concrete, steel and pipes.
+
+  A ground with one of these gets a variant of the shader of its own, all others pay nothing for them.
 - Rock that collapses: `match.anchor_point(x, y, radius)` for every place that holds the ground (up to 256; without any only its foot
   does), then `local pieces, pixels = match.loosen_ground(depth, area)`. What hangs together neither with the lowest `depth` metres
   nor with such a place comes out of the ground: smaller than `area` m² it is gone, larger it is a loose piece with a number from 1

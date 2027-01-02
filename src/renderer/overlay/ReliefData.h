@@ -94,12 +94,13 @@ inline const std::vector<uint32_t>& reliefNoise() {
 
 // How a skin of the ground looks (node "Look of a skin of the ground"); colors linear
 struct ReliefSkin {
-    enum Pattern : uint8_t { Rock, Courses, Planks, Tiles, Plaster, Panels, Grating, Casing };
+    enum Pattern : uint8_t { Rock, Courses, Planks, Tiles, Plaster, Panels, Grating, Casing, Cardboard, Paper, Studs, Blocks, Board, Glazing, Felt };
+    static constexpr const char* kPatterns[] = {"rock", "courses", "planks", "tiles", "plaster", "panels", "grating", "casing", "cardboard", "paper", "studs", "blocks", "board", "glazing", "felt"}; // as a script names them
     Pattern pattern = Rock;
     float   blockWidth = 1.5f, blockHeight = 0.7f; // m
     float   roughness = 0.6f, edges = 1, brightness = 1, saturation = 1, cover = 0.5f, variety = 0.5f;
     Vec3    rock, rockLow, groove, wet, coverColor, coverDry;
-    int32_t rim = -1; // sRGB, 0xRRGGBB: painted edge of plates, gratings and the clamps of a casing; below 0: none
+    int32_t rim = -1; // sRGB, 0xRRGGBB: painted edge of plates, gratings and the clamps of a casing, a further color of later patterns (docs/scripts.md); below 0: none
 };
 constexpr int kReliefSkins = 8; // 0: the rock of the ground itself
 

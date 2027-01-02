@@ -146,12 +146,14 @@ bad line. Its rules do one thing at a time - set `A`, `B`, `C` and then `Do` by 
 
 Masonry (skins of the ground and the wall behind it): `tools/testprojects/masonry` builds a small castle. `View` 1 to 5 chooses the
 place (all, hall, tower, far away, foot of the tower), `Night` 1 lights the lamps, `Turn` the degrees the eye turns, `Break` 1 blows the foot
-of the tower away - its upper part falls, its floors stay bare, its fragments are stone and timber, `Metal` 1 builds the same castle of plates,
-gratings, pipes and tiles:
+of the tower away - its upper part falls, its floors stay bare, its fragments are stone and timber. `Style` says what the same castle is built of:
+0 stone and timber, 1 plates, gratings, pipes and tiles, 2 toys (cardboard, painted wood, bricks, paper, board, felt), 3 a high-rise. `Samples` 1 shows no
+castle but a large piece of each of the seven skins, with holes and a wall behind it (`View` 6 to 12 each from near by, 13 to 15 a few, 16 all):
 
 ```sh
 python tools/dev.py shot hall --project tools/testprojects/masonry --ui "server variable View 2; server variable Night 1; wait 200" --frames 220
-python tools/dev.py shot steel --project tools/testprojects/masonry --ui "server variable Metal 1; server variable View 2; wait 200" --frames 220
+python tools/dev.py shot steel --project tools/testprojects/masonry --ui "server variable Style 1; server variable View 2; wait 200" --frames 220
+python tools/dev.py shot toys --project tools/testprojects/masonry --ui "server variable Style 2; server variable Samples 1; server variable View 13; wait 200" --frames 220
 python tools/dev.py shot fall --project tools/testprojects/masonry --ui "server variable View 5; wait 120; server variable Break 1" --film 125 15 9
 python tools/dev.py online net --project tools/testprojects/masonry   # who joins later sees the same (Break there with the API: variable Break 1)
 ```

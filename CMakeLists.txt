@@ -97,6 +97,7 @@ set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/relief.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefrock.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefskin.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/reliefcraft.glsl
   ${CMAKE_SOURCE_DIR}/shaders/reliefcascade.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
