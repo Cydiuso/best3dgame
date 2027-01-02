@@ -377,7 +377,7 @@ struct ScriptApi {
 
     // --- Values ---
     static double textNumber(State& s, std::string_view text) { // -1 = it has none
-        const auto it = s.textNumbers_.find(std::string(text));
+        const auto it = s.textNumbers_.find(text);
         if (it != s.textNumbers_.end()) return it->second;
         if (!s.newTexts_ || text.size() > kDeclaredText || s.newTexts_->size() >= kDeclaredTexts) return -1; // (not in kScriptMemory)
         s.newTexts_->emplace_back(text);
@@ -463,7 +463,7 @@ struct ScriptApi {
     }
 
     // --- Functions of the engine: one per node of the catalog (the node is the upvalue) ---
-    static const State::Native& nativeOf(lua_State* L) { return *(const State::Native*)lua_tolightuserdata(L, lua_upvalueindex(1)); }
+    static State::Native& nativeOf(lua_State* L) { return *(State::Native*)lua_tolightuserdata(L, lua_upvalueindex(1)); }
 
     // Something of the game is done or asked; meanwhile the call can be told from others (callPlace)
     static void callHost(lua_State* L, State& s, LogicFn fn, const double* in, double* out) {
@@ -492,43 +492,60 @@ struct ScriptApi {
         s.calling_ = nullptr;
     }
 
-    // The values of a call into registers: in their order, or by name in one table
-    static void readInputs(lua_State* L, State& s, const State::Native& native, double* in) {
+    // The values of a call into registers: in their order, or by name in one table. A call by name is what a screen makes
+    // hundreds of times a picture (models, images): what the table holds is read in one go, the rest comes from defaults
+    static void readInputs(lua_State* L, State& s, State::Native& native, double* in) {
         const NodeDef& def = *native.def;
-        const int inputs = (int)def.in.size();
-        if (lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TTABLE) { // by name: every value to its place
-            luaL_checkstack(L, inputs + 4, def.key);
-            for (int i = 0; i < inputs; ++i) lua_pushnil(L);
-            for (lua_pushnil(L); lua_next(L, 1) != 0;) {
+        const size_t   inputs = def.in.size();
+        auto readPin = [&](size_t i, int index) {
+            if (const std::string problem = read(s, L, index, def.in[i].type, in + native.cells[i]); !problem.empty())
+                luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, def.in[i].key, problem.c_str());
+        };
+        uint64_t given = 0; // bit = input
+        if (lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TTABLE) {
+            for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {
                 const char* key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
                 const auto  pin = std::ranges::find(native.keys, key);
                 if (!key || pin == native.keys.end()) luaL_error(L, "\"%s\" has no value \"%s\"", def.key, key ? key : "?");
-                lua_replace(L, 2 + (int)(pin - native.keys.begin()));
+                const size_t i = (size_t)(pin - native.keys.begin());
+                readPin(i, lua_gettop(L));
+                given |= 1ull << i;
             }
-            lua_remove(L, 1);
+        } else {
+            if (lua_gettop(L) > (int)inputs)
+                luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)inputs, lua_gettop(L));
+            for (size_t i = 0; i < inputs; ++i)
+                if (!lua_isnoneornil(L, (int)i + 1)) {
+                    readPin(i, (int)i + 1);
+                    given |= 1ull << i;
+                }
         }
-        if (lua_gettop(L) > (int)def.in.size())
-            luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
-        int cell = 0;
-        for (size_t i = 0; i < def.in.size(); ++i) {
-            const PinDef& pin = def.in[i];
-            if (!lua_isnoneornil(L, (int)i + 1)) {
-                if (const std::string problem = read(s, L, (int)i + 1, pin.type, in + cell); !problem.empty())
-                    luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, pin.key, problem.c_str());
-            } else { // left out: what the pin has by itself
-                in[cell] = pin.type == PinType::Text    ? textNumber(s, pin.text)
-                           : isProjectName(pin.type) ? numberOf(s, L, pin.type, pin.text)
-                                                       : pin.value;
-                if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && in[cell] < 0))
-                    luaL_error(L, "%s, value %d (%s): %s is missing", def.key, (int)i + 1, pin.key, kindWord(pin.type));
-            }
-            cell += pinSlots(pin.type);
+        for (size_t i = 0; i < inputs; ++i)
+            if (!(given & (1ull << i))) leftOut(L, s, native, i, in + native.cells[i]);
+    }
+
+    // What an input has by itself
+    static void leftOut(lua_State* L, State& s, State::Native& native, size_t i, double* out) {
+        const PinDef& pin = native.def->in[i];
+        const size_t  cell = (size_t)native.cells[i];
+        const int     slots = pinSlots(pin.type);
+        if (const double known = native.defaults[cell]; !std::isnan(known)) {
+            for (int k = 0; k < slots; ++k) out[k] = native.defaults[cell + (size_t)k];
+            return;
         }
+        out[0] = pin.type == PinType::Text    ? textNumber(s, pin.text)
+                 : isProjectName(pin.type) ? numberOf(s, L, pin.type, pin.text)
+                                           : pin.value;
+        for (int k = 1; k < slots; ++k) out[k] = 0;
+        if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && out[0] < 0))
+            luaL_error(L, "%s, value %d (%s): %s is missing", native.def->key, (int)i + 1, pin.key, kindWord(pin.type));
+        if (!isProjectName(pin.type) && !(pin.type == PinType::Text && out[0] < 0))
+            for (int k = 0; k < slots; ++k) native.defaults[cell + (size_t)k] = out[k];
     }
 
     static int callNode(lua_State* L) {
         State&               s = of(L);
-        const State::Native& native = nativeOf(L);
+        State::Native&       native = nativeOf(L);
         const NodeDef&       def = *native.def;
         needsEvent(L, s, def.key);
         double in[kMaxCells] = {}, out[kMaxCells] = {};
@@ -543,11 +560,36 @@ struct ScriptApi {
         return (int)def.out.size();
     }
 
+    // "screen.value" and "screen.entry": what a screen asks for thousands of times a picture. The same as callNode does,
+    // without the way through the pins of the node; whatever is unusual goes that way, with its messages
+    static int callEntry(lua_State* L) {
+        State&               s = of(L);
+        State::Native&       native = nativeOf(L);
+        const LogicFn        fn = (LogicFn)native.def->code;
+        const int            given = lua_gettop(L);
+        needsEvent(L, s, native.def->key);
+        if (given >= 1 && given <= (int)native.def->in.size() && lua_type(L, 1) == LUA_TSTRING &&
+            (given < 2 || lua_type(L, 2) == LUA_TNUMBER)) {
+            size_t      size = 0;
+            const char* name = lua_tolstring(L, 1, &size);
+            const auto  text = s.textNumbers_.find(std::string_view(name, size));
+            const double index = given < 2 ? 1.0 : lua_tonumber(L, 2);
+            if (text != s.textNumbers_.end() && std::isfinite(index)) {
+                const double in[2] = {text->second, index};
+                double       out[1] = {};
+                callHost(L, s, fn, in, out);
+                lua_pushnumber(L, out[0]);
+                return 1;
+            }
+        }
+        return callNode(L);
+    }
+
     // An area to draw in (logic/ScreenLayout.h): screen.grid({ count = 3 }, function(number, width, height) ... end) - the
     // function runs inside of it, for a grid once per cell
     static int callLayout(lua_State* L) {
         State&               s = of(L);
-        const State::Native& native = nativeOf(L);
+        State::Native&       native = nativeOf(L);
         const NodeDef&       def = *native.def;
         needsEvent(L, s, def.key);
         const int last = lua_gettop(L);
@@ -556,7 +598,7 @@ struct ScriptApi {
         lua_pushcfunction(L, readLayout, def.key); // (its values alone on a stack of their own)
         lua_insert(L, 2);
         double in[kMaxCells] = {}, out[kMaxCells] = {};
-        const std::pair<const State::Native*, double*> to{&native, in};
+        const std::pair<State::Native*, double*> to{&native, in};
         lua_pushlightuserdata(L, (void*)&to);
         lua_insert(L, 3);
         lua_call(L, last, 0);
@@ -581,7 +623,7 @@ struct ScriptApi {
         return 0;
     }
     static int readLayout(lua_State* L) {
-        const auto& to = *(const std::pair<const State::Native*, double*>*)lua_tolightuserdata(L, 1);
+        const auto& to = *(const std::pair<State::Native*, double*>*)lua_tolightuserdata(L, 1);
         lua_remove(L, 1);
         readInputs(L, of(L), *to.first, to.second);
         return 0;
@@ -1311,7 +1353,11 @@ void ScriptState::open() {
             } else {
                 Native& native = *natives_.emplace_back(std::make_unique<Native>());
                 native.def = &def;
-                for (const PinDef& pin : def.in) {
+                if (def.in.size() > 64) fatal("Script: the node {} has too many pins", key);
+                for (int cell = 0; const PinDef& pin : def.in) {
+                    native.cells.push_back(cell);
+                    cell += pinSlots(pin.type);
+                    native.defaults.insert(native.defaults.end(), (size_t)pinSlots(pin.type), std::nan(""));
                     lua_pushstring(L, pin.key);
                     native.keys.push_back(lua_tostring(L, -1));
                     lua_ref(L, -1); // (kept, so its address stays)
@@ -1321,7 +1367,9 @@ void ScriptState::open() {
             }
             lua_pushcclosure(L, def.kind == NodeKind::Table    ? ScriptApi::callTable
                                  : def.kind == NodeKind::Layout ? ScriptApi::callLayout
-                                                                : ScriptApi::callNode, def.key, 1);
+                                 : def.native && ((LogicFn)def.code == LogicFn::ScreenValue || (LogicFn)def.code == LogicFn::ScreenEntry)
+                                     ? ScriptApi::callEntry
+                                     : ScriptApi::callNode, def.key, 1);
             lua_setfield(L, -3, name.c_str());
         }
         lua_pop(L, 2);

@@ -201,10 +201,18 @@ private:
     std::shared_ptr<const TemplateTable> templates_; // as they are now (LogicProgram::templates)
     std::vector<std::string>*         newTexts_ = nullptr; // declaring: texts get their numbers here
     std::vector<std::string>          texts_;
-    std::unordered_map<std::string, double> textNumbers_;
+    struct TextHash { // (finds a text of the script without making a string of it first)
+        using is_transparent = void;
+        size_t operator()(std::string_view text) const { return std::hash<std::string_view>{}(text); }
+    };
+    std::unordered_map<std::string, double, TextHash, std::equal_to<>> textNumbers_;
     struct Native { // a function of the engine
         const NodeDef*           def = nullptr;
         std::vector<const char*> keys; // of its inputs as Luau keeps them (the same address for the same text)
+        std::vector<int>         cells;    // the first register of each input
+        // The registers of inputs that are left out, as far as they are the same in every call: NaN = asked each time
+        // (a text the first time it is left out, a name of the project by who calls)
+        std::vector<double>      defaults;
     };
     std::vector<std::unique_ptr<Native>> natives_;
     std::vector<Variable>             variables_; // as ScriptCode::names
