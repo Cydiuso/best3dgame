@@ -241,7 +241,7 @@ bool parse(std::string_view source, SourceReader& reader, ScriptErrors errors, s
 }
 
 void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
-    ScriptState::Heap& heap = *(ScriptState::Heap*)used;
+    ScriptHeap& heap = *(ScriptHeap*)used;
     size_t& memory = heap.used;
     if (newSize == 0) {
         std::free(block);
