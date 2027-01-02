@@ -2535,7 +2535,7 @@ void ScreenGraph::drawModel(const Frame& f, const double* in, std::span<const st
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr int kMaxAtlasHeight = 16384; // 256 MiB
-constexpr int kWidestAtlas = 8192;      // ... of a project whose images need more than that (512 MiB at most),
+constexpr int kWidestAtlas = 12288;     // ... of a project whose images need more than that (768 MiB at most),
 constexpr int kAtlasWidens = 1024;      // in steps: no more memory than they need
 
 // Half the size (mean of 2 x 2)
