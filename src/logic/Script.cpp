@@ -277,14 +277,20 @@ struct ScriptProfile {
     int              skip = 0, events = 0; // events: runs of the handler that ran most often
     std::vector<int> runs;                 // by handler
 
+    // The frames to skip, -1: nothing is asked for. B3D_SCRIPT_TIME=N measures only the runs as a whole (next to no cost)
+    static bool detailed() {
+        static const bool yes = std::getenv("B3D_SCRIPT_PROFILE") != nullptr;
+        return yes;
+    }
     static int asked() {
-        static const char* const text = std::getenv("B3D_SCRIPT_PROFILE");
+        static const char* const text = std::getenv(detailed() ? "B3D_SCRIPT_PROFILE" : "B3D_SCRIPT_TIME");
         return text ? std::max(std::atoi(text), 0) : -1;
     }
     bool counting() const { return events > skip; }
 
     // The time since the last look was spent in the function that runs now: Luau stops at the end of a stretch of code
     void look(lua_State* L, bool step) {
+        if (!detailed()) return;
         const Clock::time_point now = Clock::now();
         lua_Debug at{};
         // (inside a function of the engine the time until now was that of who called it)
@@ -304,8 +310,8 @@ struct ScriptProfile {
     }
 
     void called(int fn, const char* name, Clock::time_point began) {
+        if (!detailed() || !counting()) return;
         last = Clock::now();
-        if (!counting()) return;
         Part& part = engine[fn];
         if (part.name.empty()) part.name = name ? name : "?";
         ++part.steps;
